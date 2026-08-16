@@ -2,15 +2,15 @@
 
 ## Phase 0: Planning
 
-- [ ] Approve project name and repository.
-- [ ] Select the public software license.
-- [ ] Confirm HashCore Toolkit redistribution terms.
-- [ ] Confirm Braiins Toolbox redistribution terms.
-- [ ] Separate public policy from private MegaMiner firmware and pool configuration.
-- [ ] Document the current physical test workflow.
-- [ ] Inventory existing scripts, reports, database rows, and captured fixtures.
-- [ ] Sanitize reusable fixtures for repository storage.
-- [ ] Write architecture decision records.
+- [x] Approve the ASIC Testbench name and `RandomDevelopment/asic-testbench` repository.
+- [x] Select The Unlicense for the project's original source code.
+- [x] Document HashCore Toolkit packaging, version pinning, hashing, provenance, and third-party status.
+- [x] Document Braiins Toolbox packaging, version pinning, hashing, provenance, and third-party status.
+- [x] Define one multi-purpose application with MegaMiner, Random Development, and generic/custom configuration profiles.
+- [x] Document the current physical test workflow.
+- [ ] Inventory existing scripts, reports, database rows, captured responses, logs, and other previous work.
+- [ ] Prepare safe replay samples from previous miner logs and reports.
+- [ ] Write and approve the initial architecture decision records.
 
 ## Phase 1: Application Foundation
 
@@ -20,6 +20,7 @@
 - [ ] Create Docker development and production environments.
 - [ ] Add Livewire application shell.
 - [ ] Implement users and authentication.
+- [ ] Implement selectable MegaMiner, Random Development, and generic/custom configuration profiles.
 - [ ] Integrate the project with ci-fleet.
 - [ ] Add formatting, static analysis, and unit-test jobs.
 
@@ -47,6 +48,8 @@
 
 - [ ] Define the firmware-driver interface.
 - [ ] Implement stock Bitmain detection.
+- [ ] Detect MegaMiner VNish, other VNish distributions, Braiins OS, LuxOS, and unknown firmware without guessing.
+- [ ] Implement a profile-selected firmware catalog with user-supplied firmware support.
 - [ ] Implement the HashCore Toolkit Linux adapter.
 - [ ] Implement the Braiins Toolbox restore adapter.
 - [ ] Add exact target manifests.
@@ -87,6 +90,6 @@
 - [ ] Add contribution and support documentation.
 - [ ] Add third-party notices.
 - [ ] Add SBOM and image provenance.
-- [ ] Publish the selected license.
+- [x] Add The Unlicense to the repository.
 - [ ] Change repository visibility to public.
 - [ ] Publish the first development release.
