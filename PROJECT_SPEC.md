@@ -1,4 +1,4 @@
-# ASIC Testbench Project Bible
+# ASIC Testbench Project Specification
 
 ## Why this document exists
 
@@ -42,6 +42,14 @@ The current scripts proved that this can be automated, but they also exposed the
 - Long, monolithic shell workflows are difficult to resume safely after a process or host restart.
 
 ASIC Testbench exists to turn these lessons into a durable, visible, restart-safe product.
+
+## Current physical workflow baseline
+
+The approved Phase 0 workflow is documented in [docs/operations/current-workflow.md](docs/operations/current-workflow.md).
+
+Discovery covers a configured subnet or operator-defined range. Missing sticker rating is recorded as unknown and does not stop the application; an operator can add or correct it later. Exact-target identity is still required before a miner write. The selected configuration profile determines the desired firmware, pools, settings, worker naming, and test policy.
+
+After firmware and configuration readback, the application resumes the miner, performs fail-fast startup checks, and starts the timed test only after startup succeeds. A PASS requires 30 continuous minutes. Terminal failures produce a useful report immediately. Every terminal path attempts to print when configured, pauses the miner, and verifies that it stopped.
 
 ## Product philosophy
 
@@ -958,30 +966,23 @@ The updater pulls images, runs migrations, starts the new release, performs heal
 
 The OVA itself only needs replacement for major operating-system, runtime, bootstrap, or disk-layout changes.
 
-## Public and private editions
+## Configuration profiles and deployment modes
 
-The core application can be public while organization-specific policy remains private.
+ASIC Testbench is one application with selectable profiles, not separate community and MegaMiner product forks.
 
-The public project should provide:
+The initial profiles are:
 
-- Generic inventory and workflow engine.
-- Adapter interfaces.
-- Supported public integrations.
-- Test-profile framework.
-- Report framework.
-- OVA and Compose distribution.
+- **MegaMiner:** the primary test-bench workflow, MegaMiner branding, approved MegaMiner VNish catalog, MegaMiner worker conventions, pool templates, settings, reports, and test policies.
+- **Random Development:** an alternate organization profile using the same application and workflow engine.
+- **Generic/custom:** operator-selected firmware, pools, settings, worker naming, reports, and test policies.
 
-A MegaMiner deployment package may provide:
+A profile may define non-secret defaults and policy. Customer credentials, pool passwords, private download credentials, and customer records must not be committed to the public source tree.
 
-- MegaMiner-branded firmware manifests and authorized download source.
-- MegaMiner firmware-only enforcement policy.
-- MegaMiner pool templates.
-- MegaMiner worker-generation rules.
-- MegaMiner report branding.
-- Private operational defaults.
+MegaMiner customer installation links may preselect the MegaMiner profile and supported firmware catalog so customers can deploy MegaMiner VNish to multiple compatible miners. Links must not contain reusable secrets.
 
-The public application must not accidentally publish private firmware, credentials, customer records, or proprietary configuration.
+The firmware catalog is extensible and may represent MegaMiner VNish, other VNish distributions, Braiins OS, LuxOS, stock firmware, and user-supplied firmware. A requested transition runs only when a compatible source-to-target driver exists. An unsupported transition blocks that operation without making the rest of the application unusable.
 
+Third-party vendor binaries and firmware packages are release artifacts, not ASIC Testbench source code. Their exact version, source URL, retrieval date, SHA-256 hash, and vendor notices are recorded. The project's Unlicense applies only to original ASIC Testbench source code.
 ## Security model
 
 The appliance controls devices that consume substantial power and can be damaged by wrong firmware. Security must include operational safety, not only web authentication.
@@ -1287,25 +1288,22 @@ AI may help explain logs to an operator, but the official test result must come 
 
 These decisions should be made deliberately and recorded as ADRs:
 
-1. Public license.
-2. Exact supported Laravel and PHP versions at implementation start.
-3. MariaDB version and backup tooling.
-4. Docker Engine versus Podman inside the OVA.
-5. Caddy versus nginx.
-6. CUPS versus direct IPP as the primary print interface.
-7. ASIC.rs integration method, library, long-running service, or MCP bridge.
-8. Implementation language for the miner agent and firmware worker.
-9. Artifact filesystem layout and retention defaults.
-10. Secret storage approach.
-11. Vendor-tool redistribution rights.
-12. Firmware-package distribution policy.
-13. Exact first-release S21 pass criteria.
-14. How a physical chassis remains linked after a controller replacement.
-15. Whether first release requires an operator to assign bench slots manually.
-16. Whether automatic updates default to install, notify, or scheduled maintenance.
-17. How update signing keys are managed.
-18. Whether community and MegaMiner editions are configuration packages or release channels.
-
+1. Exact supported Laravel and PHP versions at implementation start.
+2. MariaDB version and backup tooling.
+3. Docker Engine versus Podman inside the OVA.
+4. Caddy versus nginx.
+5. CUPS versus direct IPP as the primary print interface.
+6. ASIC.rs integration method: library, long-running service, or MCP bridge.
+7. Implementation language for the miner agent and firmware worker.
+8. Artifact filesystem layout and retention defaults.
+9. Secret storage approach.
+10. Supported HashCore Toolkit and Braiins Toolbox versions and packaging mechanism.
+11. Firmware-package catalog, provenance, and distribution policy.
+12. Exact first-release S21 pass criteria.
+13. How a physical chassis remains linked after a controller replacement.
+14. Whether first release requires an operator to assign bench slots manually.
+15. Whether automatic updates default to install, notify, or scheduled maintenance.
+16. How update signing keys are managed.
 ## Definition of the first useful release
 
 The first useful release is complete when an operator can:
@@ -1314,7 +1312,7 @@ The first useful release is complete when an operator can:
 2. Configure a two-slot miner bench.
 3. Discover two S21 miners on the LAN.
 4. Match known miners and create new inventory records.
-5. Verify sticker ratings and owners.
+5. Record sticker ratings and owners when available, permit unknown values, and allow attributed later amendments.
 6. Run a restart-safe test on approved existing VNish firmware.
 7. See stabilization and test progress in the browser.
 8. Receive deterministic PASS or FAIL results with chain-specific faults.
@@ -1375,7 +1373,7 @@ Dockerfile
 Dockerfile.test
 ```
 
-Private firmware and organization configuration should not live in the public source tree.
+Customer credentials, customer records, and private operational data must not live in the public source tree. Redistributed third-party tools and firmware belong in versioned artifact packages with recorded provenance and hashes; they are not treated as Unlicensed project source.
 
 ## Suggested first architecture decision records
 
@@ -1386,7 +1384,7 @@ Private firmware and organization configuration should not live in the public so
 5. ADR-0005: Exact-target firmware-driver boundary.
 6. ADR-0006: Thin OVA that pulls signed OCI releases.
 7. ADR-0007: Immutable test runs and versioned reports.
-8. ADR-0008: Public core with private deployment policy packages.
+8. ADR-0008: One application with selectable configuration profiles.
 9. ADR-0009: Livewire interface instead of a separate SPA.
 10. ADR-0010: Deterministic pass/fail evaluation without AI dependency.
 
@@ -1397,11 +1395,11 @@ The following prompt can start a fresh Codex or developer session:
 ```text
 You are working on RandomDevelopment/asic-testbench.
 
-Read README.md, MANIFESTO.md, FEATURES.md, ROADMAP.md, and PROJECT_BIBLE.md completely before proposing or changing code.
+Read README.md, MANIFESTO.md, FEATURES.md, ROADMAP.md, and PROJECT_SPEC.md completely before proposing or changing code.
 
 ASIC Testbench is a Linux and Docker-based Laravel application for safe, repeatable physical ASIC miner preparation and testing. MariaDB is the system of record. The initial queue backend is the Laravel database driver. ASIC.rs is the primary miner access layer. HashCore Toolkit and Braiins Toolbox are vendor adapters for exact-target firmware transitions. The consumer distribution will be a thin Debian OVA that pulls signed stable OCI releases.
 
-Start with the narrow first vertical slice described in PROJECT_BIBLE.md. Do not add Redis, Horizon, a separate JavaScript SPA, multi-site cloud control, or broad automatic firmware flashing unless an approved ADR changes the plan.
+Start with the narrow first vertical slice described in PROJECT_SPEC.md. Do not add Redis, Horizon, a separate JavaScript SPA, multi-site cloud control, or broad automatic firmware flashing unless an approved ADR changes the plan.
 
 Before implementing, inspect the repository, summarize the current state, identify the next unchecked roadmap item, and propose a small verifiable change. Preserve the safety principles and do not treat IP addresses, firmware theory, observed hashrate, pools, or network location as authoritative miner ownership or chassis identity.
 ```

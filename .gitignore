@@ -1,0 +1,13 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Raw imports must stay outside public Git history
+/previous-work-private/
+/private-import/
+/firmware-private/
+
+# Local vendor and firmware downloads
+/vendor-tools/
+/firmware-artifacts/
