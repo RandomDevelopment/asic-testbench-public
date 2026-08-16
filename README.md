@@ -45,3 +45,4 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Manifesto](MANIFESTO.md)
 - [Feature Plan](FEATURES.md)
 - [Roadmap](ROADMAP.md)
+- [Project Bible](PROJECT_BIBLE.md)
