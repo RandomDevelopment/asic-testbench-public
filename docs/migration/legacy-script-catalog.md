@@ -1,6 +1,6 @@
 # Legacy Script Catalog
 
-This catalog covers every located miner-related PowerShell, Bash, Python, and supporting JavaScript source outside the versioned skill proposals. Exact source is retained in the ignored private archive and identified by `previous-work-private/manifest.json`.
+This catalog covers every located miner-related PowerShell, Bash, Python, and supporting JavaScript source outside the versioned skill proposals. Exact source is retained in the ignored private archive and identified by `previous-work-private/manifest.json`. A sanitized path-preserving copy of all 86 located source files, including versioned proposal scripts, is tracked under `previous-work/scripts/full-sanitized/`.
 
 Status terms:
 
