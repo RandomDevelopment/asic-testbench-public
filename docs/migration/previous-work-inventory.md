@@ -2,6 +2,8 @@
 
 Inventory completed 2026-08-22 from the active OpenClaw controller, its durable skill history, relevant Proxmox guests, and the existing Git branches.
 
+The original draft inventory in pull request 2 inspected only the Windows Codex checkout on 2026-08-16. It correctly found planning documents but no operational artifacts in that checkout. This broader sweep preserves that negative result while superseding its conclusion that no prior implementation was available.
+
 Do not place raw previous-work folders in Git when they contain customer information, credentials, real pool configuration, payout addresses, private firmware, internal infrastructure details, or live miner evidence.
 
 The working copy uses an ignored `previous-work-private/` tree for exact exports. Public-safe material is curated into `previous-work/` only after review.
@@ -83,3 +85,5 @@ Candidate fixture classes from the private archive:
 - report row correction and deterministic re-render.
 
 Every promoted fixture must retain source hash provenance and a redaction review record.
+
+The detailed fixture definitions and updated source status are maintained in [Replay Fixture Plan](replay-fixture-plan.md).
