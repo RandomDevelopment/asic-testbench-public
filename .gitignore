@@ -8,6 +8,10 @@
 /private-import/
 /firmware-private/
 
+# Generated Python bytecode
+__pycache__/
+*.py[cod]
+
 # Local vendor and firmware downloads
 /vendor-tools/
 /firmware-artifacts/

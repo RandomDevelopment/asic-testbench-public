@@ -63,6 +63,9 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Current Physical Workflow](docs/operations/current-workflow.md)
 - [Configuration Profiles](docs/architecture/configuration-profiles.md)
 - [Previous Work Inventory](docs/migration/previous-work-inventory.md)
+- [Legacy Script Catalog](docs/migration/legacy-script-catalog.md)
+- [Legacy Miner-Testing Lessons](docs/migration/legacy-miner-testing-lessons.md)
+- [Previous Work Archive](previous-work/README.md)
 - [Third-Party Software](THIRD_PARTY.md)
 
 ## License
