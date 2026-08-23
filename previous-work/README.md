@@ -11,9 +11,12 @@ The raw archive has a content-addressed manifest at `previous-work-private/manif
 
 ## Tracked material
 
-- `scripts/report-pipeline/`: exact copies of the deterministic report parameter builder, live snapshot fetcher, text renderer, and synthetic passing example.
+- `scripts/report-pipeline/`: public-safe copies of the deterministic report parameter builder, live snapshot fetcher, and text renderer, plus a synthetic example updated to the renderer's current contract.
+- `scripts/full-sanitized/`: path-preserving sanitized copies of all 86 located Python, Bash, PowerShell, and JavaScript source files, including duplicate and historical proposal versions.
 - `skills/snapshots/2026-08-22/`: snapshots of the three active skills that governed miner access, testing, and Windows Hashcore operations. One private firmware source link was redacted from the Windows skill.
 - `skills/history/skill-workshop-index.tsv`: metadata-only index of all 61 located Skill Workshop proposals.
+- `skills/history/full-sanitized/`: full sanitized contents for 6 source skill snapshots, all 61 proposals, and 38 recoverable rollback versions.
+- `SANITIZATION-MANIFEST.json`: source and sanitized SHA-256 provenance plus replacement counts for every exported file.
 - `../docs/migration/legacy-miner-testing-lessons.md`: purposes, useful routines, known quirks, failure modes, and confirmation requirements.
 - `../docs/migration/legacy-script-catalog.md`: file-by-file purpose, quirks, safety status, and migration value.
 - `../docs/migration/previous-work-inventory.md`: source-by-source inventory and disposition.

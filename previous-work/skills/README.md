@@ -23,7 +23,7 @@ The ignored raw archive contains 61 complete Skill Workshop proposal directories
 | `windows11games-game-control` | 10 | 0 | 4 | 0 | 14 |
 | Total | 40 | 4 | 12 | 5 | 61 |
 
-Each raw proposal preserves its proposed `SKILL.md`, metadata, scan state, disposition, and, when available, rollback content with the prior version. The tracked TSV index exposes only public-safe metadata and goals.
+Each raw proposal preserves its proposed `SKILL.md`, metadata, scan state, disposition, and, when available, rollback content with the prior version. The tracked TSV index exposes public-safe metadata and goals. The tracked `history/full-sanitized/` tree now also includes all 61 full proposals and 38 recoverable prior versions from rollback records.
 
 Important design changes visible in the history include:
 
