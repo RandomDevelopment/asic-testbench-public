@@ -44,6 +44,16 @@ assert schema["properties"]["tasks"]["items"]["additionalProperties"] is False
 Dockerfile = (ROOT / "Dockerfile.ci").read_text()
 assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
+assert "COPY scripts/ci/test-contract.py" in Dockerfile
+
+validator = (ROOT / "scripts/ci/check-repository.py").read_text()
+assert "scripts/ci/test-contract.py" in validator
+assert "subprocess.run" in validator
+for unsafe in [
+    "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "privileged:", "devices:", "cap_add:", "/var/run/docker.sock", "pid: host", "ipc: host",
+]:
+    assert unsafe in validator, f"validator must reject {unsafe}"
 assert "@sha256:" in Dockerfile
 
 dockerignore = (ROOT / ".dockerignore").read_text()

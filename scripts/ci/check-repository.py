@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,11 +17,27 @@ REQUIRED = [
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
+    "scripts/ci/test-contract.py",
     "compose.ci.yaml", ".dockerignore",
     "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]
 
 errors = []
+
+def top_level_block(text: str, header: str) -> list[str]:
+    lines = text.splitlines()
+    try:
+        start = lines.index(header)
+    except ValueError:
+        return []
+    block = [header]
+    for line in lines[start + 1:]:
+        if line and not line.startswith(" "):
+            break
+        if line.strip():
+            block.append(line.rstrip())
+    return block
+
 for rel in REQUIRED:
     if not (ROOT / rel).is_file():
         errors.append(f"missing required file: {rel}")
@@ -54,6 +71,10 @@ for required in ["!scripts/ci/**", "!docs/**", "!FEATURES.md", "!.github/workflo
         errors.append(f".dockerignore missing: {required}")
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
+if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:"]:
+    errors.append("workflow triggers must be exactly workflow_dispatch")
+if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
+    errors.append("workflow permissions must be exactly contents: read")
 for required in [
     "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
@@ -61,17 +82,24 @@ for required in [
 ]:
     if required not in workflow:
         errors.append(f"workflow missing: {required}")
-for forbidden in ["nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel", "pull_request:", "push:", "docker-ci"]:
+for forbidden in [
+    "nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel",
+    "pull_request:", "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "docker-ci",
+]:
     if forbidden in workflow:
         errors.append(f"workflow contains forbidden text: {forbidden}")
 
 compose = (ROOT / "compose.ci.yaml").read_text().lower()
-for forbidden in ["ports:", "container_name:", "network_mode: host", "postgres", "database:", "secrets:", "external:"]:
+for forbidden in [
+    "ports:", "container_name:", "network_mode: host", "postgres", "database:", "secrets:", "external:",
+    "privileged:", "devices:", "cap_add:", "/var/run/docker.sock", "pid: host", "ipc: host", "volumes:",
+]:
     if forbidden in compose:
         errors.append(f"compose contains forbidden text: {forbidden}")
 
 Dockerfile = (ROOT / "Dockerfile.ci").read_text()
-for required in ["@sha256:", "COPY .dockerignore /workspace/.dockerignore", "COPY docs /workspace/docs", "COPY .github/workflows/ci-fleet-experimental.yml", "USER 65534:65534"]:
+for required in ["@sha256:", "COPY .dockerignore /workspace/.dockerignore", "COPY docs /workspace/docs", "COPY .github/workflows/ci-fleet-experimental.yml", "COPY scripts/ci/test-contract.py", "USER 65534:65534"]:
     if required not in Dockerfile:
         errors.append(f"Dockerfile missing: {required}")
 
@@ -88,4 +116,17 @@ if errors:
     for error in errors:
         print(f"- {error}", file=sys.stderr)
     raise SystemExit(1)
+
+regression = subprocess.run(
+    [sys.executable, str(ROOT / "scripts/ci/test-contract.py")],
+    cwd=ROOT,
+    text=True,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+if regression.returncode != 0:
+    sys.stdout.write(regression.stdout)
+    sys.stderr.write(regression.stderr)
+    raise SystemExit(regression.returncode)
+sys.stdout.write(regression.stdout)
 print("repository-contract: all validations passed")
