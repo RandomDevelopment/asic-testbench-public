@@ -3,6 +3,7 @@
 !Dockerfile.ci
 !compose.ci.yaml
 !README.md
+!FEATURES.md
 !MANIFESTO.md
 !PROJECT_SPEC.md
 !ROADMAP.md

@@ -49,7 +49,7 @@ except (OSError, json.JSONDecodeError) as exc:
 dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
 if not dockerignore or dockerignore[0].strip() != "*":
     errors.append(".dockerignore must deny the build context by default")
-for required in ["!scripts/ci/**", "!docs/**", "!.github/workflows/ci-fleet-experimental.yml"]:
+for required in ["!scripts/ci/**", "!docs/**", "!FEATURES.md", "!.github/workflows/ci-fleet-experimental.yml"]:
     if required not in dockerignore:
         errors.append(f".dockerignore missing: {required}")
 

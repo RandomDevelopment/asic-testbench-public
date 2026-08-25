@@ -51,6 +51,11 @@ assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by
 assert "previous-work" not in dockerignore, "Archived content must remain denied by the default rule"
 assert "!scripts/ci/**" in dockerignore
 assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
+assert "!FEATURES.md" in dockerignore
+
+readme = (ROOT / "README.md").read_text()
+assert "git revert <merge-commit-for-this-pr>" in readme
+assert "git rm .dockerignore" not in readme
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
 assert "python3" not in runner, "run.sh must not require a host project runtime"

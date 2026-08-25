@@ -90,9 +90,8 @@ All three commands run the same project-owned validation image. The task plan pr
 
 ### Rollback
 
-Before cutover, rollback is removal of the additive contract files while leaving all pre-existing repository behavior unchanged:
+Before cutover, revert the merge commit for this PR. That restores the previous README and removes every additive contract file together:
 
 ```bash
-git rm .dockerignore scripts/ci/plan.json scripts/ci/plan.schema.json scripts/ci/check-repository.py scripts/ci/test-contract.py scripts/ci/run.sh Dockerfile.ci compose.ci.yaml .github/workflows/ci-fleet-experimental.yml
-git commit -m "chore: remove ci-fleet consumer contract"
+git revert <merge-commit-for-this-pr>
 ```
