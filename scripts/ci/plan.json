@@ -1,0 +1,27 @@
+{
+  "$schema": "./plan.schema.json",
+  "schema_version": 1,
+  "target_wall_clock_minutes": 5,
+  "max_job_minutes": 5,
+  "shard_target_minutes": 4,
+  "tasks": [
+    {
+      "id": "validate-fixtures",
+      "groups": ["fast", "full"],
+      "shards": 1,
+      "estimated_minutes_per_shard": 2
+    },
+    {
+      "id": "unit-tests",
+      "groups": ["fast", "full"],
+      "shards": 4,
+      "estimated_minutes_per_shard": 3
+    },
+    {
+      "id": "integration-tests",
+      "groups": ["full"],
+      "shards": 3,
+      "estimated_minutes_per_shard": 4
+    }
+  ]
+}
