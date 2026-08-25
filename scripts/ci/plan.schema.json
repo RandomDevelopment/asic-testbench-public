@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "target_wall_clock_minutes", "max_job_minutes", "shard_target_minutes", "tasks"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "target_wall_clock_minutes": { "type": "integer", "minimum": 1 },
+    "max_job_minutes": { "type": "integer", "minimum": 1 },
+    "shard_target_minutes": { "type": "integer", "minimum": 1 },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "groups", "shards", "estimated_minutes_per_shard"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "groups": { "type": "array", "items": { "type": "string", "enum": ["fast", "full"] }, "minItems": 1 },
+          "shards": { "type": "integer", "minimum": 1 },
+          "estimated_minutes_per_shard": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+name: ci-fleet-experimental
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: [self-hosted, linux, x64, docker-ci]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Generate plan
+        id: plan
+        uses: nickfost/ci-fleet-plan-action@d0398a831126594bd305a2cce39f1ce99841a84d
+        with:
+          plan-file: scripts/ci/plan.json
+      - name: Upload plan
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-fleet-plan
+          path: ${{ steps.plan.outputs.plan-file }}
+
+  repository-contract:
+    name: Repository Contract (shard 1/1)
+    needs: plan
+    runs-on: [self-hosted, linux, x64, docker-ci]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Download plan
+        uses: actions/download-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-fleet-plan
+      - name: Run repository-contract shard
+        run: |
+          scripts/ci/run.sh repository-contract --shard 1/1

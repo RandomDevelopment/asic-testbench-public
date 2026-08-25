@@ -1,0 +1,19 @@
+FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a5ee1a504e038c84
+
+WORKDIR /workspace
+
+COPY scripts/ci/check-repository.py /workspace/scripts/ci/check-repository.py
+COPY scripts/ci/plan.json /workspace/scripts/ci/plan.json
+COPY scripts/ci/plan.schema.json /workspace/scripts/ci/plan.schema.json
+COPY scripts/ci/run.sh /workspace/scripts/ci/run.sh
+COPY compose.ci.yaml /workspace/compose.ci.yaml
+COPY README.md /workspace/README.md
+COPY MANIFESTO.md /workspace/MANIFESTO.md
+COPY FEATURES.md /workspace/FEATURES.md
+COPY ROADMAP.md /workspace/ROADMAP.md
+COPY PROJECT_SPEC.md /workspace/PROJECT_SPEC.md
+COPY THIRD_PARTY.md /workspace/THIRD_PARTY.md
+
+RUN chmod +x /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-repository.py
+
+ENTRYPOINT ["/workspace/scripts/ci/check-repository.py"]

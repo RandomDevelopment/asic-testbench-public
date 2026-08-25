@@ -73,3 +73,33 @@ No production-safe release exists until these safeguards are implemented and tes
 ## License
 
 ASIC Testbench's original source code is released under [The Unlicense](UNLICENSE). Third-party software and firmware retain their own terms and are not relicensed by this project.
+
+## CI Contract (Planning Stage)
+
+This repository is in planning stage: no Laravel application, composer.json, database, or tests exist yet. The CI contract validates only repository documents and the CI configuration itself.
+
+### Local execution
+
+```bash
+# Fast mode (runs repository-contract task)
+./scripts/ci/run.sh fast
+
+# Full mode (same single task at planning stage)
+./scripts/ci/run.sh full
+
+# Direct shard execution
+./scripts/ci/run.sh repository-contract --shard 1/1
+```
+
+All modes run the `repository-contract` task defined in `scripts/ci/plan.json` (1 shard, ~2 minutes). Requires Docker and the `docker-ci` self-hosted runner label.
+
+### Rollback
+
+To remove the CI contract and return to the previous state:
+
+```bash
+git rm -r scripts/ci/plan.json scripts/ci/plan.schema.json scripts/ci/check-repository.py scripts/ci/run.sh Dockerfile.ci compose.ci.yaml .github/workflows/ci-fleet-experimental.yml
+git commit -m "chore: remove ci-fleet consumer contract"
+```
+
+This restores the repository to its state before the contract was added; no application behavior changes.
