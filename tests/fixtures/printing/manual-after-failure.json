@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "printing/manual-after-failure",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "MANUALLY_PRINTED",
+  "eventOrder": [
+    "report-version-selected",
+    "print-job-submitted-automated",
+    "job-accepted",
+    "automated-failure-timeout",
+    "failed-automated-attempt-recorded",
+    "manual-print-attempt",
+    "manual-confirmation-attributed",
+    "MANUALLY_PRINTED",
+    "final-pause"
+  ],
+  "dataTypes": {
+    "reportVersion": "string",
+    "externalJobId": "string",
+    "printerId": "string",
+    "jobState": "string",
+    "accepted": "boolean",
+    "automatedFailed": "boolean",
+    "manualAttempted": "boolean",
+    "manualConfirmation": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "failed automated attempt through manual print confirmation",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "MANUALLY_PRINTED",
+    "automatedFailureOccurred": true,
+    "manualPrintAttributed": true,
+    "automatedHistoryPreserved": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers",
+    "print job identifiers"
+  ]
+}

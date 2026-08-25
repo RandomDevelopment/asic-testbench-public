@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "reporting/versioned-correction",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "PASS",
+  "eventOrder": [
+    "original-run-started",
+    "original-report-generated",
+    "correction-attributed",
+    "sticker-rating-update",
+    "owner-correction",
+    "new-immutable-report-generated",
+    "original-linked-superseded",
+    "final-pause"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "chipCount": "integer",
+    "boardCount": "integer",
+    "profileVersion": "string",
+    "originalReportId": "string",
+    "newReportId": "string",
+    "stickerRating": "string",
+    "owner": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "original run through versioned correction",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": true,
+    "result": "PASS",
+    "correctionAttributed": true,
+    "originalLinked": true,
+    "newImmutable": true,
+    "stickerRatingUpdated": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers"
+  ]
+}

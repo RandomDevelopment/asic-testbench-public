@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "firmware/post-reboot-identity-mismatch",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "BLOCKED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "reboot",
+    "rediscovery",
+    "identity-conflict",
+    "conflicting-result",
+    "blocked-before-mutation",
+    "synthetic-fixture-needed"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "firmwareVersion": "string",
+    "rediscoveredId": "string",
+    "expectedId": "string",
+    "identityMismatch": "boolean",
+    "blocked": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "reboot through identity conflict blocking",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "BLOCKED",
+    "identityMismatch": true,
+    "blockedBeforeMutation": true,
+    "syntheticFixtureNeeded": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

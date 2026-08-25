@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "control/pause-verification-failure",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "SAFETY_ATTENTION_REQUIRED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "pause-command",
+    "pause-acknowledged",
+    "post-pause-readback",
+    "non-zero-hashrate",
+    "non-zero-power",
+    "loss-of-reachability",
+    "safety-attention-required",
+    "final-pause-attempted"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "isPaused": "boolean",
+    "postPauseHashrate": "string",
+    "postPausePower": "string",
+    "reachable": "boolean",
+    "vendorMessage": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "pause command to verification failure",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "SAFETY_ATTENTION_REQUIRED",
+    "hashrateNonZero": true,
+    "powerNonZero": true,
+    "reachabilityLost": true,
+    "safetyAttentionRequired": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

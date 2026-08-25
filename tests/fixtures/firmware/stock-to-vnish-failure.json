@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "firmware/stock-to-vnish-failure",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "BLOCKED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "preflight-exact-target",
+    "pinned-hashcore-version",
+    "command-executed",
+    "failure-output",
+    "pre-identity-evidence",
+    "post-identity-evidence",
+    "ambiguous-exit-classification",
+    "recovery-evidence"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "firmwareVersion": "string",
+    "buildName": "string",
+    "commandExitCode": "integer",
+    "failureReason": "string",
+    "ambiguousExit": "boolean",
+    "recoveryEvidence": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "preflight through retryable failure classification",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "BLOCKED",
+    "failureReason": "hashcore failure or ambiguous interruption",
+    "retryable": true,
+    "recoveryEvidenceAvailable": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

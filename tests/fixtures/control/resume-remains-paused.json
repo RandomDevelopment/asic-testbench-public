@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "control/resume-remains-paused",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "BLOCKED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "paused-state-readback",
+    "resume-command-sent",
+    "resume-acknowledged",
+    "repeated-pause-readback",
+    "no-rise-in-hashrate",
+    "no-rise-in-power",
+    "safety-attention-required",
+    "final-pause"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "isPaused": "boolean",
+    "resumeAcknowledged": "boolean",
+    "postResumeHashrate": "string",
+    "postResumePower": "string",
+    "fanState": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "resume attempt to repeated pause verification",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "BLOCKED",
+    "resumeAcknowledged": false,
+    "hashrateDidNotIncrease": true,
+    "safetyAttentionRequired": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

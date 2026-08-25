@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "control/already-paused",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "BLOCKED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "paused-state-readback",
+    "resume-command",
+    "resume-success",
+    "mining-evidence",
+    "final-pause"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "isPaused": "boolean",
+    "resumeAcknowledged": "boolean",
+    "postResumeHashrate": "string",
+    "postResumePower": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "paused state read to resume verification",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "BLOCKED",
+    "resumeSuccessful": true,
+    "minerSubsequentlyMined": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

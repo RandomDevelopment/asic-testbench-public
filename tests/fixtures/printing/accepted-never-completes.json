@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "printing/accepted-never-completes",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "UNKNOWN",
+  "eventOrder": [
+    "report-version-selected",
+    "print-job-submitted",
+    "job-accepted",
+    "processing-poll",
+    "bounded-timeout",
+    "unknown-state",
+    "duplicate-submission-prevented",
+    "final-pause"
+  ],
+  "dataTypes": {
+    "reportVersion": "string",
+    "externalJobId": "string",
+    "printerId": "string",
+    "jobState": "string",
+    "accepted": "boolean",
+    "completed": "boolean",
+    "timeoutOccurred": "boolean",
+    "duplicatePrevented": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "report submission through bounded timeout",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "UNKNOWN",
+    "jobAccepted": true,
+    "jobNeverCompleted": true,
+    "duplicateSubmissionPrevented": true,
+    "timeoutAfterAccept": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers",
+    "print job identifiers"
+  ]
+}

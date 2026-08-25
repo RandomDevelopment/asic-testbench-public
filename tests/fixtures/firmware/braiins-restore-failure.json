@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "firmware/braiins-restore-failure",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "BLOCKED",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "braiins-input",
+    "tool-executed",
+    "failure-output",
+    "unsupported-version",
+    "post-reboot-firmware-mismatch",
+    "blocked-with-evidence",
+    "recovery-evidence"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "firmwareVersion": "string",
+    "buildName": "string",
+    "toolVersion": "string",
+    "failureReason": "string",
+    "unsupportedVersion": "boolean",
+    "postRebootMismatch": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "Braiins restore attempt to blocked failure",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": false,
+    "result": "BLOCKED",
+    "failureReason": "unsupported version or tool failure",
+    "postRebootFirmwareMismatch": true,
+    "recoveryEvidenceSaved": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

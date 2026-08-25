@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "s21/healthy-pass",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "PASS",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "firmware-readback",
+    "pool-applied",
+    "resume",
+    "stabilization-started",
+    "timed-test-started",
+    "mining-samples",
+    "timed-test-completed",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "chipCount": "integer",
+    "boardCount": "integer",
+    "shareCount": "integer",
+    "timestamp": "string",
+    "firmwareVersion": "string",
+    "poolUrl": "string",
+    "workerName": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "startup to 30-minute stabilization to test completion",
+  "vendorCodes": [
+    "2004",
+    "1005"
+  ],
+  "normalizedResults": {
+    "pass": true,
+    "finalHashrate": "average of samples",
+    "finalPower": "average across 30 minutes",
+    "finalTemperature": "maximum observed",
+    "status": "miner stopped after pause"
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

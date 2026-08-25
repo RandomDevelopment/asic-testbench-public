@@ -1,0 +1,77 @@
+# Replay Fixture Documentation
+
+## Adding New Fixtures
+
+1. **Choose the fixture class and category** — Match the fixture to one of the categories defined in the [Replay Fixture Plan](docs/migration/replay-fixture-plan.md). Create the file under `tests/fixtures/<category>/<name>.json`.
+
+2. **Populate the manifest** — Every fixture JSON file must conform to the `manifest.json` schema at the root of `tests/fixtures/`. Required fields:
+   - `schemaVersion`: Always `"1.0.0"`.
+   - `sourceClass`: `"sanitized-capture"` or `"synthetic"`.
+   - `firmwareFamily`: The miner firmware family (e.g., `"S21"`, `"S19j Pro"`).
+   - `name`: The fixture identifier matching the plan (e.g., `"s21/healthy-pass"`).
+   - `sourceHash`: SHA-256 hex digest of the fixture file content for reproducibility.
+   - `redacted`: `true` if derived from a capture that had credentials/identifiers redacted; `false` for purely synthetic fixtures.
+   - `expectedResult`: One of `PASS`, `FAIL`, `BLOCKED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `UNKNOWN`.
+   - `eventOrder`: Ordered list of event names that should occur when the fixture is replayed.
+   - `dataTypes`: Object mapping key field names to their expected JSON Schema types.
+   - `missingVersusFalse`: `true` if the fixture explicitly distinguishes missing vs false values.
+   - `relativeTiming`: Description of relative timing (e.g., `'startup to 30-minute stabilization to test completion'`).
+   - `vendorCodes`: Array of preserved vendor fault/state codes.
+   - `normalizedResults`: Object with expected normalized outcomes after parsing.
+   - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and optional `captureHash`.
+   - `redactionChecklist`: Array of categories that were redacted (credentials, serials, MACs, IPs, pool workers, private firmware URLs, customer data, operational addresses).
+
+3. **Run the validation script** — Before committing, run:
+   ```bash
+   python3 scripts/validate-fixtures.py
+   ```
+   This checks:
+   - All fixture JSON files parse as valid JSON.
+   - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
+   - SHA-256 hashes in `sourceHash` match the actual file hash.
+   - Required fields are present and have the correct types.
+   - `redactionChecklist` covers all required categories.
+   - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`.
+
+4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
+
+5. **Second redaction review** — After the first commit, a second reviewer must confirm that no credential, customer, pool, serial, MAC, private firmware, or operational network value remains in any fixture file. This is a mandatory gate before the PR can be considered ready.
+
+## Reviewing Fixtures
+
+1. **Read the fixture JSON** — Verify all fields are populated and consistent.
+
+2. **Check the redaction checklist** — Confirm every item is checked off:
+   - [ ] credentials
+   - [ ] pool workers
+   - [ ] serial numbers
+   - [ ] MAC addresses
+   - [ ] IP addresses
+   - [ ] private firmware URLs
+   - [ ] customer data
+   - [ ] operational addresses
+
+3. **Verify provenance** — Ensure `provenance.origin` correctly identifies whether the fixture is `"sanitized-capture"` or `"synthetic"`, and that `captureHash` is populated when derived from a capture.
+
+4. **Validate event order and data types** — Confirm `eventOrder` and `dataTypes` match the expected fixture class behavior.
+
+5. **Run the full validation suite** — `python3 scripts/validate-fixtures.py` must pass.
+
+## Manifest Schema
+
+The `manifest.json` at `tests/fixtures/manifest.json` defines the contract for all fixture files. It includes:
+- `schemaVersion`: `"1.0.0"`
+- `sourceClass`: `"sanitized-capture"` or `"synthetic"`
+- `firmwareFamily`: string
+- `fixtures`: array of fixture objects, each requiring `name`, `sourceHash`, `redacted`, and `expectedResult`
+
+Each fixture entry in the manifest validates against the schema embedded in the fixture JSON itself.
+
+## Redaction Review Record
+
+| Review # | Date | Reviewer | Fixtures Verified | Pass? | Notes |
+|----------|------|----------|-------------------|-------|-------|
+| 1 |  |  |  |  | Initial review |
+| 2 |  |  |  |  | Second review (mandatory) |
+
+*Both reviews must pass before the PR is considered ready for merge.*

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "printing/completed",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "COMPLETED",
+  "eventOrder": [
+    "report-version-selected",
+    "print-job-submitted",
+    "job-accepted",
+    "processing",
+    "completion-polled",
+    "job-completed",
+    "manual-confirmation"
+  ],
+  "dataTypes": {
+    "reportVersion": "string",
+    "externalJobId": "string",
+    "printerId": "string",
+    "jobState": "string",
+    "accepted": "boolean",
+    "completed": "boolean",
+    "manualConfirmation": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "report selection through print completion",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": true,
+    "result": "COMPLETED",
+    "printCompletedExactlyOnce": true,
+    "duplicatePrevention": true,
+    "externalJobIdCaptured": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers",
+    "print job identifiers"
+  ]
+}

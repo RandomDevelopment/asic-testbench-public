@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ASIC Testbench Replay Fixture Manifest",
+  "type": "object",
+  "schemaVersion": "1.0.0",
+  "required": ["schemaVersion", "sourceClass", "fixtures"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "enum": ["1.0.0"],
+      "description": "Version of the fixture manifest schema"
+    },
+    "sourceClass": {
+      "type": "string",
+      "enum": ["sanitized-capture", "synthetic"],
+      "description": "Whether fixtures are derived from sanitized captures or are obviously synthetic"
+    },
+    "firmwareFamily": {
+      "type": "string",
+      "description": "Firmware family (e.g., S21, S19j Pro, Braiins OS, stock Bitmain)"
+    },
+    "fixtures": {
+      "type": "array"
+    },
+    "sourceClass": {
+      "type": "string",
+      "enum": ["sanitized-capture", "synthetic"],
+      "description": "Whether fixtures are derived from sanitized captures or are obviously synthetic"
+    },
+    "firmwareFamily": {
+      "type": "string",
+      "description": "Firmware family (e.g., S21, S19j Pro, Braiins OS, stock Bitmain)"
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "sourceHash", "redacted", "expectedResult"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Fixture identifier matching the replay fixture plan"
+          },
+          "sourceHash": {
+            "type": "string",
+            "format": "sha256",
+            "description": "SHA-256 hash of the fixture file for reproducibility verification"
+          },
+          "redacted": {
+            "type": "boolean",
+            "description": "True if derived from a capture that had credentials/identifiers redacted"
+          },
+          "expectedResult": {
+            "type": "string",
+            "enum": ["PASS", "FAIL", "BLOCKED", "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN"],
+            "description": "Expected workflow result from running the fixture"
+          },
+          "eventOrder": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Ordered list of event names that should occur"
+          },
+          "dataTypes": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "Expected data types for key fields (e.g., hashrate: string, count: integer)"
+          },
+          "missingVersusFalse": {
+            "type": "boolean",
+            "description": "True if the fixture explicitly distinguishes missing vs false values"
+          },
+          "relativeTiming": {
+            "type": "string",
+            "description": "Description of relative timing (e.g., startup to stabilization, pause to verification)"
+          },
+          "vendorCodes": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Vendor fault/state codes preserved from the original"
+          },
+          "normalizedResults": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "Expected normalized outcomes after parsing"
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "origin": {
+                "type": "string",
+                "description": "Source reference (e.g., private-archive-20260822, synthetic)"
+              },
+              "captureHash": {
+                "type": "string",
+                "format": "sha256",
+                "description": "Hash of the original capture if derived from one"
+              }
+            },
+            "required": ["origin"]
+          },
+          "redactionChecklist": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "List of categories that were redacted (credentials, serials, MACs, etc.)"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

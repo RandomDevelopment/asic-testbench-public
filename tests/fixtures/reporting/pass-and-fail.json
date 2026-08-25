@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "reporting/pass-and-fail",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "PASS",
+  "eventOrder": [
+    "run-started",
+    "stabilization-started",
+    "timed-test-sampling",
+    "samples-collected",
+    "stabilization-completed",
+    "report-generation",
+    "report-rendered",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "chipCount": "integer",
+    "boardCount": "integer",
+    "shareCount": "integer",
+    "profileVersion": "string",
+    "testDuration": "string",
+    "result": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "stabilized test run to deterministic report",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": true,
+    "result": "PASS",
+    "averageHashrate": "mean of samples",
+    "finalPower": "average across run",
+    "maximumTemperature": "peak observed",
+    "reportDeterministic": true
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers"
+  ]
+}

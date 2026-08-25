@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "firmware/braiins-to-stock-success",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "PASS",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "exact-braiins-input",
+    "pinned-tool-metadata",
+    "tool-executed",
+    "output-recorded",
+    "reboot-observed",
+    "rediscovery",
+    "identity-match",
+    "stock-firmware-readback",
+    "final-verification"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "firmwareVersion": "string",
+    "buildName": "string",
+    "toolVersion": "string",
+    "inputRecord": "object",
+    "outputRecord": "object",
+    "identityMatch": "boolean",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "exact-target Braiins through verified stock restoration",
+  "vendorCodes": [],
+  "normalizedResults": {
+    "pass": true,
+    "restorationSuccessful": true,
+    "firmwareVerified": true,
+    "identityConfirmed": true,
+    "toolUsed": "Braiins Toolbox"
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}

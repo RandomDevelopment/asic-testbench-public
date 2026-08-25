@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "s21/failed-asic-chain",
+  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "redacted": false,
+  "expectedResult": "FAIL",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "startup-telemetry",
+    "chain-detection",
+    "chain-failure-detected",
+    "vendor-code-1005",
+    "immediate-fail",
+    "report-evidence"
+  ],
+  "dataTypes": {
+    "hashrate": "string",
+    "power": "string",
+    "temperature": "integer",
+    "chainCount": "integer",
+    "failedChain": "integer",
+    "vendorMessage": "string",
+    "chainCode": "string",
+    "timestamp": "string"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "startup detection of failed ASIC chain",
+  "vendorCodes": [
+    "1005"
+  ],
+  "normalizedResults": {
+    "pass": false,
+    "failureReason": "ASIC chain detection failure",
+    "failedChain": 1,
+    "reportedChainCount": 2,
+    "expectedChainCount": 3
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ]
+}
