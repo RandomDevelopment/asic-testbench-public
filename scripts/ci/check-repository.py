@@ -1,36 +1,13 @@
 #!/usr/bin/env python3
-"""
-Repository contract validator for ASIC Testbench planning-stage repository.
-
-Validates required planning documents, manifests, and CI contract without
-contacting hardware, network, or inventing application behavior.
-"""
-
 import json
 import sys
-import os
 from pathlib import Path
-from typing import List, Tuple
 
-
-REQUIRED_DOCS = [
-    "README.md",
-    "MANIFESTO.md",
-    "FEATURES.md",
-    "ROADMAP.md",
-    "PROJECT_SPEC.md",
-    "THIRD_PARTY.md",
-]
-
-REQUIRED_CI_FILES = [
-    "scripts/ci/plan.json",
-    "scripts/ci/plan.schema.json",
-    "scripts/ci/run.sh",
-    "compose.ci.yaml",
-    "Dockerfile.ci",
-]
-
-DOCS_DIR_FILES = [
+ROOT = Path(__file__).resolve().parents[2]
+PIN = "d0398a831126594bd305a2cce39f1ce99841a84d"
+CHECKOUT = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+REQUIRED = [
+    "README.md", "MANIFESTO.md", "FEATURES.md", "ROADMAP.md", "PROJECT_SPEC.md", "THIRD_PARTY.md",
     "docs/operations/current-workflow.md",
     "docs/architecture/configuration-profiles.md",
     "docs/architecture/migration-decisions.md",
@@ -38,232 +15,77 @@ DOCS_DIR_FILES = [
     "docs/migration/replay-fixture-plan.md",
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
+    "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
+    "compose.ci.yaml", ".dockerignore",
+    "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]
 
+errors = []
+for rel in REQUIRED:
+    if not (ROOT / rel).is_file():
+        errors.append(f"missing required file: {rel}")
 
-def check_file_exists(path: Path) -> Tuple[bool, str]:
-    if path.exists() and path.is_file():
-        return True, ""
-    return False, f"missing: {path}"
+try:
+    plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
+    expected_task = {"id": "repository-contract", "groups": ["fast", "full"], "shards": 1, "estimated_minutes_per_shard": 2}
+    if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
+        errors.append("plan must use schema v1 and the five-minute scheduling objective")
+    if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
+        errors.append("plan shard target must be between one and four minutes")
+    if plan.get("tasks") != [expected_task]:
+        errors.append("planning-stage plan must contain only repository-contract 1/1")
+except (OSError, json.JSONDecodeError) as exc:
+    errors.append(f"invalid plan.json: {exc}")
 
+try:
+    schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
+    if schema.get("additionalProperties") is not False:
+        errors.append("plan schema must reject additional properties")
+    if schema.get("properties", {}).get("target_wall_clock_minutes") != {"const": 5}:
+        errors.append("plan schema must require five-minute wall clock")
+except (OSError, json.JSONDecodeError) as exc:
+    errors.append(f"invalid plan.schema.json: {exc}")
 
-def validate_plan_json(plan_path: Path, schema_path: Path) -> Tuple[bool, List[str]]:
-    errors = []
-    try:
-        plan = json.loads(plan_path.read_text())
-    except json.JSONDecodeError as e:
-        return False, [f"plan.json invalid JSON: {e}"]
+dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
+if not dockerignore or dockerignore[0].strip() != "*":
+    errors.append(".dockerignore must deny the build context by default")
+for required in ["!scripts/ci/**", "!docs/**", "!.github/workflows/ci-fleet-experimental.yml"]:
+    if required not in dockerignore:
+        errors.append(f".dockerignore missing: {required}")
 
-    try:
-        schema = json.loads(schema_path.read_text())
-    except json.JSONDecodeError as e:
-        return False, [f"plan.schema.json invalid JSON: {e}"]
+workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
+for required in [
+    "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
+    f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
+    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}", "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
+]:
+    if required not in workflow:
+        errors.append(f"workflow missing: {required}")
+for forbidden in ["nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel", "pull_request:", "push:", "docker-ci"]:
+    if forbidden in workflow:
+        errors.append(f"workflow contains forbidden text: {forbidden}")
 
-    # Basic schema validation (without jsonschema dep)
-    required_keys = ["schema_version", "target_wall_clock_minutes", "max_job_minutes", "shard_target_minutes", "tasks"]
-    for key in required_keys:
-        if key not in plan:
-            errors.append(f"plan.json missing required key: {key}")
+compose = (ROOT / "compose.ci.yaml").read_text().lower()
+for forbidden in ["ports:", "container_name:", "network_mode: host", "postgres", "database:", "secrets:", "external:"]:
+    if forbidden in compose:
+        errors.append(f"compose contains forbidden text: {forbidden}")
 
-    if "tasks" in plan:
-        if not isinstance(plan["tasks"], list) or len(plan["tasks"]) == 0:
-            errors.append("plan.json tasks must be non-empty array")
-        else:
-            for i, task in enumerate(plan["tasks"]):
-                for req in ["id", "groups", "shards", "estimated_minutes_per_shard"]:
-                    if req not in task:
-                        errors.append(f"task[{i}] missing required key: {req}")
-                if "groups" in task:
-                    for g in task["groups"]:
-                        if g not in ("fast", "full"):
-                            errors.append(f"task[{i}] invalid group: {g} (must be fast or full)")
-                if "shards" in task and task["shards"] < 1:
-                    errors.append(f"task[{i}] shards must be >= 1")
-                if "estimated_minutes_per_shard" in task and task["estimated_minutes_per_shard"] < 1:
-                    errors.append(f"task[{i}] estimated_minutes_per_shard must be >= 1")
+Dockerfile = (ROOT / "Dockerfile.ci").read_text()
+for required in ["@sha256:", "COPY .dockerignore /workspace/.dockerignore", "COPY docs /workspace/docs", "COPY .github/workflows/ci-fleet-experimental.yml", "USER 65534:65534"]:
+    if required not in Dockerfile:
+        errors.append(f"Dockerfile missing: {required}")
 
-    # Validate totals
-    if "tasks" in plan:
-        total_shards = sum(t.get("shards", 0) for t in plan["tasks"])
-        max_minutes = max((t.get("estimated_minutes_per_shard", 0) for t in plan["tasks"]), default=0)
-        if "max_job_minutes" in plan and plan["max_job_minutes"] < max_minutes:
-            errors.append(f"max_job_minutes ({plan['max_job_minutes']}) < max task estimate ({max_minutes})")
+runner = (ROOT / "scripts/ci/run.sh").read_text()
+for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT INT TERM", "down --remove-orphans --volumes", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
+    if required not in runner:
+        errors.append(f"run.sh missing: {required}")
+for forbidden in ["docker system prune", "container_name", "network_mode: host"]:
+    if forbidden in runner:
+        errors.append(f"run.sh contains forbidden text: {forbidden}")
 
-    return len(errors) == 0, errors
-
-
-def validate_compose_ci(compose_path: Path) -> Tuple[bool, List[str]]:
-    errors = []
-    content = compose_path.read_text()
-
-    # Check no database service
-    if "database:" in content or "postgres" in content.lower():
-        errors.append("compose.ci.yaml must not contain database/postgres service")
-
-    # Check no host ports
-    if "ports:" in content:
-        errors.append("compose.ci.yaml must not expose host ports")
-
-    # Check no secrets
-    if "secrets:" in content:
-        errors.append("compose.ci.yaml must not declare secrets")
-
-    # Check no external dependencies
-    if "external:" in content:
-        errors.append("compose.ci.yaml must not use external networks/volumes")
-
-    # Must have test service
-    if "test:" not in content and "service:" not in content:
-        errors.append("compose.ci.yaml must define a test service")
-
-    return len(errors) == 0, errors
-
-
-def validate_dockerfile(dockerfile_path: Path) -> Tuple[bool, List[str]]:
-    errors = []
-    content = dockerfile_path.read_text()
-
-    # Must use pinned digest
-    if "@sha256:" not in content:
-        errors.append("Dockerfile.ci must use pinned image digest (@sha256:)")
-
-    # Must not run operational scripts
-    banned_patterns = ["pyasic", "miner", "powerShell", "PowerShell", "network", "discovery", "fetch_miner"]
-    for pattern in banned_patterns:
-        if pattern.lower() in content.lower():
-            errors.append(f"Dockerfile.ci must not reference operational script pattern: {pattern}")
-
-    return len(errors) == 0, errors
-
-
-def validate_run_sh(run_sh_path: Path) -> Tuple[bool, List[str]]:
-    errors = []
-    content = run_sh_path.read_text()
-
-    # Must support fast, full, and direct task --shard
-    if "fast" not in content:
-        errors.append("run.sh must handle 'fast' mode")
-    if "full" not in content:
-        errors.append("run.sh must handle 'full' mode")
-    if "--shard" not in content:
-        errors.append("run.sh must accept --shard INDEX/TOTAL")
-
-    # Must validate shard totals against plan
-    if "shard_total" not in content and "shard_total" not in content:
-        errors.append("run.sh must validate shard index against total")
-
-    # Must derive unique compose project name
-    if "COMPOSE_PROJECT_NAME" not in content:
-        errors.append("run.sh must set COMPOSE_PROJECT_NAME")
-
-    # Must register cleanup before creating resources
-    if "trap" not in content:
-        errors.append("run.sh must register scoped cleanup with trap")
-
-    # Must not use fixed ports/container names/host network/global prune
-    banned = ["--port", "container_name:", "network_mode: host", "docker system prune", "docker container prune -a"]
-    for pattern in banned:
-        if pattern in content:
-            errors.append(f"run.sh must not use banned pattern: {pattern}")
-
-    return len(errors) == 0, errors
-
-
-def validate_plan_schema(schema_path: Path) -> Tuple[bool, List[str]]:
-    errors = []
-    try:
-        schema = json.loads(schema_path.read_text())
-    except json.JSONDecodeError as e:
-        return False, [f"plan.schema.json invalid JSON: {e}"]
-
-    # Check it's a valid JSON Schema draft 2020-12
-    if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
-        errors.append("plan.schema.json must declare draft 2020-12 schema")
-
-    return len(errors) == 0, errors
-
-
-def main() -> int:
-    repo_root = Path(__file__).parent.parent.parent
-    os.chdir(repo_root)
-
-    all_errors = []
-
-    # Check required docs
-    print("Checking required planning documents...")
-    for doc in REQUIRED_DOCS:
-        ok, err = check_file_exists(repo_root / doc)
-        if not ok:
-            all_errors.append(err)
-        else:
-            print(f"  OK: {doc}")
-
-    # Check docs dir files
-    for doc in DOCS_DIR_FILES:
-        ok, err = check_file_exists(repo_root / doc)
-        if not ok:
-            all_errors.append(err)
-        else:
-            print(f"  OK: {doc}")
-
-    # Check CI files
-    print("Checking CI contract files...")
-    for cf in REQUIRED_CI_FILES:
-        ok, err = check_file_exists(repo_root / cf)
-        if not ok:
-            all_errors.append(err)
-        else:
-            print(f"  OK: {cf}")
-
-    # Validate plan.json against schema
-    print("Validating plan.json against schema...")
-    ok, errs = validate_plan_json(repo_root / "scripts/ci/plan.json", repo_root / "scripts/ci/plan.schema.json")
-    if not ok:
-        all_errors.extend(errs)
-    else:
-        print("  OK: plan.json validates against schema")
-
-    # Validate plan.schema.json
-    print("Validating plan.schema.json...")
-    ok, errs = validate_plan_schema(repo_root / "scripts/ci/plan.schema.json")
-    if not ok:
-        all_errors.extend(errs)
-    else:
-        print("  OK: plan.schema.json valid")
-
-    # Validate compose.ci.yaml
-    print("Validating compose.ci.yaml...")
-    ok, errs = validate_compose_ci(repo_root / "compose.ci.yaml")
-    if not ok:
-        all_errors.extend(errs)
-    else:
-        print("  OK: compose.ci.yaml valid")
-
-    # Validate Dockerfile.ci
-    print("Validating Dockerfile.ci...")
-    ok, errs = validate_dockerfile(repo_root / "Dockerfile.ci")
-    if not ok:
-        all_errors.extend(errs)
-    else:
-        print("  OK: Dockerfile.ci valid")
-
-    # Validate run.sh
-    print("Validating scripts/ci/run.sh...")
-    ok, errs = validate_run_sh(repo_root / "scripts/ci/run.sh")
-    if not ok:
-        all_errors.extend(errs)
-    else:
-        print("  OK: run.sh valid")
-
-    if all_errors:
-        print("\nVALIDATION FAILED:")
-        for err in all_errors:
-            print(f"  - {err}")
-        return 1
-
-    print("\nAll validations passed.")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+if errors:
+    print("Repository contract validation failed:", file=sys.stderr)
+    for error in errors:
+        print(f"- {error}", file=sys.stderr)
+    raise SystemExit(1)
+print("repository-contract: all validations passed")

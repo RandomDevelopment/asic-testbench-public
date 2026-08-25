@@ -1,42 +1,42 @@
-name: ci-fleet-experimental
+name: CI Fleet Experimental
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   plan:
-    name: Plan
-    runs-on: [self-hosted, linux, x64, docker-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Generate plan
-        id: plan
-        uses: nickfost/ci-fleet-plan-action@d0398a831126594bd305a2cce39f1ce99841a84d
+      - name: Check out project
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
-          plan-file: scripts/ci/plan.json
-      - name: Upload plan
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          persist-credentials: false
+      - id: plan
+        name: Validate and expand project task plan
+        uses: RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d
         with:
-          name: ci-fleet-plan
-          path: ${{ steps.plan.outputs.plan-file }}
+          group: full
 
-  repository-contract:
-    name: Repository Contract (shard 1/1)
+  test:
     needs: plan
-    runs-on: [self-hosted, linux, x64, docker-ci]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: [self-hosted, linux, x64, ci-fleet-experimental]
     timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Download plan
-        uses: actions/download-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Check out project
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
-          name: ci-fleet-plan
-      - name: Run repository-contract shard
-        run: |
-          scripts/ci/run.sh repository-contract --shard 1/1
+          persist-credentials: false
+      - name: Run isolated task shard
+        run: >-
+          ./scripts/ci/run.sh
+          "${{ matrix.task }}"
+          --shard "${{ matrix.shard }}/${{ matrix.shards }}"

@@ -2,18 +2,17 @@ FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a
 
 WORKDIR /workspace
 
+COPY .dockerignore /workspace/.dockerignore
 COPY scripts/ci/check-repository.py /workspace/scripts/ci/check-repository.py
 COPY scripts/ci/plan.json /workspace/scripts/ci/plan.json
 COPY scripts/ci/plan.schema.json /workspace/scripts/ci/plan.schema.json
 COPY scripts/ci/run.sh /workspace/scripts/ci/run.sh
 COPY compose.ci.yaml /workspace/compose.ci.yaml
-COPY README.md /workspace/README.md
-COPY MANIFESTO.md /workspace/MANIFESTO.md
-COPY FEATURES.md /workspace/FEATURES.md
-COPY ROADMAP.md /workspace/ROADMAP.md
-COPY PROJECT_SPEC.md /workspace/PROJECT_SPEC.md
-COPY THIRD_PARTY.md /workspace/THIRD_PARTY.md
+COPY .github/workflows/ci-fleet-experimental.yml /workspace/.github/workflows/ci-fleet-experimental.yml
+COPY README.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
+COPY docs /workspace/docs
 
-RUN chmod +x /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-repository.py
+RUN chmod 0555 /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-repository.py
 
+USER 65534:65534
 ENTRYPOINT ["/workspace/scripts/ci/check-repository.py"]

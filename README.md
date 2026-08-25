@@ -76,30 +76,23 @@ ASIC Testbench's original source code is released under [The Unlicense](UNLICENS
 
 ## CI Contract (Planning Stage)
 
-This repository is in planning stage: no Laravel application, composer.json, database, or tests exist yet. The CI contract validates only repository documents and the CI configuration itself.
+The repository does not yet contain the planned Laravel application, database, or application test suite. Its initial ci-fleet contract therefore validates only the planning documents and the contract files themselves. It does not contact miners or execute archived operational scripts.
 
 ### Local execution
 
 ```bash
-# Fast mode (runs repository-contract task)
 ./scripts/ci/run.sh fast
-
-# Full mode (same single task at planning stage)
 ./scripts/ci/run.sh full
-
-# Direct shard execution
 ./scripts/ci/run.sh repository-contract --shard 1/1
 ```
 
-All modes run the `repository-contract` task defined in `scripts/ci/plan.json` (1 shard, ~2 minutes). Requires Docker and the `docker-ci` self-hosted runner label.
+All three commands run the same project-owned validation image. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `ci-fleet-experimental`. Do not dispatch it until that pool is declared and authorized in `rd-delivery-config`.
 
 ### Rollback
 
-To remove the CI contract and return to the previous state:
+Before cutover, rollback is removal of the additive contract files while leaving all pre-existing repository behavior unchanged:
 
 ```bash
-git rm -r scripts/ci/plan.json scripts/ci/plan.schema.json scripts/ci/check-repository.py scripts/ci/run.sh Dockerfile.ci compose.ci.yaml .github/workflows/ci-fleet-experimental.yml
+git rm .dockerignore scripts/ci/plan.json scripts/ci/plan.schema.json scripts/ci/check-repository.py scripts/ci/test-contract.py scripts/ci/run.sh Dockerfile.ci compose.ci.yaml .github/workflows/ci-fleet-experimental.yml
 git commit -m "chore: remove ci-fleet consumer contract"
 ```
-
-This restores the repository to its state before the contract was added; no application behavior changes.

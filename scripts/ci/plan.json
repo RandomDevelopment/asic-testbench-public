@@ -1,8 +1,8 @@
 {
   "$schema": "./plan.schema.json",
   "schema_version": 1,
-  "target_wall_clock_minutes": 2,
-  "max_job_minutes": 2,
+  "target_wall_clock_minutes": 5,
+  "max_job_minutes": 5,
   "shard_target_minutes": 2,
   "tasks": [
     {
