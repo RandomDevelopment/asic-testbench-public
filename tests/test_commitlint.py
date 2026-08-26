@@ -442,6 +442,14 @@ def test_blank_line_before_breaking_footer():
         "breaking footer after space-hash footer"
     )
 
+    # An unseparated ordinary footer does not legitimize the block: body text
+    # directly above the footer block is still an error (Codex P2)
+    assert_invalid_commit(
+        "feat: change API\n\nBody text\nRefs: #12\nBREAKING CHANGE: incompatible\n",
+        "footer block without separator from body",
+        "blank line before the BREAKING CHANGE footer"
+    )
+
     # Properly separated breaking footer still passes
     assert_valid_commit(
         "feat: change API\n\nBody text\n\nBREAKING CHANGE: incompatible\n",

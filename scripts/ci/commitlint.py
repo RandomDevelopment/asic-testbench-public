@@ -152,16 +152,24 @@ def validate_commit_message(message: str) -> list[str]:
     # Both footer separator forms count as footers: "token: value" and the
     # alternate "token <space>#value" (Conventional Commits 1.0.0).
     ALT_FOOTER_PATTERN = re.compile(r"^[A-Za-z0-9-]+ #.+$")
+
+    def is_footer_line(text):
+        stripped = text.strip()
+        if BREAKING_CHANGE_PATTERN.match(stripped) or \
+                BREAKING_CHANGE_EMPTY_PATTERN.match(stripped):
+            return True
+        return bool(
+            FOOTER_PATTERN.match(stripped) or ALT_FOOTER_PATTERN.match(stripped)
+        )
+
     for i in range(2, len(lines)):
         if lines[i].startswith("BREAKING CHANGE:") and lines[i - 1].strip() != "":
-            prev = lines[i - 1].strip()
-            is_prev_footer = (
-                FOOTER_PATTERN.match(prev) or ALT_FOOTER_PATTERN.match(prev)
-            ) and not (
-                BREAKING_CHANGE_PATTERN.match(prev)
-                or BREAKING_CHANGE_EMPTY_PATTERN.match(prev)
-            )
-            if not is_prev_footer:
+            # Walk back to the beginning of the contiguous footer block; the
+            # blank-line separator is required before the block as a whole.
+            j = i - 1
+            while j >= 2 and lines[j].strip() != "" and is_footer_line(lines[j]):
+                j -= 1
+            if not (j == 1 and lines[1].strip() == ""):
                 errors.append(
                     "Commit message must have a blank line before the "
                     "BREAKING CHANGE footer"
