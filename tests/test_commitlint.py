@@ -307,12 +307,71 @@ def test_cli_usage():
     print("  PASS: CLI usage errors")
 
 
+def test_unicode_digit_rejection():
+    """Test that Unicode digits are rejected in SemVer tags."""
+    print("\n=== Unicode Digit Rejection Tests ===")
+    
+    # Unicode digits should be rejected
+    assert_invalid_version("1٠.0.0", "Unicode digit \\u0660 in major", "Invalid version tag")
+    assert_invalid_version("1.0.0٠", "Unicode digit in patch", "Invalid version tag")
+    assert_invalid_version("1.0.0-alpha٠", "Unicode digit in prerelease", "Invalid version tag")
+    
+    # ASCII digits should still work
+    assert_valid_version("1.0.0", "basic version")
+    assert_valid_version("1.0.0-alpha.1", "prerelease with ASCII digits")
+    assert_valid_version("1.0.0+build.1", "build metadata with ASCII digits")
+
+
+def test_single_space_after_colon():
+    """Test that exactly one space is required after header colon."""
+    print("\n=== Single Space After Colon Tests ===")
+    
+    # Single space should work
+    assert_valid_commit("feat: add new feature\n", "feat with single space")
+    assert_valid_pr_title("feat: add new feature", "PR title with single space")
+    
+    # Tab after colon should be rejected
+    assert_invalid_commit("feat:\tadd feature\n", "tab after colon", "Invalid commit header")
+    assert_invalid_pr_title("feat\tadd feature", "tab after colon in PR title", "Invalid PR title")
+    
+    # Double space after colon should be rejected
+    assert_invalid_commit("feat:  add feature\n", "double space after colon", "Invalid commit header")
+    assert_invalid_pr_title("feat:  add feature", "double space after colon in PR title", "Invalid PR title")
+
+
+def test_no_strip_before_header():
+    """Test that leading blank lines are not stripped before header selection."""
+    print("\n=== No Strip Before Header Tests ===")
+    
+    # Commit with leading blank lines should fail
+    assert_invalid_commit(
+        "\n\nfeat: add new feature\n",
+        "commit with leading blank lines",
+        "Commit message must not start with blank lines"
+    )
+    
+    # Commit with trailing newlines should still work
+    assert_valid_commit(
+        "feat: add new feature\n\n\n",
+        "feat with trailing newlines"
+    )
+    
+    # Commit with blank lines in body should work
+    assert_valid_commit(
+        "feat: add new feature\n\nBREAKING CHANGE: this changes the API\n",
+        "feat with BREAKING CHANGE footer"
+    )
+
+
 def main():
     try:
         test_commit_messages()
         test_pr_titles()
         test_version_tags()
         test_cli_usage()
+        test_unicode_digit_rejection()
+        test_single_space_after_colon()
+        test_no_strip_before_header()
         print("\n=== ALL TESTS PASSED ===")
         return 0
     except AssertionError as e:
