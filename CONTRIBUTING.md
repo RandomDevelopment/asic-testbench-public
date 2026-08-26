@@ -138,7 +138,10 @@ The workflow is a guardrail that fails loudly for malformed tags; enforcing the
 naming policy at creation time additionally requires a repository ruleset with
 tag name patterns (a repository settings change outside CI's reach). Tags on
 historical commits that predate this workflow may also skip CI entirely, since
-GitHub evaluates tag-push workflows from the tagged revision.
+GitHub evaluates tag-push workflows from the tagged revision. Finally, GitHub
+does not create push events when more than three tags are pushed at once, so
+batch pushes such as `git push --tags` may bypass validation for some tags;
+release automation should validate tags explicitly before pushing them.
 
 ### Deprecation Policy
 
