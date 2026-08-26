@@ -130,6 +130,16 @@ MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]
 3. The tag triggers the version validation workflow
 4. Releases are immutable; any change requires a new version
 
+### Tag Validation Scope and Limits
+
+CI validates tag *format*, not tag *creation*: by the time the workflow runs,
+GitHub has already created the ref, so a failed check cannot delete the tag.
+The workflow is a guardrail that fails loudly for malformed tags; enforcing the
+naming policy at creation time additionally requires a repository ruleset with
+tag name patterns (a repository settings change outside CI's reach). Tags on
+historical commits that predate this workflow may also skip CI entirely, since
+GitHub evaluates tag-push workflows from the tagged revision.
+
 ### Deprecation Policy
 
 - Deprecated APIs are marked in documentation and code
