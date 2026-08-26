@@ -1,0 +1,77 @@
+name: Conventional Commits & SemVer Enforcement
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-commits:
+    name: Validate commit messages and PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for commit validation
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate PR title
+        run: |
+          python3 scripts/ci/commitlint.py --pr-title "${{ github.event.pull_request.title }}"
+
+      - name: Get commit range
+        id: commit-range
+        run: |
+          # For pull requests, we need to validate commits in the PR that aren't on base
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          echo "base=$BASE" >> $GITHUB_OUTPUT
+          echo "head=$HEAD" >> $GITHUB_OUTPUT
+          echo "Validating commits from $BASE to $HEAD"
+          git log --oneline $BASE..$HEAD || true
+
+      - name: Validate each commit message
+        run: |
+          BASE="${{ steps.commit-range.outputs.base }}"
+          HEAD="${{ steps.commit-range.outputs.head }}"
+          # Skip merge commits and validate each commit
+          for commit in $(git log --format="%H" --no-merges $BASE..$HEAD); do
+            msg=$(git log --format="%B" -1 $commit)
+            echo "Validating commit $commit"
+            echo "$msg" | python3 scripts/ci/commitlint.py || {
+              echo "::error::Commit $commit failed validation"
+              exit 1
+            }
+          done
+          echo "All commits valid"
+
+  validate-version-tags:
+    name: Validate version tags
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate version tag
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          echo "Validating version tag: $TAG"
+          python3 scripts/ci/commitlint.py --version-tag "$TAG"

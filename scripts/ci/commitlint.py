@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""
+Conventional Commits 1.0.0 and Semantic Versioning 2.0.0 validator.
+
+Validates:
+- Commit messages follow Conventional Commits 1.0.0 specification
+- Version tags follow Semantic Versioning 2.0.0 specification
+- PR titles follow Conventional Commits format
+
+Public API contract for this repository:
+- CLI: `python3 scripts/ci/commitlint.py <commit-message-file>`
+- CLI: `python3 scripts/ci/commitlint.py --pr-title "<title>"`
+- CLI: `python3 scripts/ci/commitlint.py --version-tag "<tag>"`
+- Exit codes: 0 = valid, 1 = invalid, 2 = usage error
+
+Configuration:
+- Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test
+- Scopes: optional, lowercase alphanumeric with hyphens
+- Breaking changes: '!' after type/scope or 'BREAKING CHANGE:' in body/footer
+- Version tags: optional 'v' prefix, valid SemVer 2.0.0
+"""
+
+import re
+import sys
+from pathlib import Path
+from typing import Optional
+
+
+# Conventional Commits 1.0.0 allowed types (per spec + common extensions)
+ALLOWED_TYPES = frozenset({
+    "build", "chore", "ci", "docs", "feat", "fix", "perf",
+    "refactor", "revert", "style", "test"
+})
+
+# Regex for Conventional Commits header: <type>[optional scope][!]: <description>
+# Type: lowercase, scope: lowercase alphanumeric + hyphens (in parentheses)
+# Optional ! for breaking change
+# Description: any non-empty string not starting with whitespace
+# Spec requires exactly one space after colon
+HEADER_PATTERN = re.compile(
+    r"^("                    # Start of type group
+    r"(?P<type>[a-z][a-z0-9]*)"  # type: lowercase, starts with letter
+    r"(?:\((?P<scope>[a-z0-9][a-z0-9-]*)\))?"  # optional (scope)
+    r"(?P<breaking>!)?)"     # optional !
+    r":\s"                   # colon + exactly one space
+    r"(?P<description>\S.*)$"  # description: first char non-whitespace, then anything
+)
+
+# Body/footer: free-form text, but BREAKING CHANGE: must be followed by description
+BREAKING_CHANGE_PATTERN = re.compile(
+    r"^BREAKING CHANGE:\s+.+$",
+    re.MULTILINE
+)
+
+# Also match BREAKING CHANGE: at end of line (no description)
+BREAKING_CHANGE_EMPTY_PATTERN = re.compile(
+    r"^BREAKING CHANGE:\s*$",
+    re.MULTILINE
+)
+
+# Footer pattern: token: value (token is alphanumeric + hyphens, case-insensitive)
+FOOTER_PATTERN = re.compile(
+    r"^(?P<token>[A-Za-z0-9-]+):\s+(?P<value>.+)$",
+    re.MULTILINE
+)
+
+
+# Semantic Versioning 2.0.0 regex (from semver.org)
+# Optional 'v' prefix, then major.minor.patch[-prerelease][+build]
+SEMVER_PATTERN = re.compile(
+    r"^v?(?P<major>0|[1-9]\d*)\."
+    r"(?P<minor>0|[1-9]\d*)\."
+    r"(?P<patch>0|[1-9]\d*)"
+    r"(?:-(?P<prerelease>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+(?P<build>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
+)
+
+
+class ValidationError(Exception):
+    """Raised when validation fails with a descriptive message."""
+    pass
+
+
+def validate_commit_message(message: str) -> list[str]:
+    """
+    Validate a full commit message against Conventional Commits 1.0.0.
+    Returns list of error messages (empty if valid).
+    """
+    errors = []
+    lines = message.strip().splitlines()
+
+    if not lines:
+        errors.append("Commit message is empty")
+        return errors
+
+    # Validate header (first line)
+    header = lines[0].rstrip()
+    header_match = HEADER_PATTERN.match(header)
+    if not header_match:
+        errors.append(
+            f"Invalid commit header: '{header}'. "
+            f"Expected format: <type>[<scope>][!]: <description>"
+        )
+    else:
+        commit_type = header_match.group("type")
+        if commit_type not in ALLOWED_TYPES:
+            errors.append(
+                f"Invalid commit type: '{commit_type}'. "
+                f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}"
+            )
+
+        scope = header_match.group("scope")
+        if scope and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", scope):
+            errors.append(
+                f"Invalid scope: '{scope}'. "
+                f"Scope must be lowercase alphanumeric with hyphens, starting with alphanumeric"
+            )
+
+        description = header_match.group("description")
+        if not description or description.startswith(" "):
+            errors.append("Commit description must not be empty or start with whitespace")
+
+        if header_match.group("breaking"):
+            # Header has ! - breaking change indicated
+            pass
+
+    # Validate body/footer for BREAKING CHANGE and footers
+    body_footer = "\n".join(lines[1:]) if len(lines) > 1 else ""
+
+    # Check for BREAKING CHANGE in body/footer
+    has_breaking_footer = bool(BREAKING_CHANGE_PATTERN.search(body_footer))
+
+    # Validate footers (token: value format)
+    # Skip the BREAKING CHANGE line when checking footers
+    footer_lines = [
+        line for line in lines[1:]
+        if not BREAKING_CHANGE_PATTERN.match(line)
+    ]
+    for line in footer_lines:
+        line = line.strip()
+        if not line:
+            continue
+        if not FOOTER_PATTERN.match(line):
+            # Allow any non-empty line that doesn't match footer format
+            # but is not BREAKING CHANGE - this is lenient for body text
+            pass
+
+    # Check for BREAKING CHANGE without description
+    if BREAKING_CHANGE_EMPTY_PATTERN.search(body_footer):
+        errors.append("BREAKING CHANGE: must be followed by a description")
+
+    return errors
+
+
+def validate_pr_title(title: str) -> list[str]:
+    """
+    Validate a PR title against Conventional Commits format.
+    PR title must be a valid conventional commit header (single line).
+    """
+    errors = []
+    title = title.strip()
+
+    if not title:
+        errors.append("PR title is empty")
+        return errors
+
+    # PR title must be a single line
+    if "\n" in title:
+        errors.append("PR title must be a single line")
+        return errors
+
+    header_match = HEADER_PATTERN.match(title)
+    if not header_match:
+        errors.append(
+            f"Invalid PR title: '{title}'. "
+            f"Expected format: <type>[<scope>][!]: <description>"
+        )
+    else:
+        commit_type = header_match.group("type")
+        if commit_type not in ALLOWED_TYPES:
+            errors.append(
+                f"Invalid commit type in PR title: '{commit_type}'. "
+                f"Allowed: {', '.join(sorted(ALLOWED_TYPES))}"
+            )
+
+        scope = header_match.group("scope")
+        if scope and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", scope):
+            errors.append(
+                f"Invalid scope in PR title: '{scope}'. "
+                f"Scope must be lowercase alphanumeric with hyphens, starting with alphanumeric"
+            )
+
+        description = header_match.group("description")
+        if not description or description.startswith(" "):
+            errors.append("PR title description must not be empty or start with whitespace")
+
+    return errors
+
+
+def validate_version_tag(tag: str) -> list[str]:
+    """
+    Validate a version tag against Semantic Versioning 2.0.0.
+    Returns list of error messages (empty if valid).
+    """
+    errors = []
+    tag = tag.strip()
+
+    if not tag:
+        errors.append("Version tag is empty")
+        return errors
+
+    match = SEMVER_PATTERN.match(tag)
+    if not match:
+        errors.append(
+            f"Invalid version tag: '{tag}'. "
+            f"Expected SemVer 2.0.0 format: v?MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]"
+        )
+        return errors
+
+    # Additional semantic checks
+    major = int(match.group("major"))
+    minor = int(match.group("minor"))
+    patch = int(match.group("patch"))
+
+    # Leading zeros not allowed in numeric identifiers (already enforced by regex)
+    # But check for any weird edge cases
+    if major == 0 and minor == 0 and patch == 0:
+        errors.append("Version 0.0.0 is not a valid release version (use 0.1.0 for initial development)")
+
+    prerelease = match.group("prerelease")
+    if prerelease:
+        # Check each prerelease identifier
+        for ident in prerelease.split("."):
+            if re.fullmatch(r"\d+", ident):
+                # Numeric identifier - no leading zeros allowed (regex enforces this)
+                if len(ident) > 1 and ident.startswith("0"):
+                    errors.append(f"Prerelease numeric identifier must not have leading zeros: '{ident}'")
+            elif not re.fullmatch(r"[0-9a-zA-Z-]+", ident):
+                errors.append(f"Prerelease identifier contains invalid characters: '{ident}'")
+
+    build = match.group("build")
+    if build:
+        for ident in build.split("."):
+            if not re.fullmatch(r"[0-9a-zA-Z-]+", ident):
+                errors.append(f"Build metadata identifier contains invalid characters: '{ident}'")
+
+    return errors
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage:", file=sys.stderr)
+        print("  python3 scripts/ci/commitlint.py <commit-message-file>", file=sys.stderr)
+        print("  python3 scripts/ci/commitlint.py --pr-title \"<title>\"", file=sys.stderr)
+        print("  python3 scripts/ci/commitlint.py --version-tag \"<tag>\"", file=sys.stderr)
+        sys.exit(2)
+
+    if sys.argv[1] == "--pr-title":
+        if len(sys.argv) != 3:
+            print("Usage: python3 scripts/ci/commitlint.py --pr-title \"<title>\"", file=sys.stderr)
+            sys.exit(2)
+        title = sys.argv[2]
+        errors = validate_pr_title(title)
+        if errors:
+            for err in errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            sys.exit(1)
+        print("PR title is valid")
+        sys.exit(0)
+
+    if sys.argv[1] == "--version-tag":
+        if len(sys.argv) != 3:
+            print("Usage: python3 scripts/ci/commitlint.py --version-tag \"<tag>\"", file=sys.stderr)
+            sys.exit(2)
+        tag = sys.argv[2]
+        errors = validate_version_tag(tag)
+        if errors:
+            for err in errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            sys.exit(1)
+        print(f"Version tag '{tag}' is valid")
+        sys.exit(0)
+
+    # Default: validate commit message from file
+    commit_file = Path(sys.argv[1])
+    if not commit_file.is_file():
+        print(f"Error: File not found: {commit_file}", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        message = commit_file.read_text(encoding="utf-8")
+    except OSError as e:
+        print(f"Error reading commit message file: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    errors = validate_commit_message(message)
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.exit(1)
+
+    print("Commit message is valid")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""
+Tests for commitlint.py - Conventional Commits + SemVer validator.
+Uses only Python standard library.
+"""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "commitlint.py"
+
+
+def run_commitlint(args: list[str], input_text: str | None = None) -> tuple[int, str, str]:
+    """Run commitlint.py with given args, return (exit_code, stdout, stderr)."""
+    import tempfile
+    cmd = [sys.executable, str(SCRIPT)] + args
+    if input_text is not None:
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:
+            f.write(input_text)
+            temp_path = f.name
+        try:
+            cmd_with_file = [sys.executable, str(SCRIPT), temp_path]
+            result = subprocess.run(cmd_with_file, capture_output=True)
+        finally:
+            Path(temp_path).unlink(missing_ok=True)
+    else:
+        result = subprocess.run(cmd, capture_output=True)
+    return result.returncode, result.stdout.decode().strip(), result.stderr.decode().strip()
+
+
+def assert_valid_commit(msg: str, desc: str):
+    """Assert a commit message is valid."""
+    code, out, err = run_commitlint([], input_text=msg)
+    if code != 0:
+        raise AssertionError(f"{desc}: expected valid, got exit {code}: {err}\nMessage:\n{msg}")
+    print(f"  PASS: {desc}")
+
+
+def assert_invalid_commit(msg: str, desc: str, expected_error_substr: str | None = None):
+    """Assert a commit message is invalid."""
+    code, out, err = run_commitlint([], input_text=msg)
+    if code == 0:
+        raise AssertionError(f"{desc}: expected invalid, got valid\nMessage:\n{msg}")
+    if expected_error_substr and expected_error_substr not in err:
+        raise AssertionError(f"{desc}: expected error containing '{expected_error_substr}', got: {err}")
+    print(f"  PASS: {desc} (correctly rejected)")
+
+
+def assert_valid_pr_title(title: str, desc: str):
+    """Assert a PR title is valid."""
+    code, out, err = run_commitlint(["--pr-title", title])
+    if code != 0:
+        raise AssertionError(f"{desc}: expected valid, got exit {code}: {err}")
+    print(f"  PASS: {desc}")
+
+
+def assert_invalid_pr_title(title: str, desc: str, expected_error_substr: str | None = None):
+    """Assert a PR title is invalid."""
+    code, out, err = run_commitlint(["--pr-title", title])
+    if code == 0:
+        raise AssertionError(f"{desc}: expected invalid, got valid")
+    if expected_error_substr and expected_error_substr not in err:
+        raise AssertionError(f"{desc}: expected error containing '{expected_error_substr}', got: {err}")
+    print(f"  PASS: {desc} (correctly rejected)")
+
+
+def assert_valid_version(tag: str, desc: str):
+    """Assert a version tag is valid."""
+    code, out, err = run_commitlint(["--version-tag", tag])
+    if code != 0:
+        raise AssertionError(f"{desc}: expected valid, got exit {code}: {err}")
+    print(f"  PASS: {desc}")
+
+
+def assert_invalid_version(tag: str, desc: str, expected_error_substr: str | None = None):
+    """Assert a version tag is invalid."""
+    code, out, err = run_commitlint(["--version-tag", tag])
+    if code == 0:
+        raise AssertionError(f"{desc}: expected invalid, got valid")
+    if expected_error_substr and expected_error_substr not in err:
+        raise AssertionError(f"{desc}: expected error containing '{expected_error_substr}', got: {err}")
+    print(f"  PASS: {desc} (correctly rejected)")
+
+
+def test_commit_messages():
+    """Test conventional commit message validation."""
+    print("\n=== Commit Message Tests ===")
+
+    # Valid: basic feat
+    assert_valid_commit(
+        "feat: add new feature\n",
+        "basic feat"
+    )
+
+    # Valid: fix
+    assert_valid_commit(
+        "fix: resolve bug in parser\n",
+        "basic fix"
+    )
+
+    # Valid: with scope
+    assert_valid_commit(
+        "feat(parser): add new feature\n",
+        "feat with scope"
+    )
+    assert_valid_commit(
+        "fix(ci): resolve workflow issue\n",
+        "fix with scope"
+    )
+
+    # Valid: breaking change via !
+    assert_valid_commit(
+        "feat!: breaking change introduced\n",
+        "breaking change via !"
+    )
+    assert_valid_commit(
+        "feat(api)!: breaking change in API\n",
+        "breaking change with scope via !"
+    )
+
+    # Valid: breaking change via footer
+    assert_valid_commit(
+        "feat: add new feature\n\nBREAKING CHANGE: this changes the API\n",
+        "breaking change via BREAKING CHANGE footer"
+    )
+
+    # Valid: with body
+    assert_valid_commit(
+        "feat: add new feature\n\nThis is a longer description\nthat spans multiple lines\nand explains the change\n",
+        "feat with body"
+    )
+
+    # Valid: with footer
+    assert_valid_commit(
+        "feat: add new feature\n\nCloses: #123\nRefs: #456\n",
+        "feat with footers"
+    )
+
+    # Valid: all allowed types
+    for t in ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"]:
+        assert_valid_commit(
+            f"{t}: example commit\n",
+            f"valid type: {t}"
+        )
+
+    # Valid: scope with hyphens
+    assert_valid_commit(
+        "feat(my-scope): something\n",
+        "scope with hyphens"
+    )
+
+    # Invalid: empty
+    assert_invalid_commit(
+        "",
+        "empty message",
+        "empty"
+    )
+
+    # Invalid: missing colon
+    assert_invalid_commit(
+        "feat add feature\n",
+        "missing colon",
+        "Invalid commit header"
+    )
+
+    # Invalid: missing type
+    assert_invalid_commit(
+        ": add feature\n",
+        "missing type",
+        "Invalid commit header"
+    )
+
+    # Invalid: invalid type
+    assert_invalid_commit(
+        "feature: add feature\n",
+        "invalid type 'feature'",
+        "Invalid commit type"
+    )
+
+    # Invalid: uppercase type
+    assert_invalid_commit(
+        "FEAT: add feature\n",
+        "uppercase type",
+        "Invalid commit header"
+    )
+
+    # Invalid: empty description
+    assert_invalid_commit(
+        "feat:\n",
+        "empty description",
+        "Invalid commit header"
+    )
+
+    # Invalid: description starts with space
+    assert_invalid_commit(
+        "feat:  add feature\n",
+        "description starts with space",
+        "Invalid commit header"
+    )
+
+    # Invalid: scope with uppercase
+    assert_invalid_commit(
+        "feat(MyScope): add feature\n",
+        "uppercase scope",
+        "Invalid commit header"
+    )
+
+    # Invalid: scope with underscore
+    assert_invalid_commit(
+        "feat(my_scope): add feature\n",
+        "underscore in scope",
+        "Invalid commit header"
+    )
+
+    # Invalid: scope starting with hyphen
+    assert_invalid_commit(
+        "feat(-scope): add feature\n",
+        "scope starting with hyphen",
+        "Invalid commit header"
+    )
+
+    # Invalid: BREAKING CHANGE without description
+    assert_invalid_commit(
+        "feat: add feature\n\nBREAKING CHANGE:\n",
+        "BREAKING CHANGE without description",
+        "must be followed by a description"
+    )
+
+
+def test_pr_titles():
+    """Test PR title validation."""
+    print("\n=== PR Title Tests ===")
+
+    assert_valid_pr_title("feat: add new feature", "valid PR title")
+    assert_valid_pr_title("fix(ci): resolve workflow issue", "valid PR title with scope")
+    assert_valid_pr_title("feat!: breaking change", "valid PR title with breaking !")
+
+    assert_invalid_pr_title("", "empty PR title", "empty")
+    assert_invalid_pr_title("feat: add\n\nbody", "multi-line PR title", "single line")
+    assert_invalid_pr_title("feature: add feature", "invalid type in PR title", "Invalid commit type")
+    assert_invalid_pr_title("feat:", "empty description in PR title", "Invalid PR title")
+
+
+def test_version_tags():
+    """Test SemVer version tag validation."""
+    print("\n=== Version Tag Tests ===")
+
+    # Valid versions
+    assert_valid_version("1.0.0", "basic version")
+    assert_valid_version("v1.0.0", "version with v prefix")
+    assert_valid_version("0.1.0", "initial development version")
+    assert_valid_version("10.20.30", "large numbers")
+    assert_valid_version("1.0.0-alpha", "prerelease")
+    assert_valid_version("1.0.0-alpha.1", "prerelease with numeric")
+    assert_valid_version("1.0.0-alpha.beta", "prerelease with multiple identifiers")
+    assert_valid_version("1.0.0-rc.1", "rc prerelease")
+    assert_valid_version("1.0.0+build", "build metadata")
+    assert_valid_version("1.0.0+build.1", "build metadata with dot")
+    assert_valid_version("1.0.0-alpha+build", "prerelease and build")
+    assert_valid_version("v1.0.0-alpha.1+build.2", "full version with v prefix")
+
+    # Invalid versions
+    assert_invalid_version("", "empty version", "empty")
+    assert_invalid_version("1.0", "incomplete version", "Invalid version tag")
+    assert_invalid_version("1.0.0.0", "too many parts", "Invalid version tag")
+    assert_invalid_version("v1.0", "incomplete with v", "Invalid version tag")
+    assert_invalid_version("1.0.0-", "trailing hyphen", "Invalid version tag")
+    assert_invalid_version("1.0.0+", "trailing plus", "Invalid version tag")
+    assert_invalid_version("01.0.0", "leading zero in major", "Invalid version tag")
+    assert_invalid_version("1.01.0", "leading zero in minor", "Invalid version tag")
+    assert_invalid_version("1.0.01", "leading zero in patch", "Invalid version tag")
+    assert_invalid_version("1.0.0-01", "leading zero in prerelease numeric", "Invalid version tag")
+    assert_invalid_version("1.0.0-alpha!", "invalid char in prerelease", "Invalid version tag")
+    assert_invalid_version("1.0.0+build!", "invalid char in build", "Invalid version tag")
+    assert_invalid_version("1.0.0-alpha..beta", "double dot in prerelease", "Invalid version tag")
+    assert_invalid_version("1.0.0+build..1", "double dot in build", "Invalid version tag")
+
+
+def test_cli_usage():
+    """Test CLI usage errors."""
+    print("\n=== CLI Usage Tests ===")
+
+    # No args
+    code, out, err = run_commitlint([])
+    assert code == 2, f"Expected exit 2 for no args, got {code}"
+
+    # Unknown flag
+    code, out, err = run_commitlint(["--unknown"])
+    assert code == 2, f"Expected exit 2 for unknown flag, got {code}"
+
+    # --pr-title without value
+    code, out, err = run_commitlint(["--pr-title"])
+    assert code == 2, f"Expected exit 2 for missing pr-title value, got {code}"
+
+    # --version-tag without value
+    code, out, err = run_commitlint(["--version-tag"])
+    assert code == 2, f"Expected exit 2 for missing version-tag value, got {code}"
+
+    # Nonexistent file
+    code, out, err = run_commitlint(["/nonexistent/file"])
+    assert code == 2, f"Expected exit 2 for nonexistent file, got {code}"
+
+    print("  PASS: CLI usage errors")
+
+
+def main():
+    try:
+        test_commit_messages()
+        test_pr_titles()
+        test_version_tags()
+        test_cli_usage()
+        print("\n=== ALL TESTS PASSED ===")
+        return 0
+    except AssertionError as e:
+        print(f"\n=== TEST FAILED ===\n{e}")
+        return 1
+    except Exception as e:
+        print(f"\n=== TEST ERROR ===\n{e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
