@@ -3,6 +3,10 @@ name: Conventional Commits & SemVer Enforcement
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
+  push:
+    tags:
+      - "v*"
+      - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
   contents: read
@@ -12,6 +16,7 @@ jobs:
     name: Validate commit messages and PR title
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    if: github.event_name == 'pull_request'
     steps:
       - name: Check out project
         uses: actions/checkout@v4
@@ -25,8 +30,10 @@ jobs:
           python-version: "3.12"
 
       - name: Validate PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          python3 scripts/ci/commitlint.py --pr-title "${{ github.event.pull_request.title }}"
+          python3 scripts/ci/commitlint.py --pr-title "$PR_TITLE"
 
       - name: Get commit range
         id: commit-range

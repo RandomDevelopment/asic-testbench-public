@@ -252,6 +252,7 @@ def test_version_tags():
     assert_valid_version("1.0.0", "basic version")
     assert_valid_version("v1.0.0", "version with v prefix")
     assert_valid_version("0.1.0", "initial development version")
+    assert_valid_version("0.0.0", "zero version (SemVer 2.0.0 allows)")
     assert_valid_version("10.20.30", "large numbers")
     assert_valid_version("1.0.0-alpha", "prerelease")
     assert_valid_version("1.0.0-alpha.1", "prerelease with numeric")

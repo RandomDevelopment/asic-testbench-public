@@ -225,8 +225,7 @@ def validate_version_tag(tag: str) -> list[str]:
 
     # Leading zeros not allowed in numeric identifiers (already enforced by regex)
     # But check for any weird edge cases
-    if major == 0 and minor == 0 and patch == 0:
-        errors.append("Version 0.0.0 is not a valid release version (use 0.1.0 for initial development)")
+    # Note: 0.0.0 is valid per SemVer 2.0.0 (initial development version)
 
     prerelease = match.group("prerelease")
     if prerelease:
