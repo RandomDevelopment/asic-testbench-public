@@ -12,6 +12,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # SHA-256 of scripts/ci/commitlint.py as introduced by the PR that adds
+  # this workflow. Used only for the one-time bootstrap below: before this
+  # PR merges, the base revision has no trusted validator copy, so the
+  # fallback taken from the PR tree must be verified against this pinned
+  # digest. After merge, every future PR validates against its own trusted
+  # base revision and this digest is never consulted.
+  BOOTSTRAP_VALIDATOR_SHA256: "72d00881f70022c4d68f372a74ea732b709b7387041c4c632730a65bc8014bbe"
+
 jobs:
   validate-commits:
     name: Validate commit messages and PR title
@@ -41,9 +50,15 @@ jobs:
             git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
           else
             # Bootstrap only: the validator does not exist on base yet (this
-            # PR introduced it), so no trusted copy exists. After this PR
-            # merges, every future PR validates against the base revision.
+            # PR introduced it), so no trusted copy exists. Verify the copy
+            # from the PR tree against the pinned digest so an edited
+            # validator cannot weaken enforcement; after this PR merges,
+            # every future PR validates against the base revision.
             cp scripts/ci/commitlint.py /tmp/commitlint.py
+            echo "$BOOTSTRAP_VALIDATOR_SHA256  /tmp/commitlint.py" | sha256sum --check --status || {
+              echo "::error::Bootstrap validator failed integrity check; refusing to run an untrusted copy"
+              exit 1
+            }
           fi
           python3 /tmp/commitlint.py --pr-title "$PR_TITLE"
 
@@ -68,6 +83,10 @@ jobs:
             git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
           else
             cp scripts/ci/commitlint.py /tmp/commitlint.py
+            echo "$BOOTSTRAP_VALIDATOR_SHA256  /tmp/commitlint.py" | sha256sum --check --status || {
+              echo "::error::Bootstrap validator failed integrity check; refusing to run an untrusted copy"
+              exit 1
+            }
           fi
           # Skip merge commits and validate each commit
           for commit in $(git log --format="%H" --no-merges $BASE..$HEAD); do
