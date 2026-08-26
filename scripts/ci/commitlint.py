@@ -173,7 +173,12 @@ def validate_pr_title(title: str) -> list[str]:
     PR title must be a valid conventional commit header (single line).
     """
     errors = []
-    title = title.strip()
+
+    # Reject leading/trailing whitespace before any normalization: the title
+    # as supplied must already be clean.
+    if title != title.strip():
+        errors.append("PR title must not have leading or trailing whitespace")
+        return errors
 
     if not title:
         errors.append("PR title is empty")

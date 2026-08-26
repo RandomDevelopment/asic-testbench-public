@@ -341,6 +341,11 @@ def test_single_space_after_colon():
     assert_invalid_commit("feat:  add feature\n", "double space after colon", "Invalid commit header")
     assert_invalid_pr_title("feat:  add feature", "double space after colon in PR title", "Invalid PR title")
 
+    # Leading/trailing whitespace must be rejected without normalization
+    assert_invalid_pr_title("\nfeat: add parser", "leading newline in PR title", "whitespace")
+    assert_invalid_pr_title("feat: add parser ", "trailing space in PR title", "whitespace")
+    assert_invalid_pr_title(" feat: add parser", "leading space in PR title", "whitespace")
+
 
 def test_no_strip_before_header():
     """Test that leading blank lines are not stripped before header selection."""
