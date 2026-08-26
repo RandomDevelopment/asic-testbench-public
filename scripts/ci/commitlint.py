@@ -131,6 +131,14 @@ def validate_commit_message(message: str) -> list[str]:
             # Header has ! - breaking change indicated
             pass
 
+    # Conventional Commits 1.0.0: the body begins after exactly one blank line
+    # following the header. A nonempty line immediately after the header is a
+    # missing separator.
+    if len(lines) > 1 and lines[1].strip() != "":
+        errors.append(
+            "Commit message must have a blank line between header and body"
+        )
+
     # Validate body/footer for BREAKING CHANGE and footers
     body_footer = "\n".join(lines[1:]) if len(lines) > 1 else ""
 

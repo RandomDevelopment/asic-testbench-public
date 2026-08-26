@@ -5,8 +5,9 @@ on:
     types: [opened, edited, reopened, synchronize]
   push:
     tags:
-      - "v*"
-      - "[0-9]*.[0-9]*.[0-9]*"
+      # Trigger on all tags so malformed version-like tags (e.g. "1.2",
+      # "V1.2.3") are validated and rejected by commitlint.py.
+      - "**"
 
 permissions:
   contents: read

@@ -278,6 +278,9 @@ def test_version_tags():
     assert_invalid_version("1.0.0+build!", "invalid char in build", "Invalid version tag")
     assert_invalid_version("1.0.0-alpha..beta", "double dot in prerelease", "Invalid version tag")
     assert_invalid_version("1.0.0+build..1", "double dot in build", "Invalid version tag")
+    # Version-like tags that don't match the old trigger globs must still be rejected
+    assert_invalid_version("1.2", "two-part version", "Invalid version tag")
+    assert_invalid_version("V1.2.3", "uppercase V prefix", "Invalid version tag")
 
 
 def test_cli_usage():
@@ -363,6 +366,37 @@ def test_no_strip_before_header():
     )
 
 
+def test_blank_line_between_header_and_body():
+    """Regression: Codex P2 finding - missing blank line before body must fail."""
+    print("\n=== Blank Line Between Header and Body Tests ===")
+
+    # Body directly after header without blank line should fail
+    assert_invalid_commit(
+        "feat: add new feature\nbody without separator\n",
+        "missing blank line before body",
+        "Commit message must have a blank line between header and body"
+    )
+
+    # Footer directly after header without blank line should also fail
+    assert_invalid_commit(
+        "fix: correct parser\nRefs: #12\n",
+        "footer immediately after header",
+        "Commit message must have a blank line between header and body"
+    )
+
+    # Properly separated body should pass
+    assert_valid_commit(
+        "feat: add new feature\n\nBody paragraph explaining the change.\n",
+        "blank line separated body"
+    )
+
+    # Properly separated footer block should pass
+    assert_valid_commit(
+        "feat: add new feature\n\nBREAKING CHANGE: API changed.\nRefs: #12\n",
+        "blank line separated footers"
+    )
+
+
 def main():
     try:
         test_commit_messages()
@@ -372,6 +406,7 @@ def main():
         test_unicode_digit_rejection()
         test_single_space_after_colon()
         test_no_strip_before_header()
+        test_blank_line_between_header_and_body()
         print("\n=== ALL TESTS PASSED ===")
         return 0
     except AssertionError as e:
