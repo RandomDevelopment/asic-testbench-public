@@ -430,6 +430,13 @@ def test_blank_line_before_breaking_footer():
         "blank line before the BREAKING CHANGE footer"
     )
 
+    # Consecutive footers form one block: BREAKING CHANGE may follow another
+    # footer without an extra blank line (Codex P2)
+    assert_valid_commit(
+        "feat: change API\n\nRefs: #12\nBREAKING CHANGE: incompatible\n",
+        "breaking footer after another footer"
+    )
+
     # Properly separated breaking footer still passes
     assert_valid_commit(
         "feat: change API\n\nBody text\n\nBREAKING CHANGE: incompatible\n",

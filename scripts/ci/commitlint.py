@@ -147,12 +147,20 @@ def validate_commit_message(message: str) -> list[str]:
 
     # Footers must begin after a blank line separating them from the body:
     # a BREAKING CHANGE footer directly below nonempty body text is a missing
-    # separator (Conventional Commits 1.0.0).
+    # separator (Conventional Commits 1.0.0). A preceding footer line is part
+    # of the same contiguous footer block and does not need its own separator.
     for i in range(2, len(lines)):
         if lines[i].startswith("BREAKING CHANGE:") and lines[i - 1].strip() != "":
-            errors.append(
-                "Commit message must have a blank line before the BREAKING CHANGE footer"
+            prev = lines[i - 1].strip()
+            is_prev_footer = bool(FOOTER_PATTERN.match(prev)) and not (
+                BREAKING_CHANGE_PATTERN.match(prev)
+                or BREAKING_CHANGE_EMPTY_PATTERN.match(prev)
             )
+            if not is_prev_footer:
+                errors.append(
+                    "Commit message must have a blank line before the "
+                    "BREAKING CHANGE footer"
+                )
             break
 
     # Validate footers (token: value format)
