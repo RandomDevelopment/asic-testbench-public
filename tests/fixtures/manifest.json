@@ -254,7 +254,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "87098885c7a06d6ce5cdaf9ffbae44c6c8ff1d6a010993d789b35449af5141c9",
+      "sourceHash": "05a0de1711265d5fdeb17c7a32409a57dc5bc27f8ceaac86fe75bf4a1900b27d",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -290,7 +290,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "cb1c68e2d4462e0ed57a2ec9df1e3a174880791b923dfd1c37b0123f6895ee6a",
+      "sourceHash": "dee6c77b1b8d562a1f783a259bce7c532de936b39093aef66ba6ad3f4cb643b6",
       "redacted": false,
       "expectedResult": "PASS"
     }

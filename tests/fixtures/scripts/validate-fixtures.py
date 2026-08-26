@@ -79,6 +79,9 @@ VALID_RESULTS = (
 )
 VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
 
+# Relative replay timestamps: +<non-negative integer>s
+RELATIVE_TIMESTAMP_RE = re.compile(r"\+(\d+)s")
+
 
 def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
     """Every fixture must carry concrete replayable input events so parser and
@@ -116,10 +119,28 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
             )
             continue
         ts = payload.get("timestamp")
-        if not isinstance(ts, str) or not ts.startswith("+"):
-            errors.append(f"{rel_path}: event '{name}' timestamp must be relative (+s)")
+        if not isinstance(ts, str) or not RELATIVE_TIMESTAMP_RE.fullmatch(ts):
+            errors.append(
+                f"{rel_path}: event '{name}' timestamp must be relative (+s), got {ts!r}"
+            )
         if "source" not in payload:
             errors.append(f"{rel_path}: event '{name}' payload must declare its evidence 'source'")
+
+    # Timestamp-scheduled replay engines must preserve eventOrder, so the
+    # relative timestamps must parse and be non-decreasing in event order.
+    stamps = []
+    for event in events:
+        m = RELATIVE_TIMESTAMP_RE.fullmatch((event.get("payload") or {}).get("timestamp") or "")
+        if not m:
+            continue  # syntax errors already reported above
+        stamps.append(int(m.group(1)))
+    for i in range(1, len(stamps)):
+        if stamps[i] < stamps[i - 1]:
+            errors.append(
+                f"{rel_path}: replay timestamps are not monotonic (nondecreasing "
+                f"required so timestamp scheduling preserves eventOrder): {stamps}"
+            )
+            break
 
     # Cross-check: any dataTypes keys used by payloads should exist in dataTypes.
     data_types = fixture.get("dataTypes") or {}
@@ -220,17 +241,35 @@ def validate_inventory(manifest: dict) -> list:
     """Compare the manifest's fixtureInventory with the fixtures actually on
     disk (names and canonical sourceHash values), bidirectionally."""
     errors = []
+    inventory_entries = [
+        entry for entry in (manifest.get("fixtureInventory") or [])
+        if isinstance(entry, dict)
+    ]
+    # Detect duplicate names before collapsing to maps: one map entry
+    # overwriting another would silently hide a copied fixture.
+    seen_manifest = set()
+    for entry in inventory_entries:
+        name = entry.get("name", "")
+        if name in seen_manifest:
+            errors.append(f"manifest inventory contains duplicate fixture name: {name}")
+        seen_manifest.add(name)
     inventory = {
         entry.get("name", ""): entry.get("sourceHash")
-        for entry in (manifest.get("fixtureInventory") or [])
-        if isinstance(entry, dict)
+        for entry in inventory_entries
     }
     on_disk = {}
+    seen_disk = set()
     for path in discover_fixture_files():
         parsed, err = validate_json_parses(path)
         if err or not isinstance(parsed, dict):
             continue
         name = parsed.get("name") or ""
+        if name in seen_disk:
+            errors.append(
+                f"duplicate fixture name on disk: {name} ({path.name}); "
+                "each fixture must have a unique internal name"
+            )
+        seen_disk.add(name)
         on_disk[name] = canonical_source_hash(parsed)
 
     for name in sorted(set(on_disk) - set(inventory)):

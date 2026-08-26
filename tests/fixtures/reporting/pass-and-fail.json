@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "87098885c7a06d6ce5cdaf9ffbae44c6c8ff1d6a010993d789b35449af5141c9",
+  "sourceHash": "05a0de1711265d5fdeb17c7a32409a57dc5bc27f8ceaac86fe75bf4a1900b27d",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -43,7 +43,10 @@
     "temperature": "integer",
     "testDuration": "string",
     "timestamp": "string",
-    "verified": "boolean"
+    "verified": "boolean",
+    "normalizedFaults": "array",
+    "rawEvidenceRefs": "array",
+    "expectedReport": "object"
   },
   "missingVersusFalse": true,
   "relativeTiming": "stabilized test run to deterministic report",
@@ -329,7 +332,47 @@
           "renderedFromFrozenInputs": true,
           "result": "PASS",
           "source": "synthetic-renderer",
-          "timestamp": "+1871s"
+          "timestamp": "+1871s",
+          "runId": "run-synthetic-201",
+          "profileVersion": "profile-synthetic-1",
+          "shareCount": 240,
+          "normalizedFaults": [],
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-201/samples-collected.json",
+            "evidence/run-synthetic-201/stopped-state-verified.json"
+          ],
+          "expectedReport": {
+            "text": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-201",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Boards: 3",
+              "Chips: 324",
+              "Average hashrate: mean of samples (synthetic)",
+              "Final power: average across run (synthetic)",
+              "Maximum temperature: peak observed (synthetic)",
+              "Shares accepted: 240",
+              "Stopped state verified: yes"
+            ],
+            "pdf": {
+              "title": "ASIC Testbench Report run-synthetic-201",
+              "pages": 1,
+              "embeddedSummary": [
+                "ASIC Testbench Report",
+                "Run: run-synthetic-201",
+                "Profile: profile-synthetic-1",
+                "Result: PASS",
+                "Boards: 3",
+                "Chips: 324",
+                "Average hashrate: mean of samples (synthetic)",
+                "Final power: average across run (synthetic)",
+                "Maximum temperature: peak observed (synthetic)",
+                "Shares accepted: 240",
+                "Stopped state verified: yes"
+              ]
+            }
+          }
         }
       },
       {

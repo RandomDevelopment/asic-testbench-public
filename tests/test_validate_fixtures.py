@@ -161,6 +161,124 @@ class TestManifestInventory(unittest.TestCase):
         )
  
  
+class TestReportOracle(unittest.TestCase):
+    def test_report_rendered_carries_expected_report_contents(self):
+        """The reporting/pass-and-fail oracle must contain deterministic
+        expected report contents (text/PDF), normalized faults, and raw
+        evidence references, so a renderer dropping fields or producing
+        wrong content cannot satisfy the fixture."""
+        fixture = json.loads((FIXTURES_DIR / "reporting" / "pass-and-fail.json").read_text())
+        events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
+        rendered = events["report-rendered"]["payload"]
+        expected = rendered.get("expectedReport")
+        self.assertIsInstance(expected, dict, "report-rendered lacks expectedReport")
+        text_lines = expected.get("text")
+        self.assertIsInstance(text_lines, list)
+        self.assertTrue(text_lines, "expectedReport.text is empty")
+        self.assertTrue(all(isinstance(line, str) and line for line in text_lines))
+        pdf = expected.get("pdf")
+        self.assertIsInstance(pdf, dict, "expectedReport.pdf missing")
+        self.assertIn("title", pdf)
+        # Normalized faults and raw-evidence references must be present.
+        self.assertIsInstance(rendered.get("normalizedFaults"), list)
+        refs = rendered.get("rawEvidenceRefs")
+        self.assertIsInstance(refs, list)
+        self.assertTrue(refs, "rawEvidenceRefs is empty")
+        # The oracle must pin identity fields so content can be compared.
+        self.assertEqual(rendered.get("runId"), "run-synthetic-201")
+        self.assertEqual(rendered.get("profileVersion"), "profile-synthetic-1")
+        self.assertEqual(rendered.get("shareCount"), 240)
+        # Every new payload key must still be declared in dataTypes.
+        for key in ("expectedReport", "normalizedFaults", "rawEvidenceRefs"):
+            self.assertIn(key, fixture["dataTypes"])
+
+
+class TestMiningSampleTelemetry(unittest.TestCase):
+    def test_mining_samples_carry_board_chip_and_fan_data(self):
+        """The s21/healthy-pass time series must include per-sample board,
+        chip, and fan observations as required by the replay fixture plan,
+        so telemetry parsing regressions are replayable."""
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
+        samples = events["mining-samples"]["payload"]["samples"]
+        self.assertGreater(len(samples), 0)
+        total_chips = 0
+        for sample in samples:
+            boards = sample.get("boards")
+            self.assertIsInstance(
+                boards, list, f"sample {sample['t']} lacks per-board observations"
+            )
+            self.assertEqual(len(boards), 3, f"sample {sample['t']} must cover 3 boards")
+            for board in boards:
+                self.assertIsInstance(board.get("boardId"), int)
+                self.assertIsInstance(board.get("chipCount"), int)
+                self.assertGreater(board["chipCount"], 0)
+                fans = board.get("fanRpm")
+                self.assertIsInstance(fans, list, f"board lacks fan observations: {board}")
+                self.assertTrue(all(isinstance(rpm, int) and rpm > 0 for rpm in fans))
+                total_chips += board["chipCount"]
+        # Per-sample chip counts must agree with the recorded aggregate.
+        self.assertEqual(total_chips / len(samples), events["mining-samples"]["payload"]["chipCount"])
+
+
+class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
+    def _tmp_validator(self, tmp_fixtures):
+        spec = importlib.util.spec_from_file_location("vf_tmp_case", VALIDATOR_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.FIXTURES_DIR = tmp_fixtures
+        module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+        return module
+
+    def _copy_corpus(self, tmp):
+        tmp_fixtures = Path(tmp) / "fixtures"
+        shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+        return tmp_fixtures
+
+    def test_validator_rejects_duplicate_fixture_names(self):
+        """A fixture copied into another category keeps its internal name;
+        the inventory must flag the collision instead of silently
+        overwriting one map entry."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            shutil.copy(tmp_fixtures / "s21" / "dead-chip.json",
+                        tmp_fixtures / "control" / "dead-chip-copy.json")
+            module = self._tmp_validator(tmp_fixtures)
+            errors, checked = module.validate_corpus()
+            joined = " ".join(errors)
+            self.assertTrue(any("duplicate" in e.lower() for e in errors),
+                            f"no duplicate-name error raised: {joined}")
+            self.assertEqual(checked, 19)
+
+    def test_validator_enforces_timestamp_syntax_and_order(self):
+        """The standalone validator must reject malformed (+not-a-time) and
+        out-of-order timestamps, not only the unit-test assertion."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = next(tmp_fixtures.rglob("already-paused.json"))
+            fixture = json.loads(victim.read_text())
+            fixture["replayInputs"]["events"][1]["payload"]["timestamp"] = "+not-a-time"
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(any("timestamp" in e for e in errors),
+                            f"malformed timestamp not rejected: {errors}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = next(tmp_fixtures.rglob("resume-remains-paused.json"))
+            fixture = json.loads(victim.read_text())
+            stamps = ["+10s", "+5s"]
+            for event, stamp in zip(fixture["replayInputs"]["events"][:2], stamps):
+                event["payload"]["timestamp"] = stamp
+                event["payload"]["source"] = event["payload"].get("source", "x")
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(any("monotonic" in e.lower() or "nondecreasing" in e.lower() for e in errors),
+                            f"out-of-order timestamps not rejected: {errors}")
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
