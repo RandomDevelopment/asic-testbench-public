@@ -47,7 +47,7 @@ jobs:
           for commit in $(git log --format="%H" --no-merges $BASE..$HEAD); do
             msg=$(git log --format="%B" -1 $commit)
             echo "Validating commit $commit"
-            echo "$msg" | python3 scripts/ci/commitlint.py || {
+            echo "$msg" | python3 scripts/ci/commitlint.py - || {
               echo "::error::Commit $commit failed validation"
               exit 1
             }

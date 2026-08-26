@@ -249,11 +249,14 @@ def validate_version_tag(tag: str) -> list[str]:
 
 
 def main():
+    import sys
+    
     if len(sys.argv) < 2:
         print("Usage:", file=sys.stderr)
         print("  python3 scripts/ci/commitlint.py <commit-message-file>", file=sys.stderr)
         print("  python3 scripts/ci/commitlint.py --pr-title \"<title>\"", file=sys.stderr)
         print("  python3 scripts/ci/commitlint.py --version-tag \"<tag>\"", file=sys.stderr)
+        print("  echo \"<message>\" | python3 scripts/ci/commitlint.py -", file=sys.stderr)
         sys.exit(2)
 
     if sys.argv[1] == "--pr-title":
@@ -282,17 +285,20 @@ def main():
         print(f"Version tag '{tag}' is valid")
         sys.exit(0)
 
-    # Default: validate commit message from file
-    commit_file = Path(sys.argv[1])
-    if not commit_file.is_file():
-        print(f"Error: File not found: {commit_file}", file=sys.stderr)
-        sys.exit(2)
+    # Read commit message from file or stdin
+    if sys.argv[1] == "-":
+        message = sys.stdin.read()
+    else:
+        commit_file = Path(sys.argv[1])
+        if not commit_file.is_file():
+            print(f"Error: File not found: {commit_file}", file=sys.stderr)
+            sys.exit(2)
 
-    try:
-        message = commit_file.read_text(encoding="utf-8")
-    except OSError as e:
-        print(f"Error reading commit message file: {e}", file=sys.stderr)
-        sys.exit(2)
+        try:
+            message = commit_file.read_text(encoding="utf-8")
+        except OSError as e:
+            print(f"Error reading commit message file: {e}", file=sys.stderr)
+            sys.exit(2)
 
     errors = validate_commit_message(message)
     if errors:
