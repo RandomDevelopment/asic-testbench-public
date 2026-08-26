@@ -36,7 +36,15 @@ jobs:
         run: |
           # Run the validator from the trusted base revision, not the merge
           # tree, so a PR cannot edit the validator to bypass its own checks.
-          git show "${{ github.event.pull_request.base.sha }}:scripts/ci/commitlint.py" > /tmp/commitlint.py
+          BASE="${{ github.event.pull_request.base.sha }}"
+          if git cat-file -e "${BASE}:scripts/ci/commitlint.py" 2>/dev/null; then
+            git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
+          else
+            # Bootstrap only: the validator does not exist on base yet (this
+            # PR introduced it), so no trusted copy exists. After this PR
+            # merges, every future PR validates against the base revision.
+            cp scripts/ci/commitlint.py /tmp/commitlint.py
+          fi
           python3 /tmp/commitlint.py --pr-title "$PR_TITLE"
 
       - name: Get commit range
@@ -56,7 +64,11 @@ jobs:
           HEAD="${{ steps.commit-range.outputs.head }}"
           # Run the validator from the trusted base revision, not the merge
           # tree, so a PR cannot edit the validator to bypass its own checks.
-          git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
+          if git cat-file -e "${BASE}:scripts/ci/commitlint.py" 2>/dev/null; then
+            git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
+          else
+            cp scripts/ci/commitlint.py /tmp/commitlint.py
+          fi
           # Skip merge commits and validate each commit
           for commit in $(git log --format="%H" --no-merges $BASE..$HEAD); do
             msg=$(git log --format="%B" -1 $commit)
