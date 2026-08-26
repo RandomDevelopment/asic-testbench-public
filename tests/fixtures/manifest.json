@@ -3,16 +3,25 @@
   "title": "ASIC Testbench Replay Fixture Manifest",
   "type": "object",
   "schemaVersion": "1.0.0",
-  "required": ["schemaVersion", "sourceClass", "fixtures"],
+  "required": [
+    "schemaVersion",
+    "sourceClass",
+    "fixtures"
+  ],
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "enum": ["1.0.0"],
+      "enum": [
+        "1.0.0"
+      ],
       "description": "Version of the fixture manifest schema"
     },
     "sourceClass": {
       "type": "string",
-      "enum": ["sanitized-capture", "synthetic"],
+      "enum": [
+        "sanitized-capture",
+        "synthetic"
+      ],
       "description": "Whether fixtures are derived from sanitized captures or are obviously synthetic"
     },
     "firmwareFamily": {
@@ -23,7 +32,12 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "sourceHash", "redacted", "expectedResult"],
+        "required": [
+          "name",
+          "sourceHash",
+          "redacted",
+          "expectedResult"
+        ],
         "properties": {
           "name": {
             "type": "string",
@@ -40,17 +54,29 @@
           },
           "expectedResult": {
             "type": "string",
-            "enum": ["PASS", "FAIL", "BLOCKED", "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN", "MANUALLY_PRINTED"],
+            "enum": [
+              "PASS",
+              "FAIL",
+              "BLOCKED",
+              "SAFETY_ATTENTION_REQUIRED",
+              "COMPLETED",
+              "UNKNOWN",
+              "MANUALLY_PRINTED"
+            ],
             "description": "Expected workflow result from running the fixture"
           },
           "eventOrder": {
             "type": "array",
-            "items": {"type": "string"},
+            "items": {
+              "type": "string"
+            },
             "description": "Ordered list of event names that should occur"
           },
           "dataTypes": {
             "type": "object",
-            "additionalProperties": {"type": "string"},
+            "additionalProperties": {
+              "type": "string"
+            },
             "description": "Expected data types for key fields (e.g., hashrate: string, count: integer)"
           },
           "missingVersusFalse": {
@@ -63,12 +89,16 @@
           },
           "vendorCodes": {
             "type": "array",
-            "items": {"type": "string"},
+            "items": {
+              "type": "string"
+            },
             "description": "Vendor fault/state codes preserved from the original"
           },
           "normalizedResults": {
             "type": "object",
-            "additionalProperties": {"type": "string"},
+            "additionalProperties": {
+              "type": "string"
+            },
             "description": "Expected normalized outcomes after parsing"
           },
           "provenance": {
@@ -84,7 +114,9 @@
                 "description": "Hash of the original capture if derived from one"
               }
             },
-            "required": ["origin"]
+            "required": [
+              "origin"
+            ]
           },
           "replayInputs": {
             "type": "object",
@@ -93,9 +125,14 @@
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "required": ["event", "payload"],
+                  "required": [
+                    "event",
+                    "payload"
+                  ],
                   "properties": {
-                    "event": {"type": "string"},
+                    "event": {
+                      "type": "string"
+                    },
                     "payload": {
                       "type": "object",
                       "description": "Deterministic synthetic evidence replayed for this event; timestamp is relative to fixture start"
@@ -104,16 +141,158 @@
                 }
               }
             },
-            "required": ["events"]
+            "required": [
+              "events"
+            ]
           },
           "redactionChecklist": {
             "type": "array",
-            "items": {"type": "string"},
+            "items": {
+              "type": "string"
+            },
             "description": "List of categories that were redacted (credentials, serials, MACs, etc.)"
+          }
+        }
+      }
+    },
+    "fixtureInventory": {
+      "type": "array",
+      "description": "Actual inventory of corpus fixtures with canonical sourceHash values",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "sourceHash",
+          "redacted",
+          "expectedResult"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "type": "string",
+            "format": "sha256"
+          },
+          "redacted": {
+            "type": "boolean"
+          },
+          "expectedResult": {
+            "type": "string"
           }
         }
       }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "fixtureInventory": [
+    {
+      "name": "control/already-paused",
+      "sourceHash": "d092a0cb7adf797bf22a48cd01c80f108e43a075461af8ee23e3c424dcd92910",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "control/pause-verification-failure",
+      "sourceHash": "740a698063098400bbe416a88bb599e6fb317f6a90d5521967ca79c3bedbc973",
+      "redacted": false,
+      "expectedResult": "SAFETY_ATTENTION_REQUIRED"
+    },
+    {
+      "name": "control/resume-remains-paused",
+      "sourceHash": "3712e01efcac6a1a2be2bcf9aa24bd22f4014b7ea615f70afa2694dfc50d6a5f",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "firmware/braiins-restore-failure",
+      "sourceHash": "ad3bd9625a3672de666237b927b0eeca6236b15b42610b1ccc7adc36a036fab7",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "firmware/braiins-to-stock-success",
+      "sourceHash": "6f8605865f5df16bb94204655db7df620c62878605231edf720010f05afe6a38",
+      "redacted": false,
+      "expectedResult": "PASS"
+    },
+    {
+      "name": "firmware/post-reboot-identity-mismatch",
+      "sourceHash": "d51e99ab91101db602f4ae58cd4347a826a92e8630a63104be65755f16f4ba0f",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "firmware/stock-to-vnish-failure",
+      "sourceHash": "27d37964da374c9f5694e002a8e9e4269835b738c9bbf9c1b647031576ec5052",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "firmware/stock-to-vnish-success",
+      "sourceHash": "1f6fed9d312c0bef5d76646dbbf85a92cd0dc126a02ea918bea7ccdcaf1a344d",
+      "redacted": false,
+      "expectedResult": "PASS"
+    },
+    {
+      "name": "printing/accepted-never-completes",
+      "sourceHash": "2da14abf4b1c5fdcd6b902f5d568aa491c89550af1d890944c73ef4764c234e2",
+      "redacted": false,
+      "expectedResult": "UNKNOWN"
+    },
+    {
+      "name": "printing/completed",
+      "sourceHash": "2c9f841695ee042b0970ca0529bb64047b5222d56eeb695cc3b7a19c9eae0e45",
+      "redacted": false,
+      "expectedResult": "COMPLETED"
+    },
+    {
+      "name": "printing/manual-after-failure",
+      "sourceHash": "3f507606d9354181544ebdb1e1692408005adfd9ea93fc8bedf0de16d551561e",
+      "redacted": false,
+      "expectedResult": "MANUALLY_PRINTED"
+    },
+    {
+      "name": "reporting/pass-and-fail",
+      "sourceHash": "87098885c7a06d6ce5cdaf9ffbae44c6c8ff1d6a010993d789b35449af5141c9",
+      "redacted": false,
+      "expectedResult": "PASS"
+    },
+    {
+      "name": "reporting/versioned-correction",
+      "sourceHash": "fd29a1d67150fdbdfad8d8cce9c4e667a1e851ddde259682f7c38344d1fec8d8",
+      "redacted": false,
+      "expectedResult": "PASS"
+    },
+    {
+      "name": "s21/dead-chip",
+      "sourceHash": "a7b778fe7e992d935b84e1931979c50dd8c1c03d314f440ee2108ae2d5c0815a",
+      "redacted": false,
+      "expectedResult": "BLOCKED"
+    },
+    {
+      "name": "s21/dead-fan-startup",
+      "sourceHash": "17a99dc52c1b49d392b02eafeb6c305e6633faa85295a8d86e6f3fd57ff19e7d",
+      "redacted": false,
+      "expectedResult": "FAIL"
+    },
+    {
+      "name": "s21/dead-hashboard-startup",
+      "sourceHash": "52e4926357b08d4cc90ea5c9c57a492d59a53c7f950547dc1b0368536442dc2f",
+      "redacted": false,
+      "expectedResult": "FAIL"
+    },
+    {
+      "name": "s21/failed-asic-chain",
+      "sourceHash": "391c82964ff95e039de8ea9ac481428b83ca51c0eb15c54a1f1fbd55ac2aef0a",
+      "redacted": false,
+      "expectedResult": "FAIL"
+    },
+    {
+      "name": "s21/healthy-pass",
+      "sourceHash": "cb1c68e2d4462e0ed57a2ec9df1e3a174880791b923dfd1c37b0123f6895ee6a",
+      "redacted": false,
+      "expectedResult": "PASS"
+    }
+  ]
 }

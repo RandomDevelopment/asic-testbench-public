@@ -6,6 +6,7 @@ Run offline with: python3 -m unittest tests.test_validate_fixtures -v
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -83,7 +84,83 @@ class TestReplayInputs(unittest.TestCase):
                     f"{path}: event {event['event']} has an empty payload",
                 )
 
+    def test_replay_timestamps_are_monotonic(self):
+        """Relative event timestamps must be non-decreasing so a replay
+        engine that schedules by timestamp preserves eventOrder."""
+        validator = load_validator()
+        for path in validator.discover_fixture_files():
+            with open(path) as f:
+                fixture = json.load(f)
+            stamps = []
+            for event in fixture.get("replayInputs", {}).get("events", []):
+                m = re.fullmatch(r"\+(\d+)s", event["payload"].get("timestamp", ""))
+                self.assertIsNotNone(
+                    m, f"{path}: event {event['event']} has a malformed relative timestamp"
+                )
+                stamps.append(int(m.group(1)))
+            self.assertEqual(
+                stamps,
+                sorted(stamps),
+                f"{path}: replay timestamps are not monotonic: {stamps}",
+            )
 
+
+class TestAggregateConsistency(unittest.TestCase):
+    def test_share_count_aggregates_match_sample_sum(self):
+        """Aggregates recorded on replay events must equal what the samples
+        sum to, or parser tests computing the deterministic aggregate will
+        disagree with the fixture oracle."""
+        healthy = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {e["event"]: e for e in healthy["replayInputs"]["events"]}
+        sample_total = sum(
+            int(s["sharesAccepted"]) for s in events["mining-samples"]["payload"]["samples"]
+        )
+        self.assertGreater(sample_total, 0)
+        # Aggregate share counts on post-sampling events must equal the
+        # sample total; the pre-test event legitimately records 0.
+        for name in ("timed-test-completed", "final-pause", "stopped-state-verified",
+                     "mining-samples"):
+            value = events[name]["payload"].get("shareCount")
+            if isinstance(value, int):
+                self.assertEqual(
+                    value,
+                    sample_total,
+                    f"event '{name}' shareCount {value} != sample total {sample_total}",
+                )
+        self.assertEqual(events["timed-test-started"]["payload"]["shareCount"], 0)
+        self.assertEqual(healthy["dataTypes"]["shareCount"], "integer")
+
+
+class TestSchemaTypeEnforcement(unittest.TestCase):
+    def test_dataTypes_values_are_schema_strings(self):
+        """manifest.json requires every dataTypes value to be a string; the
+        validator must reject fixtures that violate the declared schema."""
+        validator = load_validator()
+        for path in validator.discover_fixture_files():
+            with open(path) as f:
+                fixture = json.load(f)
+            for key, value in (fixture.get("dataTypes") or {}).items():
+                self.assertIsInstance(
+                    value,
+                    str,
+                    f"{path}: dataTypes['{key}'] must be a string per manifest.json, got {value!r}",
+                )
+
+
+class TestManifestInventory(unittest.TestCase):
+    def test_manifest_inventory_matches_disk_bidirectionally(self):
+        """The manifest must carry an actual fixture inventory that matches
+        discover_fixture_files() by name and canonical hash."""
+        validator = load_validator()
+        errors = validator.validate_corpus()[0]
+        inventory_errors = [e for e in errors if "inventory" in e]
+        self.assertEqual(
+            inventory_errors,
+            [],
+            "manifest inventory does not match the discovered corpus",
+        )
+ 
+ 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

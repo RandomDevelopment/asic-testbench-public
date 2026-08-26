@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -204,6 +205,44 @@ def validate_fixture(fixture_path: Path) -> list:
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
 
+    # 7. Declared schema types: manifest.json requires dataTypes values to be strings.
+    for key, value in (fixture.get("dataTypes") or {}).items():
+        if not isinstance(value, str):
+            errors.append(
+                f"{rel_path}: dataTypes['{key}'] must be a string per "
+                f"manifest.json, got {value!r}"
+            )
+
+    return errors
+
+
+def validate_inventory(manifest: dict) -> list:
+    """Compare the manifest's fixtureInventory with the fixtures actually on
+    disk (names and canonical sourceHash values), bidirectionally."""
+    errors = []
+    inventory = {
+        entry.get("name", ""): entry.get("sourceHash")
+        for entry in (manifest.get("fixtureInventory") or [])
+        if isinstance(entry, dict)
+    }
+    on_disk = {}
+    for path in discover_fixture_files():
+        parsed, err = validate_json_parses(path)
+        if err or not isinstance(parsed, dict):
+            continue
+        name = parsed.get("name") or ""
+        on_disk[name] = canonical_source_hash(parsed)
+
+    for name in sorted(set(on_disk) - set(inventory)):
+        errors.append(f"manifest inventory missing fixture present on disk: {name}")
+    for name in sorted(set(inventory) - set(on_disk)):
+        errors.append(f"manifest inventory lists fixture absent from disk: {name}")
+    for name in sorted(set(inventory) & set(on_disk)):
+        if inventory[name] != on_disk[name]:
+            errors.append(
+                f"manifest inventory sourceHash stale for {name}: manifest "
+                f"{str(inventory[name])[:16]}... vs canonical {on_disk[name][:16]}..."
+            )
     return errors
 
 
@@ -249,6 +288,9 @@ def validate_manifest(manifest_path=None) -> list:
         errors.append(
             f"manifest.json fixtures.expectedResult.enum must match {list(VALID_RESULTS)}"
         )
+
+    # Manifest entries must reference real files and vice versa.
+    errors.extend(validate_inventory(manifest))
 
     return errors
 

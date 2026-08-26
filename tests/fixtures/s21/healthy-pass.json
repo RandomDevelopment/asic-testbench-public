@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "92455281c67ec616564ef8e80f25c9f9b58b6fd7c41ecbf3f22cdaf1af47d4d6",
+  "sourceHash": "cb1c68e2d4462e0ed57a2ec9df1e3a174880791b923dfd1c37b0123f6895ee6a",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -373,10 +373,10 @@
               "sharesAccepted": 8
             }
           ],
-          "shareCount": 255,
+          "shareCount": 253,
           "source": "synthetic-telemetry",
           "temperature": 60,
-          "timestamp": "+2110s",
+          "timestamp": "+2100s",
           "workerName": "synthetic-worker-01"
         }
       },
@@ -386,7 +386,7 @@
           "completed": true,
           "continuousHealthyMinutes": 30,
           "source": "synthetic-workflow",
-          "timestamp": "+2106s"
+          "timestamp": "+2110s"
         }
       },
       {
@@ -397,7 +397,7 @@
           "pauseCommanded": true,
           "power": "0 W",
           "source": "synthetic-api",
-          "timestamp": "+2110s"
+          "timestamp": "+2115s"
         }
       },
       {
@@ -412,12 +412,12 @@
           "hashrate": "0 TH/s",
           "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
           "power": "0 W",
-          "shareCount": 255,
+          "shareCount": 253,
           "source": "synthetic-api",
           "status": "miner stopped after pause (synthetic)",
           "stoppedStateVerified": true,
           "temperature": 61,
-          "timestamp": "+2120s",
+          "timestamp": "+2125s",
           "workerName": "synthetic-worker-01"
         }
       }

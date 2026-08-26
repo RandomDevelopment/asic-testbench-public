@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/versioned-correction",
-  "sourceHash": "15a5347f874afb91a408168470dc5a9a8ec2ec51afa41afee312142b73b2e90b",
+  "sourceHash": "fd29a1d67150fdbdfad8d8cce9c4e667a1e851ddde259682f7c38344d1fec8d8",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -33,10 +33,7 @@
     "originalReportId": "string",
     "owner": "string",
     "power": "string",
-    "previousStickerRating": [
-      "string",
-      "null"
-    ],
+    "previousStickerRating": "string",
     "profileVersion": "string",
     "reason": "string",
     "result": "string",
