@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-fan-startup",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "17a99dc52c1b49d392b02eafeb6c305e6633faa85295a8d86e6f3fd57ff19e7d",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -16,12 +16,24 @@
     "final-pause-attempted"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
+    "address": "string",
+    "attempted": "boolean",
+    "failFast": "boolean",
+    "failureReason": "string",
     "fanCode": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "matchConfirmed": "boolean",
+    "pass": "boolean",
+    "power": "string",
+    "rawMessagePreserved": "boolean",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "temperature": "integer",
+    "timestamp": "string",
     "vendorMessage": "string",
-    "timestamp": "string"
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of missing stopped fan",
@@ -47,5 +59,80 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.40",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-011",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "startup-telemetry",
+        "payload": {
+          "fanCode": "",
+          "hashrate": "0 TH/s",
+          "power": "1500 W",
+          "source": "synthetic-telemetry",
+          "temperature": 52,
+          "timestamp": "+5s",
+          "vendorMessage": ""
+        }
+      },
+      {
+        "event": "vendor-message",
+        "payload": {
+          "fanCode": "2004",
+          "source": "synthetic-parser",
+          "timestamp": "+7s",
+          "vendorMessage": "required fan missing or stopped (synthetic message shape)"
+        }
+      },
+      {
+        "event": "immediate-fail",
+        "payload": {
+          "failFast": true,
+          "failureReason": "missing or stopped required fan (synthetic)",
+          "pass": false,
+          "source": "synthetic-workflow",
+          "timestamp": "+8s"
+        }
+      },
+      {
+        "event": "report-evidence",
+        "payload": {
+          "rawMessagePreserved": true,
+          "reportSaved": true,
+          "source": "synthetic-evidence",
+          "timestamp": "+9s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "source": "synthetic-workflow",
+          "temperature": 58,
+          "timestamp": "+12s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

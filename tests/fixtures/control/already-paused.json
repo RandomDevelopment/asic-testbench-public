@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/already-paused",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "d092a0cb7adf797bf22a48cd01c80f108e43a075461af8ee23e3c424dcd92910",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -16,14 +16,22 @@
     "final-pause"
   ],
   "dataTypes": {
+    "acknowledged": "boolean",
+    "address": "string",
+    "command": "string",
     "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
+    "identity": "string",
     "isPaused": "boolean",
-    "resumeAcknowledged": "boolean",
+    "matchConfirmed": "boolean",
     "postResumeHashrate": "string",
     "postResumePower": "string",
-    "timestamp": "string"
+    "power": "string",
+    "reachable": "boolean",
+    "resumeAcknowledged": "boolean",
+    "sent": "boolean",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "paused state read to resume verification",
@@ -47,5 +55,74 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.10",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-001",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "paused-state-readback",
+        "payload": {
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "source": "synthetic-api",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "resume-command",
+        "payload": {
+          "command": "resume",
+          "sent": true,
+          "source": "synthetic-api",
+          "timestamp": "+3s"
+        }
+      },
+      {
+        "event": "resume-success",
+        "payload": {
+          "resumeAcknowledged": true,
+          "source": "synthetic-api",
+          "timestamp": "+4s"
+        }
+      },
+      {
+        "event": "mining-evidence",
+        "payload": {
+          "postResumeHashrate": "195 TH/s",
+          "postResumePower": "3500 W",
+          "source": "synthetic-telemetry",
+          "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "source": "synthetic-api",
+          "timestamp": "+1800s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

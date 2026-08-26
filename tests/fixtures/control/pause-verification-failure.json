@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/pause-verification-failure",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "740a698063098400bbe416a88bb599e6fb317f6a90d5521967ca79c3bedbc973",
   "redacted": false,
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "eventOrder": [
@@ -19,15 +19,28 @@
     "final-pause-attempted"
   ],
   "dataTypes": {
+    "acknowledged": "boolean",
+    "address": "string",
+    "attempted": "boolean",
+    "classification": "string",
+    "command": "string",
     "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
+    "hashrateNonZero": "boolean",
+    "identity": "string",
     "isPaused": "boolean",
+    "matchConfirmed": "boolean",
     "postPauseHashrate": "string",
     "postPausePower": "string",
+    "power": "string",
+    "powerNonZero": "boolean",
+    "reachabilityLost": "boolean",
     "reachable": "boolean",
+    "reason": "string",
+    "sent": "boolean",
+    "temperature": "integer",
+    "timestamp": "string",
     "vendorMessage": "string",
-    "timestamp": "string"
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "pause command to verification failure",
@@ -53,5 +66,100 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.10",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-002",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "pause-command",
+        "payload": {
+          "command": "pause",
+          "sent": true,
+          "source": "synthetic-api",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "pause-acknowledged",
+        "payload": {
+          "acknowledged": true,
+          "isPaused": true,
+          "source": "synthetic-api",
+          "timestamp": "+3s"
+        }
+      },
+      {
+        "event": "post-pause-readback",
+        "payload": {
+          "isPaused": true,
+          "reachable": true,
+          "source": "synthetic-api",
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "non-zero-hashrate",
+        "payload": {
+          "hashrateNonZero": true,
+          "postPauseHashrate": "120 TH/s",
+          "source": "synthetic-telemetry",
+          "timestamp": "+8s"
+        }
+      },
+      {
+        "event": "non-zero-power",
+        "payload": {
+          "postPausePower": "2200 W",
+          "powerNonZero": true,
+          "source": "synthetic-telemetry",
+          "timestamp": "+9s"
+        }
+      },
+      {
+        "event": "loss-of-reachability",
+        "payload": {
+          "reachabilityLost": true,
+          "reachable": false,
+          "source": "synthetic-network",
+          "timestamp": "+15s",
+          "vendorMessage": "connection timed out (synthetic)"
+        }
+      },
+      {
+        "event": "safety-attention-required",
+        "payload": {
+          "classification": "SAFETY_ATTENTION_REQUIRED",
+          "reason": "pause not verified (synthetic)",
+          "source": "synthetic-workflow",
+          "timestamp": "+16s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+17s",
+          "verified": false
+        }
+      }
+    ]
+  }
 }

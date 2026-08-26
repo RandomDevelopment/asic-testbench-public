@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/resume-remains-paused",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "3712e01efcac6a1a2be2bcf9aa24bd22f4014b7ea615f70afa2694dfc50d6a5f",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -19,15 +19,27 @@
     "final-pause"
   ],
   "dataTypes": {
+    "address": "string",
+    "classification": "string",
+    "command": "string",
+    "fanState": "string",
     "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
+    "hashrateDidNotIncrease": "boolean",
+    "identity": "string",
     "isPaused": "boolean",
-    "resumeAcknowledged": "boolean",
+    "matchConfirmed": "boolean",
     "postResumeHashrate": "string",
     "postResumePower": "string",
-    "fanState": "string",
-    "timestamp": "string"
+    "power": "string",
+    "powerNonZero": "boolean",
+    "reachable": "boolean",
+    "readbacks": "integer",
+    "reason": "string",
+    "resumeAcknowledged": "boolean",
+    "sent": "boolean",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "resume attempt to repeated pause verification",
@@ -52,5 +64,102 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.10",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-003",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "paused-state-readback",
+        "payload": {
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "source": "synthetic-api",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "resume-command-sent",
+        "payload": {
+          "command": "resume",
+          "resumeAcknowledged": false,
+          "sent": true,
+          "source": "synthetic-api",
+          "timestamp": "+3s"
+        }
+      },
+      {
+        "event": "resume-acknowledged",
+        "payload": {
+          "fanState": "idle (synthetic)",
+          "resumeAcknowledged": false,
+          "source": "synthetic-api",
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "repeated-pause-readback",
+        "payload": {
+          "isPaused": true,
+          "readbacks": 3,
+          "source": "synthetic-api",
+          "timestamp": "+30s",
+          "verified": true
+        }
+      },
+      {
+        "event": "no-rise-in-hashrate",
+        "payload": {
+          "hashrateDidNotIncrease": true,
+          "postResumeHashrate": "0 TH/s",
+          "source": "synthetic-telemetry",
+          "timestamp": "+35s"
+        }
+      },
+      {
+        "event": "no-rise-in-power",
+        "payload": {
+          "postResumePower": "0 W",
+          "powerNonZero": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+36s"
+        }
+      },
+      {
+        "event": "safety-attention-required",
+        "payload": {
+          "classification": "BLOCKED",
+          "reason": "resume did not take effect (synthetic)",
+          "source": "synthetic-workflow",
+          "timestamp": "+40s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "isPaused": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+45s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

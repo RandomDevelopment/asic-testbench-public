@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "printing/accepted-never-completes",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "2da14abf4b1c5fdcd6b902f5d568aa491c89550af1d890944c73ef4764c234e2",
   "redacted": false,
   "expectedResult": "UNKNOWN",
   "eventOrder": [
@@ -17,15 +17,27 @@
     "final-pause"
   ],
   "dataTypes": {
-    "reportVersion": "string",
-    "externalJobId": "string",
-    "printerId": "string",
-    "jobState": "string",
     "accepted": "boolean",
+    "boundRespected": "boolean",
     "completed": "boolean",
-    "timeoutOccurred": "boolean",
     "duplicatePrevented": "boolean",
-    "timestamp": "string"
+    "duplicateSubmissionPrevented": "boolean",
+    "externalJobId": "string",
+    "isPaused": "boolean",
+    "jobNeverCompleted": "boolean",
+    "jobState": "string",
+    "neverFalseCompleted": "boolean",
+    "polls": "integer",
+    "printerId": "string",
+    "reportVersion": "string",
+    "result": "string",
+    "sameExternalJobId": "boolean",
+    "submitted": "boolean",
+    "timeoutAfterAccept": "boolean",
+    "timeoutAfterSeconds": "integer",
+    "timeoutOccurred": "boolean",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "report submission through bounded timeout",
@@ -53,5 +65,86 @@
     "operational addresses",
     "report identifiers",
     "print job identifiers"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "report-version-selected",
+        "payload": {
+          "reportVersion": "report-v1-synthetic",
+          "source": "synthetic-report-store",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "print-job-submitted",
+        "payload": {
+          "externalJobId": "",
+          "printerId": "printer-synthetic-1",
+          "source": "synthetic-print-client",
+          "submitted": true,
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "job-accepted",
+        "payload": {
+          "accepted": true,
+          "externalJobId": "job-synthetic-100",
+          "source": "synthetic-print-server",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "processing-poll",
+        "payload": {
+          "completed": false,
+          "jobState": "processing",
+          "polls": 12,
+          "source": "synthetic-print-server",
+          "timestamp": "+60s"
+        }
+      },
+      {
+        "event": "bounded-timeout",
+        "payload": {
+          "boundRespected": true,
+          "source": "synthetic-print-client",
+          "timeoutAfterAccept": true,
+          "timeoutAfterSeconds": 900,
+          "timeoutOccurred": true,
+          "timestamp": "+900s"
+        }
+      },
+      {
+        "event": "unknown-state",
+        "payload": {
+          "jobNeverCompleted": true,
+          "neverFalseCompleted": true,
+          "result": "UNKNOWN",
+          "source": "synthetic-workflow",
+          "timestamp": "+901s"
+        }
+      },
+      {
+        "event": "duplicate-submission-prevented",
+        "payload": {
+          "duplicatePrevented": true,
+          "duplicateSubmissionPrevented": true,
+          "sameExternalJobId": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+902s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "isPaused": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+905s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

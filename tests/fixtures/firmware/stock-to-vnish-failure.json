@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-failure",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "27d37964da374c9f5694e002a8e9e4269835b738c9bbf9c1b647031576ec5052",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -19,16 +19,31 @@
     "recovery-evidence"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "firmwareVersion": "string",
+    "address": "string",
+    "ambiguousExit": "boolean",
     "buildName": "string",
+    "captured": "boolean",
+    "classification": "string",
     "commandExitCode": "integer",
     "failureReason": "string",
-    "ambiguousExit": "boolean",
+    "firmwareVersion": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "manualReviewRequired": "boolean",
+    "matchConfirmed": "boolean",
+    "passed": "boolean",
+    "pinned": "boolean",
+    "power": "string",
+    "reachable": "boolean",
     "recoveryEvidence": "string",
-    "timestamp": "string"
+    "recoveryEvidenceAvailable": "boolean",
+    "retryable": "boolean",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timedOut": "boolean",
+    "timestamp": "string",
+    "toolVersion": "string",
+    "unchanged": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through retryable failure classification",
@@ -53,5 +68,103 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.25",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-007",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "preflight-exact-target",
+        "payload": {
+          "identity": "synthetic-miner-007",
+          "passed": true,
+          "source": "synthetic-preflight",
+          "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "pinned-hashcore-version",
+        "payload": {
+          "pinned": true,
+          "source": "synthetic-tool-metadata",
+          "timestamp": "+3s",
+          "toolVersion": "hashcore-synthetic-2.1"
+        }
+      },
+      {
+        "event": "command-executed",
+        "payload": {
+          "commandExitCode": -1,
+          "source": "synthetic-runner",
+          "timedOut": true,
+          "timestamp": "+60s"
+        }
+      },
+      {
+        "event": "failure-output",
+        "payload": {
+          "ambiguousExit": true,
+          "failureReason": "ambiguous interruption (synthetic)",
+          "source": "synthetic-tool-output",
+          "timestamp": "+61s"
+        }
+      },
+      {
+        "event": "pre-identity-evidence",
+        "payload": {
+          "captured": true,
+          "identity": "synthetic-miner-007",
+          "source": "synthetic-evidence",
+          "timestamp": "+62s"
+        }
+      },
+      {
+        "event": "post-identity-evidence",
+        "payload": {
+          "captured": true,
+          "identity": "synthetic-miner-007",
+          "source": "synthetic-evidence",
+          "timestamp": "+360s",
+          "unchanged": true
+        }
+      },
+      {
+        "event": "ambiguous-exit-classification",
+        "payload": {
+          "classification": "retryable-blocked (synthetic)",
+          "recoveryEvidenceAvailable": false,
+          "retryable": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+361s"
+        }
+      },
+      {
+        "event": "recovery-evidence",
+        "payload": {
+          "manualReviewRequired": true,
+          "recoveryEvidence": "saved recovery evidence reference (synthetic)",
+          "recoveryEvidenceAvailable": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+362s"
+        }
+      }
+    ]
+  }
 }

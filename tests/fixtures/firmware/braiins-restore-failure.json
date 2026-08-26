@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-restore-failure",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "ad3bd9625a3672de666237b927b0eeca6236b15b42610b1ccc7adc36a036fab7",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -18,16 +18,33 @@
     "recovery-evidence"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "firmwareVersion": "string",
+    "address": "string",
+    "blocked": "boolean",
     "buildName": "string",
-    "toolVersion": "string",
+    "evidenceSaved": "boolean",
+    "exitCode": "integer",
+    "expectedFirmware": "string",
     "failureReason": "string",
-    "unsupportedVersion": "boolean",
+    "firmwareVersion": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "inputRecord": "object",
+    "manualRecoveryRequired": "boolean",
+    "matchConfirmed": "boolean",
     "postRebootMismatch": "boolean",
-    "timestamp": "string"
+    "power": "string",
+    "reachable": "boolean",
+    "recoveryEvidenceAvailable": "boolean",
+    "recoveryEvidenceSaved": "boolean",
+    "reportedVersion": "string",
+    "result": "string",
+    "retryable": "boolean",
+    "supported": "boolean",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "toolVersion": "string",
+    "unsupportedVersion": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "Braiins restore attempt to blocked failure",
@@ -52,5 +69,97 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.20",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-004",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "braiins-input",
+        "payload": {
+          "inputRecord": {
+            "identity": "synthetic-miner-004"
+          },
+          "source": "synthetic-tool-input",
+          "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "tool-executed",
+        "payload": {
+          "exitCode": 3,
+          "source": "synthetic-runner",
+          "timestamp": "+5s",
+          "toolVersion": "toolbox-synthetic-1.0"
+        }
+      },
+      {
+        "event": "failure-output",
+        "payload": {
+          "failureReason": "unsupported firmware version (synthetic)",
+          "source": "synthetic-tool-output",
+          "timestamp": "+6s",
+          "unsupportedVersion": true
+        }
+      },
+      {
+        "event": "unsupported-version",
+        "payload": {
+          "reportedVersion": "braiins-synthetic-unknown",
+          "source": "synthetic-tool-output",
+          "supported": false,
+          "timestamp": "+7s"
+        }
+      },
+      {
+        "event": "post-reboot-firmware-mismatch",
+        "payload": {
+          "buildName": "braiins-synthetic-unknown",
+          "expectedFirmware": "stock-synthetic",
+          "postRebootMismatch": true,
+          "source": "synthetic-readback",
+          "timestamp": "+600s"
+        }
+      },
+      {
+        "event": "blocked-with-evidence",
+        "payload": {
+          "blocked": true,
+          "evidenceSaved": true,
+          "result": "BLOCKED",
+          "source": "synthetic-workflow",
+          "timestamp": "+601s"
+        }
+      },
+      {
+        "event": "recovery-evidence",
+        "payload": {
+          "failureReason": "unsupported version or tool failure (synthetic)",
+          "manualRecoveryRequired": true,
+          "recoveryEvidenceAvailable": false,
+          "recoveryEvidenceSaved": true,
+          "retryable": false,
+          "source": "synthetic-workflow",
+          "timestamp": "+602s"
+        }
+      }
+    ]
+  }
 }

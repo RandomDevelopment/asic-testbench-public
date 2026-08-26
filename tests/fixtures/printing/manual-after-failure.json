@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "printing/manual-after-failure",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "3f507606d9354181544ebdb1e1692408005adfd9ea93fc8bedf0de16d551561e",
   "redacted": false,
   "expectedResult": "MANUALLY_PRINTED",
   "eventOrder": [
@@ -18,15 +18,30 @@
     "final-pause"
   ],
   "dataTypes": {
-    "reportVersion": "string",
-    "externalJobId": "string",
-    "printerId": "string",
-    "jobState": "string",
     "accepted": "boolean",
+    "attemptStatus": "string",
+    "attributedTo": "string",
+    "automated": "boolean",
     "automatedFailed": "boolean",
+    "automatedFailureOccurred": "boolean",
+    "automatedHistoryPreserved": "boolean",
+    "externalJobId": "string",
+    "historyPreserved": "boolean",
+    "isPaused": "boolean",
+    "jobState": "string",
     "manualAttempted": "boolean",
     "manualConfirmation": "boolean",
-    "timestamp": "string"
+    "manualPrintAttributed": "boolean",
+    "operatorNote": "string",
+    "pass": "boolean",
+    "printerId": "string",
+    "reportVersion": "string",
+    "result": "string",
+    "submitted": "boolean",
+    "timeoutAfterSeconds": "integer",
+    "timeoutOccurred": "boolean",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "failed automated attempt through manual print confirmation",
@@ -53,5 +68,98 @@
     "operational addresses",
     "report identifiers",
     "print job identifiers"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "report-version-selected",
+        "payload": {
+          "reportVersion": "report-v1-synthetic",
+          "source": "synthetic-report-store",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "print-job-submitted-automated",
+        "payload": {
+          "automated": true,
+          "automatedFailed": false,
+          "externalJobId": "",
+          "printerId": "printer-synthetic-1",
+          "source": "synthetic-print-client",
+          "submitted": true,
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "job-accepted",
+        "payload": {
+          "accepted": true,
+          "automatedFailureOccurred": false,
+          "externalJobId": "job-synthetic-102",
+          "source": "synthetic-print-server",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "automated-failure-timeout",
+        "payload": {
+          "automatedFailed": true,
+          "automatedFailureOccurred": true,
+          "source": "synthetic-print-client",
+          "timeoutAfterSeconds": 900,
+          "timeoutOccurred": true,
+          "timestamp": "+900s"
+        }
+      },
+      {
+        "event": "failed-automated-attempt-recorded",
+        "payload": {
+          "attemptStatus": "failed (recorded, synthetic)",
+          "automatedHistoryPreserved": true,
+          "historyPreserved": true,
+          "source": "synthetic-report-store",
+          "timestamp": "+901s"
+        }
+      },
+      {
+        "event": "manual-print-attempt",
+        "payload": {
+          "manualAttempted": true,
+          "operatorNote": "manual print recorded as attributed event (synthetic)",
+          "source": "synthetic-workflow",
+          "timestamp": "+1000s"
+        }
+      },
+      {
+        "event": "manual-confirmation-attributed",
+        "payload": {
+          "attributedTo": "synthetic-operator",
+          "manualConfirmation": true,
+          "manualPrintAttributed": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+1001s"
+        }
+      },
+      {
+        "event": "MANUALLY_PRINTED",
+        "payload": {
+          "automatedHistoryPreserved": true,
+          "pass": false,
+          "result": "MANUALLY_PRINTED",
+          "source": "synthetic-workflow",
+          "timestamp": "+1002s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "isPaused": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+1005s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

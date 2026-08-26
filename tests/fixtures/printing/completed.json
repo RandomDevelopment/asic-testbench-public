@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "printing/completed",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "2c9f841695ee042b0970ca0529bb64047b5222d56eeb695cc3b7a19c9eae0e45",
   "redacted": false,
   "expectedResult": "COMPLETED",
   "eventOrder": [
@@ -16,13 +16,22 @@
     "manual-confirmation"
   ],
   "dataTypes": {
-    "reportVersion": "string",
-    "externalJobId": "string",
-    "printerId": "string",
-    "jobState": "string",
     "accepted": "boolean",
     "completed": "boolean",
+    "completionCount": "integer",
+    "duplicatePrevention": "boolean",
+    "externalJobId": "string",
+    "externalJobIdCaptured": "boolean",
+    "jobState": "string",
     "manualConfirmation": "boolean",
+    "notRequired": "boolean",
+    "pollConfirmsCompletion": "boolean",
+    "polls": "integer",
+    "printCompletedExactlyOnce": "boolean",
+    "printerId": "string",
+    "reportVersion": "string",
+    "result": "string",
+    "submitted": "boolean",
     "timestamp": "string"
   },
   "missingVersusFalse": true,
@@ -50,5 +59,77 @@
     "operational addresses",
     "report identifiers",
     "print job identifiers"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "report-version-selected",
+        "payload": {
+          "reportVersion": "report-v1-synthetic",
+          "source": "synthetic-report-store",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "print-job-submitted",
+        "payload": {
+          "externalJobId": "",
+          "printerId": "printer-synthetic-1",
+          "source": "synthetic-print-client",
+          "submitted": true,
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "job-accepted",
+        "payload": {
+          "accepted": true,
+          "externalJobId": "job-synthetic-101",
+          "externalJobIdCaptured": true,
+          "source": "synthetic-print-server",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "processing",
+        "payload": {
+          "completed": false,
+          "jobState": "processing",
+          "polls": 4,
+          "source": "synthetic-print-server",
+          "timestamp": "+30s"
+        }
+      },
+      {
+        "event": "completion-polled",
+        "payload": {
+          "jobState": "completed",
+          "pollConfirmsCompletion": true,
+          "source": "synthetic-print-server",
+          "timestamp": "+45s"
+        }
+      },
+      {
+        "event": "job-completed",
+        "payload": {
+          "completed": true,
+          "completionCount": 1,
+          "duplicatePrevention": true,
+          "printCompletedExactlyOnce": true,
+          "result": "COMPLETED",
+          "source": "synthetic-workflow",
+          "timestamp": "+46s"
+        }
+      },
+      {
+        "event": "manual-confirmation",
+        "payload": {
+          "manualConfirmation": false,
+          "notRequired": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+47s"
+        }
+      }
+    ]
+  }
 }

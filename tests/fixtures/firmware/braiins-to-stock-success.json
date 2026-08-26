@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "6f8605865f5df16bb94204655db7df620c62878605231edf720010f05afe6a38",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -20,16 +20,30 @@
     "final-verification"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "firmwareVersion": "string",
+    "address": "string",
     "buildName": "string",
-    "toolVersion": "string",
-    "inputRecord": "object",
-    "outputRecord": "object",
+    "downtimeSeconds": "integer",
+    "exitCode": "integer",
+    "firmwareVerified": "boolean",
+    "firmwareVersion": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "identityConfirmed": "boolean",
     "identityMatch": "boolean",
-    "timestamp": "string"
+    "inputRecord": "object",
+    "matchConfirmed": "boolean",
+    "outputRecord": "object",
+    "pinned": "boolean",
+    "power": "string",
+    "reachable": "boolean",
+    "rebootObserved": "boolean",
+    "restorationSuccessful": "boolean",
+    "result": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "toolUsed": "string",
+    "toolVersion": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "exact-target Braiins through verified stock restoration",
@@ -54,5 +68,117 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.20",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-005",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "exact-braiins-input",
+        "payload": {
+          "inputRecord": {
+            "identity": "synthetic-miner-005"
+          },
+          "source": "synthetic-tool-input",
+          "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "pinned-tool-metadata",
+        "payload": {
+          "pinned": true,
+          "source": "synthetic-tool-metadata",
+          "timestamp": "+3s",
+          "toolUsed": "Braiins Toolbox (synthetic)",
+          "toolVersion": "toolbox-synthetic-1.0"
+        }
+      },
+      {
+        "event": "tool-executed",
+        "payload": {
+          "exitCode": 0,
+          "outputRecord": {
+            "status": "restore issued (synthetic)"
+          },
+          "source": "synthetic-runner",
+          "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "output-recorded",
+        "payload": {
+          "outputRecord": {
+            "log": "restore output captured (synthetic)"
+          },
+          "source": "synthetic-tool-output",
+          "timestamp": "+11s"
+        }
+      },
+      {
+        "event": "reboot-observed",
+        "payload": {
+          "downtimeSeconds": 300,
+          "rebootObserved": true,
+          "source": "synthetic-monitor",
+          "timestamp": "+400s"
+        }
+      },
+      {
+        "event": "rediscovery",
+        "payload": {
+          "address": "192.0.2.20",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+700s"
+        }
+      },
+      {
+        "event": "identity-match",
+        "payload": {
+          "identity": "synthetic-miner-005",
+          "identityMatch": true,
+          "source": "synthetic-identity",
+          "timestamp": "+701s"
+        }
+      },
+      {
+        "event": "stock-firmware-readback",
+        "payload": {
+          "buildName": "stock-synthetic",
+          "firmwareVersion": "stock-synthetic-2026.01",
+          "source": "synthetic-readback",
+          "timestamp": "+702s"
+        }
+      },
+      {
+        "event": "final-verification",
+        "payload": {
+          "firmwareVerified": true,
+          "identityConfirmed": true,
+          "restorationSuccessful": true,
+          "result": "PASS",
+          "source": "synthetic-workflow",
+          "timestamp": "+703s",
+          "toolUsed": "Braiins Toolbox (synthetic)"
+        }
+      }
+    ]
+  }
 }

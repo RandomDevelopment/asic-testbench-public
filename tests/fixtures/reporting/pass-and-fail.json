@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "87098885c7a06d6ce5cdaf9ffbae44c6c8ff1d6a010993d789b35449af5141c9",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -18,16 +18,32 @@
     "stopped-state-verified"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "chipCount": "integer",
+    "averageHashrate": "string",
     "boardCount": "integer",
-    "shareCount": "integer",
+    "chipCount": "integer",
+    "finalPower": "string",
+    "formats": "array",
+    "hashrate": "string",
+    "healthy": "boolean",
+    "inputsFrozen": "boolean",
+    "isPaused": "boolean",
+    "maximumTemperature": "string",
+    "phase": "string",
+    "power": "string",
     "profileVersion": "string",
-    "testDuration": "string",
+    "renderedFromFrozenInputs": "boolean",
+    "reportDeterministic": "boolean",
     "result": "string",
-    "timestamp": "string"
+    "runId": "string",
+    "sampleCount": "integer",
+    "sampleIntervalSeconds": "integer",
+    "samples": "array",
+    "shareCount": "integer",
+    "stoppedStateVerified": "boolean",
+    "temperature": "integer",
+    "testDuration": "string",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "stabilized test run to deterministic report",
@@ -54,5 +70,291 @@
     "customer data",
     "operational addresses",
     "report identifiers"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "run-started",
+        "payload": {
+          "profileVersion": "profile-synthetic-1",
+          "result": "",
+          "runId": "run-synthetic-201",
+          "source": "synthetic-workflow",
+          "testDuration": "30m (synthetic schedule)",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "stabilization-started",
+        "payload": {
+          "phase": "stabilization",
+          "source": "synthetic-workflow",
+          "testDuration": "5m stabilization (synthetic schedule)",
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "timed-test-sampling",
+        "payload": {
+          "sampleCount": 30,
+          "sampleIntervalSeconds": 60,
+          "source": "synthetic-telemetry",
+          "timestamp": "+65s"
+        }
+      },
+      {
+        "event": "samples-collected",
+        "payload": {
+          "averageHashrate": "mean of samples (synthetic)",
+          "boardCount": 3,
+          "chipCount": 324,
+          "finalPower": "average across run (synthetic)",
+          "maximumTemperature": "peak observed (synthetic)",
+          "profileVersion": "profile-synthetic-1",
+          "reportDeterministic": true,
+          "result": "PASS",
+          "samples": [
+            {
+              "t": "+0s",
+              "hashrate": "190 TH/s",
+              "power": "3400 W",
+              "temperature": 55
+            },
+            {
+              "t": "+60s",
+              "hashrate": "191 TH/s",
+              "power": "3401 W",
+              "temperature": 56
+            },
+            {
+              "t": "+120s",
+              "hashrate": "192 TH/s",
+              "power": "3402 W",
+              "temperature": 57
+            },
+            {
+              "t": "+180s",
+              "hashrate": "193 TH/s",
+              "power": "3403 W",
+              "temperature": 58
+            },
+            {
+              "t": "+240s",
+              "hashrate": "194 TH/s",
+              "power": "3404 W",
+              "temperature": 59
+            },
+            {
+              "t": "+300s",
+              "hashrate": "195 TH/s",
+              "power": "3405 W",
+              "temperature": 60
+            },
+            {
+              "t": "+360s",
+              "hashrate": "196 TH/s",
+              "power": "3406 W",
+              "temperature": 61
+            },
+            {
+              "t": "+420s",
+              "hashrate": "190 TH/s",
+              "power": "3407 W",
+              "temperature": 62
+            },
+            {
+              "t": "+480s",
+              "hashrate": "191 TH/s",
+              "power": "3408 W",
+              "temperature": 63
+            },
+            {
+              "t": "+540s",
+              "hashrate": "192 TH/s",
+              "power": "3409 W",
+              "temperature": 55
+            },
+            {
+              "t": "+600s",
+              "hashrate": "193 TH/s",
+              "power": "3410 W",
+              "temperature": 56
+            },
+            {
+              "t": "+660s",
+              "hashrate": "194 TH/s",
+              "power": "3400 W",
+              "temperature": 57
+            },
+            {
+              "t": "+720s",
+              "hashrate": "195 TH/s",
+              "power": "3401 W",
+              "temperature": 58
+            },
+            {
+              "t": "+780s",
+              "hashrate": "196 TH/s",
+              "power": "3402 W",
+              "temperature": 59
+            },
+            {
+              "t": "+840s",
+              "hashrate": "190 TH/s",
+              "power": "3403 W",
+              "temperature": 60
+            },
+            {
+              "t": "+900s",
+              "hashrate": "191 TH/s",
+              "power": "3404 W",
+              "temperature": 61
+            },
+            {
+              "t": "+960s",
+              "hashrate": "192 TH/s",
+              "power": "3405 W",
+              "temperature": 62
+            },
+            {
+              "t": "+1020s",
+              "hashrate": "193 TH/s",
+              "power": "3406 W",
+              "temperature": 63
+            },
+            {
+              "t": "+1080s",
+              "hashrate": "194 TH/s",
+              "power": "3407 W",
+              "temperature": 55
+            },
+            {
+              "t": "+1140s",
+              "hashrate": "195 TH/s",
+              "power": "3408 W",
+              "temperature": 56
+            },
+            {
+              "t": "+1200s",
+              "hashrate": "196 TH/s",
+              "power": "3409 W",
+              "temperature": 57
+            },
+            {
+              "t": "+1260s",
+              "hashrate": "190 TH/s",
+              "power": "3410 W",
+              "temperature": 58
+            },
+            {
+              "t": "+1320s",
+              "hashrate": "191 TH/s",
+              "power": "3400 W",
+              "temperature": 59
+            },
+            {
+              "t": "+1380s",
+              "hashrate": "192 TH/s",
+              "power": "3401 W",
+              "temperature": 60
+            },
+            {
+              "t": "+1440s",
+              "hashrate": "193 TH/s",
+              "power": "3402 W",
+              "temperature": 61
+            },
+            {
+              "t": "+1500s",
+              "hashrate": "194 TH/s",
+              "power": "3403 W",
+              "temperature": 62
+            },
+            {
+              "t": "+1560s",
+              "hashrate": "195 TH/s",
+              "power": "3404 W",
+              "temperature": 63
+            },
+            {
+              "t": "+1620s",
+              "hashrate": "196 TH/s",
+              "power": "3405 W",
+              "temperature": 55
+            },
+            {
+              "t": "+1680s",
+              "hashrate": "190 TH/s",
+              "power": "3406 W",
+              "temperature": 56
+            },
+            {
+              "t": "+1740s",
+              "hashrate": "191 TH/s",
+              "power": "3407 W",
+              "temperature": 57
+            }
+          ],
+          "shareCount": 240,
+          "source": "synthetic-telemetry",
+          "testDuration": "30m (synthetic schedule)",
+          "timestamp": "+1860s"
+        }
+      },
+      {
+        "event": "stabilization-completed",
+        "payload": {
+          "healthy": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+1865s"
+        }
+      },
+      {
+        "event": "report-generation",
+        "payload": {
+          "inputsFrozen": true,
+          "profileVersion": "profile-synthetic-1",
+          "reportDeterministic": true,
+          "source": "synthetic-renderer",
+          "timestamp": "+1870s"
+        }
+      },
+      {
+        "event": "report-rendered",
+        "payload": {
+          "formats": [
+            "text",
+            "pdf"
+          ],
+          "renderedFromFrozenInputs": true,
+          "result": "PASS",
+          "source": "synthetic-renderer",
+          "timestamp": "+1871s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "isPaused": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+1875s",
+          "verified": true
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "boardCount": 3,
+          "chipCount": 324,
+          "hashrate": "0 TH/s",
+          "power": "0 W",
+          "shareCount": 240,
+          "source": "synthetic-api",
+          "stoppedStateVerified": true,
+          "temperature": 58,
+          "timestamp": "+1880s"
+        }
+      }
+    ]
+  }
 }

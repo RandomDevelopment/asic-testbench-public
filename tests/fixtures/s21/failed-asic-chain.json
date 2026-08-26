@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/failed-asic-chain",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "391c82964ff95e039de8ea9ac481428b83ca51c0eb15c54a1f1fbd55ac2aef0a",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -17,14 +17,27 @@
     "report-evidence"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "chainCount": "integer",
-    "failedChain": "integer",
-    "vendorMessage": "string",
+    "address": "string",
     "chainCode": "string",
-    "timestamp": "string"
+    "chainCount": "integer",
+    "codePresent": "boolean",
+    "detectedChains": "array",
+    "expectedChainCount": "integer",
+    "failFast": "boolean",
+    "failedChain": "integer",
+    "failureReason": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "matchConfirmed": "boolean",
+    "pass": "boolean",
+    "power": "string",
+    "rawMessagePreserved": "boolean",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "reportedChainCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "vendorMessage": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of failed ASIC chain",
@@ -51,5 +64,96 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.40",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-013",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "startup-telemetry",
+        "payload": {
+          "chainCode": "",
+          "chainCount": 0,
+          "failedChain": 0,
+          "hashrate": "0 TH/s",
+          "power": "1600 W",
+          "source": "synthetic-telemetry",
+          "temperature": 51,
+          "timestamp": "+5s",
+          "vendorMessage": ""
+        }
+      },
+      {
+        "event": "chain-detection",
+        "payload": {
+          "chainCount": 2,
+          "detectedChains": [
+            0,
+            2
+          ],
+          "expectedChainCount": 3,
+          "failedChain": 1,
+          "source": "synthetic-api",
+          "timestamp": "+7s"
+        }
+      },
+      {
+        "event": "chain-failure-detected",
+        "payload": {
+          "expectedChainCount": 3,
+          "failedChain": 1,
+          "failureReason": "ASIC chain detection failure (synthetic)",
+          "reportedChainCount": 2,
+          "source": "synthetic-parser",
+          "timestamp": "+8s",
+          "vendorMessage": "ASIC chain detection failed on chain 1 (synthetic message shape)"
+        }
+      },
+      {
+        "event": "vendor-code-1005",
+        "payload": {
+          "chainCode": "1005",
+          "codePresent": true,
+          "source": "synthetic-parser",
+          "timestamp": "+9s",
+          "vendorMessage": "ASIC chain detection failure code 1005 (synthetic message shape)"
+        }
+      },
+      {
+        "event": "immediate-fail",
+        "payload": {
+          "failFast": true,
+          "failureReason": "ASIC chain detection failure (synthetic)",
+          "pass": false,
+          "source": "synthetic-workflow",
+          "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "report-evidence",
+        "payload": {
+          "rawMessagePreserved": true,
+          "reportSaved": true,
+          "source": "synthetic-evidence",
+          "timestamp": "+11s"
+        }
+      }
+    ]
+  }
 }

@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/versioned-correction",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "15a5347f874afb91a408168470dc5a9a8ec2ec51afa41afee312142b73b2e90b",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -17,17 +17,36 @@
     "final-pause"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "chipCount": "integer",
+    "attributedTo": "string",
     "boardCount": "integer",
-    "profileVersion": "string",
-    "originalReportId": "string",
+    "chipCount": "integer",
+    "correctionAttributed": "boolean",
+    "correctionText": "string",
+    "deterministic": "boolean",
+    "hashrate": "string",
+    "immutable": "boolean",
+    "isPaused": "boolean",
+    "linkPreserved": "boolean",
+    "newImmutable": "boolean",
     "newReportId": "string",
-    "stickerRating": "string",
+    "originalLinked": "boolean",
+    "originalReportId": "string",
     "owner": "string",
-    "timestamp": "string"
+    "power": "string",
+    "previousStickerRating": [
+      "string",
+      "null"
+    ],
+    "profileVersion": "string",
+    "reason": "string",
+    "result": "string",
+    "runId": "string",
+    "stickerRating": "string",
+    "stickerRatingUpdated": "boolean",
+    "supersededReportId": "string",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "original run through versioned correction",
@@ -54,5 +73,94 @@
     "customer data",
     "operational addresses",
     "report identifiers"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "original-run-started",
+        "payload": {
+          "newReportId": "",
+          "originalReportId": "report-synthetic-301-a",
+          "owner": "",
+          "profileVersion": "profile-synthetic-1",
+          "runId": "run-synthetic-301",
+          "source": "synthetic-workflow",
+          "stickerRating": "",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "original-report-generated",
+        "payload": {
+          "deterministic": true,
+          "newReportId": "",
+          "originalReportId": "report-synthetic-301-a",
+          "result": "PASS",
+          "source": "synthetic-renderer",
+          "timestamp": "+1900s"
+        }
+      },
+      {
+        "event": "correction-attributed",
+        "payload": {
+          "attributedTo": "synthetic-operator",
+          "correctionAttributed": true,
+          "originalReportId": "report-synthetic-301-a",
+          "reason": "sticker rating amendment (synthetic)",
+          "source": "synthetic-report-store",
+          "timestamp": "+2000s"
+        }
+      },
+      {
+        "event": "sticker-rating-update",
+        "payload": {
+          "previousStickerRating": null,
+          "source": "synthetic-report-store",
+          "stickerRating": "195 TH/s (amended, synthetic)",
+          "stickerRatingUpdated": true,
+          "timestamp": "+2001s"
+        }
+      },
+      {
+        "event": "owner-correction",
+        "payload": {
+          "correctionText": "owner-supplied correction (synthetic)",
+          "originalLinked": false,
+          "owner": "synthetic-owner",
+          "source": "synthetic-report-store",
+          "timestamp": "+2002s"
+        }
+      },
+      {
+        "event": "new-immutable-report-generated",
+        "payload": {
+          "immutable": true,
+          "newImmutable": true,
+          "newReportId": "report-synthetic-301-b",
+          "result": "PASS",
+          "source": "synthetic-renderer",
+          "timestamp": "+2003s"
+        }
+      },
+      {
+        "event": "original-linked-superseded",
+        "payload": {
+          "linkPreserved": true,
+          "originalLinked": true,
+          "source": "synthetic-report-store",
+          "supersededReportId": "report-synthetic-301-a",
+          "timestamp": "+2004s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "isPaused": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+2010s",
+          "verified": true
+        }
+      }
+    ]
+  }
 }

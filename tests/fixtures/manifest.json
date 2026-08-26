@@ -20,18 +20,6 @@
       "description": "Firmware family (e.g., S21, S19j Pro, Braiins OS, stock Bitmain)"
     },
     "fixtures": {
-      "type": "array"
-    },
-    "sourceClass": {
-      "type": "string",
-      "enum": ["sanitized-capture", "synthetic"],
-      "description": "Whether fixtures are derived from sanitized captures or are obviously synthetic"
-    },
-    "firmwareFamily": {
-      "type": "string",
-      "description": "Firmware family (e.g., S21, S19j Pro, Braiins OS, stock Bitmain)"
-    },
-    "fixtures": {
       "type": "array",
       "items": {
         "type": "object",
@@ -52,7 +40,7 @@
           },
           "expectedResult": {
             "type": "string",
-            "enum": ["PASS", "FAIL", "BLOCKED", "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN"],
+            "enum": ["PASS", "FAIL", "BLOCKED", "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN", "MANUALLY_PRINTED"],
             "description": "Expected workflow result from running the fixture"
           },
           "eventOrder": {
@@ -97,6 +85,26 @@
               }
             },
             "required": ["origin"]
+          },
+          "replayInputs": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["event", "payload"],
+                  "properties": {
+                    "event": {"type": "string"},
+                    "payload": {
+                      "type": "object",
+                      "description": "Deterministic synthetic evidence replayed for this event; timestamp is relative to fixture start"
+                    }
+                  }
+                }
+              }
+            },
+            "required": ["events"]
           },
           "redactionChecklist": {
             "type": "array",

@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "1f6fed9d312c0bef5d76646dbbf85a92cd0dc126a02ea918bea7ccdcaf1a344d",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -20,16 +20,34 @@
     "final-verification"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "firmwareVersion": "string",
-    "buildName": "string",
+    "address": "string",
+    "allStepsRecorded": "boolean",
     "artifactHash": "string",
+    "buildName": "string",
     "commandExitCode": "integer",
-    "rebootCount": "integer",
+    "downtimeSeconds": "integer",
+    "firmwareVerified": "boolean",
+    "firmwareVersion": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "identityConfirmed": "boolean",
     "identityMatch": "boolean",
-    "timestamp": "string"
+    "matchConfirmed": "boolean",
+    "passed": "boolean",
+    "pinned": "boolean",
+    "planSteps": "integer",
+    "postTransitionHashrate": "string",
+    "power": "string",
+    "reachable": "boolean",
+    "rebootCount": "integer",
+    "result": "string",
+    "state": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "toolVersion": "string",
+    "transitionSuccessful": "boolean",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through verified firmware transition",
@@ -54,5 +72,114 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.25",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-008",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "preflight-exact-target",
+        "payload": {
+          "identity": "synthetic-miner-008",
+          "passed": true,
+          "source": "synthetic-preflight",
+          "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "pinned-hashcore-version",
+        "payload": {
+          "buildName": "vnish-synthetic target (declared, synthetic)",
+          "pinned": true,
+          "source": "synthetic-tool-metadata",
+          "timestamp": "+3s",
+          "toolVersion": "hashcore-synthetic-2.1"
+        }
+      },
+      {
+        "event": "artifact-hash-verified",
+        "payload": {
+          "artifactHash": "sha256:000000000000000000000000000000000000000000000000000000000000abc0",
+          "source": "synthetic-artifact",
+          "timestamp": "+4s",
+          "verified": true
+        }
+      },
+      {
+        "event": "command-plan-executed",
+        "payload": {
+          "allStepsRecorded": true,
+          "commandExitCode": 0,
+          "planSteps": 4,
+          "source": "synthetic-runner",
+          "timestamp": "+120s"
+        }
+      },
+      {
+        "event": "exit-state-recorded",
+        "payload": {
+          "commandExitCode": 0,
+          "source": "synthetic-runner",
+          "state": "completed (synthetic)",
+          "timestamp": "+121s"
+        }
+      },
+      {
+        "event": "reboot-observed",
+        "payload": {
+          "downtimeSeconds": 280,
+          "rebootCount": 1,
+          "source": "synthetic-monitor",
+          "timestamp": "+420s"
+        }
+      },
+      {
+        "event": "identity-match",
+        "payload": {
+          "identity": "synthetic-miner-008",
+          "identityMatch": true,
+          "source": "synthetic-identity",
+          "timestamp": "+720s"
+        }
+      },
+      {
+        "event": "target-firmware-readback",
+        "payload": {
+          "buildName": "vnish-synthetic",
+          "firmwareVersion": "vnish-synthetic-1.2.3",
+          "source": "synthetic-readback",
+          "timestamp": "+721s"
+        }
+      },
+      {
+        "event": "final-verification",
+        "payload": {
+          "firmwareVerified": true,
+          "identityConfirmed": true,
+          "postTransitionHashrate": "positive (synthetic telemetry)",
+          "result": "PASS",
+          "source": "synthetic-workflow",
+          "timestamp": "+750s",
+          "transitionSuccessful": true
+        }
+      }
+    ]
+  }
 }

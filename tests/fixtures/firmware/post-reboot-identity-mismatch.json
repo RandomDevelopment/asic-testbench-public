@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/post-reboot-identity-mismatch",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "d51e99ab91101db602f4ae58cd4347a826a92e8630a63104be65755f16f4ba0f",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -17,14 +17,27 @@
     "synthetic-fixture-needed"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
-    "firmwareVersion": "string",
-    "rediscoveredId": "string",
-    "expectedId": "string",
-    "identityMismatch": "boolean",
+    "address": "string",
     "blocked": "boolean",
+    "blockedBeforeMutation": "boolean",
+    "conflictSaved": "boolean",
+    "detail": "string",
+    "expectedId": "string",
+    "firmwareVersion": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "identityMismatch": "boolean",
+    "matchConfirmed": "boolean",
+    "nextStageSkipped": "boolean",
+    "note": "string",
+    "observed": "boolean",
+    "power": "string",
+    "reachable": "boolean",
+    "rediscoveredId": "string",
+    "requested": "boolean",
+    "result": "string",
+    "syntheticFixtureNeeded": "boolean",
+    "temperature": "integer",
     "timestamp": "string"
   },
   "missingVersusFalse": true,
@@ -50,5 +63,83 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.30",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-006",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "reboot",
+        "payload": {
+          "observed": true,
+          "requested": true,
+          "source": "synthetic-monitor",
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "rediscovery",
+        "payload": {
+          "address": "192.0.2.31",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+305s"
+        }
+      },
+      {
+        "event": "identity-conflict",
+        "payload": {
+          "expectedId": "synthetic-miner-006",
+          "identityMismatch": true,
+          "rediscoveredId": "synthetic-miner-unmatched",
+          "source": "synthetic-identity",
+          "timestamp": "+306s"
+        }
+      },
+      {
+        "event": "conflicting-result",
+        "payload": {
+          "conflictSaved": true,
+          "detail": "rediscovered identity does not match expected (synthetic)",
+          "source": "synthetic-workflow",
+          "timestamp": "+307s"
+        }
+      },
+      {
+        "event": "blocked-before-mutation",
+        "payload": {
+          "blockedBeforeMutation": true,
+          "nextStageSkipped": true,
+          "result": "BLOCKED",
+          "source": "synthetic-workflow",
+          "timestamp": "+308s"
+        }
+      },
+      {
+        "event": "synthetic-fixture-needed",
+        "payload": {
+          "note": "no reviewed capture exists; this fixture is fully synthetic",
+          "source": "synthetic-workflow",
+          "syntheticFixtureNeeded": true,
+          "timestamp": "+309s"
+        }
+      }
+    ]
+  }
 }

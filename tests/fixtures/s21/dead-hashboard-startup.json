@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-hashboard-startup",
-  "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourceHash": "52e4926357b08d4cc90ea5c9c57a492d59a53c7f950547dc1b0368536442dc2f",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -16,14 +16,26 @@
     "report-evidence"
   ],
   "dataTypes": {
-    "hashrate": "string",
-    "power": "string",
-    "temperature": "integer",
+    "address": "string",
     "boardCount": "integer",
+    "detectedBoards": "array",
     "expectedBoardCount": "integer",
+    "failFast": "boolean",
+    "failureReason": "string",
+    "hashrate": "string",
+    "identity": "string",
+    "matchConfirmed": "boolean",
     "missingBoard": "boolean",
-    "vendorMessage": "string",
-    "timestamp": "string"
+    "missingBoardIndex": "integer",
+    "namedMissingBoard": "integer",
+    "pass": "boolean",
+    "power": "string",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "reportedBoardCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "vendorMessage": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of absent required hashboard",
@@ -50,5 +62,86 @@
     "private firmware URLs",
     "customer data",
     "operational addresses"
-  ]
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.40",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "identity": "synthetic-miner-012",
+          "matchConfirmed": true,
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "startup-telemetry",
+        "payload": {
+          "boardCount": 0,
+          "expectedBoardCount": 3,
+          "hashrate": "0 TH/s",
+          "missingBoard": false,
+          "power": "1400 W",
+          "source": "synthetic-telemetry",
+          "temperature": 50,
+          "timestamp": "+5s",
+          "vendorMessage": ""
+        }
+      },
+      {
+        "event": "board-detection",
+        "payload": {
+          "boardCount": 2,
+          "detectedBoards": [
+            0,
+            2
+          ],
+          "expectedBoardCount": 3,
+          "missingBoard": true,
+          "source": "synthetic-api",
+          "timestamp": "+7s"
+        }
+      },
+      {
+        "event": "missing-board-identified",
+        "payload": {
+          "failureReason": "missing or inactive hashboard (synthetic)",
+          "missingBoard": true,
+          "missingBoardIndex": 1,
+          "reportedBoardCount": 2,
+          "source": "synthetic-parser",
+          "timestamp": "+8s",
+          "vendorMessage": "hashboard 1 absent (synthetic message shape)"
+        }
+      },
+      {
+        "event": "immediate-fail",
+        "payload": {
+          "failFast": true,
+          "failureReason": "missing or inactive hashboard (synthetic)",
+          "pass": false,
+          "source": "synthetic-workflow",
+          "timestamp": "+9s"
+        }
+      },
+      {
+        "event": "report-evidence",
+        "payload": {
+          "namedMissingBoard": 1,
+          "reportSaved": true,
+          "source": "synthetic-evidence",
+          "timestamp": "+10s"
+        }
+      }
+    ]
+  }
 }
