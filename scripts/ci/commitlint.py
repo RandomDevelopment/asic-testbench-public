@@ -149,10 +149,15 @@ def validate_commit_message(message: str) -> list[str]:
     # a BREAKING CHANGE footer directly below nonempty body text is a missing
     # separator (Conventional Commits 1.0.0). A preceding footer line is part
     # of the same contiguous footer block and does not need its own separator.
+    # Both footer separator forms count as footers: "token: value" and the
+    # alternate "token <space>#value" (Conventional Commits 1.0.0).
+    ALT_FOOTER_PATTERN = re.compile(r"^[A-Za-z0-9-]+ #.+$")
     for i in range(2, len(lines)):
         if lines[i].startswith("BREAKING CHANGE:") and lines[i - 1].strip() != "":
             prev = lines[i - 1].strip()
-            is_prev_footer = bool(FOOTER_PATTERN.match(prev)) and not (
+            is_prev_footer = (
+                FOOTER_PATTERN.match(prev) or ALT_FOOTER_PATTERN.match(prev)
+            ) and not (
                 BREAKING_CHANGE_PATTERN.match(prev)
                 or BREAKING_CHANGE_EMPTY_PATTERN.match(prev)
             )

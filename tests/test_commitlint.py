@@ -437,6 +437,11 @@ def test_blank_line_before_breaking_footer():
         "breaking footer after another footer"
     )
 
+    assert_valid_commit(
+        "feat: change API\n\nRefs #12\nBREAKING CHANGE: incompatible\n",
+        "breaking footer after space-hash footer"
+    )
+
     # Properly separated breaking footer still passes
     assert_valid_commit(
         "feat: change API\n\nBody text\n\nBREAKING CHANGE: incompatible\n",

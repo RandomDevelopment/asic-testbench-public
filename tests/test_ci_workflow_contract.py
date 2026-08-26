@@ -121,34 +121,32 @@ def test_embedded_checker_parses_and_enforces(wf: str):
 
 
 def test_run_blocks_are_valid_shell(wf: str):
-    """Every run block must pass bash syntax validation."""
+    """Every run block must pass bash syntax validation (no PyYAML needed)."""
     print("\n=== Run Block Shell Syntax Tests ===")
 
-    import yaml  # PyYAML is available on runners and in this environment
-
-    d = yaml.safe_load(wf)
-    for job, cfg in d["jobs"].items():
-        for step in cfg.get("steps", []):
-            run = step.get("run")
-            if not run:
-                continue
-            r = subprocess.run(["bash", "-n"], input=run.encode(),
-                               capture_output=True)
-            assert r.returncode == 0, (
-                f"{job}/{step.get('name')}: bash -n failed: "
-                f"{r.stderr.decode()[:200]}"
-            )
+    # Extract run: | block scalars without PyYAML: a "run: |" key starts a
+    # literal block whose lines are all indented deeper than the key.
+    for m in re.finditer(r"^(\s*)run: \|\n((?:\1 {4}.*\n?)+)", wf, re.M):
+        indent = len(m.group(1)) + 4
+        body = "".join(
+            line[indent:] if line.strip() else "\n"
+            for line in m.group(2).splitlines(True)
+        )
+        r = subprocess.run(["bash", "-n"], input=body.encode(),
+                           capture_output=True)
+        assert r.returncode == 0, (
+            f"bash -n failed for run block at offset {m.start()}: "
+            f"{r.stderr.decode()[:200]}"
+        )
+    assert "run: |" in wf, "Workflow must contain run blocks to check"
     print("  PASS: all run blocks are valid bash")
 
 
 def main():
     try:
         wf_text = load_workflow()
-        try:
-            test_bootstrap_fallback_is_workflow_embedded(wf_text)
-            test_embedded_checker_parses_and_enforces(wf_text)
-        except ImportError:
-            print("  SKIP: yaml module unavailable")
+        test_bootstrap_fallback_is_workflow_embedded(wf_text)
+        test_embedded_checker_parses_and_enforces(wf_text)
         test_run_blocks_are_valid_shell(wf_text)
         print("\n=== ALL TESTS PASSED ===")
         return 0
