@@ -160,12 +160,14 @@ The following surfaces constitute the public API and are subject to SemVer guara
 - `.dockerignore` inclusion rules (deny-by-default)
 - Base image and pinned dependencies in `Dockerfile.ci`
 
-### 4. CI Fleet Task-Plan Contract
+### 4. CI Fleet Task-Plan Contract (Planned)
 
 - `scripts/ci/plan.json` consumed by ci-fleet operator
 - `scripts/ci/plan.schema.json` validation schema
 - Task groups: `fast`, `full`
 - Sharding contract: `shards`, `estimated_minutes_per_shard`
+
+These surfaces are planned and not yet present in the repository. They will be added when the ci-fleet integration is implemented.
 
 ### 5. Validator Tooling
 

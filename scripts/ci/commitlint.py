@@ -38,12 +38,11 @@ ALLOWED_TYPES = frozenset({
 # Description: any non-empty string not starting with whitespace
 # Spec requires exactly one space after colon
 HEADER_PATTERN = re.compile(
-    r"^("                    # Start of type group
-    r"(?P<type>[a-z][a-z0-9]*)"  # type: lowercase, starts with letter
+    r"^(?P<type>[a-z][a-z0-9]*)"          # type: lowercase, starts with letter
     r"(?:\((?P<scope>[a-z0-9][a-z0-9-]*)\))?"  # optional (scope)
-    r"(?P<breaking>!)?)"     # optional !
-    r":\s"                   # colon + exactly one space
-    r"(?P<description>\S.*)$"  # description: first char non-whitespace, then anything
+    r"(?P<breaking>!)?"                    # optional !
+    r": "                                   # colon + exactly one literal space
+    r"(?P<description>\S.*)$"               # description: first char non-whitespace, then anything
 )
 
 # Body/footer: free-form text, but BREAKING CHANGE: must be followed by description
@@ -67,12 +66,13 @@ FOOTER_PATTERN = re.compile(
 
 # Semantic Versioning 2.0.0 regex (from semver.org)
 # Optional 'v' prefix, then major.minor.patch[-prerelease][+build]
+# Use explicit [0-9] instead of \d to reject Unicode digits
 SEMVER_PATTERN = re.compile(
-    r"^v?(?P<major>0|[1-9]\d*)\."
-    r"(?P<minor>0|[1-9]\d*)\."
-    r"(?P<patch>0|[1-9]\d*)"
-    r"(?:-(?P<prerelease>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
-    r"(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"^v?(?P<major>0|[1-9][0-9]*)\."
+    r"(?P<minor>0|[1-9][0-9]*)\."
+    r"(?P<patch>0|[1-9][0-9]*)"
+    r"(?:-(?P<prerelease>(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+(?P<build>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 
@@ -88,10 +88,16 @@ def validate_commit_message(message: str) -> list[str]:
     Returns list of error messages (empty if valid).
     """
     errors = []
-    lines = message.strip().splitlines()
+    # Split lines without stripping leading whitespace - leading blank lines are invalid
+    lines = message.splitlines()
 
     if not lines:
         errors.append("Commit message is empty")
+        return errors
+
+    # Leading blank lines are not allowed - header must be first line
+    if lines[0].strip() == "":
+        errors.append("Commit message must not start with blank lines")
         return errors
 
     # Validate header (first line)
