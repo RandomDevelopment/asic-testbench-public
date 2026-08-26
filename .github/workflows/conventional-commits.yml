@@ -12,15 +12,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # SHA-256 of scripts/ci/commitlint.py as introduced by the PR that adds
-  # this workflow. Used only for the one-time bootstrap below: before this
-  # PR merges, the base revision has no trusted validator copy, so the
-  # fallback taken from the PR tree must be verified against this pinned
-  # digest. After merge, every future PR validates against its own trusted
-  # base revision and this digest is never consulted.
-  BOOTSTRAP_VALIDATOR_SHA256: "72d00881f70022c4d68f372a74ea732b709b7387041c4c632730a65bc8014bbe"
-
 jobs:
   validate-commits:
     name: Validate commit messages and PR title
@@ -50,15 +41,15 @@ jobs:
             git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
           else
             # Bootstrap only: the validator does not exist on base yet (this
-            # PR introduced it), so no trusted copy exists. Verify the copy
-            # from the PR tree against the pinned digest so an edited
-            # validator cannot weaken enforcement; after this PR merges,
-            # every future PR validates against the base revision.
-            cp scripts/ci/commitlint.py /tmp/commitlint.py
-            echo "$BOOTSTRAP_VALIDATOR_SHA256  /tmp/commitlint.py" | sha256sum --check --status || {
-              echo "::error::Bootstrap validator failed integrity check; refusing to run an untrusted copy"
-              exit 1
-            }
+            # rollout PR introduced it), so no trusted copy exists. Use the
+            # reference checker embedded in this workflow (see B64 payload)
+            # instead of any contributor-controlled file from the PR tree.
+            # After the rollout PR merges, every future PR validates against
+            # its own trusted base revision and this fallback is never
+            # reached.
+            # Decode the workflow-embedded reference checker (base64 of the
+            # Python source below) so no PR-tree file is ever executed.
+            printf %s 'aW1wb3J0IHJlLCBzeXMKCiMgSW5saW5lIGJvb3RzdHJhcCByZWZlcmVuY2UgdmFsaWRhdG9yLiBDYXJyaWVkIGJ5IHRoaXMgd29ya2Zsb3cgc28gdGhlCiMgcHVsbC1yZXF1ZXN0IGpvYiBuZXZlciBoYXMgdG8gZXhlY3V0ZSBhIGNvbnRyaWJ1dG9yLWNvbnRyb2xsZWQgZmlsZSBmcm9tCiMgdGhlIFBSIHRyZWUgZHVyaW5nIHRoZSBvbmUtdGltZSByb2xsb3V0ICh2YWxpZGF0b3IgYWJzZW50IGZyb20gYmFzZSkuCiMgTWlycm9ycyB0aGUgY29yZSBydWxlcyBvZiBzY3JpcHRzL2NpL2NvbW1pdGxpbnQucHk7IGtlcHQgZGVsaWJlcmF0ZWx5CiMgc21hbGwuIEFmdGVyIHRoZSByb2xsb3V0IFBSIG1lcmdlcywgZXZlcnkgUFIgdGFrZXMgdGhlIHRydXN0ZWQtYmFzZSBwYXRoCiMgYWJvdmUgYW5kIHRoaXMgY2hlY2tlciBpcyBubyBsb25nZXIgdXNlZC4KClRZUEVTID0gZnJvemVuc2V0KHsKICAgICJidWlsZCIsICJjaG9yZSIsICJjaSIsICJkb2NzIiwgImZlYXQiLCAiZml4IiwgInBlcmYiLAogICAgInJlZmFjdG9yIiwgInJldmVydCIsICJzdHlsZSIsICJ0ZXN0Igp9KQpIRUFERVIgPSByZS5jb21waWxlKHIiXihbYS16XVthLXowLTldKikoXChbYS16MC05XVthLXowLTktXSpcKSk/KCEpPzogKFxTLiopJCIpCkJSRUFLSU5HX0VNUFRZID0gcmUuY29tcGlsZShyIl5CUkVBS0lORyBDSEFOR0U6XHMqJCIsIHJlLk1VTFRJTElORSkKCgpkZWYgaGVhZGVyX29rKGhlYWRlcik6CiAgICBtYXRjaCA9IEhFQURFUi5tYXRjaChoZWFkZXIpCiAgICByZXR1cm4gYm9vbChtYXRjaCkgYW5kIG1hdGNoLmdyb3VwKDEpIGluIFRZUEVTCgoKZGVmIGNoZWNrX3RpdGxlKHRpdGxlKToKICAgIGlmIHRpdGxlICE9IHRpdGxlLnN0cmlwKCk6CiAgICAgICAgcmV0dXJuICJQUiB0aXRsZSBtdXN0IG5vdCBoYXZlIGxlYWRpbmcgb3IgdHJhaWxpbmcgd2hpdGVzcGFjZSIKICAgIGlmIG5vdCB0aXRsZToKICAgICAgICByZXR1cm4gIlBSIHRpdGxlIGlzIGVtcHR5IgogICAgIyBzcGxpdGxpbmVzKCkgY2F0Y2hlcyBldmVyeSByZWNvZ25pemVkIGxpbmUgc2VwYXJhdG9yLCBub3QganVzdCBcbgogICAgaWYgbGVuKHRpdGxlLnNwbGl0bGluZXMoKSkgIT0gMToKICAgICAgICByZXR1cm4gIlBSIHRpdGxlIG11c3QgYmUgYSBzaW5nbGUgbGluZSIKICAgIGlmIG5vdCBoZWFkZXJfb2sodGl0bGUpOgogICAgICAgIHJldHVybiAiSW52YWxpZCBQUiB0aXRsZTogJyVzJyIgJSB0aXRsZQogICAgcmV0dXJuIE5vbmUKCgpkZWYgY2hlY2tfbWVzc2FnZShtZXNzYWdlKToKICAgIGxpbmVzID0gbWVzc2FnZS5zcGxpdGxpbmVzKCkKICAgIGlmIG5vdCBsaW5lczoKICAgICAgICByZXR1cm4gIkNvbW1pdCBtZXNzYWdlIGlzIGVtcHR5IgogICAgaWYgbm90IGxpbmVzWzBdLnN0cmlwKCk6CiAgICAgICAgcmV0dXJuICJDb21taXQgbWVzc2FnZSBtdXN0IG5vdCBzdGFydCB3aXRoIGJsYW5rIGxpbmVzIgogICAgaWYgbm90IGhlYWRlcl9vayhsaW5lc1swXS5yc3RyaXAoKSk6CiAgICAgICAgcmV0dXJuICJJbnZhbGlkIGNvbW1pdCBoZWFkZXI6ICclcyciICUgbGluZXNbMF0KICAgIGlmIGxlbihsaW5lcykgPiAxIGFuZCBsaW5lc1sxXS5zdHJpcCgpICE9ICIiOgogICAgICAgIHJldHVybiAiQ29tbWl0IG1lc3NhZ2UgbXVzdCBoYXZlIGEgYmxhbmsgbGluZSBiZXR3ZWVuIGhlYWRlciBhbmQgYm9keSIKICAgIGlmIGFueSgKICAgICAgICBsaW5lc1tpXS5zdGFydHN3aXRoKCJCUkVBS0lORyBDSEFOR0U6IikgYW5kIGxpbmVzW2kgLSAxXS5zdHJpcCgpICE9ICIiCiAgICAgICAgZm9yIGkgaW4gcmFuZ2UoMiwgbGVuKGxpbmVzKSkKICAgICk6CiAgICAgICAgcmV0dXJuICJDb21taXQgbWVzc2FnZSBtdXN0IGhhdmUgYSBibGFuayBsaW5lIGJlZm9yZSB0aGUgQlJFQUtJTkcgQ0hBTkdFIGZvb3RlciIKICAgIGlmIEJSRUFLSU5HX0VNUFRZLnNlYXJjaCgiXG4iLmpvaW4obGluZXNbMTpdKSk6CiAgICAgICAgcmV0dXJuICJCUkVBS0lORyBDSEFOR0U6IG11c3QgYmUgZm9sbG93ZWQgYnkgYSBkZXNjcmlwdGlvbiIKICAgIHJldHVybiBOb25lCgoKZGVmIG1haW4oKToKICAgIGFyZ3YgPSBzeXMuYXJndlsxOl0KICAgIGlmIGxlbihhcmd2KSA9PSAyIGFuZCBhcmd2WzBdID09ICItLXByLXRpdGxlIjoKICAgICAgICBlcnJvciA9IGNoZWNrX3RpdGxlKGFyZ3ZbMV0pCiAgICBlbGlmIGxlbihhcmd2KSA9PSAxIGFuZCBhcmd2WzBdID09ICItIjoKICAgICAgICBlcnJvciA9IGNoZWNrX21lc3NhZ2Uoc3lzLnN0ZGluLnJlYWQoKSkKICAgIGVsc2U6CiAgICAgICAgc3lzLmV4aXQoMikKICAgIGlmIGVycm9yOgogICAgICAgIHByaW50KCJFUlJPUjogJXMiICUgZXJyb3IsIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICBzeXMuZXhpdCgxKQogICAgcHJpbnQoInZhbGlkIikKCgptYWluKCkK' | base64 -d > /tmp/commitlint.py
           fi
           python3 /tmp/commitlint.py --pr-title "$PR_TITLE"
 
@@ -82,11 +73,11 @@ jobs:
           if git cat-file -e "${BASE}:scripts/ci/commitlint.py" 2>/dev/null; then
             git show "${BASE}:scripts/ci/commitlint.py" > /tmp/commitlint.py
           else
-            cp scripts/ci/commitlint.py /tmp/commitlint.py
-            echo "$BOOTSTRAP_VALIDATOR_SHA256  /tmp/commitlint.py" | sha256sum --check --status || {
-              echo "::error::Bootstrap validator failed integrity check; refusing to run an untrusted copy"
-              exit 1
-            }
+            # Bootstrap only (see "Validate PR title"): decode the
+            # workflow-embedded reference checker, never a PR-tree file.
+            # Decode the workflow-embedded reference checker (base64 of the
+            # Python source below) so no PR-tree file is ever executed.
+            printf %s 'aW1wb3J0IHJlLCBzeXMKCiMgSW5saW5lIGJvb3RzdHJhcCByZWZlcmVuY2UgdmFsaWRhdG9yLiBDYXJyaWVkIGJ5IHRoaXMgd29ya2Zsb3cgc28gdGhlCiMgcHVsbC1yZXF1ZXN0IGpvYiBuZXZlciBoYXMgdG8gZXhlY3V0ZSBhIGNvbnRyaWJ1dG9yLWNvbnRyb2xsZWQgZmlsZSBmcm9tCiMgdGhlIFBSIHRyZWUgZHVyaW5nIHRoZSBvbmUtdGltZSByb2xsb3V0ICh2YWxpZGF0b3IgYWJzZW50IGZyb20gYmFzZSkuCiMgTWlycm9ycyB0aGUgY29yZSBydWxlcyBvZiBzY3JpcHRzL2NpL2NvbW1pdGxpbnQucHk7IGtlcHQgZGVsaWJlcmF0ZWx5CiMgc21hbGwuIEFmdGVyIHRoZSByb2xsb3V0IFBSIG1lcmdlcywgZXZlcnkgUFIgdGFrZXMgdGhlIHRydXN0ZWQtYmFzZSBwYXRoCiMgYWJvdmUgYW5kIHRoaXMgY2hlY2tlciBpcyBubyBsb25nZXIgdXNlZC4KClRZUEVTID0gZnJvemVuc2V0KHsKICAgICJidWlsZCIsICJjaG9yZSIsICJjaSIsICJkb2NzIiwgImZlYXQiLCAiZml4IiwgInBlcmYiLAogICAgInJlZmFjdG9yIiwgInJldmVydCIsICJzdHlsZSIsICJ0ZXN0Igp9KQpIRUFERVIgPSByZS5jb21waWxlKHIiXihbYS16XVthLXowLTldKikoXChbYS16MC05XVthLXowLTktXSpcKSk/KCEpPzogKFxTLiopJCIpCkJSRUFLSU5HX0VNUFRZID0gcmUuY29tcGlsZShyIl5CUkVBS0lORyBDSEFOR0U6XHMqJCIsIHJlLk1VTFRJTElORSkKCgpkZWYgaGVhZGVyX29rKGhlYWRlcik6CiAgICBtYXRjaCA9IEhFQURFUi5tYXRjaChoZWFkZXIpCiAgICByZXR1cm4gYm9vbChtYXRjaCkgYW5kIG1hdGNoLmdyb3VwKDEpIGluIFRZUEVTCgoKZGVmIGNoZWNrX3RpdGxlKHRpdGxlKToKICAgIGlmIHRpdGxlICE9IHRpdGxlLnN0cmlwKCk6CiAgICAgICAgcmV0dXJuICJQUiB0aXRsZSBtdXN0IG5vdCBoYXZlIGxlYWRpbmcgb3IgdHJhaWxpbmcgd2hpdGVzcGFjZSIKICAgIGlmIG5vdCB0aXRsZToKICAgICAgICByZXR1cm4gIlBSIHRpdGxlIGlzIGVtcHR5IgogICAgIyBzcGxpdGxpbmVzKCkgY2F0Y2hlcyBldmVyeSByZWNvZ25pemVkIGxpbmUgc2VwYXJhdG9yLCBub3QganVzdCBcbgogICAgaWYgbGVuKHRpdGxlLnNwbGl0bGluZXMoKSkgIT0gMToKICAgICAgICByZXR1cm4gIlBSIHRpdGxlIG11c3QgYmUgYSBzaW5nbGUgbGluZSIKICAgIGlmIG5vdCBoZWFkZXJfb2sodGl0bGUpOgogICAgICAgIHJldHVybiAiSW52YWxpZCBQUiB0aXRsZTogJyVzJyIgJSB0aXRsZQogICAgcmV0dXJuIE5vbmUKCgpkZWYgY2hlY2tfbWVzc2FnZShtZXNzYWdlKToKICAgIGxpbmVzID0gbWVzc2FnZS5zcGxpdGxpbmVzKCkKICAgIGlmIG5vdCBsaW5lczoKICAgICAgICByZXR1cm4gIkNvbW1pdCBtZXNzYWdlIGlzIGVtcHR5IgogICAgaWYgbm90IGxpbmVzWzBdLnN0cmlwKCk6CiAgICAgICAgcmV0dXJuICJDb21taXQgbWVzc2FnZSBtdXN0IG5vdCBzdGFydCB3aXRoIGJsYW5rIGxpbmVzIgogICAgaWYgbm90IGhlYWRlcl9vayhsaW5lc1swXS5yc3RyaXAoKSk6CiAgICAgICAgcmV0dXJuICJJbnZhbGlkIGNvbW1pdCBoZWFkZXI6ICclcyciICUgbGluZXNbMF0KICAgIGlmIGxlbihsaW5lcykgPiAxIGFuZCBsaW5lc1sxXS5zdHJpcCgpICE9ICIiOgogICAgICAgIHJldHVybiAiQ29tbWl0IG1lc3NhZ2UgbXVzdCBoYXZlIGEgYmxhbmsgbGluZSBiZXR3ZWVuIGhlYWRlciBhbmQgYm9keSIKICAgIGlmIGFueSgKICAgICAgICBsaW5lc1tpXS5zdGFydHN3aXRoKCJCUkVBS0lORyBDSEFOR0U6IikgYW5kIGxpbmVzW2kgLSAxXS5zdHJpcCgpICE9ICIiCiAgICAgICAgZm9yIGkgaW4gcmFuZ2UoMiwgbGVuKGxpbmVzKSkKICAgICk6CiAgICAgICAgcmV0dXJuICJDb21taXQgbWVzc2FnZSBtdXN0IGhhdmUgYSBibGFuayBsaW5lIGJlZm9yZSB0aGUgQlJFQUtJTkcgQ0hBTkdFIGZvb3RlciIKICAgIGlmIEJSRUFLSU5HX0VNUFRZLnNlYXJjaCgiXG4iLmpvaW4obGluZXNbMTpdKSk6CiAgICAgICAgcmV0dXJuICJCUkVBS0lORyBDSEFOR0U6IG11c3QgYmUgZm9sbG93ZWQgYnkgYSBkZXNjcmlwdGlvbiIKICAgIHJldHVybiBOb25lCgoKZGVmIG1haW4oKToKICAgIGFyZ3YgPSBzeXMuYXJndlsxOl0KICAgIGlmIGxlbihhcmd2KSA9PSAyIGFuZCBhcmd2WzBdID09ICItLXByLXRpdGxlIjoKICAgICAgICBlcnJvciA9IGNoZWNrX3RpdGxlKGFyZ3ZbMV0pCiAgICBlbGlmIGxlbihhcmd2KSA9PSAxIGFuZCBhcmd2WzBdID09ICItIjoKICAgICAgICBlcnJvciA9IGNoZWNrX21lc3NhZ2Uoc3lzLnN0ZGluLnJlYWQoKSkKICAgIGVsc2U6CiAgICAgICAgc3lzLmV4aXQoMikKICAgIGlmIGVycm9yOgogICAgICAgIHByaW50KCJFUlJPUjogJXMiICUgZXJyb3IsIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICBzeXMuZXhpdCgxKQogICAgcHJpbnQoInZhbGlkIikKCgptYWluKCkK' | base64 -d > /tmp/commitlint.py
           fi
           # Skip merge commits and validate each commit
           for commit in $(git log --format="%H" --no-merges $BASE..$HEAD); do

@@ -402,6 +402,47 @@ def test_blank_line_between_header_and_body():
     )
 
 
+def test_line_separator_pr_titles():
+    """Regression: Codex P2 finding - internal carriage returns must fail."""
+    print("\n=== Line Separator PR Title Tests ===")
+
+    assert_invalid_pr_title(
+        "feat: add parser\rsecond line",
+        "carriage return inside PR title",
+        "single line"
+    )
+    assert_invalid_pr_title(
+        "feat: add parser\r\nsecond line",
+        "CRLF inside PR title",
+        "single line"
+    )
+    assert_valid_pr_title("feat: add parser", "plain single-line title")
+
+
+def test_blank_line_before_breaking_footer():
+    """Regression: Codex P2 finding - BREAKING CHANGE footer directly after
+    body text must fail."""
+    print("\n=== Blank Line Before Breaking Footer Tests ===")
+
+    assert_invalid_commit(
+        "feat: change API\n\nBody text\nBREAKING CHANGE: incompatible\n",
+        "breaking footer directly after body text",
+        "blank line before the BREAKING CHANGE footer"
+    )
+
+    # Properly separated breaking footer still passes
+    assert_valid_commit(
+        "feat: change API\n\nBody text\n\nBREAKING CHANGE: incompatible\n",
+        "breaking footer separated by blank line"
+    )
+
+    # Footer as first line after header still passes (header/footer separator)
+    assert_valid_commit(
+        "feat: change API\n\nBREAKING CHANGE: incompatible\n",
+        "breaking footer immediately after blank line"
+    )
+
+
 def main():
     try:
         test_commit_messages()
@@ -412,6 +453,8 @@ def main():
         test_single_space_after_colon()
         test_no_strip_before_header()
         test_blank_line_between_header_and_body()
+        test_line_separator_pr_titles()
+        test_blank_line_before_breaking_footer()
         print("\n=== ALL TESTS PASSED ===")
         return 0
     except AssertionError as e:

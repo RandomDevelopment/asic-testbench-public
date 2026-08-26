@@ -145,6 +145,16 @@ def validate_commit_message(message: str) -> list[str]:
     # Check for BREAKING CHANGE in body/footer
     has_breaking_footer = bool(BREAKING_CHANGE_PATTERN.search(body_footer))
 
+    # Footers must begin after a blank line separating them from the body:
+    # a BREAKING CHANGE footer directly below nonempty body text is a missing
+    # separator (Conventional Commits 1.0.0).
+    for i in range(2, len(lines)):
+        if lines[i].startswith("BREAKING CHANGE:") and lines[i - 1].strip() != "":
+            errors.append(
+                "Commit message must have a blank line before the BREAKING CHANGE footer"
+            )
+            break
+
     # Validate footers (token: value format)
     # Skip the BREAKING CHANGE line when checking footers
     footer_lines = [
@@ -184,8 +194,9 @@ def validate_pr_title(title: str) -> list[str]:
         errors.append("PR title is empty")
         return errors
 
-    # PR title must be a single line
-    if "\n" in title:
+    # PR title must be a single line. splitlines() recognizes every line
+    # boundary (\n, \r, \r\n, and Unicode separators), not just \n.
+    if len(title.splitlines()) != 1:
         errors.append("PR title must be a single line")
         return errors
 
