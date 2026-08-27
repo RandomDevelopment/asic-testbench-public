@@ -125,6 +125,21 @@ def test_embedded_checker_parses_and_enforces(wf: str):
             "continued explanation\n"
             "BREAKING CHANGE: incompatible\n",
         ) == 0
+        # Multiple continuation lines (Codex P2 3875591466)
+        assert run(
+            ["-"],
+            "feat: change API\n\n"
+            "Refs: details\n"
+            "first continuation\n"
+            "second continuation\n"
+            "BREAKING CHANGE: incompatible\n",
+        ) == 0
+        # Indented body text must not masquerade as a footer (Codex P2
+        # 3875591473): an indented token-shaped line is rejected.
+        assert run(
+            ["-"],
+            "feat: x\n\n  Refs: #12\nBREAKING CHANGE: incompatible\n",
+        ) != 0
         # Leading blank lines
         assert run(["-"], "\nfeat: leading blanks\n") != 0
 

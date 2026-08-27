@@ -155,33 +155,42 @@ def validate_commit_message(message: str) -> list[str]:
     # multiple lines: a continuation line that is not itself token-shaped
     # belongs to the preceding footer's value and must be skipped when
     # walking back through the contiguous footer block.
-    ALT_FOOTER_PATTERN = re.compile(r"^[A-Za-z0-9-]+ #.+$")
+    ALT_FOOTER_PATTERN = re.compile(r"^[A-Za-z0-9-]+ #.+")
 
+    # A footer token must begin at column 0; stripping the leading
+    # whitespace would let indented body text (e.g. "  Refs: #12") masquerade
+    # as a footer and hide a missing BREAKING CHANGE separator (Codex P2
+    # 3875591473). Match the raw line, not its stripped form.
     def is_footer_line(text):
-        stripped = text.strip()
-        if BREAKING_CHANGE_PATTERN.match(stripped) or \
-                BREAKING_CHANGE_EMPTY_PATTERN.match(stripped):
+        if BREAKING_CHANGE_PATTERN.match(text) or \
+                BREAKING_CHANGE_EMPTY_PATTERN.match(text):
             return True
         return bool(
-            FOOTER_PATTERN.match(stripped) or ALT_FOOTER_PATTERN.match(stripped)
+            FOOTER_PATTERN.match(text) or ALT_FOOTER_PATTERN.match(text)
         )
 
     for i in range(2, len(lines)):
         if lines[i].startswith("BREAKING CHANGE:") and lines[i - 1].strip() != "":
             # Walk back to the beginning of the contiguous footer block; the
             # blank-line separator is required before the block as a whole.
+            # A footer value may span multiple continuation lines. A line is
+            # part of the block if it is a footer token, or a non-blank line
+            # whose immediately preceding line is also part of the block
+            # (i.e. a continuation of the footer value) (Codex P2 3875591466).
             j = i - 1
             while j >= 2:
                 if lines[j].strip() == "":
                     break
                 if is_footer_line(lines[j]):
                     j -= 1
-                elif j - 1 >= 1 and is_footer_line(lines[j - 1]):
-                    # This line is a continuation of the preceding footer's
-                    # multiline value; skip it and keep walking back.
+                    continue
+                # Non-footer, non-blank: it is a continuation only if the line
+                # above it is itself part of the block (footer or continuation).
+                if j - 1 >= 1 and (is_footer_line(lines[j - 1]) or
+                                    (lines[j - 1].strip() != "" and j - 1 > 1)):
                     j -= 1
-                else:
-                    break
+                    continue
+                break
             if not (j == 1 and lines[1].strip() == ""):
                 errors.append(
                     "Commit message must have a blank line before the "
@@ -285,15 +294,11 @@ def validate_version_tag(tag: str) -> list[str]:
         )
         return errors
 
-    # Additional semantic checks
-    major = int(match.group("major"))
-    minor = int(match.group("minor"))
-    patch = int(match.group("patch"))
-
-    # Leading zeros not allowed in numeric identifiers (already enforced by regex)
-    # But check for any weird edge cases
-    # Note: 0.0.0 is valid per SemVer 2.0.0 (initial development version)
-
+    # Additional semantic checks. Major/minor/patch are already validated by
+    # the regex (no leading zeros, ASCII digits), so the regex-validated
+    # strings are authoritative. Converting them to int() is unnecessary and
+    # raises ValueError on inputs exceeding Python's digit-conversion limit
+    # (Codex P2 3875591482); drop the dead conversions.
     prerelease = match.group("prerelease")
     if prerelease:
         # Check each prerelease identifier

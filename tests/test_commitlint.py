@@ -510,6 +510,40 @@ def test_version_tag_rejects_surrounding_whitespace():
     )
 
 
+def test_multiline_footer_multiple_continuation_lines():
+    """Regression: Codex P2 finding 3875591466 - Walk through every
+    multiline footer continuation, not just one."""
+    assert_valid_commit(
+        "feat: change API\n\nRefs: details\nfirst continuation\n"
+        "second continuation\nBREAKING CHANGE: incompatible\n",
+        "footer value with two continuation lines"
+    )
+
+
+def test_indented_body_not_classified_as_footer():
+    """Regression: Codex P2 finding 3875591473 - Indented body text must
+    not be mistaken for a footer token at column 0."""
+    # An indented token-shaped line is NOT a footer, so a following
+    # BREAKING CHANGE has no separator and must be rejected.
+    assert_invalid_commit(
+        "feat: x\n\n  Refs: #12\nBREAKING CHANGE: incompatible\n",
+        "indented body line must not count as a footer",
+        "blank line before the BREAKING CHANGE footer"
+    )
+    # A footer at column 0 may still carry an indented multiline value.
+    assert_valid_commit(
+        "feat: x\n\nRefs: #12\n  indented continuation\nBREAKING CHANGE: incompatible\n",
+        "footer at column 0 with indented continuation value"
+    )
+
+
+def test_huge_semver_does_not_crash():
+    """Regression: Codex P2 finding 3875591482 - A valid SemVer with very
+    large numeric components must validate without an int() ValueError."""
+    big = "1" * 5000 + ".0.0"
+    assert_valid_version(big, "SemVer with oversized major component")
+
+
 def main():
     try:
         test_commit_messages()
@@ -524,6 +558,9 @@ def main():
         test_blank_line_before_breaking_footer()
         test_multiline_footer_value_before_breaking_footer()
         test_version_tag_rejects_surrounding_whitespace()
+        test_multiline_footer_multiple_continuation_lines()
+        test_indented_body_not_classified_as_footer()
+        test_huge_semver_does_not_crash()
         print("\n=== ALL TESTS PASSED ===")
         return 0
     except AssertionError as e:
