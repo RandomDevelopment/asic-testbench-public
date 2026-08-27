@@ -113,6 +113,18 @@ def test_embedded_checker_parses_and_enforces(wf: str):
         assert run(
             ["-"], "feat: change API\n\nBody text\nBREAKING CHANGE: bad\n"
         ) != 0
+        # Multiline footer value before BREAKING CHANGE must be accepted:
+        # a continuation line that is not token-shaped belongs to the
+        # preceding footer's value, not a missing separator (Codex P2
+        # 3862314916). The embedded checker must match the canonical
+        # validator so CI cannot drift from scripts/ci/commitlint.py.
+        assert run(
+            ["-"],
+            "feat: change API\n\n"
+            "Refs: issue details\n"
+            "continued explanation\n"
+            "BREAKING CHANGE: incompatible\n",
+        ) == 0
         # Leading blank lines
         assert run(["-"], "\nfeat: leading blanks\n") != 0
 
