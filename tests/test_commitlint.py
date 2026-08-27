@@ -463,6 +463,53 @@ def test_blank_line_before_breaking_footer():
     )
 
 
+def test_multiline_footer_value_before_breaking_footer():
+    """Regression: Codex P2 finding 3862314916 - Preserve multiline footer
+    values when finding the footer-block boundary."""
+    print("\n=== Multiline Footer Value Before Breaking Footer Tests ===")
+
+    # A footer value can span multiple lines; the next footer token terminates it.
+    # The continuation line is not itself token-shaped, but it is part of the
+    # preceding footer's value, so the block boundary walk-back must skip it.
+    assert_valid_commit(
+        "feat: change API\n\nRefs: issue details\ncontinued explanation\nBREAKING CHANGE: incompatible\n",
+        "multiline footer value followed by BREAKING CHANGE"
+    )
+
+    # Indented continuation lines are also part of the footer value.
+    assert_valid_commit(
+        "feat: change API\n\nCloses: #123\n  continuation with indentation\nBREAKING CHANGE: incompatible\n",
+        "indented multiline footer value followed by BREAKING CHANGE"
+    )
+
+
+def test_version_tag_rejects_surrounding_whitespace():
+    """Regression: Codex P2 finding 3862314926 - Reject surrounding
+    whitespace in version inputs."""
+    print("\n=== Version Tag Whitespace Rejection Tests ===")
+
+    assert_invalid_version(
+        " 1.2.3 ",
+        "version tag with leading and trailing spaces",
+        "Invalid version tag"
+    )
+    assert_invalid_version(
+        " 1.2.3",
+        "version tag with leading space",
+        "Invalid version tag"
+    )
+    assert_invalid_version(
+        "1.2.3 ",
+        "version tag with trailing space",
+        "Invalid version tag"
+    )
+    assert_invalid_version(
+        "  v1.2.3  ",
+        "version tag with v prefix and surrounding spaces",
+        "Invalid version tag"
+    )
+
+
 def main():
     try:
         test_commit_messages()
@@ -475,6 +522,8 @@ def main():
         test_blank_line_between_header_and_body()
         test_line_separator_pr_titles()
         test_blank_line_before_breaking_footer()
+        test_multiline_footer_value_before_breaking_footer()
+        test_version_tag_rejects_surrounding_whitespace()
         print("\n=== ALL TESTS PASSED ===")
         return 0
     except AssertionError as e:

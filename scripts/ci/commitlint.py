@@ -151,6 +151,10 @@ def validate_commit_message(message: str) -> list[str]:
     # of the same contiguous footer block and does not need its own separator.
     # Both footer separator forms count as footers: "token: value" and the
     # alternate "token <space>#value" (Conventional Commits 1.0.0).
+    # Conventional Commits 1.0.0 also permits a footer value to span
+    # multiple lines: a continuation line that is not itself token-shaped
+    # belongs to the preceding footer's value and must be skipped when
+    # walking back through the contiguous footer block.
     ALT_FOOTER_PATTERN = re.compile(r"^[A-Za-z0-9-]+ #.+$")
 
     def is_footer_line(text):
@@ -167,8 +171,17 @@ def validate_commit_message(message: str) -> list[str]:
             # Walk back to the beginning of the contiguous footer block; the
             # blank-line separator is required before the block as a whole.
             j = i - 1
-            while j >= 2 and lines[j].strip() != "" and is_footer_line(lines[j]):
-                j -= 1
+            while j >= 2:
+                if lines[j].strip() == "":
+                    break
+                if is_footer_line(lines[j]):
+                    j -= 1
+                elif j - 1 >= 1 and is_footer_line(lines[j - 1]):
+                    # This line is a continuation of the preceding footer's
+                    # multiline value; skip it and keep walking back.
+                    j -= 1
+                else:
+                    break
             if not (j == 1 and lines[1].strip() == ""):
                 errors.append(
                     "Commit message must have a blank line before the "
@@ -255,12 +268,15 @@ def validate_version_tag(tag: str) -> list[str]:
     Returns list of error messages (empty if valid).
     """
     errors = []
-    tag = tag.strip()
-
     if not tag:
         errors.append("Version tag is empty")
         return errors
-
+    if tag != tag.strip():
+        errors.append(
+            f"Invalid version tag: '{tag}'. "
+            f"Expected SemVer 2.0.0 format: v?MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]"
+        )
+        return errors
     match = SEMVER_PATTERN.match(tag)
     if not match:
         errors.append(
