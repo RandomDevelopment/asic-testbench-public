@@ -116,6 +116,18 @@ VALID_RESULTS = (
     "MANUALLY_PRINTED",
 )
 VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
+EXPECTED_PASS_BY_RESULT = {
+    "PASS": True,
+    "FAIL": False,
+    "BLOCKED": False,
+    "ABORTED": False,
+    "CONTAMINATED": False,
+    "SAFETY_ATTENTION_REQUIRED": False,
+    "COMPLETED": True,
+    "FAILED": False,
+    "UNKNOWN": False,
+    "MANUALLY_PRINTED": False,
+}
 
 # Relative replay timestamps: +<non-negative integer>s
 RELATIVE_TIMESTAMP_RE = re.compile(r"\+(\d+)s")
@@ -525,9 +537,14 @@ def validate_fixture(fixture_path: Path) -> list:
             f"does not match expectedResult {expected_result!r}"
         )
     normalized_pass = normalized.get("pass")
-    if expected_result in ("PASS", "FAIL", "BLOCKED") and isinstance(normalized_pass, bool):
-        should_pass = expected_result == "PASS"
-        if normalized_pass != should_pass:
+    if expected_result in EXPECTED_PASS_BY_RESULT:
+        should_pass = EXPECTED_PASS_BY_RESULT[expected_result]
+        if not isinstance(normalized_pass, bool):
+            errors.append(
+                f"{rel_path}: normalizedResults.pass must be a boolean "
+                f"when expectedResult is {expected_result}"
+            )
+        elif normalized_pass != should_pass:
             errors.append(
                 f"{rel_path}: normalizedResults.pass must be {should_pass} "
                 f"when expectedResult is {expected_result}"
@@ -631,7 +648,16 @@ def validate_manifest(manifest_path=None, schema_path=None) -> list:
         fixture, fixture_error = validate_json_parses(fixture_path)
         if fixture_error is None and isinstance(fixture, dict):
             corpus_source_classes.add(fixture.get("sourceClass"))
-    if len(corpus_source_classes) == 1:
+    if len(corpus_source_classes) != 1:
+        found_classes = (
+            ", ".join(sorted(repr(value) for value in corpus_source_classes))
+            or "none"
+        )
+        errors.append(
+            "corpus fixtures must use exactly one sourceClass; "
+            f"found {found_classes}"
+        )
+    else:
         corpus_source_class = next(iter(corpus_source_classes))
         if manifest.get("sourceClass") != corpus_source_class:
             errors.append(

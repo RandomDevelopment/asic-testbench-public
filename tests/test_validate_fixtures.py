@@ -478,7 +478,97 @@ class TestProvenanceRules(unittest.TestCase):
             )
 
 
+    def test_mixed_source_classes_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            spec = importlib.util.spec_from_file_location(
+                "vf_mixed_provenance_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["sourceClass"] = "sanitized-capture"
+            fixture["provenance"]["origin"] = "sanitized-capture"
+            fixture["redacted"] = True
+            fixture["provenance"]["captureHash"] = "0" * 64
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            entry["redacted"] = True
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("exactly one sourceClass" in error for error in errors),
+                errors,
+            )
+
+
 class TestExpectedResultOracles(unittest.TestCase):
+    def test_every_terminal_result_has_defined_pass_semantics(self):
+        validator = load_validator()
+        self.assertEqual(
+            set(validator.EXPECTED_PASS_BY_RESULT),
+            set(validator.VALID_RESULTS),
+        )
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            expected = validator.EXPECTED_PASS_BY_RESULT[fixture["expectedResult"]]
+            self.assertIs(fixture["normalizedResults"]["pass"], expected, fixture["name"])
+
+        cases = (
+            ("control/pause-verification-failure.json", True),
+            ("printing/completed.json", False),
+        )
+        for relative_path, contradictory_pass in cases:
+            with self.subTest(relative_path=relative_path), tempfile.TemporaryDirectory() as tmp:
+                tmp_fixtures = Path(tmp) / "fixtures"
+                shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                manifest_path = tmp_fixtures / "manifest.json"
+                spec = importlib.util.spec_from_file_location(
+                    "vf_pass_semantics_case", VALIDATOR_PATH
+                )
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                module.FIXTURES_DIR = tmp_fixtures
+                module.MANIFEST_PATH = manifest_path
+
+                victim = tmp_fixtures / relative_path
+                fixture = json.loads(victim.read_text())
+                fixture["normalizedResults"]["pass"] = contradictory_pass
+                fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                victim.write_text(json.dumps(fixture, indent=2))
+
+                manifest = json.loads(manifest_path.read_text())
+                entry = next(
+                    item for item in manifest["fixtureInventory"]
+                    if item["name"] == fixture["name"]
+                )
+                entry["sourceHash"] = fixture["sourceHash"]
+                manifest_path.write_text(json.dumps(manifest, indent=2))
+
+                errors, _ = module.validate_corpus()
+                self.assertTrue(
+                    any(
+                        "normalizedResults.pass must be" in error
+                        and fixture["expectedResult"] in error
+                        for error in errors
+                    ),
+                    errors,
+                )
+
     def test_successful_already_paused_workflow_is_pass(self):
         fixture = json.loads(
             (FIXTURES_DIR / "control" / "already-paused.json").read_text()
