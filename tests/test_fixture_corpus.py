@@ -5731,6 +5731,10 @@ class TestMiningSampleTelemetry(unittest.TestCase):
                 "rawCommandRefs", "raw-final-pause-command-001",
                 "synthetic-vnish-control-v1",
             ),
+            "timed-test-completed": (
+                "rawEvidenceRefs", "raw-profile-synthetic-1",
+                "synthetic-profile-v1",
+            ),
         }
         setup_refs = set()
         for event_name, (ref_field, ref, api_version) in contracts.items():

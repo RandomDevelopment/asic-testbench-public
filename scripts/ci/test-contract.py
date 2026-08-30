@@ -46,6 +46,7 @@ assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
 assert "COPY scripts/ci/test-contract.py" in Dockerfile
 assert "COPY tests /workspace/tests" in Dockerfile
+assert "COPY README.md REPORT.md" in Dockerfile
 
 validator = (ROOT / "scripts/ci/check-repository.py").read_text()
 assert "scripts/ci/test-contract.py" in validator
@@ -68,6 +69,7 @@ assert "!scripts/ci/**" in dockerignore
 assert "!tests/**" in dockerignore
 assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
 assert "!FEATURES.md" in dockerignore
+assert "!REPORT.md" in dockerignore
 
 readme = (ROOT / "README.md").read_text()
 assert "git revert <merge-commit-for-this-pr>" in readme
