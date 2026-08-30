@@ -4413,6 +4413,7 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
         for artifact in (inputs.get("rawArtifacts") or [])
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
+    identity_capture_valid = {}
     for event in events:
         name = event.get("event") or ""
         payload = event.get("payload") or {}
@@ -4477,6 +4478,47 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: identity event '{name}' raw matchingFields "
                 "does not match normalized matchingFields"
             )
+        capture_valid = (
+            isinstance(raw_identity, dict)
+            and raw_identity == payload.get("observedIdentity")
+            and observed_at == payload.get("timestamp")
+            and raw_expected == payload.get("expectedIdentityManifest")
+            and raw_matching == payload.get("matchingFields")
+        )
+        identity_capture_valid[name] = capture_valid
+        if (
+            "captured" in payload
+            and payload.get("captured") is not capture_valid
+        ):
+            errors.append(
+                f"{rel_path}: identity event '{name}' captured must derive "
+                "from its validated raw observation"
+            )
+    identity_events = {
+        event.get("event"): event.get("payload") or {}
+        for event in events
+        if isinstance(event, dict)
+    }
+    pre_identity = identity_events.get("pre-identity-evidence")
+    post_identity = identity_events.get("post-identity-evidence")
+    if pre_identity is not None or post_identity is not None:
+        if pre_identity is None or post_identity is None:
+            errors.append(
+                f"{rel_path}: identity transition requires both pre- and "
+                "post-identity evidence"
+            )
+        else:
+            unchanged = (
+                identity_capture_valid.get("pre-identity-evidence") is True
+                and identity_capture_valid.get("post-identity-evidence") is True
+                and pre_identity.get("observedIdentity")
+                == post_identity.get("observedIdentity")
+            )
+            if post_identity.get("unchanged") is not unchanged:
+                errors.append(
+                    f"{rel_path}: post-identity-evidence unchanged must "
+                    "derive from validated pre/post identities"
+                )
     return errors
 
 
@@ -4559,6 +4601,10 @@ def validate_versioned_correction_evidence(
         != corrected.get("reportId")
     ):
         errors.append(f"{rel_path}: supersession link has wrong corrected report")
+    if link_event.get("linkPreserved") is not True:
+        errors.append(
+            f"{rel_path}: supersession link must persist linkPreserved true"
+        )
     original_refs = original_event.get("rawObservationRefs")
     corrected_refs = corrected_event.get("rawObservationRefs")
     link_refs = link_event.get("rawEvidenceRefs")
@@ -4681,6 +4727,7 @@ def validate_versioned_correction_evidence(
         and link_event.get("newReportId") == corrected.get("reportId")
         and link_event.get("supersededByReportId")
         == corrected.get("reportId")
+        and link_event.get("linkPreserved") is True
         and isinstance(original_refs, list)
         and isinstance(corrected_refs, list)
         and link_refs == original_refs + corrected_refs

@@ -6357,7 +6357,7 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     errors = module.validate_fixture(victim)
                     self.assertTrue(
                         any(
-                            "final-pause must record an issued" in error
+                            "final-pause command acknowledgement" in error
                             for error in errors
                         ),
                         errors,
@@ -7791,6 +7791,75 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors = module.validate_fixture(victim)
             self.assertTrue(
                 any("post-operation mismatch" in error for error in errors),
+                errors,
+            )
+
+
+
+    def test_validator_derives_failed_hashcore_identity_transition_flags(self):
+        cases = (
+            ("pre-identity-evidence", "captured"),
+            ("post-identity-evidence", "captured"),
+            ("post-identity-evidence", "unchanged"),
+        )
+        for event_name, field in cases:
+            with self.subTest(event=event_name, field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "firmware"
+                        / "stock-to-vnish-failure.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    payload = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    payload[field] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "captured must derive from its validated "
+                            "raw observation" in error
+                            or "unchanged must derive from validated "
+                            "pre/post identities" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_requires_persisted_supersession_link_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "reporting"
+                / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            link = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "original-linked-superseded"
+            )
+            link["linkPreserved"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "supersession link must persist linkPreserved true"
+                    in error
+                    for error in errors
+                ),
                 errors,
             )
 
