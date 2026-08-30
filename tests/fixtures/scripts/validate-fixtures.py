@@ -149,6 +149,7 @@ MAC_LITERAL_RE = re.compile(
     r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
     r"(?![0-9A-Fa-f])"
 )
+DELIMITER_FREE_MAC_RE = re.compile(r"^[0-9A-Fa-f]{12}$")
 URL_LITERAL_RE = re.compile(
     r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+"
 )
@@ -173,6 +174,7 @@ SENSITIVE_URL_QUERY_KEYS = {
     "authorization",
     "password",
     "passwd",
+    "pass",
     "secret",
     "token",
 }
@@ -299,8 +301,13 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
 
         normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
         if (
+            normalized_field in {"mac", "macaddr", "mackey"}
+            and DELIMITER_FREE_MAC_RE.fullmatch(value)
+        ):
+            report(value_path, "MAC address")
+        if (
             (
-                normalized_field in {"pw", "pwd", "account"}
+                normalized_field in {"pw", "pwd", "pass", "account"}
                 or any(
                     token in normalized_field
                     for token in (
@@ -333,7 +340,14 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if (
             (
                 normalized_field
-                in {"serial", "serialno", "serialnum", "mac", "macaddr"}
+                in {
+                    "serial",
+                    "serialno",
+                    "serialnum",
+                    "mac",
+                    "macaddr",
+                    "mackey",
+                }
                 or any(
                     token in normalized_field
                     for token in ("serialnumber", "macaddress")
@@ -4705,6 +4719,7 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
                 "matchingFields", raw_record.get("matchingFields")
             )
         else:
+            raw_record = raw
             raw_identity = raw.get("identity")
             observed_at = raw.get("observedAt")
             raw_expected = raw.get("expectedIdentityManifest")
@@ -4736,6 +4751,15 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
             and raw_expected == payload.get("expectedIdentityManifest")
             and raw_matching == payload.get("matchingFields")
         )
+        if name == "rediscovery":
+            capture_valid = (
+                capture_valid
+                and isinstance(raw_record, dict)
+                and (
+                    "reachable" not in raw_record
+                    or raw_record.get("reachable") is True
+                )
+            )
         identity_capture_valid[name] = capture_valid
         if (
             name == "rediscovery"

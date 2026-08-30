@@ -8277,6 +8277,89 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         errors,
                     )
 
+    def test_validator_rejects_vendor_pass_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            artifact["payload"]["pass"] = "real-device-password"
+            artifact["sha256"] = module.canonical_json_hash(
+                artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("credential field" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_delimiter_free_mac_key_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            artifact["payload"]["mac_key"] = "aabbccddeeff"
+            artifact["sha256"] = module.canonical_json_hash(
+                artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("MAC address" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_binds_rediscovery_to_raw_reachability(self):
+        for filename in (
+            "braiins-to-stock-success.json",
+            "post-reboot-identity-mismatch.json",
+        ):
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    rediscovery = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "rediscovery"
+                    )
+                    raw_ref = rediscovery["rawObservationRefs"][0]
+                    artifact = next(
+                        artifact
+                        for artifact in fixture["replayInputs"][
+                            "rawArtifacts"
+                        ]
+                        if artifact["ref"] == raw_ref
+                    )
+                    raw_record = artifact["payload"].get(
+                        "discovery", artifact["payload"]
+                    )
+                    raw_record["reachable"] = False
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "rediscovery reachable must derive from the "
+                            "validated raw identity capture" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
