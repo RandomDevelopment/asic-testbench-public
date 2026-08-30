@@ -8360,6 +8360,93 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         errors,
                     )
 
+    def test_validator_scans_sensitive_dictionary_member_names(self):
+        cases = {
+            "10.23.45.67": "operational IP address",
+            "aabbccddeeff": "MAC address",
+            "https://production.poolcompany.com/private": (
+                "private or operational URL"
+            ),
+        }
+        for member_name, category in cases.items():
+            with self.subTest(member_name=member_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures / "control" / "already-paused.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    artifact = fixture["replayInputs"]["rawArtifacts"][0]
+                    artifact["payload"]["deviceMap"] = {
+                        member_name: {"state": "ready"}
+                    }
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["dataTypes"]["deviceMap"] = "object"
+                    fixture["dataTypes"][member_name] = "object"
+                    fixture["dataTypes"]["state"] = "string"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "<member-name> contains prohibited unredacted "
+                            f"{category}" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_print_timeout_duration_to_timeline(self):
+        cases = (
+            ("accepted-never-completes.json", "bounded-timeout"),
+            ("manual-after-failure.json", "automated-failure-timeout"),
+        )
+        for filename, timeout_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "printing" / filename
+                    fixture = json.loads(victim.read_text())
+                    timeout = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == timeout_name
+                    )
+                    raw_ref = timeout["rawObservationRefs"][0]
+                    artifact = next(
+                        artifact
+                        for artifact in fixture["replayInputs"][
+                            "rawArtifacts"
+                        ]
+                        if artifact["ref"] == raw_ref
+                    )
+                    timeout["timeoutAfterSeconds"] = 999999
+                    artifact["payload"]["responses"][-1][
+                        "afterSeconds"
+                    ] = 999999
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "print timeout duration must match the replay "
+                            "timeline" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):

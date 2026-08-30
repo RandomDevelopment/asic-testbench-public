@@ -291,7 +291,13 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                 if not safe_host:
                     report(value_path, "operational hostname")
 
-        if MAC_LITERAL_RE.search(value):
+        if (
+            MAC_LITERAL_RE.search(value)
+            or (
+                value_path.endswith(".<member-name>")
+                and DELIMITER_FREE_MAC_RE.fullmatch(value)
+            )
+        ):
             report(value_path, "MAC address")
         if CREDENTIAL_ASSIGNMENT_RE.search(value):
             report(value_path, "credential")
@@ -381,6 +387,11 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
     def walk(value, value_path="$", field_name=""):
         if isinstance(value, dict):
             for key, child in value.items():
+                inspect_string(
+                    key,
+                    f"{value_path}.<member-name>",
+                    "",
+                )
                 if value_path == "$" and key in {
                     "dataTypes",
                     "redactionChecklist",
@@ -4216,9 +4227,28 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: print raw processing response does not match "
                 "normalized polling"
             )
+    timeout_duration_matches_timeline = None
     if "timeout" in contract:
         timeout = events.get(contract["timeout"]) or {}
         raw_timeout = responses[-1] if responses else {}
+        session_start = events.get("report-version-selected") or {}
+        start_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+            session_start.get("timestamp") or ""
+        )
+        timeout_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+            timeout.get("timestamp") or ""
+        )
+        timeline_seconds = (
+            int(timeout_match.group(1)) - int(start_match.group(1))
+            if start_match and timeout_match
+            else None
+        )
+        timeout_duration_matches_timeline = (
+            isinstance(timeline_seconds, int)
+            and timeline_seconds > 0
+            and raw_timeout.get("afterSeconds") == timeline_seconds
+            and timeout.get("timeoutAfterSeconds") == timeline_seconds
+        )
         if (
             raw_timeout.get("completed") is not False
             or raw_timeout.get("state") != "timeout"
@@ -4229,6 +4259,11 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: print raw timeout response does not match "
                 "normalized timeout"
+            )
+        if not timeout_duration_matches_timeline:
+            errors.append(
+                f"{rel_path}: print timeout duration must match the replay "
+                "timeline"
             )
     completion_count = sum(
         response.get("completionCount", 0)
@@ -4367,7 +4402,11 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             is not timeout_after_accept
             or timeout.get("timeoutAfterAccept")
             is not timeout_after_accept
-            or timeout.get("boundRespected") is not True
+            or (
+                timeout.get("boundRespected")
+                is not timeout_duration_matches_timeline
+            )
+            or not timeout_duration_matches_timeline
             or not job_accepted
             or not job_never_completed
             or not timeout_after_accept
