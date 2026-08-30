@@ -1516,6 +1516,66 @@ class TestLeaseLifecycle(unittest.TestCase):
 
 
 class TestReportOracle(unittest.TestCase):
+    def test_versioned_correction_preserves_both_report_snapshots(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "reporting" / "versioned-correction.json").read_text()
+        )
+        events = {
+            event["event"]: event["payload"]
+            for event in fixture["replayInputs"]["events"]
+        }
+        original_event = events["original-report-generated"]
+        corrected_event = events["new-immutable-report-generated"]
+        link = events["original-linked-superseded"]
+        original = original_event["reportSnapshot"]
+        corrected = corrected_event["reportSnapshot"]
+        self.assertIs(original["immutable"], True)
+        self.assertIs(corrected["immutable"], True)
+        self.assertEqual(original["runId"], corrected["runId"])
+        self.assertEqual(corrected["version"], original["version"] + 1)
+        self.assertNotEqual(original["content"], corrected["content"])
+        self.assertEqual(original["owner"], "")
+        self.assertEqual(corrected["owner"], "synthetic-owner")
+        self.assertEqual(original["stickerRating"], "")
+        self.assertEqual(
+            corrected["stickerRating"], "195 TH/s (amended, synthetic)"
+        )
+        self.assertEqual(corrected["supersedesReportId"], original["reportId"])
+        self.assertEqual(link["supersededReportId"], original["reportId"])
+        self.assertEqual(link["newReportId"], corrected["reportId"])
+        self.assertEqual(
+            link["rawEvidenceRefs"],
+            original_event["rawObservationRefs"]
+            + corrected_event["rawObservationRefs"],
+        )
+
+        raw_by_ref = {
+            artifact["ref"]: artifact
+            for artifact in fixture["replayInputs"]["rawArtifacts"]
+        }
+        validator = load_validator()
+        for event, snapshot in (
+            (original_event, original),
+            (corrected_event, corrected),
+        ):
+            self.assertEqual(event["parserVersion"], validator.PINNED_PARSER_VERSION)
+            artifact = raw_by_ref[event["rawObservationRefs"][0]]
+            self.assertEqual(artifact["payload"]["report"], snapshot)
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+            )
+        normalized = fixture["normalizedResults"]
+        self.assertEqual(
+            normalized["originalSnapshotHash"],
+            validator.canonical_json_hash(original),
+        )
+        self.assertEqual(
+            normalized["correctedSnapshotHash"],
+            validator.canonical_json_hash(corrected),
+        )
+        self.assertIs(normalized["contentChanged"], True)
+
     def test_pass_and_fail_reports_carry_expected_contents(self):
         """The reporting/pass-and-fail oracle must contain deterministic
         expected report contents (text/PDF), normalized faults, and raw
@@ -1685,6 +1745,50 @@ class TestAdapterReplayEvidence(unittest.TestCase):
                 )
                 checked += 1
         self.assertEqual(checked, 33)
+
+    def test_every_identity_decision_has_raw_readback_evidence(self):
+        def contains(value, expected):
+            if value == expected:
+                return True
+            if isinstance(value, dict):
+                return any(contains(child, expected) for child in value.values())
+            if isinstance(value, list):
+                return any(contains(child, expected) for child in value)
+            return False
+
+        validator = load_validator()
+        checked = 0
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            for event in fixture["replayInputs"]["events"]:
+                payload = event["payload"]
+                if (
+                    "observedIdentity" not in payload
+                    or (
+                        "identity" not in event["event"]
+                        and "rediscovery" not in event["event"]
+                    )
+                ):
+                    continue
+                self.assertEqual(
+                    payload["parserVersion"], validator.PINNED_PARSER_VERSION
+                )
+                self.assertEqual(len(payload["rawObservationRefs"]), 1)
+                artifact = raw_by_ref[payload["rawObservationRefs"][0]]
+                self.assertTrue(
+                    contains(artifact["payload"], payload["observedIdentity"]),
+                    (fixture["name"], event["event"], artifact["payload"]),
+                )
+                self.assertEqual(
+                    artifact["sha256"],
+                    validator.canonical_json_hash(artifact["payload"]),
+                )
+                checked += 1
+        self.assertEqual(checked, 21)
 
     def test_successful_firmware_tools_preserve_raw_output(self):
         cases = {

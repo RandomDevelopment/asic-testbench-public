@@ -59,7 +59,21 @@
     "leaseState": "string",
     "minerLeaseExpiresAt": "string",
     "recoveryPolicy": "string",
-    "slotLeaseExpiresAt": "string"
+    "slotLeaseExpiresAt": "string",
+    "content": "array",
+    "contentChanged": "boolean",
+    "correctedOwner": "string",
+    "correctedSnapshotHash": "string",
+    "correctedStickerRating": "string",
+    "correctionAttributedTo": "string",
+    "correctionReason": "string",
+    "originalSnapshotHash": "string",
+    "rawEvidenceRefs": "array",
+    "reportId": "string",
+    "reportSnapshot": "object",
+    "supersededByReportId": "string",
+    "supersedesReportId": "string",
+    "version": "integer"
   },
   "eventOrder": [
     "original-run-started",
@@ -86,7 +100,15 @@
     "originalLinked": true,
     "pass": true,
     "result": "PASS",
-    "stickerRatingUpdated": true
+    "stickerRatingUpdated": true,
+    "contentChanged": true,
+    "correctedOwner": "synthetic-owner",
+    "correctedSnapshotHash": "40c36ccf9221eab4023c831a3af808d2f3b1354c52eaff77d3de4ced9893e7ca",
+    "correctedStickerRating": "195 TH/s (amended, synthetic)",
+    "newReportId": "report-synthetic-301-b",
+    "originalReportId": "report-synthetic-301-a",
+    "originalSnapshotHash": "6e77dddb3a822f49ab61c53a07daa455d83c2a7ae87a1834d30af4ab0ee1cb3e",
+    "supersedesReportId": "report-synthetic-301-a"
   },
   "provenance": {
     "captureHash": "",
@@ -128,7 +150,30 @@
           "originalReportId": "report-synthetic-301-a",
           "result": "PASS",
           "source": "synthetic-renderer",
-          "timestamp": "+1900s"
+          "timestamp": "+1900s",
+          "reportSnapshot": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Result: PASS",
+              "Owner: (unassigned)",
+              "Sticker rating: (not set)"
+            ],
+            "correctionAttributedTo": "",
+            "correctionReason": "",
+            "immutable": true,
+            "owner": "",
+            "reportId": "report-synthetic-301-a",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "",
+            "supersedesReportId": "",
+            "version": 1
+          },
+          "rawObservationRefs": [
+            "raw-report-version-original-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -170,7 +215,31 @@
           "newReportId": "report-synthetic-301-b",
           "result": "PASS",
           "source": "synthetic-renderer",
-          "timestamp": "+2003s"
+          "timestamp": "+2003s",
+          "reportSnapshot": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Result: PASS",
+              "Owner: synthetic-owner",
+              "Sticker rating: 195 TH/s (amended, synthetic)"
+            ],
+            "correctionAttributedTo": "synthetic-operator",
+            "correctionReason": "sticker rating amendment (synthetic)",
+            "immutable": true,
+            "owner": "synthetic-owner",
+            "reportId": "report-synthetic-301-b",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "195 TH/s (amended, synthetic)",
+            "supersedesReportId": "report-synthetic-301-a",
+            "version": 2
+          },
+          "supersedesReportId": "report-synthetic-301-a",
+          "rawObservationRefs": [
+            "raw-report-version-corrected-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -180,7 +249,14 @@
           "originalLinked": true,
           "source": "synthetic-report-store",
           "supersededReportId": "report-synthetic-301-a",
-          "timestamp": "+2004s"
+          "timestamp": "+2004s",
+          "newReportId": "report-synthetic-301-b",
+          "supersededByReportId": "report-synthetic-301-b",
+          "rawEvidenceRefs": [
+            "raw-report-version-original-301",
+            "raw-report-version-corrected-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -352,11 +428,65 @@
         },
         "ref": "raw-final-pause-preflight-identity",
         "sha256": "7bb58038b3637d96971de2890180ead23a5fa01987a1b2bbec1c3d0ba628b2e7"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-report-renderer-v1",
+          "renderedAt": "+1900s",
+          "report": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Result: PASS",
+              "Owner: (unassigned)",
+              "Sticker rating: (not set)"
+            ],
+            "correctionAttributedTo": "",
+            "correctionReason": "",
+            "immutable": true,
+            "owner": "",
+            "reportId": "report-synthetic-301-a",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "",
+            "supersedesReportId": "",
+            "version": 1
+          }
+        },
+        "ref": "raw-report-version-original-301",
+        "sha256": "0cdbb700d733c5220331ad3467cf5db6a2c32ff42e5640b1a848b833b75e5d0a"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-report-renderer-v1",
+          "renderedAt": "+2003s",
+          "report": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Result: PASS",
+              "Owner: synthetic-owner",
+              "Sticker rating: 195 TH/s (amended, synthetic)"
+            ],
+            "correctionAttributedTo": "synthetic-operator",
+            "correctionReason": "sticker rating amendment (synthetic)",
+            "immutable": true,
+            "owner": "synthetic-owner",
+            "reportId": "report-synthetic-301-b",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "195 TH/s (amended, synthetic)",
+            "supersedesReportId": "report-synthetic-301-a",
+            "version": 2
+          }
+        },
+        "ref": "raw-report-version-corrected-301",
+        "sha256": "2c44bcc8995cd575488aabfba9fb7eef5fa8a91f50d1b83c93da13303bb48255"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "5eabda5502680327add70a85dc2f4367c7ca1e98f2b57c8bbcbdc2aa50a1c967",
+  "sourceHash": "cc739792d205b29e242a641f92e745c6bbe13cd14ee461db150c363a84333047",
   "vendorCodes": []
 }

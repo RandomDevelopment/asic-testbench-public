@@ -150,7 +150,11 @@
             "serialNumber": "synthetic-serial-004"
           },
           "source": "synthetic-identity-readback",
-          "timestamp": "+1s"
+          "timestamp": "+1s",
+          "rawObservationRefs": [
+            "raw-identity-verified-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -656,11 +660,37 @@
         },
         "ref": "raw-final-pause-preflight-identity",
         "sha256": "4b717e2e33f3403213b81ca65780ed0b06f50defece4a48e7f0e17421f9fa074"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "observedAt": "+1s",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
+        },
+        "ref": "raw-identity-verified-identity",
+        "sha256": "73b99790afbbb01c8418ab6406024d8d612fce2f54f00459621e8040eef9aecc"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "11d915a31ba78a3c41d249ce99acf47139ce55729fd91277b8f77580d5e4c2c3",
+  "sourceHash": "c5fdd00accd49956eb31eb979ae57bcfc9e06720c0975913ebf01cef85fb8434",
   "vendorCodes": []
 }

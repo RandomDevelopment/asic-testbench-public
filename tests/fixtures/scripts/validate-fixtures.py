@@ -490,6 +490,102 @@ def validate_successful_firmware_tool_evidence(
     return errors
 
 
+def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
+    """Identity decisions and rediscovery comparisons must replay raw reads."""
+    errors = []
+    events = fixture.get("replayInputs", {}).get("events") or []
+    for event in events:
+        name = event.get("event") or ""
+        payload = event.get("payload") or {}
+        if (
+            "observedIdentity" not in payload
+            or ("identity" not in name and "rediscovery" not in name)
+        ):
+            continue
+        refs = payload.get("rawObservationRefs")
+        if not isinstance(refs, list) or len(refs) != 1:
+            errors.append(
+                f"{rel_path}: identity event '{name}' must reference exactly "
+                "one raw identity observation"
+            )
+        if payload.get("parserVersion") != PINNED_PARSER_VERSION:
+            errors.append(
+                f"{rel_path}: identity event '{name}' must pin "
+                f"{PINNED_PARSER_VERSION!r}"
+            )
+    return errors
+
+
+def validate_versioned_correction_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """The correction oracle must preserve immutable linked report versions."""
+    if fixture.get("name") != "reporting/versioned-correction":
+        return []
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in fixture.get("replayInputs", {}).get("events") or []
+    }
+    original_event = events.get("original-report-generated") or {}
+    corrected_event = events.get("new-immutable-report-generated") or {}
+    link_event = events.get("original-linked-superseded") or {}
+    original = original_event.get("reportSnapshot")
+    corrected = corrected_event.get("reportSnapshot")
+    errors = []
+    if not isinstance(original, dict) or not isinstance(corrected, dict):
+        return [
+            f"{rel_path}: versioned correction requires original and corrected "
+            "reportSnapshot objects"
+        ]
+    if original == corrected or original.get("content") == corrected.get("content"):
+        errors.append(
+            f"{rel_path}: corrected report snapshot must change rendered content"
+        )
+    if original.get("immutable") is not True or corrected.get("immutable") is not True:
+        errors.append(f"{rel_path}: both report snapshots must be immutable")
+    if original.get("runId") != corrected.get("runId"):
+        errors.append(f"{rel_path}: corrected report must retain the original runId")
+    if corrected.get("supersedesReportId") != original.get("reportId"):
+        errors.append(
+            f"{rel_path}: corrected report must identify the superseded report"
+        )
+    if link_event.get("supersededReportId") != original.get("reportId"):
+        errors.append(f"{rel_path}: supersession link has wrong original report")
+    if link_event.get("newReportId") != corrected.get("reportId"):
+        errors.append(f"{rel_path}: supersession link has wrong corrected report")
+    original_refs = original_event.get("rawObservationRefs")
+    corrected_refs = corrected_event.get("rawObservationRefs")
+    link_refs = link_event.get("rawEvidenceRefs")
+    if (
+        not isinstance(original_refs, list)
+        or len(original_refs) != 1
+        or not isinstance(corrected_refs, list)
+        or len(corrected_refs) != 1
+        or link_refs != original_refs + corrected_refs
+    ):
+        errors.append(
+            f"{rel_path}: report version events must preserve both raw snapshots"
+        )
+    normalized = fixture.get("normalizedResults") or {}
+    comparisons = {
+        "originalReportId": original.get("reportId"),
+        "newReportId": corrected.get("reportId"),
+        "supersedesReportId": original.get("reportId"),
+        "originalSnapshotHash": canonical_json_hash(original),
+        "correctedSnapshotHash": canonical_json_hash(corrected),
+        "correctedOwner": corrected.get("owner"),
+        "correctedStickerRating": corrected.get("stickerRating"),
+        "contentChanged": True,
+    }
+    for field, expected in comparisons.items():
+        if normalized.get(field) != expected:
+            errors.append(
+                f"{rel_path}: normalizedResults.{field} must equal "
+                f"{expected!r}"
+            )
+    return errors
+
+
 MUTATION_EVENT_NAMES = {
     "resume-command",
     "pause-command",
@@ -787,6 +883,8 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_replay_inputs(fixture, rel_path))
     errors.extend(validate_preflight_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_identity_raw_evidence(fixture, rel_path))
+    errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
     errors.extend(validate_lease_lifecycle(fixture, rel_path))
 
     # 7. Declared schema types apply to both replay inputs and normalized
