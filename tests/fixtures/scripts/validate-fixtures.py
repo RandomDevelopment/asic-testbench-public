@@ -75,7 +75,8 @@ def validate_redaction_checklist(fixture: dict) -> list:
 
 VALID_RESULTS = (
     "PASS", "FAIL", "BLOCKED", "ABORTED", "CONTAMINATED",
-    "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN", "MANUALLY_PRINTED",
+    "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "FAILED", "UNKNOWN",
+    "MANUALLY_PRINTED",
 )
 VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
 
@@ -332,6 +333,17 @@ def validate_fixture(fixture_path: Path) -> list:
             f"{rel_path}: sourceClass '{source_class}' disagrees with "
             f"provenance.origin '{provenance_origin}'"
         )
+    if source_class == "sanitized-capture":
+        if fixture.get("redacted") is not True:
+            errors.append(
+                f"{rel_path}: sanitized-capture fixtures must set redacted to true"
+            )
+        capture_hash = fixture.get("provenance", {}).get("captureHash", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", capture_hash):
+            errors.append(
+                f"{rel_path}: sanitized-capture fixtures must provide a 64-character "
+                f"lowercase hexadecimal provenance.captureHash"
+            )
 
     # 5. expectedResult enum
     if fixture.get("expectedResult") not in VALID_RESULTS:

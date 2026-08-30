@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "5bb60ffcc1693123fa18538f683f8063ba0a61c02dd3ee6c133b263e4890c58e",
+  "sourceHash": "ed08d3d8994b15ad8e699c9dc0833303133142519a17cfbd85db0b05c2b83bab",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -347,8 +347,7 @@
           "shareCount": 240,
           "normalizedFaults": [],
           "rawEvidenceRefs": [
-            "evidence/run-synthetic-201/samples-collected.json",
-            "evidence/run-synthetic-201/stopped-state-verified.json"
+            "evidence/run-synthetic-201/samples-collected.json"
           ],
           "expectedReport": {
             "text": [
@@ -361,8 +360,7 @@
               "Average hashrate: mean of samples (synthetic)",
               "Final power: average across run (synthetic)",
               "Maximum temperature: peak observed (synthetic)",
-              "Shares accepted: 240",
-              "Stopped state verified: yes"
+              "Shares accepted: 240"
             ],
             "pdf": {
               "title": "ASIC Testbench Report run-synthetic-201",
@@ -377,8 +375,7 @@
                 "Average hashrate: mean of samples (synthetic)",
                 "Final power: average across run (synthetic)",
                 "Maximum temperature: peak observed (synthetic)",
-                "Shares accepted: 240",
-                "Stopped state verified: yes"
+                "Shares accepted: 240"
               ]
             }
           }

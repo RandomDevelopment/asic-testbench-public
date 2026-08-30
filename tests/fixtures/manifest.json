@@ -91,6 +91,7 @@
               "CONTAMINATED",
               "SAFETY_ATTENTION_REQUIRED",
               "COMPLETED",
+              "FAILED",
               "UNKNOWN",
               "MANUALLY_PRINTED"
             ],
@@ -235,6 +236,7 @@
               "CONTAMINATED",
               "SAFETY_ATTENTION_REQUIRED",
               "COMPLETED",
+              "FAILED",
               "UNKNOWN",
               "MANUALLY_PRINTED"
             ]
@@ -260,7 +262,7 @@
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "3712e01efcac6a1a2be2bcf9aa24bd22f4014b7ea615f70afa2694dfc50d6a5f",
+      "sourceHash": "7ad8e3524269a8d1be02be8b3f04368773bc08f74eace307ca9d5b6ca758eb68",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -314,7 +316,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "5bb60ffcc1693123fa18538f683f8063ba0a61c02dd3ee6c133b263e4890c58e",
+      "sourceHash": "ed08d3d8994b15ad8e699c9dc0833303133142519a17cfbd85db0b05c2b83bab",
       "redacted": false,
       "expectedResult": "PASS"
     },

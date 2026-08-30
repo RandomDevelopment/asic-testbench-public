@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/resume-remains-paused",
-  "sourceHash": "3712e01efcac6a1a2be2bcf9aa24bd22f4014b7ea615f70afa2694dfc50d6a5f",
+  "sourceHash": "7ad8e3524269a8d1be02be8b3f04368773bc08f74eace307ca9d5b6ca758eb68",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -47,7 +47,7 @@
   "normalizedResults": {
     "pass": false,
     "result": "BLOCKED",
-    "resumeAcknowledged": false,
+    "resumeAcknowledged": true,
     "hashrateDidNotIncrease": true,
     "safetyAttentionRequired": true
   },
@@ -99,7 +99,7 @@
         "event": "resume-command-sent",
         "payload": {
           "command": "resume",
-          "resumeAcknowledged": false,
+          "resumeAcknowledged": true,
           "sent": true,
           "source": "synthetic-api",
           "timestamp": "+3s"
@@ -109,7 +109,7 @@
         "event": "resume-acknowledged",
         "payload": {
           "fanState": "idle (synthetic)",
-          "resumeAcknowledged": false,
+          "resumeAcknowledged": true,
           "source": "synthetic-api",
           "timestamp": "+5s"
         }

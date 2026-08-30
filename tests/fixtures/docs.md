@@ -11,14 +11,14 @@
    - `name`: The fixture identifier matching the plan (e.g., `"s21/healthy-pass"`).
    - `sourceHash`: Canonical SHA-256 of the compact, key-sorted fixture JSON with the `sourceHash` field excluded.
    - `redacted`: `true` if derived from a capture that had credentials/identifiers redacted; `false` for purely synthetic fixtures.
-   - `expectedResult`: One of `PASS`, `FAIL`, `BLOCKED`, `ABORTED`, `CONTAMINATED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `UNKNOWN`, `MANUALLY_PRINTED`.
+   - `expectedResult`: One of `PASS`, `FAIL`, `BLOCKED`, `ABORTED`, `CONTAMINATED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `FAILED`, `UNKNOWN`, `MANUALLY_PRINTED`.
    - `eventOrder`: Ordered list of event names that should occur when the fixture is replayed.
    - `dataTypes`: Object mapping key field names to their expected JSON Schema types.
    - `missingVersusFalse`: `true` if the fixture explicitly distinguishes missing vs false values.
    - `relativeTiming`: Description of relative timing (e.g., `'startup to 30-minute stabilization to test completion'`).
    - `vendorCodes`: Array of preserved vendor fault/state codes.
    - `normalizedResults`: Object with expected normalized outcomes after parsing.
-   - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and optional `captureHash`.
+   - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and `captureHash`; sanitized captures require a 64-character lowercase SHA-256 capture hash, while synthetic fixtures use an empty string.
    - `redactionChecklist`: Array of categories that were redacted (credentials, serials, MACs, IPs, pool workers, private firmware URLs, customer data, operational addresses).
 
 3. **Run the validation script** — Before committing, run:
@@ -32,7 +32,7 @@
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
    - `redactionChecklist` covers all required categories.
-   - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`.
+   - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
 

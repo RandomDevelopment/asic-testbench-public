@@ -160,7 +160,7 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
             manifest["properties"]["fixtureInventory"]["items"]["properties"]
             ["expectedResult"]["enum"]
         )
-        for result in ("ABORTED", "CONTAMINATED"):
+        for result in ("ABORTED", "CONTAMINATED", "FAILED"):
             self.assertIn(result, validator.VALID_RESULTS)
             self.assertIn(result, fixture_results)
             self.assertIn(result, inventory_results)
@@ -211,6 +211,51 @@ class TestManifestInventory(unittest.TestCase):
             )
 
 
+class TestProvenanceRules(unittest.TestCase):
+    def test_sanitized_capture_requires_redaction_and_capture_hash(self):
+        """A capture cannot pass validation without explicit sanitization
+        state and a verifiable reference to its private source artifact."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+
+            spec = importlib.util.spec_from_file_location("vf_provenance_case", VALIDATOR_PATH)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["sourceClass"] = "sanitized-capture"
+            fixture["provenance"]["origin"] = "sanitized-capture"
+            fixture["redacted"] = False
+            fixture["provenance"]["captureHash"] = ""
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item
+                for item in manifest["fixtureInventory"]
+                if item["name"] == "control/already-paused"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            entry["redacted"] = False
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("sanitized-capture" in error and "redacted" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("sanitized-capture" in error and "captureHash" in error for error in errors),
+                errors,
+            )
+
+
 class TestExpectedResultOracles(unittest.TestCase):
     def test_successful_already_paused_workflow_is_pass(self):
         fixture = json.loads(
@@ -229,6 +274,22 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertTrue(
             events["profile-dependent-threshold"]["payload"]["policyOutcome"].startswith("FAIL")
         )
+
+    def test_successful_resume_acknowledgement_can_still_be_blocked(self):
+        """The deceptive success response must not override repeated evidence
+        that the miner remained paused."""
+        fixture = json.loads(
+            (FIXTURES_DIR / "control" / "resume-remains-paused.json").read_text()
+        )
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        self.assertEqual(fixture["expectedResult"], "BLOCKED")
+        self.assertIs(fixture["normalizedResults"]["resumeAcknowledged"], True)
+        self.assertIs(
+            events["resume-acknowledged"]["payload"]["resumeAcknowledged"], True
+        )
+        self.assertIs(events["repeated-pause-readback"]["payload"]["isPaused"], True)
+        self.assertEqual(events["no-rise-in-hashrate"]["payload"]["postResumeHashrate"], "0 TH/s")
+        self.assertEqual(events["no-rise-in-power"]["payload"]["postResumePower"], "0 W")
 
     def test_terminal_startup_failures_end_with_verified_pause_evidence(self):
         """Every terminal startup failure must attempt and freshly verify
@@ -290,6 +351,22 @@ class TestReportOracle(unittest.TestCase):
         refs = rendered.get("rawEvidenceRefs")
         self.assertIsInstance(refs, list)
         self.assertTrue(refs, "rawEvidenceRefs is empty")
+        self.assertLess(
+            fixture["eventOrder"].index("pass-report-rendered"),
+            fixture["eventOrder"].index("stopped-state-verified"),
+        )
+        self.assertFalse(
+            any("stopped-state" in ref.lower() for ref in refs),
+            "pre-pause report references future stopped-state evidence",
+        )
+        self.assertFalse(
+            any("stopped state" in line.lower() for line in text_lines),
+            "pre-pause report claims future stopped-state verification",
+        )
+        self.assertFalse(
+            any("stopped state" in line.lower() for line in pdf["embeddedSummary"]),
+            "pre-pause PDF claims future stopped-state verification",
+        )
         # The oracle must pin identity fields so content can be compared.
         self.assertEqual(rendered.get("runId"), "run-synthetic-201")
         self.assertEqual(rendered.get("profileVersion"), "profile-synthetic-1")
