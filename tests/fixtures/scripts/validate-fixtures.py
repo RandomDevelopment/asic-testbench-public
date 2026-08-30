@@ -449,6 +449,58 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         ):
             report(value_path, "operational address")
 
+    def sensitive_non_string_category(field_name, value):
+        normalized = re.sub(r"[^a-z0-9]", "", field_name.lower())
+        if normalized == "pass" and isinstance(value, bool):
+            return None
+        if (
+            normalized
+            in {"pw", "pwd", "pass", "account", "authused"}
+            or any(
+                token in normalized
+                for token in (
+                    "password",
+                    "passwd",
+                    "token",
+                    "apikey",
+                    "authorization",
+                    "secret",
+                    "credential",
+                )
+            )
+        ):
+            return "credential field"
+        if (
+            normalized in {"user", "worker"}
+            or any(
+                token in normalized
+                for token in ("workername", "poolworker", "username")
+            )
+        ):
+            return "pool worker or username"
+        if (
+            normalized
+            in {
+                "serial",
+                "serialno",
+                "serialnum",
+                "mac",
+                "macaddr",
+                "mackey",
+            }
+            or any(
+                token in normalized
+                for token in ("serialnumber", "macaddress")
+            )
+        ):
+            return "device identifier"
+        if any(
+            token in normalized
+            for token in ("customer", "emailaddress")
+        ):
+            return "customer data"
+        return None
+
     def walk(value, value_path="$", field_name=""):
         if isinstance(value, dict):
             for key, child in value.items():
@@ -468,7 +520,12 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     and value_path == "$.provenance"
                 ):
                     continue
-                walk(child, f"{value_path}.{key}", key)
+                child_path = f"{value_path}.{key}"
+                if not isinstance(child, str):
+                    category = sensitive_non_string_category(key, child)
+                    if category:
+                        report(child_path, category)
+                walk(child, child_path, key)
         elif isinstance(value, list):
             for index, child in enumerate(value):
                 walk(child, f"{value_path}[{index}]", field_name)
@@ -5505,7 +5562,15 @@ MUTATION_ACTION_TOKENS = {
     "reboot",
     "restore",
     "resume",
+    "set",
+    "sets",
+    "update",
+    "updated",
+    "updates",
     "upgrade",
+    "write",
+    "writes",
+    "written",
 }
 KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "final-pause-blocked",
@@ -5525,6 +5590,7 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "resume-readback-verified",
     "resume-slot-lease-acquired",
     "resume-success",
+    "sticker-rating-update",
 }
 
 

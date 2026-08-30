@@ -8798,6 +8798,80 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     )
 
 
+    def test_validator_rejects_write_set_and_update_mutation_aliases(self):
+        for event_name in (
+            "pool-write",
+            "settings-set",
+            "firmware-update",
+        ):
+            with self.subTest(event=event_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "control" / "already-paused.json"
+                    fixture = json.loads(victim.read_text())
+                    fixture["replayInputs"]["events"].append(
+                        {
+                            "event": event_name,
+                            "payload": {
+                                "source": "synthetic-unknown-operation",
+                                "timestamp": "+9999s",
+                            },
+                        }
+                    )
+                    fixture["eventOrder"].append(event_name)
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "unclassified mutation-like event" in error
+                            and event_name in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_scans_non_string_sensitive_fields(self):
+        cases = (
+            ("password", 123456, "credential field"),
+            ("auth_used", 123456, "credential field"),
+            ("customer_id", 987654, "customer data"),
+            ("serialNumber", 123456, "device identifier"),
+        )
+        for field, value, category in cases:
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "control" / "already-paused.json"
+                    fixture = json.loads(victim.read_text())
+                    fixture["sourceClass"] = "sanitized-capture"
+                    fixture["provenance"]["origin"] = "sanitized-capture"
+                    fixture["provenance"]["captureHash"] = "d" * 64
+                    fixture["redacted"] = True
+                    artifact = fixture["replayInputs"]["rawArtifacts"][0]
+                    artifact["payload"][field] = value
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            f".{field} contains prohibited unredacted "
+                            f"{category}" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
