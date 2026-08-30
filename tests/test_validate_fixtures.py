@@ -35,6 +35,7 @@ class TestFixtureDiscovery(unittest.TestCase):
         names = [p.name for p in files]
         self.assertEqual(len(files), 18, f"expected 18 fixtures, got {len(files)}: {names}")
         self.assertNotIn("manifest.json", names)
+        self.assertNotIn("schema.json", names)
         # Every fixture lives in a category subdirectory, not the fixtures root.
         for p in files:
             self.assertNotEqual(p.parent, FIXTURES_DIR, f"{p} is not in a category directory")
@@ -187,7 +188,7 @@ class TestAggregateConsistency(unittest.TestCase):
 
 class TestSchemaTypeEnforcement(unittest.TestCase):
     def test_dataTypes_values_are_schema_strings(self):
-        """manifest.json requires every dataTypes value to be a string; the
+        """schema.json requires every dataTypes value to be a string; the
         validator must reject fixtures that violate the declared schema."""
         validator = load_validator()
         for path in validator.discover_fixture_files():
@@ -197,7 +198,7 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
                 self.assertIsInstance(
                     value,
                     str,
-                    f"{path}: dataTypes['{key}'] must be a string per manifest.json, got {value!r}",
+                    f"{path}: dataTypes['{key}'] must be a string per schema.json, got {value!r}",
                 )
 
     def test_manifest_requires_the_complete_fixture_contract(self):
@@ -205,13 +206,21 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
         reject unreviewed top-level additions."""
         validator = load_validator()
         manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text())
-        schema = manifest["properties"]["fixtures"]["items"]
-        self.assertEqual(set(schema["required"]), set(validator.REQUIRED_FIXTURE_FIELDS))
-        self.assertIs(schema["additionalProperties"], False)
-        self.assertEqual(schema["properties"]["sourceHash"]["pattern"], "^[0-9a-f]{64}$")
-        fixture_results = set(schema["properties"]["expectedResult"]["enum"])
+        corpus_schema = json.loads((FIXTURES_DIR / "schema.json").read_text())
+        fixture_schema = corpus_schema["$defs"]["fixture"]
+        self.assertEqual(
+            set(fixture_schema["required"]), set(validator.REQUIRED_FIXTURE_FIELDS)
+        )
+        self.assertIs(fixture_schema["additionalProperties"], False)
+        self.assertEqual(
+            fixture_schema["properties"]["sourceHash"]["pattern"], "^[0-9a-f]{64}$"
+        )
+        self.assertEqual(set(corpus_schema["required"]), set(manifest))
+        self.assertIs(corpus_schema["additionalProperties"], False)
+        self.assertEqual(validator.validate_schema_value(manifest, corpus_schema, "manifest"), [])
+        fixture_results = set(fixture_schema["properties"]["expectedResult"]["enum"])
         inventory_results = set(
-            manifest["properties"]["fixtureInventory"]["items"]["properties"]
+            corpus_schema["properties"]["fixtureInventory"]["items"]["properties"]
             ["expectedResult"]["enum"]
         )
         for result in ("ABORTED", "CONTAMINATED", "FAILED"):
@@ -946,6 +955,17 @@ class TestMiningSampleTelemetry(unittest.TestCase):
         # Per-sample chip counts must agree with the recorded aggregate.
         self.assertEqual(total_chips / len(samples), events["mining-samples"]["payload"]["chipCount"])
         self.assertEqual(len(raw_observation_refs), len(set(raw_observation_refs)))
+        raw_records = fixture["replayInputs"]["rawObservations"]
+        raw_by_ref = {record["ref"]: record for record in raw_records}
+        self.assertEqual(set(raw_observation_refs), set(raw_by_ref))
+        self.assertEqual(len(raw_records), len(samples))
+        validator = load_validator()
+        for ref in raw_observation_refs:
+            record = raw_by_ref[ref]
+            self.assertEqual(record["payload"]["apiVersion"], "synthetic-vnish-status-v1")
+            self.assertEqual(
+                record["sha256"], validator.canonical_json_hash(record["payload"])
+            )
 
 
 class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
@@ -955,6 +975,7 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
         spec.loader.exec_module(module)
         module.FIXTURES_DIR = tmp_fixtures
         module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+        module.SCHEMA_PATH = tmp_fixtures / "schema.json"
         return module
 
     def _copy_corpus(self, tmp):
@@ -1084,6 +1105,61 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(
                 any("evidence 'source' must be a non-empty string" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_nonstandard_json_numeric_constants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            events["mining-samples"]["payload"]["samples"][0]["temperature"] = float("nan")
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "s21/healthy-pass"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("non-standard JSON numeric constant 'NaN'" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_requires_raw_observation_references_to_resolve(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            events["mining-samples"]["payload"]["samples"][0]["rawObservationRefs"] = [
+                "synthetic-observation-missing"
+            ]
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "s21/healthy-pass"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("raw observation reference" in error and "does not resolve" in error
+                    for error in errors),
                 errors,
             )
 

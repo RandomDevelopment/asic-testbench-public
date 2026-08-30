@@ -9,6 +9,7 @@ from pathlib import Path
 
 FIXTURES_DIR = Path(__file__).parent.parent.resolve()
 MANIFEST_PATH = FIXTURES_DIR / "manifest.json"
+SCHEMA_PATH = FIXTURES_DIR / "schema.json"
 
 
 def sha256_file(path: Path) -> str:
@@ -29,19 +30,31 @@ def canonical_source_hash(fixture: dict) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def canonical_json_hash(value) -> str:
+    """Hash an arbitrary JSON value using the corpus canonical encoding."""
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 def discover_fixture_files() -> list:
     """Recursively find every fixture file under the category directories,
     excluding the top-level manifest."""
-    files = sorted(p for p in FIXTURES_DIR.rglob("*.json") if p.name != "manifest.json")
+    metadata_files = {"manifest.json", "schema.json"}
+    files = sorted(p for p in FIXTURES_DIR.rglob("*.json") if p.name not in metadata_files)
     return files
+
+
+def reject_nonstandard_json_constant(value: str):
+    """Reject NaN and infinities, which are not valid RFC 8259 JSON."""
+    raise ValueError(f"non-standard JSON numeric constant {value!r}")
 
 
 def validate_json_parses(path: Path):
     """Return (decoded JSON value or None, error string or None)."""
     try:
         with open(path) as f:
-            return json.load(f), None
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            return json.load(f, parse_constant=reject_nonstandard_json_constant), None
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, str(exc)
 
 
@@ -160,15 +173,11 @@ def validate_schema_value(value, schema: dict, path: str) -> list:
 
 
 def load_fixture_schema():
-    """Load the embedded fixture schema from the current manifest."""
-    manifest, parse_error = validate_json_parses(MANIFEST_PATH)
-    if parse_error or not isinstance(manifest, dict):
+    """Load the fixture contract from the checked-in corpus schema."""
+    schema, parse_error = validate_json_parses(SCHEMA_PATH)
+    if parse_error or not isinstance(schema, dict):
         return None
-    return (
-        manifest.get("properties", {})
-        .get("fixtures", {})
-        .get("items")
-    )
+    return schema.get("$defs", {}).get("fixture")
 
 
 def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
@@ -274,6 +283,64 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
                     f"stay within +{lower_bound}s..+{upper_bound}s, got "
                     f"+{sample_stamps[0]}s..+{sample_stamps[-1]}s"
                 )
+
+    # Raw evidence references must resolve to uniquely named, canonical-hashed
+    # artifacts embedded alongside the replay events. This preserves the
+    # parser boundary instead of treating normalized facts as raw input.
+    raw_observations = inputs.get("rawObservations", [])
+    if not isinstance(raw_observations, list):
+        errors.append(f"{rel_path}: replayInputs.rawObservations must be an array")
+        raw_observations = []
+    raw_by_ref = {}
+    for index, record in enumerate(raw_observations):
+        if not isinstance(record, dict):
+            errors.append(f"{rel_path}: raw observation {index} must be an object")
+            continue
+        ref = record.get("ref")
+        if not isinstance(ref, str) or not ref:
+            errors.append(f"{rel_path}: raw observation {index} has invalid ref {ref!r}")
+            continue
+        if ref in raw_by_ref:
+            errors.append(f"{rel_path}: duplicate raw observation ref {ref!r}")
+        raw_by_ref[ref] = record
+        payload = record.get("payload")
+        expected_hash = canonical_json_hash(payload)
+        if record.get("sha256") != expected_hash:
+            errors.append(
+                f"{rel_path}: raw observation {ref!r} sha256 mismatch: "
+                f"expected {expected_hash}"
+            )
+
+    referenced_raw = []
+
+    def collect_raw_refs(value, value_path):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                child_path = f"{value_path}.{key}"
+                if key == "rawObservationRefs":
+                    if not isinstance(child, list) or not all(
+                        isinstance(ref, str) and ref for ref in child
+                    ):
+                        errors.append(
+                            f"{rel_path}: {child_path} must contain non-empty strings"
+                        )
+                    else:
+                        referenced_raw.extend(child)
+                collect_raw_refs(child, child_path)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                collect_raw_refs(child, f"{value_path}[{index}]")
+
+    for event in events:
+        collect_raw_refs(event.get("payload") or {}, f"event '{event.get('event')}' payload")
+    for ref in referenced_raw:
+        if ref not in raw_by_ref:
+            errors.append(f"{rel_path}: raw observation reference {ref!r} does not resolve")
+    unreferenced = sorted(set(raw_by_ref) - set(referenced_raw))
+    if unreferenced:
+        errors.append(
+            f"{rel_path}: unreferenced raw observations: {', '.join(unreferenced)}"
+        )
 
     # Cross-check every payload key and validate every declared value,
     # including keys nested in samples, boards, identity records, and report
@@ -410,12 +477,12 @@ def validate_fixture(fixture_path: Path) -> list:
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
 
-    # 7. Declared schema types: manifest.json requires dataTypes values to be strings.
+    # 7. Declared schema types: schema.json requires dataTypes values to be strings.
     for key, value in (fixture.get("dataTypes") or {}).items():
         if not isinstance(value, str):
             errors.append(
                 f"{rel_path}: dataTypes['{key}'] must be a string per "
-                f"manifest.json, got {value!r}"
+                f"schema.json, got {value!r}"
             )
 
     # 8. Result oracles must agree with normalized workflow outcomes.
@@ -497,13 +564,17 @@ def validate_inventory(manifest: dict) -> list:
     return errors
 
 
-def validate_manifest(manifest_path=None) -> list:
-    """Validate manifest instance metadata, its schema, and fixture references."""
+def validate_manifest(manifest_path=None, schema_path=None) -> list:
+    """Validate the manifest instance, corpus schema, and fixture references."""
     errors = []
     manifest_path = manifest_path or MANIFEST_PATH
+    schema_path = schema_path or SCHEMA_PATH
 
     if not manifest_path.exists():
         errors.append("manifest.json does not exist")
+        return errors
+    if not schema_path.exists():
+        errors.append("schema.json does not exist")
         return errors
 
     manifest, parse_error = validate_json_parses(manifest_path)
@@ -513,30 +584,17 @@ def validate_manifest(manifest_path=None) -> list:
         return [
             f"manifest.json root must be a JSON object, got {type(manifest).__name__}"
         ]
+    schema, schema_error = validate_json_parses(schema_path)
+    if schema_error:
+        return [f"schema.json does not parse as valid JSON ({schema_error})"]
+    if not isinstance(schema, dict):
+        return [f"schema.json root must be a JSON object, got {type(schema).__name__}"]
 
-    properties = manifest.get("properties", {})
-
-    # manifest.json is both the corpus manifest and the checked-in schema for
-    # fixture records. Validate its actual metadata values against the same
-    # root property declarations instead of only inspecting those declarations.
-    metadata_schema = {
-        "type": "object",
-        "required": ["schemaVersion", "sourceClass", "fixtureInventory"],
-        "properties": {
-            key: properties.get(key, {})
-            for key in ("schemaVersion", "sourceClass", "fixtureInventory")
-        },
-        "additionalProperties": True,
-    }
-    errors.extend(validate_schema_value(manifest, metadata_schema, "manifest.json"))
-
-    sv = properties.get("schemaVersion", {})
-    if sv.get("enum") != ["1.0.0"]:
-        errors.append("manifest.json schemaVersion enum must be ['1.0.0']")
-
-    sc = properties.get("sourceClass", {})
-    if sc.get("enum") != ["sanitized-capture", "synthetic"]:
-        errors.append("manifest.json sourceClass enum must be ['sanitized-capture', 'synthetic']")
+    errors.extend(validate_schema_value(manifest, schema, "manifest.json"))
+    items = schema.get("$defs", {}).get("fixture")
+    if not isinstance(items, dict):
+        errors.append("schema.json $defs.fixture is missing")
+        return errors
 
     corpus_source_classes = set()
     for fixture_path in discover_fixture_files():
@@ -551,40 +609,21 @@ def validate_manifest(manifest_path=None) -> list:
                 f"{manifest.get('sourceClass')!r} disagrees with corpus "
                 f"sourceClass {corpus_source_class!r}"
             )
-
-    fixtures_schema = properties.get("fixtures", {})
-    if fixtures_schema.get("type") != "array":
-        errors.append("manifest.json fixtures must be type 'array'")
-        return errors
-
-    items = fixtures_schema.get("items", {})
     item_required = items.get("required", [])
     for field in REQUIRED_FIXTURE_FIELDS:
         if field not in item_required:
-            errors.append(f"manifest.json fixtures.items.required must include '{field}'")
+            errors.append(f"schema.json $defs.fixture.required must include '{field}'")
     if items.get("type") != "object":
-        errors.append("manifest.json fixtures.items must be type 'object'")
+        errors.append("schema.json $defs.fixture must be type 'object'")
     if items.get("additionalProperties") is not False:
-        errors.append("manifest.json fixtures.items must reject additional properties")
+        errors.append("schema.json $defs.fixture must reject additional properties")
 
     result_enum = (
         items.get("properties", {}).get("expectedResult", {}).get("enum")
     )
     if result_enum != list(VALID_RESULTS):
         errors.append(
-            f"manifest.json fixtures.expectedResult.enum must match {list(VALID_RESULTS)}"
-        )
-
-    inventory_schema = properties.get("fixtureInventory")
-    if not isinstance(inventory_schema, dict):
-        errors.append("manifest.json fixtureInventory schema is missing")
-    else:
-        errors.extend(
-            validate_schema_value(
-                manifest.get("fixtureInventory"),
-                inventory_schema,
-                "manifest.json.fixtureInventory",
-            )
+            f"schema.json fixture expectedResult enum must match {list(VALID_RESULTS)}"
         )
 
     # Manifest entries must reference real files and vice versa.

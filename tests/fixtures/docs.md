@@ -4,7 +4,7 @@
 
 1. **Choose the fixture class and category** — Match the fixture to one of the categories defined in the [Replay Fixture Plan](../../docs/migration/replay-fixture-plan.md). Create the file under `tests/fixtures/<category>/<name>.json`.
 
-2. **Populate the manifest** — Every fixture JSON file must conform to the `manifest.json` schema at the root of `tests/fixtures/`. Required fields:
+2. **Populate the fixture and manifest** — Every fixture JSON file must conform to `schema.json` at the root of `tests/fixtures/`, and must have a matching `fixtureInventory` entry in `manifest.json`. Required fields:
    - `schemaVersion`: Always `"1.0.0"`.
    - `sourceClass`: `"sanitized-capture"` or `"synthetic"`.
    - `firmwareFamily`: The miner firmware family (e.g., `"S21"`, `"S19j Pro"`).
@@ -20,6 +20,7 @@
    - `normalizedResults`: Object with expected normalized outcomes after parsing.
    - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and `captureHash`; sanitized captures require a 64-character lowercase SHA-256 capture hash, while synthetic fixtures use an empty string.
    - `redactionChecklist`: Array of categories that were redacted (credentials, serials, MACs, IPs, pool workers, private firmware URLs, customer data, operational addresses).
+   - `replayInputs`: Concrete ordered events plus optional canonical-hashed `rawObservations`; every `rawObservationRefs` entry in event evidence must resolve to one of those artifacts.
 
 3. **Run the validation script** — Before committing, run:
    ```bash
@@ -27,12 +28,15 @@
    ```
    This checks:
    - All fixture JSON files parse as valid JSON.
+   - `NaN`, `Infinity`, and `-Infinity` are rejected as non-standard JSON constants.
    - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
    - `redactionChecklist` covers all required categories.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
+   - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
+   - Raw observation hashes are canonical and every raw reference resolves exactly.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
 
@@ -60,14 +64,14 @@
 
 ## Manifest Schema
 
-The `manifest.json` at `tests/fixtures/manifest.json` defines the contract for all fixture files. Its embedded fixture schema is under `properties.fixtures.items`, and its `fixtureInventory` records every checked-in fixture by name and canonical hash. The schema includes:
+The standard Draft-07 schema at `tests/fixtures/schema.json` defines both the manifest instance contract and the fixture contract under `$defs.fixture`. The separate `tests/fixtures/manifest.json` is a schema-valid instance whose `fixtureInventory` records every checked-in fixture by name and canonical hash. The schema includes:
 - `schemaVersion`: `"1.0.0"`
 - `sourceClass`: `"sanitized-capture"` or `"synthetic"`
 - `firmwareFamily`: string
 - a complete fixture object definition requiring every corpus contract field
 - `fixtureInventory`: the bidirectional name, canonical-hash, redaction, and expected-result inventory
 
-Each fixture entry in the manifest validates against the schema embedded in the fixture JSON itself.
+Each fixture file validates against `$defs.fixture`; the manifest validates against the schema root without duplicating fixture bodies.
 
 ## Redaction Review Record
 
