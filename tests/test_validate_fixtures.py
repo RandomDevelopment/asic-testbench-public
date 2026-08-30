@@ -997,6 +997,34 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertEqual(stopped["power"], "0 W")
         self.assertIs(stopped["safetyAttentionRequired"], False)
 
+    def test_validator_propagates_verified_stopped_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["finalPauseVerified"] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_stopped_state_propagation_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "verified stopped state must normalize to "
+                    "finalPauseVerified true" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_terminal_startup_failures_end_with_verified_pause_evidence(self):
         """Every terminal startup failure must attempt and freshly verify
         the final pause, independent of its FAIL result."""
@@ -2839,6 +2867,9 @@ class TestLeaseLifecycle(unittest.TestCase):
             normalized = fixture["normalizedResults"]
             normalized["allowedMissingChipsPerChain"] = 1
             normalized["minimumPassingChipsPerChain"] = 107
+            fixture["expectedResult"] = "PASS"
+            normalized["result"] = "PASS"
+            normalized["pass"] = True
 
             spec = importlib.util.spec_from_file_location(
                 "vf_wrong_dead_chip_threshold_case", VALIDATOR_PATH

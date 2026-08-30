@@ -629,6 +629,23 @@ def validate_stopped_state_raw_evidence(
         "verified": True,
         "safetyAttentionRequired": False,
     }
+    normalized = fixture.get("normalizedResults") or {}
+    event_names = {
+        event.get("event") or ""
+        for event in events
+        if isinstance(event, dict)
+    }
+    safety_propagation_markers = {
+        "resume-blocked",
+        "failure-output",
+        "startup-telemetry",
+    }
+    propagate_safety = bool(
+        safety_propagation_markers.intersection(event_names)
+        or {"finalPauseVerified", "safetyAttentionRequired"}.intersection(
+            normalized
+        )
+    )
     for event_index, event in enumerate(events):
         if (event.get("event") or "") != "stopped-state-verified":
             continue
@@ -666,6 +683,14 @@ def validate_stopped_state_raw_evidence(
                     f"{rel_path}: stopped-state-verified {field} must equal "
                     f"{expected!r}"
                 )
+        if propagate_safety and (
+            normalized.get("finalPauseVerified") is not True
+            or normalized.get("safetyAttentionRequired") is not False
+        ):
+            errors.append(
+                f"{rel_path}: verified stopped state must normalize to "
+                "finalPauseVerified true and safetyAttentionRequired false"
+            )
         raw_time = raw.get("observedAt")
         if raw_time != payload.get("timestamp"):
             errors.append(
@@ -2164,25 +2189,59 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
             f"{rel_path}: dead-chip raw minimum count does not match "
             "normalizedResults.actualChipCount"
         )
-    expected = normalized.get("expectedChipCount")
-    allowed = normalized.get("allowedMissingChipsPerChain")
-    minimum = normalized.get("minimumPassingChipsPerChain")
+    threshold = events.get("profile-dependent-threshold")
+    if not isinstance(threshold, dict):
+        return [
+            f"{rel_path}: dead-chip contract requires "
+            "profile-dependent-threshold"
+        ]
+    expected = threshold.get("expectedChipCount")
+    allowed = threshold.get("allowedMissingChipsPerChain")
+    minimum = threshold.get("minimumPassingChipsPerChain")
+    profile_version = threshold.get("profileVersion")
     valid_threshold = (
         isinstance(expected, int)
         and not isinstance(expected, bool)
+        and expected > 0
         and isinstance(allowed, int)
         and not isinstance(allowed, bool)
+        and allowed >= 0
         and isinstance(minimum, int)
         and not isinstance(minimum, bool)
         and minimum == expected - allowed
+        and isinstance(profile_version, str)
+        and bool(profile_version.strip())
     )
     if not valid_threshold:
         errors.append(
-            f"{rel_path}: dead-chip normalized threshold is inconsistent"
+            f"{rel_path}: dead-chip profile threshold is inconsistent"
         )
     else:
         passed = min(raw_counts) >= minimum
         expected_result = "PASS" if passed else "FAIL"
+        derived_fields = {
+            "actualChipCount": min(raw_counts),
+            "allowedMissingChipsPerChain": allowed,
+            "expectedChipCount": expected,
+            "minimumPassingChipsPerChain": minimum,
+            "profileVersion": profile_version,
+        }
+        for field, value in derived_fields.items():
+            if threshold.get(field) != value:
+                errors.append(
+                    f"{rel_path}: profile-dependent-threshold.{field} "
+                    "contradicts the raw/profile evidence"
+                )
+            if normalized.get(field) != value:
+                errors.append(
+                    f"{rel_path}: normalizedResults.{field} contradicts "
+                    "profile-dependent-threshold"
+                )
+        if threshold.get("pass") is not passed:
+            errors.append(
+                f"{rel_path}: profile-dependent-threshold.pass contradicts "
+                "the raw chip counts"
+            )
         if (
             normalized.get("pass") is not passed
             or normalized.get("result") != expected_result
