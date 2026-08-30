@@ -584,7 +584,8 @@
           "leaseState": "active",
           "minerLeaseExpiresAt": "+764s",
           "slotLeaseExpiresAt": "+764s",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1
         }
       },
       {
@@ -818,6 +819,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "fe4ab0c8cebb0c85aef43dec62346cf6b47373cba9ee046135010fe06d88a619",
+  "sourceHash": "c9b8e8abba12c3515e20b5f84b07339782c74f168a2ec9e72da91a4dcd8938a9",
   "vendorCodes": []
 }

@@ -406,7 +406,8 @@
           "leaseState": "active",
           "minerLeaseExpiresAt": "+5s",
           "slotLeaseExpiresAt": "+5s",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1
         }
       },
       {
@@ -568,7 +569,8 @@
           "leaseState": "active",
           "minerLeaseExpiresAt": "+6s",
           "slotLeaseExpiresAt": "+6s",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1
         }
       },
       {
@@ -709,7 +711,8 @@
           "leaseState": "active",
           "minerLeaseExpiresAt": "+66s",
           "slotLeaseExpiresAt": "+66s",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1
         }
       },
       {
@@ -3059,7 +3062,8 @@
           "leaseState": "active",
           "minerLeaseExpiresAt": "+2174s",
           "slotLeaseExpiresAt": "+2174s",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1
         }
       },
       {
@@ -6014,6 +6018,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "ac9c26ee7fe7b35554deea21b817183ed5a359e7fe1a7d8cba18a24c24fe65c8",
+  "sourceHash": "196c775181a16433a0b0385b8171ae5681ffb773f0483491ba05d827626054aa",
   "vendorCodes": []
 }

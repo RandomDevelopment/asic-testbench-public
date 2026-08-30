@@ -895,6 +895,7 @@ def validate_vendor_fault_raw_evidence(
             )
     elif isinstance(board_event, dict) and "missingBoardIndex" in board_event:
         payload, raw = raw_for("missing-board-identified")
+        projection, projection_raw = raw_for("board-detection")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         boards = status.get("boards") if isinstance(status, dict) else None
         missing_index = payload.get("missingBoardIndex")
@@ -915,6 +916,27 @@ def validate_vendor_fault_raw_evidence(
             if isinstance(boards, list)
             else None
         )
+        detected_boards = (
+            sorted(
+                board.get("boardId")
+                for board in boards
+                if isinstance(board, dict) and board.get("active") is True
+            )
+            if isinstance(boards, list)
+            else None
+        )
+        if (
+            projection_raw != raw
+            or projection.get("boardCount") != active_count
+            or projection.get("detectedBoards") != detected_boards
+            or projection.get("expectedBoardCount")
+            != (len(boards) if isinstance(boards, list) else None)
+            or projection.get("missingBoard") is not True
+        ):
+            errors.append(
+                f"{rel_path}: board-detection does not match the raw "
+                "board-status projection"
+            )
         terminal_fault = (
             payload.get("missingBoard") is True
             and missing_board
@@ -2780,6 +2802,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "job-accepted",
             "processing",
             "completion-polled",
+            "job-completed",
         }
     elif states == ["accepted", "processing", "timeout"]:
         mode = "timeout"
@@ -2871,6 +2894,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
         )
     if "completion" in contract:
         completion = events.get(contract["completion"]) or {}
+        terminal = events.get("job-completed") or {}
         raw_completion = responses[-1] if responses else {}
         if (
             raw_completion.get("completed") is not True
@@ -2879,6 +2903,17 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
         ):
             errors.append(
                 f"{rel_path}: print raw completion does not match normalized event"
+            )
+        if (
+            terminal.get("completed") is not True
+            or terminal.get("completionCount") != completion_count
+            or terminal.get("duplicatePrevention") is not True
+            or terminal.get("printCompletedExactlyOnce") is not True
+            or terminal.get("result") != "COMPLETED"
+        ):
+            errors.append(
+                f"{rel_path}: job-completed must preserve the raw exactly-once "
+                "terminal outcome"
             )
     if mode == "manual":
         raw_processing = responses[1] if len(responses) > 1 else {}
@@ -2904,6 +2939,14 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 "manual confirmation"
             )
     normalized = fixture.get("normalizedResults") or {}
+    if mode == "completed" and (
+        normalized.get("duplicatePrevention") is not True
+        or normalized.get("printCompletedExactlyOnce") is not True
+    ):
+        errors.append(
+            f"{rel_path}: completed print normalized result must preserve "
+            "duplicate prevention and exactly-once completion"
+        )
     if (
         fixture.get("expectedResult") != contract["result"]
         or normalized.get("result") != contract["result"]
@@ -3614,6 +3657,16 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: mutation '{name}' preflight must pass for exactly "
                 "one target"
+            )
+        mutation_payload = event.get("payload") or {}
+        if (
+            mutation_payload.get("targetCount") != 1
+            or mutation_payload.get("targetCount")
+            != preflight.get("targetCount")
+        ):
+            errors.append(
+                f"{rel_path}: mutation '{name}' targetCount must equal one "
+                "and match its preflight"
             )
         expected_manifest = preflight.get("expectedIdentityManifest")
         observed_manifest = preflight.get("observedIdentity")

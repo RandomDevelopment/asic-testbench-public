@@ -4123,9 +4123,83 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_rejects_mutation_target_count_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            resume = next(
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "resume-command"
+            )
+            resume["payload"]["targetCount"] = 8
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_mutation_target_count_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "targetCount must equal one and match its preflight"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_board_detection_projection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-hashboard-startup.json"
+            fixture = json.loads(victim.read_text())
+            detection = next(
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "board-detection"
+            )
+            detection["payload"].update(
+                {
+                    "boardCount": 99,
+                    "detectedBoards": [99],
+                    "expectedBoardCount": 99,
+                    "missingBoard": False,
+                }
+            )
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_board_detection_projection_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "board-detection does not match the raw board-status projection"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_rejects_incomplete_print_workflow_shapes(self):
         cases = (
             ("completed.json", "completion-polled", "completed"),
+            ("completed.json", "job-completed", "completed"),
             ("accepted-never-completes.json", "bounded-timeout", "timeout"),
             (
                 "manual-after-failure.json",
