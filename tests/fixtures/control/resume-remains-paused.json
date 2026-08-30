@@ -66,6 +66,7 @@
   ],
   "expectedResult": "BLOCKED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "control/resume-remains-paused",
   "normalizedResults": {
@@ -551,6 +552,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "8f9d54d07cf5c85c5377d32f84c8e3ccd206003395261f1f0c41a6f45a98398a",
+  "sourceHash": "36bb804d01b8310a76d8efe0ce6fb98235101e937b1769b9a0a22fe11b543bf7",
   "vendorCodes": []
 }

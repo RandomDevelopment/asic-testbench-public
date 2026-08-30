@@ -64,6 +64,7 @@
   ],
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-post-reboot-unknown",
   "missingVersusFalse": true,
   "name": "firmware/post-reboot-identity-mismatch",
   "normalizedResults": {
@@ -351,6 +352,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "257a808b4faf4844bc0b60a480c14bde632a691afd206bf0c07ce3afa7f63185",
+  "sourceHash": "6ab65a14685e394fb7a0dd3b32dd419bf5104cb436fd6015b84b6d79e9429312",
   "vendorCodes": []
 }

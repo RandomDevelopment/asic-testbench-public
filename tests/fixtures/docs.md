@@ -8,6 +8,7 @@
    - `schemaVersion`: Always `"1.0.0"`.
    - `sourceClass`: `"sanitized-capture"` or `"synthetic"`.
    - `firmwareFamily`: The miner firmware family (e.g., `"S21"`, `"S19j Pro"`).
+   - `firmwareVersion`: The exact or intentionally synthetic firmware version represented by the replay scenario.
    - `name`: The fixture identifier matching the plan (e.g., `"s21/healthy-pass"`).
    - `sourceHash`: Canonical SHA-256 of the compact, key-sorted fixture JSON with the `sourceHash` field excluded.
    - `redacted`: `true` if derived from a capture that had credentials/identifiers redacted; `false` for purely synthetic fixtures.
@@ -68,8 +69,9 @@ The standard Draft-07 schema at `tests/fixtures/schema.json` defines both the ma
 - `schemaVersion`: `"1.0.0"`
 - `sourceClass`: `"sanitized-capture"` or `"synthetic"`
 - `firmwareFamily`: string
+- `firmwareVersion`: string
 - a complete fixture object definition requiring every corpus contract field
-- `fixtureInventory`: the bidirectional name, canonical-hash, redaction, and expected-result inventory
+- `fixtureInventory`: the bidirectional replay-selection and audit inventory: name, canonical hash, expected result, firmware family/version, expected normalized parser output, redaction checklist, provenance, and private-source hash references (empty for synthetic fixtures)
 
 Each fixture file validates against `$defs.fixture`; the manifest validates against the schema root without duplicating fixture bodies.
 

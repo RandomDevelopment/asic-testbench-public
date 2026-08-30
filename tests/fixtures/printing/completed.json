@@ -60,6 +60,7 @@
   ],
   "expectedResult": "COMPLETED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "printing/completed",
   "normalizedResults": {
@@ -320,6 +321,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "0da05cac03d50925af199812f25bcac7cab8e73503c1fda3b736e583eea6e237",
+  "sourceHash": "9bff5fb46f8866e42d26e24ecf1884a1db9277535fdc388c4a0019f2bdbb9f7f",
   "vendorCodes": []
 }

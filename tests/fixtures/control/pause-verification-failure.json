@@ -43,7 +43,8 @@
     "verified": "boolean",
     "parserVersion": "string",
     "pass": "boolean",
-    "result": "string"
+    "result": "string",
+    "blockedByUnverifiableTarget": "boolean"
   },
   "eventOrder": [
     "discovery",
@@ -58,10 +59,11 @@
     "non-zero-power",
     "loss-of-reachability",
     "safety-attention-required",
-    "final-pause-attempted"
+    "final-pause-not-sent"
   ],
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "control/pause-verification-failure",
   "normalizedResults": {
@@ -354,17 +356,17 @@
         }
       },
       {
-        "event": "final-pause-attempted",
+        "event": "final-pause-not-sent",
         "payload": {
-          "attempted": true,
+          "attempted": false,
+          "blockedByUnverifiableTarget": true,
           "expectedIdentityManifest": {
             "controllerId": "synthetic-controller-002",
             "macAddress": "synthetic-mac-002",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-002"
           },
-          "minerLeaseId": "synthetic-miner-lease-002",
-          "slotLeaseId": "synthetic-slot-lease-002",
+          "reason": "target unreachable; pause retry not sent (synthetic)",
           "source": "synthetic-workflow",
           "timestamp": "+17s",
           "verified": false
@@ -420,6 +422,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "a8f118a06014c10a9d07c4a75e9314c1f77b822c611195ade2c8e8040c9d52d8",
+  "sourceHash": "471834d5e9c6581548ec5e64f0444b2363a37a96e85229c04eadc05d0dc7ee51",
   "vendorCodes": []
 }

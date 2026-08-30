@@ -61,6 +61,7 @@
   ],
   "expectedResult": "FAIL",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "s21/dead-hashboard-startup",
   "normalizedResults": {
@@ -342,7 +343,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "8f93de5e3e1578ac6201e0c5fd9a76d25ea97cdd3cfb8ced073d4908835c3d90",
+  "sourceHash": "b18840f5018300a0baea4459fc4f76fa3ae5b978b5527975165d178ea9d0b26a",
   "vendorCodes": [
     "1005"
   ]

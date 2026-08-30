@@ -64,6 +64,7 @@
   ],
   "expectedResult": "FAIL",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "s21/failed-asic-chain",
   "normalizedResults": {
@@ -365,7 +366,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "4b8bd44ec04bf8ce699063498ed204488e9144ec8f18d89a6b3345deeae3fd49",
+  "sourceHash": "4f5ffad07e4ff1fec62a600aab68212c85b80d63dfb1d17018816eea53e40fa0",
   "vendorCodes": [
     "1005"
   ]

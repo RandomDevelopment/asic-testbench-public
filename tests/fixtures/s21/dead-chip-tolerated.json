@@ -68,6 +68,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "s21/dead-chip-tolerated",
   "normalizedResults": {
@@ -367,7 +368,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "fd49b68d08f01dd98a479eb32e40be87e122d51f7215f837cc6f4513fc8597e3",
+  "sourceHash": "5c5ad73634e7b62f927b21fbb1cf6e2dec86c05cade620681f6a3cabe27aa5b9",
   "vendorCodes": [
     "107",
     "1005"

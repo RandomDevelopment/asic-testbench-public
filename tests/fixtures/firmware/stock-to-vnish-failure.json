@@ -70,6 +70,7 @@
   ],
   "expectedResult": "BLOCKED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-transition-ambiguous",
   "missingVersusFalse": true,
   "name": "firmware/stock-to-vnish-failure",
   "normalizedResults": {
@@ -446,6 +447,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "493b7076351a876e36858556b565cb74c951f01ca5446bf7998422aa9146ce67",
+  "sourceHash": "1ec6dbe7d9833295553fb838d131f3f266d7862c8a0889c84c9192b7dad4a4da",
   "vendorCodes": []
 }

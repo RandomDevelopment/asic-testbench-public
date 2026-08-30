@@ -65,6 +65,7 @@
   ],
   "expectedResult": "MANUALLY_PRINTED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "printing/manual-after-failure",
   "normalizedResults": {
@@ -332,6 +333,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "2e401180e291cba13f9ef2a858aeb8d76d5897e4ae22bd1057208e937afba294",
+  "sourceHash": "ddee63530259354a0cfdb084995e3e4b6499f37be726cd62f6c9422c45c87168",
   "vendorCodes": []
 }

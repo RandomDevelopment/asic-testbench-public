@@ -83,6 +83,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "reporting/pass-and-fail",
   "normalizedResults": {
@@ -793,7 +794,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "6dfe04eb5ed1f51590a5ff46179bb19c0c7102c679e8a7c7d12d68a34763b595",
+  "sourceHash": "d2b96c61d4d17b93a96040a36d0c0912ad69fea3a8296d0e1aa52ecaabaa8ba1",
   "vendorCodes": [
     "1005"
   ]

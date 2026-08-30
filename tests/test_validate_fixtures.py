@@ -432,6 +432,50 @@ class TestManifestInventory(unittest.TestCase):
                 errors,
             )
 
+    def test_manifest_inventory_rejects_stale_replay_metadata(self):
+        """Selection and audit metadata must not drift from fixture truth."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item
+                for item in manifest["fixtureInventory"]
+                if item["name"] == "control/already-paused"
+            )
+            entry["firmwareFamily"] = "S19-synthetic"
+            entry["firmwareVersion"] = "stale-synthetic-version"
+            entry["expectedParserOutput"]["pass"] = False
+            entry["redactionChecklist"] = entry["redactionChecklist"][1:]
+            entry["provenance"] = {
+                "origin": "sanitized-capture",
+                "captureHash": "0" * 64,
+            }
+            entry["sourceHashReferences"] = ["0" * 64]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_inventory_replay_metadata_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+            errors, _ = module.validate_corpus()
+            for field in (
+                "firmwareFamily",
+                "firmwareVersion",
+                "expectedParserOutput",
+                "redactionChecklist",
+                "provenance",
+                "sourceHashReferences",
+            ):
+                self.assertTrue(
+                    any(field in error and "inventory" in error for error in errors),
+                    (field, errors),
+                )
+
 
 class TestProvenanceRules(unittest.TestCase):
     def test_sanitized_capture_requires_redaction_and_capture_hash(self):
@@ -1189,7 +1233,12 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertEqual(fixture["expectedResult"], "SAFETY_ATTENTION_REQUIRED")
         self.assertIs(fixture["normalizedResults"]["safetyAttentionRequired"], True)
         events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
-        self.assertIs(events["final-pause-attempted"]["payload"]["verified"], False)
+        final_pause = events["final-pause-not-sent"]["payload"]
+        self.assertIs(final_pause["attempted"], False)
+        self.assertIs(final_pause["blockedByUnverifiableTarget"], True)
+        self.assertIs(final_pause["verified"], False)
+        self.assertNotIn("minerLeaseId", final_pause)
+        self.assertNotIn("slotLeaseId", final_pause)
 
 
 class TestReportOracle(unittest.TestCase):

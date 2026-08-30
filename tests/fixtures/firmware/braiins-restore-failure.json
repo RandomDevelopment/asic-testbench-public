@@ -73,6 +73,7 @@
   ],
   "expectedResult": "BLOCKED",
   "firmwareFamily": "S21",
+  "firmwareVersion": "braiins-synthetic-unknown",
   "missingVersusFalse": true,
   "name": "firmware/braiins-restore-failure",
   "normalizedResults": {
@@ -437,6 +438,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "128727e80970af805b0fc369f235127295ca0e1ab8eb4ebc606f2147fef64950",
+  "sourceHash": "cdf158ad0d21069f2bbd3100c292a65cc109a4f8da35bf2b8174bf96e5e0f24d",
   "vendorCodes": []
 }

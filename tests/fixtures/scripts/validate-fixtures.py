@@ -417,7 +417,7 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
 
 
 REQUIRED_FIXTURE_FIELDS = [
-    "schemaVersion", "sourceClass", "firmwareFamily", "name",
+    "schemaVersion", "sourceClass", "firmwareFamily", "firmwareVersion", "name",
     "sourceHash", "redacted", "expectedResult", "eventOrder",
     "dataTypes", "missingVersusFalse", "relativeTiming",
     "vendorCodes", "normalizedResults", "provenance",
@@ -578,9 +578,8 @@ def validate_fixture(fixture_path: Path) -> list:
 
 
 def validate_inventory(manifest: dict) -> list:
-    """Compare the manifest's fixtureInventory with the fixtures actually on
-    disk (names, canonical hashes, redaction state, and expected results),
-    bidirectionally."""
+    """Compare replay-selection and audit metadata in the fixture inventory
+    with the fixtures actually on disk, bidirectionally."""
     errors = []
     inventory_entries = [
         entry for entry in (manifest.get("fixtureInventory") or [])
@@ -594,11 +593,20 @@ def validate_inventory(manifest: dict) -> list:
         if name in seen_manifest:
             errors.append(f"manifest inventory contains duplicate fixture name: {name}")
         seen_manifest.add(name)
+    inventory_fields = (
+        "sourceHash",
+        "redacted",
+        "expectedResult",
+        "firmwareFamily",
+        "firmwareVersion",
+        "expectedParserOutput",
+        "redactionChecklist",
+        "provenance",
+        "sourceHashReferences",
+    )
     inventory = {
         entry.get("name", ""): {
-            "sourceHash": entry.get("sourceHash"),
-            "redacted": entry.get("redacted"),
-            "expectedResult": entry.get("expectedResult"),
+            field: entry.get(field) for field in inventory_fields
         }
         for entry in inventory_entries
     }
@@ -615,10 +623,27 @@ def validate_inventory(manifest: dict) -> list:
                 "each fixture must have a unique internal name"
             )
         seen_disk.add(name)
+        provenance = parsed.get("provenance")
+        capture_hash = (
+            provenance.get("captureHash")
+            if isinstance(provenance, dict)
+            else None
+        )
+        source_hash_references = (
+            [capture_hash]
+            if parsed.get("sourceClass") == "sanitized-capture" and capture_hash
+            else []
+        )
         on_disk[name] = {
             "sourceHash": canonical_source_hash(parsed),
             "redacted": parsed.get("redacted"),
             "expectedResult": parsed.get("expectedResult"),
+            "firmwareFamily": parsed.get("firmwareFamily"),
+            "firmwareVersion": parsed.get("firmwareVersion"),
+            "expectedParserOutput": parsed.get("normalizedResults"),
+            "redactionChecklist": parsed.get("redactionChecklist"),
+            "provenance": provenance,
+            "sourceHashReferences": source_hash_references,
         }
 
     for name in sorted(set(on_disk) - set(inventory)):
@@ -626,7 +651,7 @@ def validate_inventory(manifest: dict) -> list:
     for name in sorted(set(inventory) - set(on_disk)):
         errors.append(f"manifest inventory lists fixture absent from disk: {name}")
     for name in sorted(set(inventory) & set(on_disk)):
-        for field in ("sourceHash", "redacted", "expectedResult"):
+        for field in inventory_fields:
             if inventory[name][field] != on_disk[name][field]:
                 errors.append(
                     f"manifest inventory {field} stale for {name}: manifest "

@@ -84,6 +84,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "vnish-synthetic-1.2.3",
   "missingVersusFalse": true,
   "name": "firmware/stock-to-vnish-success",
   "normalizedResults": {
@@ -474,6 +475,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "69275efa35f6c8b0b02e449d30fa73563b69af0e4a4c1045984ea1f0b669c34e",
+  "sourceHash": "c572ff82bb080383577e32652c27bede42d4e7cfdf5217a6c44250d500f7cece",
   "vendorCodes": []
 }

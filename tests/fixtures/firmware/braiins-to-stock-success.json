@@ -79,6 +79,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "stock-synthetic-2026.01",
   "missingVersusFalse": true,
   "name": "firmware/braiins-to-stock-success",
   "normalizedResults": {
@@ -486,6 +487,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "c9d8bdf5d3a579499b248f93c084edd66075761ee4728dc03bc14573d979190a",
+  "sourceHash": "7bda4e9dadc10a31838f7025da65efcb60c37786de48cc7511aeb1e908fb965f",
   "vendorCodes": []
 }

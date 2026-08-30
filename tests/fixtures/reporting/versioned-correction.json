@@ -65,6 +65,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "reporting/versioned-correction",
   "normalizedResults": {
@@ -290,6 +291,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "dc273333f6a18258e16291a9151598fa5bb171d89cb106651b077d3712a0944a",
+  "sourceHash": "04586533d978ccbf1bb54cc6781099aa266afb69d7d2eabb0c7f8e6b6a38ed91",
   "vendorCodes": []
 }

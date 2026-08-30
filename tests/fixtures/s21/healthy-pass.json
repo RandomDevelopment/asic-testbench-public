@@ -163,6 +163,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "vnish-synthetic-1.2.3",
   "missingVersusFalse": true,
   "name": "s21/healthy-pass",
   "normalizedResults": {
@@ -5129,7 +5130,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "f2339f55f38bee81180fb13702118db1ccf000e63bc1379cc28cc3106bf2ba44",
+  "sourceHash": "e43e238d7264eba5a2786887f3de9a216971b4c614f9c195f86c240c42dcb271",
   "vendorCodes": [
     "2004",
     "1005"

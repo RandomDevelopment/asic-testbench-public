@@ -59,6 +59,7 @@
   ],
   "expectedResult": "PASS",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "control/already-paused",
   "normalizedResults": {
@@ -470,6 +471,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "f31be83398fe1f69d8307d2e6dc18d0eb09a124db714ffb752dd282532bb947b",
+  "sourceHash": "d04bda95c1285e5c17cba7609fdaf3f23af058c5144d104dd943e371a09d4f95",
   "vendorCodes": []
 }

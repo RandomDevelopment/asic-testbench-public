@@ -56,6 +56,7 @@
   ],
   "expectedResult": "FAIL",
   "firmwareFamily": "S21",
+  "firmwareVersion": "synthetic-s21-fixture-v1",
   "missingVersusFalse": true,
   "name": "s21/dead-fan-startup",
   "normalizedResults": {
@@ -314,7 +315,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "43b33505940cc8dd7e83bbe113d7e70dfe6568076cd65fb8a091edbb345712d3",
+  "sourceHash": "448c3d97f45bfa4659b2fa852260652352f931be2afe54f89adfb473cf3a4f3a",
   "vendorCodes": [
     "2004"
   ]

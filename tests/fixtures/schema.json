@@ -37,7 +37,13 @@
           "name",
           "sourceHash",
           "redacted",
-          "expectedResult"
+          "expectedResult",
+          "firmwareFamily",
+          "firmwareVersion",
+          "expectedParserOutput",
+          "redactionChecklist",
+          "provenance",
+          "sourceHashReferences"
         ],
         "properties": {
           "name": {
@@ -65,6 +71,51 @@
               "UNKNOWN",
               "MANUALLY_PRINTED"
             ]
+          },
+          "firmwareFamily": {
+            "type": "string"
+          },
+          "firmwareVersion": {
+            "type": "string"
+          },
+          "expectedParserOutput": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "redactionChecklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "sanitized-capture",
+                  "synthetic"
+                ]
+              },
+              "captureHash": {
+                "type": "string",
+                "pattern": "^(|[0-9a-f]{64})$"
+              }
+            },
+            "required": [
+              "origin",
+              "captureHash"
+            ],
+            "additionalProperties": false
+          },
+          "sourceHashReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "sha256",
+              "pattern": "^[0-9a-f]{64}$"
+            }
           }
         },
         "additionalProperties": false
@@ -79,6 +130,7 @@
         "schemaVersion",
         "sourceClass",
         "firmwareFamily",
+        "firmwareVersion",
         "name",
         "sourceHash",
         "redacted",
@@ -109,6 +161,10 @@
         },
         "firmwareFamily": {
           "type": "string"
+        },
+        "firmwareVersion": {
+          "type": "string",
+          "description": "Firmware version represented by this replay scenario"
         },
         "name": {
           "type": "string",
