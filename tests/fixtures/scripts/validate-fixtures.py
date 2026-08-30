@@ -266,6 +266,11 @@ CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"secret|credential|authorization|bearer)"
     r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
 )
+OWNER_ASSIGNMENT_RE = re.compile(
+    r"(?i)(?:^|[\s{\[(,;])[\"']?"
+    r"(?P<key>(?:corrected[_-]?)?owner)"
+    r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
+)
 PRIVATE_KEY_BLOCK_RE = re.compile(
     r"(?i)-----BEGIN "
     r"(?:[A-Z0-9][A-Z0-9 ]* )?PRIVATE KEY(?: BLOCK)?-----"
@@ -339,6 +344,20 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             lowered.startswith(f"{marker}{separator}")
             for marker in SAFE_PLACEHOLDER_MARKERS
             for separator in ("-", "_", ":", "/", ".", " ")
+        )
+
+    def safe_owner_value(value):
+        return (
+            safe_placeholder(value)
+            or value.strip().lower()
+            in {
+                "none",
+                "unassigned",
+                "(unassigned)",
+                "not-set",
+                "not_set",
+                "not set",
+            }
         )
 
     def inspect_string(value, value_path, field_name):
@@ -448,6 +467,10 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             )
         ):
             report(value_path, "MAC address")
+        for assignment in OWNER_ASSIGNMENT_RE.finditer(value):
+            assigned_value = assignment.group("value").strip("\"'")
+            if not safe_owner_value(assigned_value):
+                report(value_path, "customer owner data")
         for assignment in CREDENTIAL_ASSIGNMENT_RE.finditer(value):
             assigned_value = assignment.group("value").strip("\"'")
             assignment_key = re.sub(
@@ -543,6 +566,15 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and not placeholder
         ):
             report(value_path, "device identifier")
+        owner_field = (
+            normalized_field == "owner"
+            or (
+                normalized_field.endswith("owner")
+                and normalized_field != "leaseowner"
+            )
+        )
+        if owner_field and value and not safe_owner_value(value):
+            report(value_path, "customer data")
         if (
             any(
                 token in normalized_field
@@ -616,9 +648,19 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             )
         ):
             return "device identifier"
-        if any(
-            token in normalized
-            for token in ("customer", "emailaddress")
+        owner_field = (
+            normalized == "owner"
+            or (
+                normalized.endswith("owner")
+                and normalized != "leaseowner"
+            )
+        )
+        if (
+            owner_field
+            or any(
+                token in normalized
+                for token in ("customer", "emailaddress")
+            )
         ):
             return "customer data"
         return None

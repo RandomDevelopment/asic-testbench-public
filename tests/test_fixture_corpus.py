@@ -8514,6 +8514,38 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_rejects_customer_owner_aliases(self):
+        module = load_validator()
+        cases = (
+            {"owner": "Alice Smith"},
+            {"correctedOwner": "Alice Smith"},
+            {"correctedOwner": 12345},
+            {"log": "correctedOwner=Alice_Smith"},
+        )
+        for fixture in cases:
+            with self.subTest(fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "customer-owner-case",
+                )
+                self.assertTrue(
+                    any("customer" in error for error in errors),
+                    errors,
+                )
+                self.assertNotIn("Alice", "\n".join(errors))
+        for safe_fixture in (
+            {"leaseOwner": "internal-workflow-owner"},
+            {"owner": "unassigned"},
+            {"content": "Owner: (unassigned)"},
+        ):
+            self.assertEqual(
+                module.validate_redacted_content(
+                    safe_fixture,
+                    "safe-owner-case",
+                ),
+                [],
+            )
+
     def test_validator_binds_healthy_terminal_status_to_stopped_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = self._copy_corpus(tmp)
