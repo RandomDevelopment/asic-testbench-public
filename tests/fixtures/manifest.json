@@ -274,7 +274,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "6f8605865f5df16bb94204655db7df620c62878605231edf720010f05afe6a38",
+      "sourceHash": "7f478f2038477a19943dea10addb371fe561bed4201bf089cb2cab61ea71f636",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -292,7 +292,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "1f6fed9d312c0bef5d76646dbbf85a92cd0dc126a02ea918bea7ccdcaf1a344d",
+      "sourceHash": "c26413e18ee43681cbd68a6c985028f14ea1eec1936b21b9accb3e95757acfbe",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -352,7 +352,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "b6bb7b4c8978e2fced28ad4d2beaa44b6d66928221e586330bb87edff84999ed",
+      "sourceHash": "a19baf1fac0967e08883b49bb74abf34a344ac5d2f2a4fcba436632fc88a5b15",
       "redacted": false,
       "expectedResult": "PASS"
     }

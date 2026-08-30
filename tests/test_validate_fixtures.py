@@ -404,6 +404,26 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertNotIn("identityMismatch", conflict)
         self.assertIs(fixture["normalizedResults"]["identityMismatch"], True)
 
+    def test_successful_firmware_identity_matches_are_derived_from_records(self):
+        fixture_names = (
+            "stock-to-vnish-success.json",
+            "braiins-to-stock-success.json",
+        )
+        required_fields = {"model", "macAddress", "serialNumber", "controllerId"}
+        for fixture_name in fixture_names:
+            fixture = json.loads((FIXTURES_DIR / "firmware" / fixture_name).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            expected = events["identity-verified"]["payload"]["expectedIdentityManifest"]
+            match = events["identity-match"]["payload"]
+            observed = match["observedIdentity"]
+            self.assertEqual(set(expected), required_fields, fixture_name)
+            self.assertEqual(set(observed), required_fields, fixture_name)
+            self.assertEqual(match["expectedIdentityManifest"], expected, fixture_name)
+            self.assertEqual(expected, observed, fixture_name)
+            self.assertEqual(set(match["matchingFields"]), required_fields, fixture_name)
+            self.assertNotIn("identityMatch", match, fixture_name)
+            self.assertIs(fixture["normalizedResults"]["identityConfirmed"], True)
+
     def test_unverified_pause_remains_safety_attention_required(self):
         fixture = json.loads(
             (FIXTURES_DIR / "control" / "pause-verification-failure.json").read_text()
@@ -537,6 +557,40 @@ class TestReportOracle(unittest.TestCase):
 
 
 class TestMiningSampleTelemetry(unittest.TestCase):
+    def test_healthy_pass_settings_and_stabilization_are_verified(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        applied = events["settings-applied"]["payload"]
+        readback = events["settings-readback-verified"]["payload"]
+        self.assertEqual(applied["settings"], {"ignoreBrokenSensors": False})
+        self.assertEqual(readback["settings"], applied["settings"])
+        self.assertEqual(readback["profileVersion"], applied["profileVersion"])
+        self.assertIs(readback["settingsVerified"], True)
+
+        samples = events["stabilization-samples"]["payload"]["samples"]
+        self.assertGreaterEqual(len(samples), 5)
+        share_counts = []
+        for sample in samples:
+            self.assertIs(sample["complete"], True)
+            self.assertIs(sample["isMining"], True)
+            self.assertEqual(sample["boardCount"], 3)
+            self.assertEqual(sample["chipCount"], 324)
+            self.assertEqual(sample["faults"], [])
+            self.assertTrue(all(rpm > 0 for rpm in sample["fanRpm"]))
+            self.assertGreater(sample["temperature"], 0)
+            share_counts.append(sample["shareCount"])
+        self.assertTrue(
+            all(after > before for before, after in zip(share_counts, share_counts[1:]))
+        )
+        completed = events["stabilization-completed"]["payload"]
+        self.assertIs(completed["readinessSatisfied"], True)
+        self.assertEqual(completed["consecutiveCompleteSamples"], len(samples))
+        self.assertEqual(completed["shareCount"], share_counts[-1])
+        self.assertLess(
+            fixture["eventOrder"].index("stabilization-completed"),
+            fixture["eventOrder"].index("timed-test-started"),
+        )
+
     def test_mining_samples_carry_board_chip_and_fan_data(self):
         """The s21/healthy-pass time series must include per-sample board,
         chip, and fan observations as required by the replay fixture plan,

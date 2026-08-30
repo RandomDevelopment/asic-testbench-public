@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "1f6fed9d312c0bef5d76646dbbf85a92cd0dc126a02ea918bea7ccdcaf1a344d",
+  "sourceHash": "c26413e18ee43681cbd68a6c985028f14ea1eec1936b21b9accb3e95757acfbe",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -25,14 +25,19 @@
     "artifactHash": "string",
     "buildName": "string",
     "commandExitCode": "integer",
+    "controllerId": "string",
     "downtimeSeconds": "integer",
     "firmwareVerified": "boolean",
     "firmwareVersion": "string",
+    "expectedIdentityManifest": "object",
     "hashrate": "string",
     "identity": "string",
     "identityConfirmed": "boolean",
-    "identityMatch": "boolean",
+    "macAddress": "string",
     "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "model": "string",
+    "observedIdentity": "object",
     "passed": "boolean",
     "pinned": "boolean",
     "planSteps": "integer",
@@ -42,6 +47,7 @@
     "rebootCount": "integer",
     "result": "string",
     "state": "string",
+    "serialNumber": "string",
     "targetCount": "integer",
     "temperature": "integer",
     "timestamp": "string",
@@ -87,6 +93,12 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
           "identity": "synthetic-miner-008",
           "matchConfirmed": true,
           "source": "synthetic-identity",
@@ -96,6 +108,12 @@
       {
         "event": "preflight-exact-target",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
           "identity": "synthetic-miner-008",
           "passed": true,
           "source": "synthetic-preflight",
@@ -153,8 +171,24 @@
       {
         "event": "identity-match",
         "payload": {
-          "identity": "synthetic-miner-008",
-          "identityMatch": true,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "controllerId",
+            "macAddress",
+            "model",
+            "serialNumber"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
           "source": "synthetic-identity",
           "timestamp": "+720s"
         }

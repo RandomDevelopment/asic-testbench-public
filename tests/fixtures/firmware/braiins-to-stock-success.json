@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "6f8605865f5df16bb94204655db7df620c62878605231edf720010f05afe6a38",
+  "sourceHash": "7f478f2038477a19943dea10addb371fe561bed4201bf089cb2cab61ea71f636",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -22,16 +22,21 @@
   "dataTypes": {
     "address": "string",
     "buildName": "string",
+    "controllerId": "string",
     "downtimeSeconds": "integer",
     "exitCode": "integer",
     "firmwareVerified": "boolean",
     "firmwareVersion": "string",
+    "expectedIdentityManifest": "object",
     "hashrate": "string",
     "identity": "string",
     "identityConfirmed": "boolean",
-    "identityMatch": "boolean",
+    "macAddress": "string",
     "inputRecord": "object",
     "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "model": "string",
+    "observedIdentity": "object",
     "outputRecord": "object",
     "pinned": "boolean",
     "power": "string",
@@ -39,6 +44,7 @@
     "rebootObserved": "boolean",
     "restorationSuccessful": "boolean",
     "result": "string",
+    "serialNumber": "string",
     "targetCount": "integer",
     "temperature": "integer",
     "timestamp": "string",
@@ -83,6 +89,12 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
           "identity": "synthetic-miner-005",
           "matchConfirmed": true,
           "source": "synthetic-identity",
@@ -93,6 +105,12 @@
         "event": "exact-braiins-input",
         "payload": {
           "inputRecord": {
+            "expectedIdentityManifest": {
+              "controllerId": "synthetic-controller-005",
+              "macAddress": "synthetic-mac-005",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-005"
+            },
             "identity": "synthetic-miner-005"
           },
           "source": "synthetic-tool-input",
@@ -144,6 +162,12 @@
         "event": "rediscovery",
         "payload": {
           "address": "192.0.2.20",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
           "reachable": true,
           "source": "synthetic-discovery",
           "timestamp": "+700s"
@@ -152,8 +176,24 @@
       {
         "event": "identity-match",
         "payload": {
-          "identity": "synthetic-miner-005",
-          "identityMatch": true,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "controllerId",
+            "macAddress",
+            "model",
+            "serialNumber"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
           "source": "synthetic-identity",
           "timestamp": "+701s"
         }

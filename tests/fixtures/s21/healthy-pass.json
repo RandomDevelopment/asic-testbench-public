@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "b6bb7b4c8978e2fced28ad4d2beaa44b6d66928221e586330bb87edff84999ed",
+  "sourceHash": "a19baf1fac0967e08883b49bb74abf34a344ac5d2f2a4fcba436632fc88a5b15",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -11,8 +11,12 @@
     "identity-verified",
     "firmware-readback",
     "pool-applied",
+    "settings-applied",
+    "settings-readback-verified",
     "resume",
     "stabilization-started",
+    "stabilization-samples",
+    "stabilization-completed",
     "timed-test-started",
     "mining-samples",
     "timed-test-completed",
@@ -27,15 +31,20 @@
     "approved": "boolean",
     "boardCount": "integer",
     "chipCount": "integer",
+    "complete": "boolean",
     "completed": "boolean",
+    "consecutiveCompleteSamples": "integer",
     "continuousHealthyMinutes": "integer",
     "durationMinutes": "integer",
     "finalHashrate": "string",
     "finalPower": "string",
     "finalTemperature": "string",
     "firmwareVersion": "string",
+    "faults": "array",
     "hashrate": "string",
     "identity": "string",
+    "ignoreBrokenSensors": "boolean",
+    "isMining": "boolean",
     "isPaused": "boolean",
     "matchConfirmed": "boolean",
     "maximumTemperature": "string",
@@ -43,10 +52,14 @@
     "phase": "string",
     "poolUrl": "string",
     "power": "string",
+    "profileVersion": "string",
     "reachable": "boolean",
     "relativeTiming": "string",
+    "readinessSatisfied": "boolean",
     "resumeAcknowledged": "boolean",
     "samples": "array",
+    "settings": "object",
+    "settingsVerified": "boolean",
     "shareCount": "integer",
     "started": "boolean",
     "status": "string",
@@ -62,7 +75,7 @@
     "pcbTemp": "integer"
   },
   "missingVersusFalse": true,
-  "relativeTiming": "startup to 30-minute stabilization to test completion",
+  "relativeTiming": "startup through 5-minute stabilization and 30-minute timed test",
   "vendorCodes": [
     "2004",
     "1005"
@@ -131,6 +144,29 @@
         }
       },
       {
+        "event": "settings-applied",
+        "payload": {
+          "profileVersion": "profile-synthetic-1",
+          "settings": {
+            "ignoreBrokenSensors": false
+          },
+          "source": "synthetic-api",
+          "timestamp": "+4s"
+        }
+      },
+      {
+        "event": "settings-readback-verified",
+        "payload": {
+          "profileVersion": "profile-synthetic-1",
+          "settings": {
+            "ignoreBrokenSensors": false
+          },
+          "settingsVerified": true,
+          "source": "synthetic-readback",
+          "timestamp": "+5s"
+        }
+      },
+      {
         "event": "resume",
         "payload": {
           "hashrate": "",
@@ -149,6 +185,93 @@
           "relativeTiming": "5 minutes (synthetic schedule)",
           "source": "synthetic-workflow",
           "timestamp": "+6s"
+        }
+      },
+      {
+        "event": "stabilization-samples",
+        "payload": {
+          "samples": [
+            {
+              "boardCount": 3,
+              "chipCount": 324,
+              "complete": true,
+              "fanRpm": [3980, 4060, 4140, 4220],
+              "faults": [],
+              "hashrate": "191 TH/s",
+              "isMining": true,
+              "power": "3438 W",
+              "shareCount": 2,
+              "t": "+66s",
+              "temperature": 53
+            },
+            {
+              "boardCount": 3,
+              "chipCount": 324,
+              "complete": true,
+              "fanRpm": [4000, 4080, 4160, 4240],
+              "faults": [],
+              "hashrate": "192 TH/s",
+              "isMining": true,
+              "power": "3440 W",
+              "shareCount": 5,
+              "t": "+126s",
+              "temperature": 54
+            },
+            {
+              "boardCount": 3,
+              "chipCount": 324,
+              "complete": true,
+              "fanRpm": [4020, 4100, 4180, 4260],
+              "faults": [],
+              "hashrate": "193 TH/s",
+              "isMining": true,
+              "power": "3442 W",
+              "shareCount": 9,
+              "t": "+186s",
+              "temperature": 55
+            },
+            {
+              "boardCount": 3,
+              "chipCount": 324,
+              "complete": true,
+              "fanRpm": [4040, 4120, 4200, 4280],
+              "faults": [],
+              "hashrate": "194 TH/s",
+              "isMining": true,
+              "power": "3444 W",
+              "shareCount": 14,
+              "t": "+246s",
+              "temperature": 56
+            },
+            {
+              "boardCount": 3,
+              "chipCount": 324,
+              "complete": true,
+              "fanRpm": [4060, 4140, 4220, 4300],
+              "faults": [],
+              "hashrate": "195 TH/s",
+              "isMining": true,
+              "power": "3446 W",
+              "shareCount": 20,
+              "t": "+306s",
+              "temperature": 57
+            }
+          ],
+          "source": "synthetic-telemetry",
+          "timestamp": "+306s"
+        }
+      },
+      {
+        "event": "stabilization-completed",
+        "payload": {
+          "boardCount": 3,
+          "chipCount": 324,
+          "consecutiveCompleteSamples": 5,
+          "faults": [],
+          "readinessSatisfied": true,
+          "shareCount": 20,
+          "source": "synthetic-workflow",
+          "timestamp": "+306s"
         }
       },
       {
