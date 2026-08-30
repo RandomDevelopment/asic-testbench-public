@@ -73,3 +73,25 @@ No production-safe release exists until these safeguards are implemented and tes
 ## License
 
 ASIC Testbench's original source code is released under [The Unlicense](UNLICENSE). Third-party software and firmware retain their own terms and are not relicensed by this project.
+
+## CI Contract (Planning Stage)
+
+The repository does not yet contain the planned Laravel application, database, or application test suite. Its initial ci-fleet contract therefore validates only the planning documents and the contract files themselves. It does not contact miners or execute archived operational scripts.
+
+### Local execution
+
+```bash
+./scripts/ci/run.sh fast
+./scripts/ci/run.sh full
+./scripts/ci/run.sh repository-contract --shard 1/1
+```
+
+All three commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `ci-fleet-experimental`. Do not dispatch it until that pool is declared and authorized in `rd-delivery-config`.
+
+### Rollback
+
+Before cutover, revert the merge commit for this PR. That restores the previous README and removes every additive contract file together:
+
+```bash
+git revert <merge-commit-for-this-pr>
+```
