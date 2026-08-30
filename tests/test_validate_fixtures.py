@@ -2741,6 +2741,123 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_canonicalizes_miner_overlap_resources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            events["pool-miner-lease-acquired"]["expiresAt"] = "+6s"
+            events["pool-applied"]["minerLeaseExpiresAt"] = "+6s"
+            settings = events["settings-miner-lease-acquired"]
+            settings["leaseResourceId"] = settings[
+                "expectedIdentityManifest"
+            ]["controllerId"]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_canonical_miner_overlap_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("overlaps active lease" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_derives_dead_chip_result_from_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            normalized = fixture["normalizedResults"]
+            normalized["allowedMissingChipsPerChain"] = 1
+            normalized["minimumPassingChipsPerChain"] = 107
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_dead_chip_threshold_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "dead-chip threshold does not support" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_correction_events_to_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "reporting" / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            owner_event = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "owner-correction"
+            )
+            owner_event["payload"]["owner"] = "synthetic-other-owner"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_correction_input_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "corrected snapshot owner does not match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

@@ -1428,16 +1428,31 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
     expected = normalized.get("expectedChipCount")
     allowed = normalized.get("allowedMissingChipsPerChain")
     minimum = normalized.get("minimumPassingChipsPerChain")
-    if (
-        not isinstance(expected, int)
-        or isinstance(expected, bool)
-        or not isinstance(allowed, int)
-        or isinstance(allowed, bool)
-        or minimum != expected - allowed
-    ):
+    valid_threshold = (
+        isinstance(expected, int)
+        and not isinstance(expected, bool)
+        and isinstance(allowed, int)
+        and not isinstance(allowed, bool)
+        and isinstance(minimum, int)
+        and not isinstance(minimum, bool)
+        and minimum == expected - allowed
+    )
+    if not valid_threshold:
         errors.append(
             f"{rel_path}: dead-chip normalized threshold is inconsistent"
         )
+    else:
+        passed = min(raw_counts) >= minimum
+        expected_result = "PASS" if passed else "FAIL"
+        if (
+            normalized.get("pass") is not passed
+            or normalized.get("result") != expected_result
+            or fixture.get("expectedResult") != expected_result
+        ):
+            errors.append(
+                f"{rel_path}: dead-chip threshold does not support "
+                "the normalized result"
+            )
     return errors
 
 
@@ -2068,6 +2083,48 @@ def validate_versioned_correction_evidence(
                     f"{rel_path}: {label} raw render time does not match "
                     "the normalized event"
                 )
+    attribution_event = events.get("correction-attributed") or {}
+    sticker_event = events.get("sticker-rating-update") or {}
+    owner_event = events.get("owner-correction") or {}
+    correction_inputs = (
+        (
+            corrected.get("owner"),
+            owner_event.get("owner"),
+            "owner",
+        ),
+        (
+            corrected.get("stickerRating"),
+            sticker_event.get("stickerRating"),
+            "sticker rating",
+        ),
+        (
+            corrected.get("correctionAttributedTo"),
+            attribution_event.get("attributedTo"),
+            "attribution",
+        ),
+        (
+            corrected.get("correctionReason"),
+            attribution_event.get("reason"),
+            "reason",
+        ),
+    )
+    for snapshot_value, event_value, label in correction_inputs:
+        if snapshot_value != event_value:
+            errors.append(
+                f"{rel_path}: corrected snapshot {label} does not match "
+                "the correction event"
+            )
+    expected_owner_line = f"Owner: {corrected.get('owner')}"
+    expected_sticker_line = f"Sticker rating: {corrected.get('stickerRating')}"
+    if (
+        expected_owner_line not in (corrected.get("content") or [])
+        or expected_sticker_line not in (corrected.get("content") or [])
+    ):
+        errors.append(
+            f"{rel_path}: corrected snapshot content does not render "
+            "the correction inputs"
+        )
+
     normalized = fixture.get("normalizedResults") or {}
     comparisons = {
         "originalReportId": original.get("reportId"),
@@ -2435,11 +2492,28 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
             and isinstance(payload.get("leaseResourceId"), str)
             and payload.get("leaseResourceId")
         ):
+            resource = payload["leaseResourceId"]
+            if kind == "miner":
+                manifest = payload.get("expectedIdentityManifest")
+                controller_id = (
+                    manifest.get("controllerId")
+                    if isinstance(manifest, dict)
+                    else payload.get("controllerId")
+                )
+                if not controller_id:
+                    try:
+                        decoded_resource = json.loads(resource)
+                    except (TypeError, ValueError):
+                        decoded_resource = None
+                    if isinstance(decoded_resource, dict):
+                        controller_id = decoded_resource.get("controllerId")
+                if controller_id:
+                    resource = f"controller:{controller_id}"
             exclusive_leases.append(
                 {
                     "event": name,
                     "kind": kind,
-                    "resource": payload["leaseResourceId"],
+                    "resource": resource,
                     "owner": payload.get("leaseOwner"),
                     "start": int(acquired.group(1)),
                     "end": int(expiry.group(1)),
