@@ -3366,7 +3366,13 @@ def validate_failed_pause_raw_evidence(
         "safety-attention-required",
         "final-pause-not-sent",
     }
-    if not required_events.intersection(events):
+    failed_pause_markers = {
+        "post-pause-readback",
+        "non-zero-hashrate",
+        "non-zero-power",
+        "loss-of-reachability",
+    }
+    if not failed_pause_markers.intersection(events):
         return []
     missing_events = sorted(required_events - set(events))
     if missing_events:

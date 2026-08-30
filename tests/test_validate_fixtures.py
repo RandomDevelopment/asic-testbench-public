@@ -6687,6 +6687,25 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_failed_pause_dispatch_ignores_identity_conflict_safety_event(self):
+        validator = load_validator()
+        path = (
+            FIXTURES_DIR
+            / "firmware"
+            / "post-reboot-identity-mismatch.json"
+        )
+        errors = validator.validate_fixture(path)
+        self.assertFalse(
+            any(
+                "failed-pause contract" in error
+                or "failed-pause terminal safety records" in error
+                for error in errors
+            ),
+            errors,
+        )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
