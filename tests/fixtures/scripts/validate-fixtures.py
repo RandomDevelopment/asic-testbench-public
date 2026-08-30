@@ -2062,10 +2062,14 @@ def validate_failed_firmware_tool_evidence(
                     f"{rel_path}: failed Braiins raw status must reproduce "
                     "the unsupported-version failure"
                 )
-            if result.get("reportedVersion") != unsupported.get("reportedVersion"):
+            if (
+                result.get("reportedVersion")
+                != unsupported.get("reportedVersion")
+                or unsupported.get("supported") is not False
+            ):
                 errors.append(
-                    f"{rel_path}: failed Braiins raw reportedVersion does not "
-                    "match normalized failure output"
+                    f"{rel_path}: failed Braiins raw result must reproduce "
+                    "the unsupported-version verdict"
                 )
             execution_passed = (
                 result.get("exitCode") == 0
@@ -3207,6 +3211,11 @@ def validate_control_session_raw_evidence(
         command_raw.get("accepted"),
         command.get("sent"),
         "resume command acceptance",
+    )
+    compare(
+        command_raw.get("accepted"),
+        command.get("passed"),
+        "resume command passed state",
     )
     ack_raw = response_by_event.get(contract["rawAckEvent"]) or {}
     ack = events.get(contract["ackEvent"]) or {}
@@ -4372,12 +4381,17 @@ def validate_identity_conflict_result(
         for event in fixture.get("replayInputs", {}).get("events") or []
     }
     required_events = {
+        "reboot",
         "identity-conflict",
         "blocked-before-mutation",
         "final-pause-blocked",
         "safety-attention-required",
     }
-    identity_markers = required_events - {"safety-attention-required"}
+    identity_markers = {
+        "identity-conflict",
+        "blocked-before-mutation",
+        "final-pause-blocked",
+    }
     if not identity_markers.intersection(events):
         return []
     missing_events = sorted(required_events - set(events))
@@ -4388,6 +4402,7 @@ def validate_identity_conflict_result(
         ]
 
     errors = []
+    reboot = events["reboot"]
     conflict = events["identity-conflict"]
     expected = conflict.get("expectedIdentityManifest")
     observed = conflict.get("observedIdentity")
@@ -4410,6 +4425,33 @@ def validate_identity_conflict_result(
         errors.append(
             f"{rel_path}: identity-conflict must preserve the exact "
             "differing target fields"
+        )
+
+    event_sequence = [
+        event.get("event")
+        for event in fixture.get("replayInputs", {}).get("events") or []
+        if isinstance(event, dict)
+    ]
+    reboot_valid = (
+        reboot.get("requested") is True
+        and reboot.get("observed") is True
+        and reboot.get("passed") is True
+        and reboot.get("expectedIdentityManifest") == expected
+        and reboot.get("observedIdentity") == expected
+        and (
+            sorted(reboot.get("matchingFields") or []) == sorted(expected)
+            if isinstance(expected, dict)
+            else False
+        )
+    )
+    if (
+        not reboot_valid
+        or event_sequence.index("reboot")
+        >= event_sequence.index("identity-conflict")
+    ):
+        errors.append(
+            f"{rel_path}: identity-conflict classification requires a "
+            "successful matching reboot transition"
         )
 
     blocked = events["blocked-before-mutation"]

@@ -6826,6 +6826,105 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_requires_reboot_before_identity_conflict(self):
+        for mutation in ("remove", "contradict"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "firmware"
+                        / "post-reboot-identity-mismatch.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if mutation == "remove":
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] != "reboot"
+                        ]
+                        fixture["eventOrder"] = [
+                            event["event"]
+                            for event in fixture["replayInputs"]["events"]
+                        ]
+                    else:
+                        reboot = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "reboot"
+                        )
+                        reboot["requested"] = False
+                        reboot["observed"] = False
+                        reboot["passed"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "incomplete identity-conflict contract" in error
+                            or "successful matching reboot transition" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_derives_unsupported_version_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "braiins-restore-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            unsupported = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "unsupported-version"
+            )
+            unsupported["supported"] = True
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "unsupported-version verdict" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_resume_command_passed_from_acceptance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "control"
+                / "resume-remains-paused.json"
+            )
+            fixture = json.loads(victim.read_text())
+            command = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "resume-command-sent"
+            )
+            command["passed"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "resume command passed state" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
