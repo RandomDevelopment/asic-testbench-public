@@ -47,7 +47,14 @@
     "parserVersion": "string",
     "finalPauseVerified": "boolean",
     "pass": "boolean",
-    "result": "string"
+    "result": "string",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "minerLeaseExpiresAt": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "discovery",
@@ -57,6 +64,9 @@
     "miner-lease-acquired",
     "slot-lease-acquired",
     "pinned-hashcore-version",
+    "execution-preflight-exact-target",
+    "execution-miner-lease-acquired",
+    "execution-slot-lease-acquired",
     "command-executed",
     "failure-output",
     "post-identity-evidence",
@@ -225,6 +235,65 @@
         }
       },
       {
+        "event": "execution-preflight-exact-target",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+60s"
+        }
+      },
+      {
+        "event": "execution-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-007",
+          "exclusive": true,
+          "identity": "synthetic-miner-007",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-007",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+60s",
+          "expiresAt": "+120s",
+          "heartbeatAt": "+60s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
+        "event": "execution-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-007",
+          "exclusive": true,
+          "identity": "synthetic-miner-007",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-007",
+          "slotId": "synthetic-slot-007",
+          "slotLeaseId": "synthetic-execution-slot-lease-007",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+60s",
+          "expiresAt": "+120s",
+          "heartbeatAt": "+60s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
         "event": "command-executed",
         "payload": {
           "commandExitCode": -1,
@@ -240,7 +309,7 @@
             "serialNumber",
             "controllerId"
           ],
-          "minerLeaseId": "synthetic-miner-lease-007",
+          "minerLeaseId": "synthetic-execution-miner-lease-007",
           "observedIdentity": {
             "controllerId": "synthetic-controller-007",
             "macAddress": "synthetic-mac-007",
@@ -248,11 +317,15 @@
             "serialNumber": "synthetic-serial-007"
           },
           "passed": true,
-          "slotLeaseId": "synthetic-slot-lease-007",
+          "slotLeaseId": "synthetic-execution-slot-lease-007",
           "source": "synthetic-runner",
           "targetCount": 1,
           "timedOut": true,
-          "timestamp": "+60s"
+          "timestamp": "+60s",
+          "leaseHeartbeatAt": "+60s",
+          "leaseLivenessVerified": true,
+          "minerLeaseExpiresAt": "+120s",
+          "slotLeaseExpiresAt": "+120s"
         }
       },
       {
@@ -447,6 +520,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "1ec6dbe7d9833295553fb838d131f3f266d7862c8a0889c84c9192b7dad4a4da",
+  "sourceHash": "44140a05d5bd748b45505f3c384ec518dc2aadf0ee9f94d049c55e77b00b29ad",
   "vendorCodes": []
 }

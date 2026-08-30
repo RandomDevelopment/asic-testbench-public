@@ -50,7 +50,14 @@
     "parserVersion": "string",
     "finalPauseVerified": "boolean",
     "pass": "boolean",
-    "postRebootFirmwareMismatch": "boolean"
+    "postRebootFirmwareMismatch": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "minerLeaseExpiresAt": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "discovery",
@@ -59,6 +66,9 @@
     "preflight-exact-target",
     "miner-lease-acquired",
     "slot-lease-acquired",
+    "execution-preflight-exact-target",
+    "execution-miner-lease-acquired",
+    "execution-slot-lease-acquired",
     "tool-executed",
     "failure-output",
     "unsupported-version",
@@ -204,6 +214,65 @@
         }
       },
       {
+        "event": "execution-preflight-exact-target",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "execution-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-004",
+          "exclusive": true,
+          "identity": "synthetic-miner-004",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-004",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+5s",
+          "expiresAt": "+65s",
+          "heartbeatAt": "+5s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
+        "event": "execution-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-004",
+          "exclusive": true,
+          "identity": "synthetic-miner-004",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-004",
+          "slotId": "synthetic-slot-004",
+          "slotLeaseId": "synthetic-execution-slot-lease-004",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+5s",
+          "expiresAt": "+65s",
+          "heartbeatAt": "+5s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
         "event": "tool-executed",
         "payload": {
           "exitCode": 3,
@@ -219,7 +288,7 @@
             "serialNumber",
             "controllerId"
           ],
-          "minerLeaseId": "synthetic-miner-lease-004",
+          "minerLeaseId": "synthetic-execution-miner-lease-004",
           "observedIdentity": {
             "controllerId": "synthetic-controller-004",
             "macAddress": "synthetic-mac-004",
@@ -227,11 +296,15 @@
             "serialNumber": "synthetic-serial-004"
           },
           "passed": true,
-          "slotLeaseId": "synthetic-slot-lease-004",
+          "slotLeaseId": "synthetic-execution-slot-lease-004",
           "source": "synthetic-runner",
           "targetCount": 1,
           "timestamp": "+5s",
-          "toolVersion": "toolbox-synthetic-1.0"
+          "toolVersion": "toolbox-synthetic-1.0",
+          "leaseHeartbeatAt": "+5s",
+          "leaseLivenessVerified": true,
+          "minerLeaseExpiresAt": "+65s",
+          "slotLeaseExpiresAt": "+65s"
         }
       },
       {
@@ -438,6 +511,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "cdf158ad0d21069f2bbd3100c292a65cc109a4f8da35bf2b8174bf96e5e0f24d",
+  "sourceHash": "d524ceb7e06609c12a0af31c72cc63f4f3b5d9689ce458fd86acd157b7ced4ee",
   "vendorCodes": []
 }

@@ -96,7 +96,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "cdf158ad0d21069f2bbd3100c292a65cc109a4f8da35bf2b8174bf96e5e0f24d",
+      "sourceHash": "d524ceb7e06609c12a0af31c72cc63f4f3b5d9689ce458fd86acd157b7ced4ee",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "S21",
@@ -128,7 +128,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "7bda4e9dadc10a31838f7025da65efcb60c37786de48cc7511aeb1e908fb965f",
+      "sourceHash": "8f57e95e751b4da644c15074b49fed0622227357cd6d5263f24dffe4402843a2",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "S21",
@@ -141,7 +141,8 @@
         "pass": true,
         "restorationSuccessful": true,
         "toolUsed": "Braiins Toolbox",
-        "versionVerified": true
+        "versionVerified": true,
+        "result": "PASS"
       },
       "redactionChecklist": [
         "credentials",
@@ -161,7 +162,7 @@
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "6ab65a14685e394fb7a0dd3b32dd419bf5104cb436fd6015b84b6d79e9429312",
+      "sourceHash": "ba0f3614c42a6106277aec3c3ae4e5cb5620f08ee3f7a05ade1cd1595b860113",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED",
       "firmwareFamily": "S21",
@@ -193,7 +194,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "1ec6dbe7d9833295553fb838d131f3f266d7862c8a0889c84c9192b7dad4a4da",
+      "sourceHash": "44140a05d5bd748b45505f3c384ec518dc2aadf0ee9f94d049c55e77b00b29ad",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "S21",
@@ -225,7 +226,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "c572ff82bb080383577e32652c27bede42d4e7cfdf5217a6c44250d500f7cece",
+      "sourceHash": "d62ecb7dccfe63b892082fc0b9d8719c4cc215a5be7b5989e0cbd8a20b650b75",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "S21",
@@ -240,7 +241,8 @@
         "pass": true,
         "postTransitionHashrate": "positive",
         "transitionSuccessful": true,
-        "versionVerified": true
+        "versionVerified": true,
+        "result": "PASS"
       },
       "redactionChecklist": [
         "credentials",
@@ -595,7 +597,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "1369009e20ab30da931bc6c33f2d9fd50d1db26c0f937841f231ae8a33a8cfba",
+      "sourceHash": "61528cdd777f7781120d800d0673795e8e631f17d0b241b96dde5e96fce866e3",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "S21",
@@ -624,7 +626,8 @@
         "powerVariabilityPercent": 0.2,
         "profileVersion": "profile-synthetic-1",
         "status": "miner stopped after pause",
-        "temperatureRangeC": 6
+        "temperatureRangeC": 6,
+        "result": "PASS"
       },
       "redactionChecklist": [
         "credentials",

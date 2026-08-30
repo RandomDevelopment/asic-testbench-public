@@ -4,6 +4,7 @@
 import hashlib
 import json
 import math
+from decimal import Decimal
 import re
 import sys
 from pathlib import Path
@@ -61,10 +62,14 @@ def reject_duplicate_object_members(pairs):
 
 
 def parse_finite_json_float(value: str) -> float:
-    """Decode a JSON fractional/exponent number and reject float overflow."""
+    """Decode only decimals whose exact value survives float canonicalization."""
     parsed = float(value)
     if not math.isfinite(parsed):
         raise ValueError(f"non-finite JSON number {value!r}")
+    if Decimal(value) != Decimal(str(parsed)):
+        raise ValueError(
+            f"JSON decimal {value!r} cannot survive exact decimal canonicalization"
+        )
     return parsed
 
 
@@ -554,10 +559,13 @@ def validate_fixture(fixture_path: Path) -> list:
 
     # 8. Result oracles must agree with normalized workflow outcomes.
     expected_result = fixture.get("expectedResult")
-    normalized_result = normalized.get("result")
-    if normalized_result is not None and normalized_result != expected_result:
+    if "result" not in normalized:
         errors.append(
-            f"{rel_path}: normalizedResults.result {normalized_result!r} "
+            f"{rel_path}: normalizedResults.result is required for every oracle"
+        )
+    elif normalized["result"] != expected_result:
+        errors.append(
+            f"{rel_path}: normalizedResults.result {normalized['result']!r} "
             f"does not match expectedResult {expected_result!r}"
         )
     normalized_pass = normalized.get("pass")

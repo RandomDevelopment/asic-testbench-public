@@ -54,7 +54,14 @@
     "verified": "boolean",
     "versionVerified": "boolean",
     "parserVersion": "string",
-    "pass": "boolean"
+    "pass": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "minerLeaseExpiresAt": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "discovery",
@@ -64,6 +71,9 @@
     "miner-lease-acquired",
     "slot-lease-acquired",
     "pinned-tool-metadata",
+    "execution-preflight-exact-target",
+    "execution-miner-lease-acquired",
+    "execution-slot-lease-acquired",
     "tool-executed",
     "output-recorded",
     "reboot-observed",
@@ -90,7 +100,8 @@
     "pass": true,
     "restorationSuccessful": true,
     "toolUsed": "Braiins Toolbox",
-    "versionVerified": true
+    "versionVerified": true,
+    "result": "PASS"
   },
   "provenance": {
     "captureHash": "",
@@ -228,6 +239,65 @@
         }
       },
       {
+        "event": "execution-preflight-exact-target",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "execution-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-005",
+          "exclusive": true,
+          "identity": "synthetic-miner-005",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-005",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+10s",
+          "expiresAt": "+70s",
+          "heartbeatAt": "+10s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
+        "event": "execution-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-005",
+          "exclusive": true,
+          "identity": "synthetic-miner-005",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-execution-miner-lease-005",
+          "slotId": "synthetic-slot-005",
+          "slotLeaseId": "synthetic-execution-slot-lease-005",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+10s",
+          "expiresAt": "+70s",
+          "heartbeatAt": "+10s",
+          "heartbeatIntervalSeconds": 30
+        }
+      },
+      {
         "event": "tool-executed",
         "payload": {
           "exitCode": 0,
@@ -243,7 +313,7 @@
             "serialNumber",
             "controllerId"
           ],
-          "minerLeaseId": "synthetic-miner-lease-005",
+          "minerLeaseId": "synthetic-execution-miner-lease-005",
           "observedIdentity": {
             "controllerId": "synthetic-controller-005",
             "macAddress": "synthetic-mac-005",
@@ -254,10 +324,14 @@
             "status": "restore issued (synthetic)"
           },
           "passed": true,
-          "slotLeaseId": "synthetic-slot-lease-005",
+          "slotLeaseId": "synthetic-execution-slot-lease-005",
           "source": "synthetic-runner",
           "targetCount": 1,
-          "timestamp": "+10s"
+          "timestamp": "+10s",
+          "leaseHeartbeatAt": "+10s",
+          "leaseLivenessVerified": true,
+          "minerLeaseExpiresAt": "+70s",
+          "slotLeaseExpiresAt": "+70s"
         }
       },
       {
@@ -487,6 +561,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "7bda4e9dadc10a31838f7025da65efcb60c37786de48cc7511aeb1e908fb965f",
+  "sourceHash": "8f57e95e751b4da644c15074b49fed0622227357cd6d5263f24dffe4402843a2",
   "vendorCodes": []
 }

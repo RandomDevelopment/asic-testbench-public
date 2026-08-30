@@ -129,7 +129,8 @@
     "writeAcknowledged": "boolean",
     "parserVersion": "string",
     "pass": "boolean",
-    "rawCommandRefs": "array"
+    "rawCommandRefs": "array",
+    "result": "string"
   },
   "eventOrder": [
     "discovery",
@@ -191,7 +192,8 @@
     "powerVariabilityPercent": 0.2,
     "profileVersion": "profile-synthetic-1",
     "status": "miner stopped after pause",
-    "temperatureRangeC": 6
+    "temperatureRangeC": 6,
+    "result": "PASS"
   },
   "provenance": {
     "captureHash": "",
@@ -5847,7 +5849,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "1369009e20ab30da931bc6c33f2d9fd50d1db26c0f937841f231ae8a33a8cfba",
+  "sourceHash": "61528cdd777f7781120d800d0673795e8e631f17d0b241b96dde5e96fce866e3",
   "vendorCodes": [
     "2004",
     "1005"

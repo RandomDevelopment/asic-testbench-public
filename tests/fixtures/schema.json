@@ -80,7 +80,27 @@
           },
           "expectedParserOutput": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "required": [
+              "result"
+            ],
+            "properties": {
+              "result": {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "BLOCKED",
+                  "ABORTED",
+                  "CONTAMINATED",
+                  "SAFETY_ATTENTION_REQUIRED",
+                  "COMPLETED",
+                  "FAILED",
+                  "UNKNOWN",
+                  "MANUALLY_PRINTED"
+                ]
+              }
+            }
           },
           "redactionChecklist": {
             "type": "array",
@@ -237,7 +257,27 @@
         "normalizedResults": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Expected normalized outcomes after parsing"
+          "description": "Expected normalized outcomes after parsing",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "type": "string",
+              "enum": [
+                "PASS",
+                "FAIL",
+                "BLOCKED",
+                "ABORTED",
+                "CONTAMINATED",
+                "SAFETY_ATTENTION_REQUIRED",
+                "COMPLETED",
+                "FAILED",
+                "UNKNOWN",
+                "MANUALLY_PRINTED"
+              ]
+            }
+          }
         },
         "provenance": {
           "type": "object",
