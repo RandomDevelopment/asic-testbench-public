@@ -3267,6 +3267,107 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_requires_stopped_state_after_final_pause(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            fixture["replayInputs"]["events"] = [
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] != "stopped-state-verified"
+            ]
+            fixture["replayInputs"]["rawArtifacts"] = [
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] != "raw-final-stopped-state-001"
+            ]
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_stopped_state_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "final-pause must be followed by fresh "
+                    "stopped-state-verified" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_healthy_result_from_evaluation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            fixture["expectedResult"] = "FAIL"
+            fixture["normalizedResults"]["result"] = "FAIL"
+            fixture["normalizedResults"]["pass"] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_healthy_result_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "raw-backed healthy evaluation must produce PASS" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_detects_failed_pause_contract_by_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "control" / "pause-verification-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            fixture["name"] = "control/renamed-unsafe-pause"
+            fixture["expectedResult"] = "PASS"
+            fixture["normalizedResults"]["result"] = "PASS"
+            fixture["normalizedResults"]["pass"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_renamed_failed_pause_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "unsafe pause raw evidence must produce "
+                    "SAFETY_ATTENTION_REQUIRED" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"

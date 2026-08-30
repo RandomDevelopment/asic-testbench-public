@@ -686,6 +686,32 @@ def validate_stopped_state_raw_evidence(
                     f"{rel_path}: stopped-state raw evidence must be observed "
                     "within 30 seconds after the pause command"
                 )
+    for pause_index, event in enumerate(events):
+        if (event.get("event") or "") != "final-pause":
+            continue
+        pause = event.get("payload") or {}
+        verification = next(
+            (
+                candidate.get("payload") or {}
+                for candidate in events[pause_index + 1:]
+                if (candidate.get("event") or "") == "stopped-state-verified"
+            ),
+            None,
+        )
+        if verification is None:
+            errors.append(
+                f"{rel_path}: final-pause must be followed by fresh "
+                "stopped-state-verified identity, hashrate, and power evidence"
+            )
+            continue
+        if (
+            verification.get("observedIdentity")
+            != pause.get("expectedIdentityManifest")
+        ):
+            errors.append(
+                f"{rel_path}: final-pause stopped-state identity must match "
+                "the paused target"
+            )
     return errors
 
 
@@ -843,14 +869,15 @@ def validate_healthy_sample_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Healthy stabilization and mining samples must decode from raw status."""
-    if fixture.get("name") != "s21/healthy-pass":
-        return []
     errors = []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    sample_groups = {"stabilization-samples", "mining-samples"}
+    if not sample_groups.issubset(events):
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -951,6 +978,247 @@ def validate_healthy_sample_raw_evidence(
         for sample in samples:
             if isinstance(sample, dict):
                 check_sample(sample, group_name)
+    return errors
+
+
+def validate_healthy_evaluation_result(
+    fixture: dict, rel_path: str
+) -> list:
+    """Derive the healthy terminal result from raw-backed timed samples."""
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    sample_event = events.get("mining-samples")
+    evaluation = events.get("timed-test-completed")
+    if (
+        not isinstance(sample_event, dict)
+        or not isinstance(evaluation, dict)
+        or "evaluationRules" not in evaluation
+    ):
+        return []
+
+    samples = sample_event.get("samples")
+    rules = evaluation.get("evaluationRules")
+    if not isinstance(samples, list) or not samples or not isinstance(rules, dict):
+        return [
+            f"{rel_path}: healthy evaluation requires mining samples "
+            "and evaluationRules"
+        ]
+    required_rules = (
+        "allowedRejectedShares",
+        "maximumAllowedTemperatureC",
+        "maximumHashrateVariabilityPercent",
+        "maximumPowerWatts",
+        "maximumSampleHashrateThs",
+        "minimumAverageHashrateThs",
+        "minimumFanRpm",
+        "minimumPowerWatts",
+        "minimumSampleHashrateThs",
+        "minimumTemperatureC",
+        "requiredBoardCount",
+        "requiredChipCount",
+        "requiredContinuousHealthyMinutes",
+        "requiredMinutesWithinHashrateThreshold",
+        "requiredMinutesWithinRequiredThresholds",
+    )
+    if any(
+        not isinstance(rules.get(field), (int, float))
+        or isinstance(rules.get(field), bool)
+        for field in required_rules
+    ):
+        return [
+            f"{rel_path}: healthy evaluation rules must provide numeric "
+            "profile thresholds"
+        ]
+    if not all(isinstance(sample, dict) for sample in samples):
+        return [f"{rel_path}: healthy evaluation samples must be objects"]
+
+    def measurement(value, suffix):
+        if not isinstance(value, str) or not value.endswith(suffix):
+            raise ValueError
+        return float(value[:-len(suffix)])
+
+    try:
+        hashrates = [
+            measurement(sample.get("hashrate"), " TH/s")
+            for sample in samples
+        ]
+        powers = [
+            measurement(sample.get("power"), " W")
+            for sample in samples
+        ]
+        temperatures = [sample.get("temperature") for sample in samples]
+        if not all(
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            for value in temperatures
+        ):
+            raise ValueError
+        all_boards = [sample.get("boards") for sample in samples]
+        if not all(
+            isinstance(boards, list)
+            and all(isinstance(board, dict) for board in boards)
+            for boards in all_boards
+        ):
+            raise ValueError
+        fan_speeds = [
+            rpm
+            for boards in all_boards
+            for board in boards
+            for rpm in (board.get("fanRpm") or [])
+        ]
+        if (
+            not fan_speeds
+            or not all(
+                isinstance(rpm, (int, float)) and not isinstance(rpm, bool)
+                for rpm in fan_speeds
+            )
+            or not all(
+                isinstance(board.get("chipCount"), (int, float))
+                and not isinstance(board.get("chipCount"), bool)
+                for boards in all_boards
+                for board in boards
+            )
+            or not all(
+                isinstance(sample.get("sharesRejected"), (int, float))
+                and not isinstance(sample.get("sharesRejected"), bool)
+                for sample in samples
+            )
+        ):
+            raise ValueError
+    except (TypeError, ValueError):
+        return [
+            f"{rel_path}: healthy evaluation samples contain invalid "
+            "hashrate, power, temperature, board, fan, or share evidence"
+        ]
+
+    average_hashrate = sum(hashrates) / len(hashrates)
+    average_power = sum(powers) / len(powers)
+    if average_hashrate == 0 or average_power == 0:
+        return [f"{rel_path}: healthy evaluation averages must be non-zero"]
+    hashrate_variability = round(
+        (max(hashrates) - min(hashrates)) / average_hashrate * 100, 1
+    )
+    power_variability = round(
+        (max(powers) - min(powers)) / average_power * 100, 1
+    )
+    hashrate_ok = [
+        rules["minimumSampleHashrateThs"] <= value
+        <= rules["maximumSampleHashrateThs"]
+        for value in hashrates
+    ]
+    power_ok = [
+        rules["minimumPowerWatts"] <= value
+        <= rules["maximumPowerWatts"]
+        for value in powers
+    ]
+    temperature_ok = [
+        rules["minimumTemperatureC"] <= value
+        <= rules["maximumAllowedTemperatureC"]
+        for value in temperatures
+    ]
+    all_rules_ok = []
+    for sample, boards, hash_ok, watts_ok, temp_ok in zip(
+        samples, all_boards, hashrate_ok, power_ok, temperature_ok
+    ):
+        sample_fans = [
+            rpm for board in boards for rpm in (board.get("fanRpm") or [])
+        ]
+        all_rules_ok.append(
+            hash_ok
+            and watts_ok
+            and temp_ok
+            and len(boards) == rules["requiredBoardCount"]
+            and sum(board.get("chipCount", 0) for board in boards)
+            == rules["requiredChipCount"]
+            and bool(sample_fans)
+            and min(sample_fans) >= rules["minimumFanRpm"]
+            and sample["sharesRejected"] <= rules["allowedRejectedShares"]
+            and sample.get("isMining") is True
+            and sample.get("faults") == []
+        )
+
+    longest_healthy_run = 0
+    current_healthy_run = 0
+    for healthy in all_rules_ok:
+        current_healthy_run = current_healthy_run + 1 if healthy else 0
+        longest_healthy_run = max(longest_healthy_run, current_healthy_run)
+
+    minutes_hashrate = sum(hashrate_ok)
+    minutes_power = sum(power_ok)
+    minutes_temperature = sum(temperature_ok)
+    minutes_all = sum(all_rules_ok)
+    derived_pass = all((
+        average_hashrate >= rules["minimumAverageHashrateThs"],
+        hashrate_variability
+        <= rules["maximumHashrateVariabilityPercent"],
+        minutes_hashrate
+        >= rules["requiredMinutesWithinHashrateThreshold"],
+        minutes_all
+        >= rules["requiredMinutesWithinRequiredThresholds"],
+        longest_healthy_run
+        >= rules["requiredContinuousHealthyMinutes"],
+    ))
+    derived_fields = {
+        "averageHashrate": f"{average_hashrate:.1f} TH/s",
+        "averagePower": f"{average_power:.1f} W",
+        "continuousHealthyMinutes": longest_healthy_run,
+        "evaluationPassed": derived_pass,
+        "finalHashrate": f"{hashrates[-1]:.0f} TH/s",
+        "finalPower": f"{powers[-1]:.0f} W",
+        "finalTemperature": f"{temperatures[-1]} C",
+        "hashrateVariabilityPercent": hashrate_variability,
+        "maximumHashrate": f"{max(hashrates):.0f} TH/s",
+        "maximumPower": f"{max(powers):.0f} W",
+        "maximumTemperature": f"{max(temperatures)} C",
+        "minimumHashrate": f"{min(hashrates):.0f} TH/s",
+        "minimumObservedFanRpm": min(fan_speeds),
+        "minimumPower": f"{min(powers):.0f} W",
+        "minimumTemperature": f"{min(temperatures)} C",
+        "minutesWithinHashrateThreshold": minutes_hashrate,
+        "minutesWithinPowerThreshold": minutes_power,
+        "minutesWithinRequiredThresholds": minutes_all,
+        "minutesWithinTemperatureThreshold": minutes_temperature,
+        "powerVariabilityPercent": power_variability,
+        "temperatureRangeC": max(temperatures) - min(temperatures),
+    }
+    errors = []
+    for field, expected in derived_fields.items():
+        if evaluation.get(field) != expected:
+            errors.append(
+                f"{rel_path}: healthy evaluation {field} does not match "
+                "the raw-backed mining samples"
+            )
+
+    normalized = fixture.get("normalizedResults") or {}
+    for field in set(derived_fields) | {"profileVersion", "passReason"}:
+        if field in evaluation and normalized.get(field) != evaluation.get(field):
+            errors.append(
+                f"{rel_path}: normalized healthy {field} does not match "
+                "timed-test-completed"
+            )
+
+    derived_result = "PASS" if derived_pass else "FAIL"
+    if (
+        fixture.get("expectedResult") != derived_result
+        or normalized.get("result") != derived_result
+        or normalized.get("pass") is not derived_pass
+        or normalized.get("evaluationPassed") is not derived_pass
+    ):
+        errors.append(
+            f"{rel_path}: raw-backed healthy evaluation must produce "
+            f"{derived_result}"
+        )
+    reason = evaluation.get("passReason")
+    if (
+        not isinstance(reason, str)
+        or not reason.startswith(f"{derived_result}:")
+    ):
+        errors.append(
+            f"{rel_path}: healthy evaluation passReason must describe "
+            f"{derived_result}"
+        )
     return errors
 
 
@@ -1185,13 +1453,22 @@ def validate_healthy_setup_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Healthy setup writes/readbacks must match their raw adapter sessions."""
-    if fixture.get("name") != "s21/healthy-pass":
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    required_events = {
+        "pool-applied",
+        "pool-readback-verified",
+        "settings-applied",
+        "settings-readback-verified",
+        "resume",
+        "mining-samples",
+        "final-pause",
+    }
+    if not required_events.issubset(events):
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1636,29 +1913,41 @@ def validate_control_session_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Successful and blocked resume outcomes must decode from raw responses."""
-    name = fixture.get("name")
-    contracts = {
-        "control/already-paused": {
-            "refEvent": "resume-command",
-            "commandEvent": "resume-command",
-            "ackEvent": "resume-success",
-            "rawAckEvent": "resume-success",
-        },
-        "control/resume-remains-paused": {
-            "refEvent": "resume-command-sent",
-            "commandEvent": "resume-command-sent",
-            "ackEvent": "resume-acknowledged",
-            "rawAckEvent": "resume-acknowledged",
-        },
-    }
-    contract = contracts.get(name)
-    if contract is None:
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    if {
+        "resume-command",
+        "resume-success",
+        "mining-evidence",
+        "final-pause",
+    }.issubset(events):
+        mode = "success"
+        contract = {
+            "refEvent": "resume-command",
+            "commandEvent": "resume-command",
+            "ackEvent": "resume-success",
+            "rawAckEvent": "resume-success",
+        }
+    elif {
+        "resume-command-sent",
+        "resume-acknowledged",
+        "repeated-pause-readback",
+        "no-rise-in-hashrate",
+        "no-rise-in-power",
+        "final-pause",
+    }.issubset(events):
+        mode = "blocked"
+        contract = {
+            "refEvent": "resume-command-sent",
+            "commandEvent": "resume-command-sent",
+            "ackEvent": "resume-acknowledged",
+            "rawAckEvent": "resume-acknowledged",
+        }
+    else:
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1716,7 +2005,7 @@ def validate_control_session_raw_evidence(
     )
 
     normalized = fixture.get("normalizedResults") or {}
-    if name == "control/already-paused":
+    if mode == "success":
         mining_raw = response_by_event.get("mining-evidence") or {}
         mining = events.get("mining-evidence") or {}
         compare(
@@ -1776,6 +2065,17 @@ def validate_control_session_raw_evidence(
                 f"{rel_path}: blocked resume raw state does not support "
                 "the normalized BLOCKED outcome"
             )
+    derived_result = "PASS" if mode == "success" else "BLOCKED"
+    derived_pass = mode == "success"
+    if (
+        fixture.get("expectedResult") != derived_result
+        or normalized.get("result") != derived_result
+        or normalized.get("pass") is not derived_pass
+    ):
+        errors.append(
+            f"{rel_path}: control raw terminal state must produce "
+            f"{derived_result}"
+        )
     return errors
 
 
@@ -1783,13 +2083,21 @@ def validate_failed_pause_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """The failed-pause safety result must decode from its raw control session."""
-    if fixture.get("name") != "control/pause-verification-failure":
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    required_events = {
+        "pause-command",
+        "pause-acknowledged",
+        "post-pause-readback",
+        "non-zero-hashrate",
+        "non-zero-power",
+        "loss-of-reachability",
+    }
+    if not required_events.issubset(events):
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -3060,6 +3368,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_stopped_state_raw_evidence(fixture, rel_path))
     errors.extend(validate_vendor_fault_raw_evidence(fixture, rel_path))
     errors.extend(validate_healthy_sample_raw_evidence(fixture, rel_path))
+    errors.extend(validate_healthy_evaluation_result(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_failed_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_vendor_code_evidence(fixture, rel_path))
