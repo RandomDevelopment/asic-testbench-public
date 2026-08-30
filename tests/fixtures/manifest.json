@@ -595,7 +595,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "e43e238d7264eba5a2786887f3de9a216971b4c614f9c195f86c240c42dcb271",
+      "sourceHash": "1369009e20ab30da931bc6c33f2d9fd50d1db26c0f937841f231ae8a33a8cfba",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "S21",

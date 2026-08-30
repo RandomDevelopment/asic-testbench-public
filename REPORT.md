@@ -21,7 +21,7 @@ workflow engine, or internal typed adapter APIs.
 - A sanitized archive of legacy scripts and skill snapshots
   (`previous-work/`). These are reference material for future ports, not
   running code.
-- The Phase 0 replay-fixture corpus: 18 synthetic fixture files describing
+- The Phase 0 replay-fixture corpus: 19 synthetic fixture files describing
   expected event orders, data types, normalized results, redaction checklists,
   provenance, and concrete replayable input events for future parser and
   workflow tests (`tests/fixtures/`).

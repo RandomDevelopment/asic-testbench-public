@@ -128,7 +128,8 @@
     "workerName": "string",
     "writeAcknowledged": "boolean",
     "parserVersion": "string",
-    "pass": "boolean"
+    "pass": "boolean",
+    "rawCommandRefs": "array"
   },
   "eventOrder": [
     "discovery",
@@ -241,7 +242,11 @@
             "serialNumber": "synthetic-serial-000"
           },
           "source": "synthetic-identity-readback",
-          "timestamp": "+1s"
+          "timestamp": "+1s",
+          "rawObservationRefs": [
+            "raw-identity-readback-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -265,7 +270,11 @@
           "observedFirmwareVersion": "vnish-synthetic-1.2.3",
           "source": "synthetic-readback",
           "timestamp": "+3s",
-          "versionVerified": true
+          "versionVerified": true,
+          "rawObservationRefs": [
+            "raw-firmware-readback-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -292,7 +301,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+4s"
+          "timestamp": "+4s",
+          "rawObservationRefs": [
+            "raw-pool-preflight-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -352,7 +365,11 @@
           "slotLeaseId": "synthetic-pool-slot-lease-000",
           "source": "synthetic-api",
           "timestamp": "+4s",
-          "writeAcknowledged": true
+          "writeAcknowledged": true,
+          "rawCommandRefs": [
+            "raw-pool-write-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -399,7 +416,11 @@
           "poolConfigurationVerified": true,
           "slotLeaseId": "synthetic-pool-slot-lease-000",
           "source": "synthetic-readback",
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-pool-readback-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -426,7 +447,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-settings-preflight-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -479,7 +504,11 @@
           },
           "slotLeaseId": "synthetic-settings-slot-lease-000",
           "source": "synthetic-api",
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawCommandRefs": [
+            "raw-settings-write-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -505,7 +534,11 @@
           "settingsVerified": true,
           "slotLeaseId": "synthetic-settings-slot-lease-000",
           "source": "synthetic-readback",
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-settings-readback-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -532,7 +565,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-resume-preflight-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -585,7 +622,11 @@
           "slotLeaseId": "synthetic-resume-slot-lease-000",
           "source": "synthetic-api",
           "temperature": 0,
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawCommandRefs": [
+            "raw-resume-command-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -612,7 +653,11 @@
           "slotLeaseId": "synthetic-resume-slot-lease-000",
           "source": "synthetic-readback",
           "temperature": 41,
-          "timestamp": "+6s"
+          "timestamp": "+6s",
+          "rawObservationRefs": [
+            "raw-resume-readback-setup-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -669,7 +714,11 @@
               "shareCount": 2,
               "t": "+66s",
               "temperature": 53,
-              "workerName": "synthetic-worker-01"
+              "workerName": "synthetic-worker-01",
+              "rawObservationRefs": [
+                "raw-stabilization-sample-setup-1"
+              ],
+              "parserVersion": "parser-synthetic-1.0.0"
             },
             {
               "boardCount": 3,
@@ -711,7 +760,11 @@
               "shareCount": 5,
               "t": "+126s",
               "temperature": 54,
-              "workerName": "synthetic-worker-01"
+              "workerName": "synthetic-worker-01",
+              "rawObservationRefs": [
+                "raw-stabilization-sample-setup-2"
+              ],
+              "parserVersion": "parser-synthetic-1.0.0"
             },
             {
               "boardCount": 3,
@@ -753,7 +806,11 @@
               "shareCount": 9,
               "t": "+186s",
               "temperature": 55,
-              "workerName": "synthetic-worker-01"
+              "workerName": "synthetic-worker-01",
+              "rawObservationRefs": [
+                "raw-stabilization-sample-setup-3"
+              ],
+              "parserVersion": "parser-synthetic-1.0.0"
             },
             {
               "boardCount": 3,
@@ -795,7 +852,11 @@
               "shareCount": 14,
               "t": "+246s",
               "temperature": 56,
-              "workerName": "synthetic-worker-01"
+              "workerName": "synthetic-worker-01",
+              "rawObservationRefs": [
+                "raw-stabilization-sample-setup-4"
+              ],
+              "parserVersion": "parser-synthetic-1.0.0"
             },
             {
               "boardCount": 3,
@@ -837,11 +898,23 @@
               "shareCount": 20,
               "t": "+306s",
               "temperature": 57,
-              "workerName": "synthetic-worker-01"
+              "workerName": "synthetic-worker-01",
+              "rawObservationRefs": [
+                "raw-stabilization-sample-setup-5"
+              ],
+              "parserVersion": "parser-synthetic-1.0.0"
             }
           ],
           "source": "synthetic-telemetry",
-          "timestamp": "+306s"
+          "timestamp": "+306s",
+          "rawObservationRefs": [
+            "raw-stabilization-sample-setup-1",
+            "raw-stabilization-sample-setup-2",
+            "raw-stabilization-sample-setup-3",
+            "raw-stabilization-sample-setup-4",
+            "raw-stabilization-sample-setup-5"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -2822,7 +2895,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+2114s"
+          "timestamp": "+2114s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -2872,7 +2949,11 @@
           "pauseCommanded": true,
           "slotLeaseId": "synthetic-final-slot-lease-000",
           "source": "synthetic-api",
-          "timestamp": "+2115s"
+          "timestamp": "+2115s",
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -5125,12 +5206,648 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "observedAt": "+1s",
+          "targetCount": 1
+        },
+        "ref": "raw-identity-readback-setup-001",
+        "sha256": "72c3304b7685b9a396a3f5a8f87979517bedf66f6e41d84c4fb92eb145d4ccad"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-firmware-v1",
+          "firmware": {
+            "apiReady": true,
+            "buildName": "vnish-synthetic",
+            "controlBoard": "synthetic-cb-s21",
+            "family": "VNish",
+            "version": "vnish-synthetic-1.2.3"
+          },
+          "observedAt": "+3s"
+        },
+        "ref": "raw-firmware-readback-setup-001",
+        "sha256": "4f86b054db0b6f321e4b23ee3b8b65ff5daf6f22b44fa8bbdcf322b2c9a669fa"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "observedAt": "+4s",
+          "targetCount": 1
+        },
+        "ref": "raw-pool-preflight-setup-001",
+        "sha256": "310d69e4c870b3c88424e08613dd20e9b603ff2680abd692d44856d494fdbf66"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-pool-config-v1",
+          "request": {
+            "expectedIdentityManifest": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "minerLeaseId": "synthetic-pool-miner-lease-000",
+            "pools": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "replacementMode": "complete",
+            "slotLeaseId": "synthetic-pool-slot-lease-000"
+          },
+          "response": {
+            "writeAcknowledged": true
+          },
+          "observedAt": "+4s"
+        },
+        "ref": "raw-pool-write-setup-001",
+        "sha256": "7c6ef73f15e9b1bc9e90d100056c0f302ac65c9a7df7a4a063f94c51034c6b0e"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-pool-config-v1",
+          "response": {
+            "identity": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "pools": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ]
+          },
+          "observedAt": "+5s"
+        },
+        "ref": "raw-pool-readback-setup-001",
+        "sha256": "db232a6d4f942ac551cd9e4fb44e828e41820248be928ee6691119d1b484097b"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "observedAt": "+5s",
+          "targetCount": 1
+        },
+        "ref": "raw-settings-preflight-setup-001",
+        "sha256": "7e48af6edf9ae0f76585d0299a28144cb6cf8e0c1cdbffbc231d719705035d8c"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-settings-v1",
+          "request": {
+            "expectedIdentityManifest": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "minerLeaseId": "synthetic-settings-miner-lease-000",
+            "profileVersion": "profile-synthetic-1",
+            "settings": {
+              "ignoreBrokenSensors": false
+            },
+            "slotLeaseId": "synthetic-settings-slot-lease-000"
+          },
+          "response": {
+            "writeAcknowledged": true
+          },
+          "observedAt": "+5s"
+        },
+        "ref": "raw-settings-write-setup-001",
+        "sha256": "26b07b5f401048a29697be56bb46ca83d06d93208c8062e144212faf11cc9860"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-settings-v1",
+          "response": {
+            "identity": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "profileVersion": "profile-synthetic-1",
+            "settings": {
+              "ignoreBrokenSensors": false
+            }
+          },
+          "observedAt": "+5s"
+        },
+        "ref": "raw-settings-readback-setup-001",
+        "sha256": "02af72d134e57fd1ccfa11703459538e92ff9b5bcbb423a70c87e4d16d26b3da"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "observedAt": "+5s",
+          "targetCount": 1
+        },
+        "ref": "raw-resume-preflight-setup-001",
+        "sha256": "7e48af6edf9ae0f76585d0299a28144cb6cf8e0c1cdbffbc231d719705035d8c"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-control-v1",
+          "request": {
+            "command": "resume",
+            "expectedIdentityManifest": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "minerLeaseId": "synthetic-resume-miner-lease-000",
+            "slotLeaseId": "synthetic-resume-slot-lease-000"
+          },
+          "response": {
+            "acknowledged": true
+          },
+          "observedAt": "+5s"
+        },
+        "ref": "raw-resume-command-setup-001",
+        "sha256": "f7f901f8fe5a36ff61c2145e8a9637fd6ed330671aa9d9920333cebb332c9722"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "hashrate_ths": 12,
+            "isMining": true,
+            "isPaused": false,
+            "power_w": 900,
+            "temperature_c": 41
+          },
+          "observedAt": "+6s"
+        },
+        "ref": "raw-resume-readback-setup-001",
+        "sha256": "15333ce5f9b96d604aee1038e90bc487378b7dabf871f5af218e3c627e826673"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "boards": [
+              {
+                "asic_count": 108,
+                "chain": 0,
+                "chip_temp_c": 53,
+                "fan_rpm": [
+                  3980,
+                  4060
+                ],
+                "pcb_temp_c": 49
+              },
+              {
+                "asic_count": 108,
+                "chain": 1,
+                "chip_temp_c": 53,
+                "fan_rpm": [
+                  4140
+                ],
+                "pcb_temp_c": 49
+              },
+              {
+                "asic_count": 108,
+                "chain": 2,
+                "chip_temp_c": 53,
+                "fan_rpm": [
+                  4220
+                ],
+                "pcb_temp_c": 49
+              }
+            ],
+            "faults": [],
+            "firmware": {
+              "approved": true,
+              "version": "vnish-synthetic-1.2.3"
+            },
+            "hashrate": {
+              "instant_ths": 191
+            },
+            "mining": true,
+            "poolConfiguration": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "power_w": 3438,
+            "profile": {
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "version": "profile-synthetic-1"
+            },
+            "shares": {
+              "accepted": 2,
+              "rejected": 0
+            },
+            "temperature_c": 53
+          },
+          "observedAt": "+66s"
+        },
+        "ref": "raw-stabilization-sample-setup-1",
+        "sha256": "b711c1ecfedc7043a806c28d3bbdc2b5a82d69df35d52d4929ae965451f02d79"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "boards": [
+              {
+                "asic_count": 108,
+                "chain": 0,
+                "chip_temp_c": 54,
+                "fan_rpm": [
+                  4000,
+                  4080
+                ],
+                "pcb_temp_c": 50
+              },
+              {
+                "asic_count": 108,
+                "chain": 1,
+                "chip_temp_c": 54,
+                "fan_rpm": [
+                  4160
+                ],
+                "pcb_temp_c": 50
+              },
+              {
+                "asic_count": 108,
+                "chain": 2,
+                "chip_temp_c": 54,
+                "fan_rpm": [
+                  4240
+                ],
+                "pcb_temp_c": 50
+              }
+            ],
+            "faults": [],
+            "firmware": {
+              "approved": true,
+              "version": "vnish-synthetic-1.2.3"
+            },
+            "hashrate": {
+              "instant_ths": 192
+            },
+            "mining": true,
+            "poolConfiguration": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "power_w": 3440,
+            "profile": {
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "version": "profile-synthetic-1"
+            },
+            "shares": {
+              "accepted": 5,
+              "rejected": 0
+            },
+            "temperature_c": 54
+          },
+          "observedAt": "+126s"
+        },
+        "ref": "raw-stabilization-sample-setup-2",
+        "sha256": "94fc122b73956e1c6c881b8173ab41f5fcefec04c5ef1b3f4dd0b4b82b224e5d"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "boards": [
+              {
+                "asic_count": 108,
+                "chain": 0,
+                "chip_temp_c": 55,
+                "fan_rpm": [
+                  4020,
+                  4100
+                ],
+                "pcb_temp_c": 51
+              },
+              {
+                "asic_count": 108,
+                "chain": 1,
+                "chip_temp_c": 55,
+                "fan_rpm": [
+                  4180
+                ],
+                "pcb_temp_c": 51
+              },
+              {
+                "asic_count": 108,
+                "chain": 2,
+                "chip_temp_c": 55,
+                "fan_rpm": [
+                  4260
+                ],
+                "pcb_temp_c": 51
+              }
+            ],
+            "faults": [],
+            "firmware": {
+              "approved": true,
+              "version": "vnish-synthetic-1.2.3"
+            },
+            "hashrate": {
+              "instant_ths": 193
+            },
+            "mining": true,
+            "poolConfiguration": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "power_w": 3442,
+            "profile": {
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "version": "profile-synthetic-1"
+            },
+            "shares": {
+              "accepted": 9,
+              "rejected": 0
+            },
+            "temperature_c": 55
+          },
+          "observedAt": "+186s"
+        },
+        "ref": "raw-stabilization-sample-setup-3",
+        "sha256": "90c4423a44f3a0855992ce5d467fb304d31199d68a2536757e4848cca92b948e"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "boards": [
+              {
+                "asic_count": 108,
+                "chain": 0,
+                "chip_temp_c": 56,
+                "fan_rpm": [
+                  4040,
+                  4120
+                ],
+                "pcb_temp_c": 52
+              },
+              {
+                "asic_count": 108,
+                "chain": 1,
+                "chip_temp_c": 56,
+                "fan_rpm": [
+                  4200
+                ],
+                "pcb_temp_c": 52
+              },
+              {
+                "asic_count": 108,
+                "chain": 2,
+                "chip_temp_c": 56,
+                "fan_rpm": [
+                  4280
+                ],
+                "pcb_temp_c": 52
+              }
+            ],
+            "faults": [],
+            "firmware": {
+              "approved": true,
+              "version": "vnish-synthetic-1.2.3"
+            },
+            "hashrate": {
+              "instant_ths": 194
+            },
+            "mining": true,
+            "poolConfiguration": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "power_w": 3444,
+            "profile": {
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "version": "profile-synthetic-1"
+            },
+            "shares": {
+              "accepted": 14,
+              "rejected": 0
+            },
+            "temperature_c": 56
+          },
+          "observedAt": "+246s"
+        },
+        "ref": "raw-stabilization-sample-setup-4",
+        "sha256": "28dbd5dbabf601b0cfec5a2580789645c7013c76edc6623c7a9d1005c926a25c"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "minerStatus": {
+            "boards": [
+              {
+                "asic_count": 108,
+                "chain": 0,
+                "chip_temp_c": 57,
+                "fan_rpm": [
+                  4060,
+                  4140
+                ],
+                "pcb_temp_c": 53
+              },
+              {
+                "asic_count": 108,
+                "chain": 1,
+                "chip_temp_c": 57,
+                "fan_rpm": [
+                  4220
+                ],
+                "pcb_temp_c": 53
+              },
+              {
+                "asic_count": 108,
+                "chain": 2,
+                "chip_temp_c": 57,
+                "fan_rpm": [
+                  4300
+                ],
+                "pcb_temp_c": 53
+              }
+            ],
+            "faults": [],
+            "firmware": {
+              "approved": true,
+              "version": "vnish-synthetic-1.2.3"
+            },
+            "hashrate": {
+              "instant_ths": 195
+            },
+            "mining": true,
+            "poolConfiguration": [
+              {
+                "credentialRef": "synthetic-credential-001",
+                "enabled": true,
+                "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                "priority": 0,
+                "workerName": "synthetic-worker-01"
+              }
+            ],
+            "power_w": 3446,
+            "profile": {
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "version": "profile-synthetic-1"
+            },
+            "shares": {
+              "accepted": 20,
+              "rejected": 0
+            },
+            "temperature_c": 57
+          },
+          "observedAt": "+306s"
+        },
+        "ref": "raw-stabilization-sample-setup-5",
+        "sha256": "0661e0aacf12814825498fb1721ee7aaa4250a05645d23b40c971f2b5e025be9"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "identity": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "observedAt": "+2114s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-001",
+        "sha256": "08f302c52044a6ee4ac2125314374c7df8a62847adc7a7512dada00f0a6822a3"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-control-v1",
+          "request": {
+            "command": "pause",
+            "expectedIdentityManifest": {
+              "controllerId": "synthetic-controller-000",
+              "macAddress": "synthetic-mac-000",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-000"
+            },
+            "minerLeaseId": "synthetic-final-miner-lease-000",
+            "slotLeaseId": "synthetic-final-slot-lease-000"
+          },
+          "response": {
+            "acknowledged": true
+          },
+          "observedAt": "+2115s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "3e50019ada588e701ef26e0382122b5545d169dbf29e8de8c70597170a397cff"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "e43e238d7264eba5a2786887f3de9a216971b4c614f9c195f86c240c42dcb271",
+  "sourceHash": "1369009e20ab30da931bc6c33f2d9fd50d1db26c0f937841f231ae8a33a8cfba",
   "vendorCodes": [
     "2004",
     "1005"

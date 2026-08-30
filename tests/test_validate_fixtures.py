@@ -1838,6 +1838,158 @@ class TestMiningSampleTelemetry(unittest.TestCase):
                 record["sha256"], validator.canonical_json_hash(record["payload"])
             )
 
+    def test_healthy_setup_and_stabilization_replay_raw_adapter_contracts(self):
+        """Healthy PASS setup facts must be parsed from canonical raw evidence."""
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event["payload"]
+                  for event in fixture["replayInputs"]["events"]}
+        raw_by_ref = {
+            artifact["ref"]: artifact
+            for artifact in fixture["replayInputs"]["rawArtifacts"]
+        }
+        validator = load_validator()
+        parser_version = "parser-synthetic-1.0.0"
+        contracts = {
+            "identity-verified": (
+                "rawObservationRefs", "raw-identity-readback-setup-001",
+                "synthetic-identity-readback-v1",
+            ),
+            "firmware-readback": (
+                "rawObservationRefs", "raw-firmware-readback-setup-001",
+                "synthetic-vnish-firmware-v1",
+            ),
+            "pool-preflight": (
+                "rawObservationRefs", "raw-pool-preflight-setup-001",
+                "synthetic-identity-readback-v1",
+            ),
+            "pool-applied": (
+                "rawCommandRefs", "raw-pool-write-setup-001",
+                "synthetic-vnish-pool-config-v1",
+            ),
+            "pool-readback-verified": (
+                "rawObservationRefs", "raw-pool-readback-setup-001",
+                "synthetic-vnish-pool-config-v1",
+            ),
+            "settings-preflight": (
+                "rawObservationRefs", "raw-settings-preflight-setup-001",
+                "synthetic-identity-readback-v1",
+            ),
+            "settings-applied": (
+                "rawCommandRefs", "raw-settings-write-setup-001",
+                "synthetic-vnish-settings-v1",
+            ),
+            "settings-readback-verified": (
+                "rawObservationRefs", "raw-settings-readback-setup-001",
+                "synthetic-vnish-settings-v1",
+            ),
+            "resume-preflight": (
+                "rawObservationRefs", "raw-resume-preflight-setup-001",
+                "synthetic-identity-readback-v1",
+            ),
+            "resume": (
+                "rawCommandRefs", "raw-resume-command-setup-001",
+                "synthetic-vnish-control-v1",
+            ),
+            "resume-readback-verified": (
+                "rawObservationRefs", "raw-resume-readback-setup-001",
+                "synthetic-vnish-status-v1",
+            ),
+            "final-pause-preflight": (
+                "rawObservationRefs", "raw-final-pause-preflight-001",
+                "synthetic-identity-readback-v1",
+            ),
+            "final-pause": (
+                "rawCommandRefs", "raw-final-pause-command-001",
+                "synthetic-vnish-control-v1",
+            ),
+        }
+        setup_refs = set()
+        for event_name, (ref_field, ref, api_version) in contracts.items():
+            payload = events[event_name]
+            self.assertEqual(payload["parserVersion"], parser_version, event_name)
+            self.assertEqual(payload[ref_field], [ref], event_name)
+            artifact = raw_by_ref[ref]
+            self.assertEqual(artifact["payload"]["apiVersion"], api_version, event_name)
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+                event_name,
+            )
+            setup_refs.add(ref)
+
+        firmware_raw = raw_by_ref[
+            "raw-firmware-readback-setup-001"
+        ]["payload"]["firmware"]
+        firmware = events["firmware-readback"]
+        self.assertEqual(firmware_raw["family"], firmware["observedFirmwareFamily"])
+        self.assertEqual(firmware_raw["version"], firmware["observedFirmwareVersion"])
+        self.assertEqual(
+            raw_by_ref["raw-pool-write-setup-001"]["payload"]["request"]["pools"],
+            events["pool-applied"]["expectedPools"],
+        )
+        self.assertEqual(
+            raw_by_ref["raw-pool-readback-setup-001"]["payload"]["response"]["pools"],
+            events["pool-readback-verified"]["observedPools"],
+        )
+        self.assertEqual(
+            raw_by_ref["raw-settings-readback-setup-001"]["payload"]["response"][
+                "settings"
+            ],
+            events["settings-readback-verified"]["settings"],
+        )
+        resume_raw = raw_by_ref[
+            "raw-resume-readback-setup-001"
+        ]["payload"]["minerStatus"]
+        self.assertEqual(
+            resume_raw["hashrate_ths"],
+            float(events["resume-readback-verified"]["hashrate"].split()[0]),
+        )
+        self.assertEqual(
+            resume_raw["power_w"],
+            float(events["resume-readback-verified"]["power"].split()[0]),
+        )
+
+        stabilization = events["stabilization-samples"]
+        sample_refs = []
+        for sample in stabilization["samples"]:
+            self.assertEqual(sample["parserVersion"], parser_version)
+            self.assertEqual(len(sample["rawObservationRefs"]), 1)
+            ref = sample["rawObservationRefs"][0]
+            sample_refs.append(ref)
+            artifact = raw_by_ref[ref]
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+            )
+            self.assertEqual(
+                artifact["payload"]["apiVersion"], "synthetic-vnish-status-v1"
+            )
+            self.assertEqual(artifact["payload"]["identity"], sample["observedIdentity"])
+            status = artifact["payload"]["minerStatus"]
+            self.assertEqual(len(status["boards"]), sample["boardCount"])
+            self.assertEqual(
+                sum(board["asic_count"] for board in status["boards"]),
+                sample["chipCount"],
+            )
+            self.assertEqual(status["hashrate"]["instant_ths"],
+                             float(sample["hashrate"].split()[0]))
+            self.assertEqual(status["power_w"], float(sample["power"].split()[0]))
+            self.assertEqual(status["temperature_c"], sample["temperature"])
+            self.assertEqual(status["shares"]["accepted"], sample["shareCount"])
+            self.assertEqual(
+                status["poolConfiguration"], sample["observedPools"]
+            )
+        self.assertEqual(stabilization["parserVersion"], parser_version)
+        self.assertEqual(stabilization["rawObservationRefs"], sample_refs)
+        self.assertEqual(len(sample_refs), len(set(sample_refs)))
+        setup_refs.update(sample_refs)
+        expected_added_refs = {
+            artifact["ref"] for artifact in fixture["replayInputs"]["rawArtifacts"]
+            if artifact["ref"].startswith("raw-")
+            and artifact["ref"] != "raw-final-stopped-state-001"
+        }
+        self.assertEqual(setup_refs, expected_added_refs)
+
 
 class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
     def _tmp_validator(self, tmp_fixtures):
