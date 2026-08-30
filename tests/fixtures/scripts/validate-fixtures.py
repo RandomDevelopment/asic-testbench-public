@@ -483,6 +483,61 @@ def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
     return errors
 
 
+def validate_stopped_state_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Require final paused-state claims to match their canonical raw status."""
+    errors = []
+    inputs = fixture.get("replayInputs", {})
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    required_stopped_state = {
+        "isPaused": True,
+        "hashrate": "0 TH/s",
+        "power": "0 W",
+        "freshEvidence": True,
+        "verified": True,
+        "safetyAttentionRequired": False,
+    }
+    for event in inputs.get("events") or []:
+        if (event.get("event") or "") != "stopped-state-verified":
+            continue
+        payload = event.get("payload") or {}
+        refs = payload.get("rawObservationRefs")
+        raw = raw_by_ref.get(refs[0]) if isinstance(refs, list) and len(refs) == 1 else None
+        status = raw.get("minerStatus") if isinstance(raw, dict) else None
+        if not isinstance(status, dict):
+            errors.append(
+                f"{rel_path}: stopped-state-verified must resolve one raw "
+                "minerStatus object"
+            )
+            continue
+        for field in (
+            "observedIdentity",
+            "isPaused",
+            "hashrate",
+            "power",
+            "freshEvidence",
+            "verified",
+            "safetyAttentionRequired",
+        ):
+            if status.get(field) != payload.get(field):
+                errors.append(
+                    f"{rel_path}: stopped-state-verified raw minerStatus.{field} "
+                    f"does not match normalized {field}"
+                )
+        for field, expected in required_stopped_state.items():
+            if payload.get(field) != expected:
+                errors.append(
+                    f"{rel_path}: stopped-state-verified {field} must equal "
+                    f"{expected!r}"
+                )
+    return errors
+
+
 def validate_successful_firmware_tool_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -689,6 +744,26 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
         preflight_record = candidates[-1]
         preflight_index = preflight_record["index"]
         preflight = preflight_record["payload"]
+        preflight_time = RELATIVE_TIMESTAMP_RE.fullmatch(
+            preflight.get("timestamp") or ""
+        )
+        mutation_time = RELATIVE_TIMESTAMP_RE.fullmatch(
+            (event.get("payload") or {}).get("timestamp") or ""
+        )
+        if not preflight_time or not mutation_time:
+            errors.append(
+                f"{rel_path}: mutation '{name}' preflight and mutation "
+                "timestamps must use +<seconds>s"
+            )
+        else:
+            preflight_age = (
+                int(mutation_time.group(1)) - int(preflight_time.group(1))
+            )
+            if not 0 <= preflight_age <= 5:
+                errors.append(
+                    f"{rel_path}: mutation '{name}' preflight must be no more "
+                    "than 5 seconds old"
+                )
         intervening_mutations = [
             candidate.get("event") or ""
             for candidate in events[preflight_index + 1:mutation_index]
@@ -1193,6 +1268,7 @@ def validate_fixture(fixture_path: Path) -> list:
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
     errors.extend(validate_preflight_raw_evidence(fixture, rel_path))
+    errors.extend(validate_stopped_state_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
