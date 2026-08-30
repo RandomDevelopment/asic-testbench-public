@@ -268,13 +268,13 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "b92ded22a9831fdfb01e2bc5f25a4ee36aed659c442dfe249c247439c6eab525",
+      "sourceHash": "7424f3715d7bf79f869503553810fe9c204a554710ddcad6e04607c9506e23b9",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "81ff11963ed5725cc70be825c6abf58074d2bf8ece39a31cc8ca5dd3110970e7",
+      "sourceHash": "d9e865ed86bafdbc2fce9a1d6a4dc2f8624f7a36a37ea595d185a15e909407e7",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -286,13 +286,13 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "d1950ea14a6171c47b2642ac6487b59e2c6dcdbc37a8827b3f04ae8b0bc5c100",
+      "sourceHash": "fa56129938ba86fa20403506f60200a823326d1e17776c6c96c34c84b492b522",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "c26413e18ee43681cbd68a6c985028f14ea1eec1936b21b9accb3e95757acfbe",
+      "sourceHash": "44282389df97de76a28355fbc463eccba8c3a891093a4b09dd3e20c9679d0587",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -316,7 +316,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "e93990320251c8b4837c6f7f15d18a81dabacf7c2f2a31b58c7f1e5071e8e31e",
+      "sourceHash": "2ff98d41803f1080fede3b2d7b551d196abc7ee64f1df469168cc981c7689f60",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -352,7 +352,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "7d8436c58cb366a3370972455f64aa5b8cbe745b2b41fa1d0b2effad3fee2b7d",
+      "sourceHash": "f5c916cd41248da933f6a4206d139a27c3207f6a86e6b6bf5e4e49b139c59b95",
       "redacted": false,
       "expectedResult": "PASS"
     }

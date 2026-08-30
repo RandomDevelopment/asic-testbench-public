@@ -116,6 +116,25 @@ class TestReplayInputs(unittest.TestCase):
                 self.assertGreaterEqual(nested[0], stamps[index - 1], str(path))
                 self.assertLessEqual(nested[-1], stamps[index], str(path))
 
+    def test_thirty_minute_sample_windows_reach_the_duration_boundary(self):
+        cases = (
+            (FIXTURES_DIR / "s21" / "healthy-pass.json",
+             "timed-test-started", "mining-samples"),
+            (FIXTURES_DIR / "reporting" / "pass-and-fail.json",
+             "timed-test-sampling", "samples-collected"),
+        )
+        for path, start_name, samples_name in cases:
+            fixture = json.loads(path.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            start = int(events[start_name]["payload"]["timestamp"][1:-1])
+            collected = events[samples_name]["payload"]
+            sample_times = [int(sample["t"][1:-1]) for sample in collected["samples"]]
+            enclosing = int(collected["timestamp"][1:-1])
+            self.assertEqual(len(sample_times), 30, str(path))
+            self.assertEqual(sample_times[0] - start, 60, str(path))
+            self.assertEqual(sample_times[-1] - start, 30 * 60, str(path))
+            self.assertGreaterEqual(enclosing, sample_times[-1], str(path))
+
 
 class TestAggregateConsistency(unittest.TestCase):
     def test_share_count_aggregates_match_sample_sum(self):
@@ -423,6 +442,67 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(set(match["matchingFields"]), required_fields, fixture_name)
             self.assertNotIn("identityMatch", match, fixture_name)
             self.assertIs(fixture["normalizedResults"]["identityConfirmed"], True)
+
+    def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
+        mutation_events = {
+            "stock-to-vnish-success.json": "command-plan-executed",
+            "braiins-to-stock-success.json": "tool-executed",
+            "stock-to-vnish-failure.json": "command-executed",
+            "braiins-restore-failure.json": "tool-executed",
+        }
+        required_fields = {"model", "macAddress", "serialNumber", "controllerId"}
+        for fixture_name, mutation_name in mutation_events.items():
+            fixture = json.loads((FIXTURES_DIR / "firmware" / fixture_name).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            identity = events["identity-verified"]["payload"]
+            expected = identity["expectedIdentityManifest"]
+            self.assertEqual(set(expected), required_fields, fixture_name)
+            self.assertEqual(identity["observedIdentity"], expected, fixture_name)
+
+            preflight = events["preflight-exact-target"]["payload"]
+            self.assertEqual(preflight["expectedIdentityManifest"], expected, fixture_name)
+            self.assertEqual(preflight["observedIdentity"], expected, fixture_name)
+            self.assertEqual(set(preflight["matchingFields"]), required_fields, fixture_name)
+            self.assertIs(preflight["passed"], True, fixture_name)
+
+            miner_lease = events["miner-lease-acquired"]["payload"]
+            slot_lease = events["slot-lease-acquired"]["payload"]
+            self.assertIs(miner_lease["exclusive"], True, fixture_name)
+            self.assertIs(miner_lease["leaseVerified"], True, fixture_name)
+            self.assertIs(slot_lease["exclusive"], True, fixture_name)
+            self.assertIs(slot_lease["leaseVerified"], True, fixture_name)
+            self.assertEqual(slot_lease["minerLeaseId"], miner_lease["minerLeaseId"], fixture_name)
+            self.assertEqual(miner_lease["controllerId"], expected["controllerId"], fixture_name)
+            self.assertEqual(slot_lease["controllerId"], expected["controllerId"], fixture_name)
+            self.assertTrue(slot_lease["slotLeaseId"].startswith("synthetic-slot-lease-"))
+
+            order = fixture["eventOrder"]
+            for prerequisite in (
+                "preflight-exact-target", "miner-lease-acquired", "slot-lease-acquired"
+            ):
+                self.assertLess(order.index(prerequisite), order.index(mutation_name), fixture_name)
+
+    def test_failed_flash_captures_concrete_identity_before_command(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "firmware" / "stock-to-vnish-failure.json").read_text()
+        )
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        pre = events["pre-identity-evidence"]["payload"]
+        expected = events["identity-verified"]["payload"]["expectedIdentityManifest"]
+        self.assertEqual(pre["expectedIdentityManifest"], expected)
+        self.assertEqual(pre["observedIdentity"], expected)
+        self.assertEqual(
+            set(pre["matchingFields"]),
+            {"model", "macAddress", "serialNumber", "controllerId"},
+        )
+        self.assertLess(
+            fixture["eventOrder"].index("pre-identity-evidence"),
+            fixture["eventOrder"].index("command-executed"),
+        )
+        self.assertLess(
+            int(pre["timestamp"][1:-1]),
+            int(events["command-executed"]["payload"]["timestamp"][1:-1]),
+        )
 
     def test_unverified_pause_remains_safety_attention_required(self):
         fixture = json.loads(

@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "e93990320251c8b4837c6f7f15d18a81dabacf7c2f2a31b58c7f1e5071e8e31e",
+  "sourceHash": "2ff98d41803f1080fede3b2d7b551d196abc7ee64f1df469168cc981c7689f60",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -150,181 +150,181 @@
           "result": "PASS",
           "samples": [
             {
-              "t": "+305s",
+              "t": "+365s",
               "hashrate": "190 TH/s",
               "power": "3400 W",
               "temperature": 55
-            },
-            {
-              "t": "+365s",
-              "hashrate": "191 TH/s",
-              "power": "3401 W",
-              "temperature": 56
             },
             {
               "t": "+425s",
-              "hashrate": "192 TH/s",
-              "power": "3402 W",
-              "temperature": 57
+              "hashrate": "191 TH/s",
+              "power": "3401 W",
+              "temperature": 56
             },
             {
               "t": "+485s",
-              "hashrate": "193 TH/s",
-              "power": "3403 W",
-              "temperature": 58
+              "hashrate": "192 TH/s",
+              "power": "3402 W",
+              "temperature": 57
             },
             {
               "t": "+545s",
-              "hashrate": "194 TH/s",
-              "power": "3404 W",
-              "temperature": 59
+              "hashrate": "193 TH/s",
+              "power": "3403 W",
+              "temperature": 58
             },
             {
               "t": "+605s",
-              "hashrate": "195 TH/s",
-              "power": "3405 W",
-              "temperature": 60
+              "hashrate": "194 TH/s",
+              "power": "3404 W",
+              "temperature": 59
             },
             {
               "t": "+665s",
-              "hashrate": "196 TH/s",
-              "power": "3406 W",
-              "temperature": 61
+              "hashrate": "195 TH/s",
+              "power": "3405 W",
+              "temperature": 60
             },
             {
               "t": "+725s",
-              "hashrate": "190 TH/s",
-              "power": "3407 W",
-              "temperature": 62
+              "hashrate": "196 TH/s",
+              "power": "3406 W",
+              "temperature": 61
             },
             {
               "t": "+785s",
+              "hashrate": "190 TH/s",
+              "power": "3407 W",
+              "temperature": 62
+            },
+            {
+              "t": "+845s",
               "hashrate": "191 TH/s",
               "power": "3408 W",
               "temperature": 63
             },
             {
-              "t": "+845s",
+              "t": "+905s",
               "hashrate": "192 TH/s",
               "power": "3409 W",
               "temperature": 55
             },
             {
-              "t": "+905s",
+              "t": "+965s",
               "hashrate": "193 TH/s",
               "power": "3410 W",
               "temperature": 56
             },
             {
-              "t": "+965s",
+              "t": "+1025s",
               "hashrate": "194 TH/s",
               "power": "3400 W",
               "temperature": 57
             },
             {
-              "t": "+1025s",
+              "t": "+1085s",
               "hashrate": "195 TH/s",
               "power": "3401 W",
               "temperature": 58
             },
             {
-              "t": "+1085s",
+              "t": "+1145s",
               "hashrate": "196 TH/s",
               "power": "3402 W",
               "temperature": 59
             },
             {
-              "t": "+1145s",
+              "t": "+1205s",
               "hashrate": "190 TH/s",
               "power": "3403 W",
               "temperature": 60
             },
             {
-              "t": "+1205s",
+              "t": "+1265s",
               "hashrate": "191 TH/s",
               "power": "3404 W",
               "temperature": 61
             },
             {
-              "t": "+1265s",
+              "t": "+1325s",
               "hashrate": "192 TH/s",
               "power": "3405 W",
               "temperature": 62
             },
             {
-              "t": "+1325s",
+              "t": "+1385s",
               "hashrate": "193 TH/s",
               "power": "3406 W",
               "temperature": 63
             },
             {
-              "t": "+1385s",
+              "t": "+1445s",
               "hashrate": "194 TH/s",
               "power": "3407 W",
               "temperature": 55
             },
             {
-              "t": "+1445s",
+              "t": "+1505s",
               "hashrate": "195 TH/s",
               "power": "3408 W",
               "temperature": 56
             },
             {
-              "t": "+1505s",
+              "t": "+1565s",
               "hashrate": "196 TH/s",
               "power": "3409 W",
               "temperature": 57
             },
             {
-              "t": "+1565s",
+              "t": "+1625s",
               "hashrate": "190 TH/s",
               "power": "3410 W",
               "temperature": 58
             },
             {
-              "t": "+1625s",
+              "t": "+1685s",
               "hashrate": "191 TH/s",
               "power": "3400 W",
               "temperature": 59
             },
             {
-              "t": "+1685s",
+              "t": "+1745s",
               "hashrate": "192 TH/s",
               "power": "3401 W",
               "temperature": 60
             },
             {
-              "t": "+1745s",
+              "t": "+1805s",
               "hashrate": "193 TH/s",
               "power": "3402 W",
               "temperature": 61
             },
             {
-              "t": "+1805s",
+              "t": "+1865s",
               "hashrate": "194 TH/s",
               "power": "3403 W",
               "temperature": 62
             },
             {
-              "t": "+1865s",
+              "t": "+1925s",
               "hashrate": "195 TH/s",
               "power": "3404 W",
               "temperature": 63
             },
             {
-              "t": "+1925s",
+              "t": "+1985s",
               "hashrate": "196 TH/s",
               "power": "3405 W",
               "temperature": 55
             },
             {
-              "t": "+1985s",
+              "t": "+2045s",
               "hashrate": "190 TH/s",
               "power": "3406 W",
               "temperature": 56
             },
             {
-              "t": "+2045s",
+              "t": "+2105s",
               "hashrate": "191 TH/s",
               "power": "3407 W",
               "temperature": 57

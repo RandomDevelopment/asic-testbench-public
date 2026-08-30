@@ -3,17 +3,19 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-failure",
-  "sourceHash": "d1950ea14a6171c47b2642ac6487b59e2c6dcdbc37a8827b3f04ae8b0bc5c100",
+  "sourceHash": "fa56129938ba86fa20403506f60200a823326d1e17776c6c96c34c84b492b522",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
     "discovery",
     "identity-verified",
     "preflight-exact-target",
+    "pre-identity-evidence",
+    "miner-lease-acquired",
+    "slot-lease-acquired",
     "pinned-hashcore-version",
     "command-executed",
     "failure-output",
-    "pre-identity-evidence",
     "post-identity-evidence",
     "ambiguous-exit-classification",
     "recovery-evidence",
@@ -50,7 +52,19 @@
     "timestamp": "string",
     "toolVersion": "string",
     "unchanged": "boolean",
-    "verified": "boolean"
+    "verified": "boolean",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through retryable failure classification",
@@ -92,19 +106,106 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
           "identity": "synthetic-miner-007",
-          "matchConfirmed": true,
-          "source": "synthetic-identity",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "source": "synthetic-identity-readback",
           "timestamp": "+1s"
         }
       },
       {
         "event": "preflight-exact-target",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
           "identity": "synthetic-miner-007",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
           "passed": true,
-          "source": "synthetic-preflight",
+          "source": "synthetic-preflight-readback",
           "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "pre-identity-evidence",
+        "payload": {
+          "captured": true,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "source": "synthetic-evidence",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-007",
+          "exclusive": true,
+          "identity": "synthetic-miner-007",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-007",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-007",
+          "exclusive": true,
+          "identity": "synthetic-miner-007",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-007",
+          "slotId": "synthetic-slot-007",
+          "slotLeaseId": "synthetic-slot-lease-007",
+          "source": "synthetic-lease-registry",
           "timestamp": "+2s"
         }
       },
@@ -136,19 +237,27 @@
         }
       },
       {
-        "event": "pre-identity-evidence",
-        "payload": {
-          "captured": true,
-          "identity": "synthetic-miner-007",
-          "source": "synthetic-evidence",
-          "timestamp": "+62s"
-        }
-      },
-      {
         "event": "post-identity-evidence",
         "payload": {
           "captured": true,
-          "identity": "synthetic-miner-007",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
           "source": "synthetic-evidence",
           "timestamp": "+360s",
           "unchanged": true

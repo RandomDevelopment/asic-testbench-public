@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "7d8436c58cb366a3370972455f64aa5b8cbe745b2b41fa1d0b2effad3fee2b7d",
+  "sourceHash": "f5c916cd41248da933f6a4206d139a27c3207f6a86e6b6bf5e4e49b139c59b95",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -419,7 +419,7 @@
           "power": "3450..3458 W (synthetic samples)",
           "samples": [
             {
-              "t": "+306s",
+              "t": "+366s",
               "hashrate": "193 TH/s",
               "power": "3450 W",
               "temperature": 54,
@@ -480,7 +480,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+366s",
+              "t": "+426s",
               "hashrate": "194 TH/s",
               "power": "3451 W",
               "temperature": 55,
@@ -541,7 +541,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+426s",
+              "t": "+486s",
               "hashrate": "195 TH/s",
               "power": "3452 W",
               "temperature": 56,
@@ -602,7 +602,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+486s",
+              "t": "+546s",
               "hashrate": "196 TH/s",
               "power": "3453 W",
               "temperature": 57,
@@ -663,7 +663,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+546s",
+              "t": "+606s",
               "hashrate": "197 TH/s",
               "power": "3454 W",
               "temperature": 58,
@@ -724,7 +724,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+606s",
+              "t": "+666s",
               "hashrate": "193 TH/s",
               "power": "3455 W",
               "temperature": 59,
@@ -785,7 +785,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+666s",
+              "t": "+726s",
               "hashrate": "194 TH/s",
               "power": "3456 W",
               "temperature": 60,
@@ -846,7 +846,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+726s",
+              "t": "+786s",
               "hashrate": "195 TH/s",
               "power": "3457 W",
               "temperature": 54,
@@ -907,7 +907,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+786s",
+              "t": "+846s",
               "hashrate": "196 TH/s",
               "power": "3458 W",
               "temperature": 55,
@@ -968,7 +968,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+846s",
+              "t": "+906s",
               "hashrate": "197 TH/s",
               "power": "3450 W",
               "temperature": 56,
@@ -1029,7 +1029,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+906s",
+              "t": "+966s",
               "hashrate": "193 TH/s",
               "power": "3451 W",
               "temperature": 57,
@@ -1090,7 +1090,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+966s",
+              "t": "+1026s",
               "hashrate": "194 TH/s",
               "power": "3452 W",
               "temperature": 58,
@@ -1151,7 +1151,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1026s",
+              "t": "+1086s",
               "hashrate": "195 TH/s",
               "power": "3453 W",
               "temperature": 59,
@@ -1212,7 +1212,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1086s",
+              "t": "+1146s",
               "hashrate": "196 TH/s",
               "power": "3454 W",
               "temperature": 60,
@@ -1273,7 +1273,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1146s",
+              "t": "+1206s",
               "hashrate": "197 TH/s",
               "power": "3455 W",
               "temperature": 54,
@@ -1334,7 +1334,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1206s",
+              "t": "+1266s",
               "hashrate": "193 TH/s",
               "power": "3456 W",
               "temperature": 55,
@@ -1395,7 +1395,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1266s",
+              "t": "+1326s",
               "hashrate": "194 TH/s",
               "power": "3457 W",
               "temperature": 56,
@@ -1456,7 +1456,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1326s",
+              "t": "+1386s",
               "hashrate": "195 TH/s",
               "power": "3458 W",
               "temperature": 57,
@@ -1517,7 +1517,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1386s",
+              "t": "+1446s",
               "hashrate": "196 TH/s",
               "power": "3450 W",
               "temperature": 58,
@@ -1578,7 +1578,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1446s",
+              "t": "+1506s",
               "hashrate": "197 TH/s",
               "power": "3451 W",
               "temperature": 59,
@@ -1639,7 +1639,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1506s",
+              "t": "+1566s",
               "hashrate": "193 TH/s",
               "power": "3452 W",
               "temperature": 60,
@@ -1700,7 +1700,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1566s",
+              "t": "+1626s",
               "hashrate": "194 TH/s",
               "power": "3453 W",
               "temperature": 54,
@@ -1761,7 +1761,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1626s",
+              "t": "+1686s",
               "hashrate": "195 TH/s",
               "power": "3454 W",
               "temperature": 55,
@@ -1822,7 +1822,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1686s",
+              "t": "+1746s",
               "hashrate": "196 TH/s",
               "power": "3455 W",
               "temperature": 56,
@@ -1883,7 +1883,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1746s",
+              "t": "+1806s",
               "hashrate": "197 TH/s",
               "power": "3456 W",
               "temperature": 57,
@@ -1944,7 +1944,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1806s",
+              "t": "+1866s",
               "hashrate": "193 TH/s",
               "power": "3457 W",
               "temperature": 58,
@@ -2005,7 +2005,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1866s",
+              "t": "+1926s",
               "hashrate": "194 TH/s",
               "power": "3458 W",
               "temperature": 59,
@@ -2066,7 +2066,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1926s",
+              "t": "+1986s",
               "hashrate": "195 TH/s",
               "power": "3450 W",
               "temperature": 60,
@@ -2127,7 +2127,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+1986s",
+              "t": "+2046s",
               "hashrate": "196 TH/s",
               "power": "3451 W",
               "temperature": 54,
@@ -2188,7 +2188,7 @@
               "workerName": "synthetic-worker-01"
             },
             {
-              "t": "+2046s",
+              "t": "+2106s",
               "hashrate": "197 TH/s",
               "power": "3452 W",
               "temperature": 55,
@@ -2252,7 +2252,7 @@
           "shareCount": 253,
           "source": "synthetic-telemetry",
           "temperature": 60,
-          "timestamp": "+2100s",
+          "timestamp": "+2106s",
           "workerName": "synthetic-worker-01"
         }
       },

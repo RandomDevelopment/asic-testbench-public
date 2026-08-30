@@ -3,13 +3,15 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "c26413e18ee43681cbd68a6c985028f14ea1eec1936b21b9accb3e95757acfbe",
+  "sourceHash": "44282389df97de76a28355fbc463eccba8c3a891093a4b09dd3e20c9679d0587",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
     "discovery",
     "identity-verified",
     "preflight-exact-target",
+    "miner-lease-acquired",
+    "slot-lease-acquired",
     "pinned-hashcore-version",
     "artifact-hash-verified",
     "command-plan-executed",
@@ -53,7 +55,12 @@
     "timestamp": "string",
     "toolVersion": "string",
     "transitionSuccessful": "boolean",
-    "verified": "boolean"
+    "verified": "boolean",
+    "exclusive": "boolean",
+    "leaseVerified": "boolean",
+    "minerLeaseId": "string",
+    "slotId": "string",
+    "slotLeaseId": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through verified firmware transition",
@@ -102,7 +109,19 @@
           "identity": "synthetic-miner-008",
           "matchConfirmed": true,
           "source": "synthetic-identity",
-          "timestamp": "+1s"
+          "timestamp": "+1s",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
         }
       },
       {
@@ -118,6 +137,44 @@
           "passed": true,
           "source": "synthetic-preflight",
           "targetCount": 1,
+          "timestamp": "+2s",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
+        }
+      },
+      {
+        "event": "miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-008",
+          "exclusive": true,
+          "identity": "synthetic-miner-008",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-008",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-008",
+          "exclusive": true,
+          "identity": "synthetic-miner-008",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-008",
+          "slotId": "synthetic-slot-008",
+          "slotLeaseId": "synthetic-slot-lease-008",
+          "source": "synthetic-lease-registry",
           "timestamp": "+2s"
         }
       },

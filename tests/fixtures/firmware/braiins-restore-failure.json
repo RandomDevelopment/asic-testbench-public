@@ -3,13 +3,16 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-restore-failure",
-  "sourceHash": "b92ded22a9831fdfb01e2bc5f25a4ee36aed659c442dfe249c247439c6eab525",
+  "sourceHash": "7424f3715d7bf79f869503553810fe9c204a554710ddcad6e04607c9506e23b9",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
     "discovery",
     "identity-verified",
     "braiins-input",
+    "preflight-exact-target",
+    "miner-lease-acquired",
+    "slot-lease-acquired",
     "tool-executed",
     "failure-output",
     "unsupported-version",
@@ -51,7 +54,20 @@
     "timestamp": "string",
     "toolVersion": "string",
     "unsupportedVersion": "boolean",
-    "verified": "boolean"
+    "verified": "boolean",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "Braiins restore attempt to blocked failure",
@@ -93,9 +109,26 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
           "identity": "synthetic-miner-004",
-          "matchConfirmed": true,
-          "source": "synthetic-identity",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "source": "synthetic-identity-readback",
           "timestamp": "+1s"
         }
       },
@@ -107,6 +140,60 @@
           },
           "source": "synthetic-tool-input",
           "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "preflight-exact-target",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "identity": "synthetic-miner-004",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-004",
+          "exclusive": true,
+          "identity": "synthetic-miner-004",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-004",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2s"
+        }
+      },
+      {
+        "event": "slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-004",
+          "exclusive": true,
+          "identity": "synthetic-miner-004",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-004",
+          "slotId": "synthetic-slot-004",
+          "slotLeaseId": "synthetic-slot-lease-004",
+          "source": "synthetic-lease-registry",
           "timestamp": "+2s"
         }
       },
