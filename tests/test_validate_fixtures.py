@@ -7933,6 +7933,121 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     )
 
 
+
+    def test_validator_binds_successful_raw_tool_identity(self):
+        cases = (
+            (
+                "stock-to-vnish-success.json",
+                "raw-hashcore-success-output-001",
+                "version",
+            ),
+            (
+                "stock-to-vnish-success.json",
+                "raw-hashcore-success-output-001",
+                "buildName",
+            ),
+            (
+                "braiins-to-stock-success.json",
+                "raw-braiins-success-output-001",
+                "version",
+            ),
+            (
+                "braiins-to-stock-success.json",
+                "raw-braiins-success-output-001",
+                "name",
+            ),
+        )
+        for filename, raw_ref, field in cases:
+            with self.subTest(fixture=filename, field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    raw = next(
+                        artifact
+                        for artifact in fixture["replayInputs"][
+                            "rawArtifacts"
+                        ]
+                        if artifact["ref"] == raw_ref
+                    )
+                    raw["payload"]["tool"][field] = "unapproved-tool-value"
+                    raw["sha256"] = module.canonical_json_hash(
+                        raw["payload"]
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "successful firmware raw tool identity must "
+                            "match the pinned" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_generation_event_report_ids(self):
+        cases = (
+            ("original-report-generated", "originalReportId"),
+            ("original-report-generated", "newReportId"),
+            ("new-immutable-report-generated", "newReportId"),
+            ("new-immutable-report-generated", "supersedesReportId"),
+        )
+        for event_name, field in cases:
+            with self.subTest(event=event_name, field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "reporting"
+                        / "versioned-correction.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    generated = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    generated[field] = "report-synthetic-unrelated"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "generation report IDs must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_rejects_vendor_account_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            discovery = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            )
+            discovery["account"] = "real-admin-operator"
+            fixture["dataTypes"]["account"] = "string"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("credential field" in error for error in errors),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

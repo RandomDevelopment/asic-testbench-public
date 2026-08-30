@@ -300,7 +300,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
         if (
             (
-                normalized_field in {"pw", "pwd"}
+                normalized_field in {"pw", "pwd", "account"}
                 or any(
                     token in normalized_field
                     for token in (
@@ -4369,6 +4369,25 @@ def validate_successful_firmware_tool_evidence(
         )
         return errors
 
+    raw_tool = raw.get("tool")
+    if mode == "hashcore":
+        raw_tool_matches = (
+            isinstance(raw_tool, dict)
+            and raw_tool.get("version") == pinned.get("toolVersion")
+            and raw_tool.get("buildName") == pinned.get("buildName")
+        )
+    else:
+        raw_tool_matches = (
+            isinstance(raw_tool, dict)
+            and raw_tool.get("name") == pinned.get("toolUsed")
+            and raw_tool.get("version") == pinned.get("toolVersion")
+        )
+    if not raw_tool_matches:
+        errors.append(
+            f"{rel_path}: successful firmware raw tool identity must "
+            "match the pinned name, version, and build metadata"
+        )
+
     if mode == "hashcore":
         command_result = raw.get("commandResult")
         if not isinstance(command_result, dict):
@@ -4636,6 +4655,24 @@ def validate_versioned_correction_evidence(
     if corrected.get("supersedesReportId") != original.get("reportId"):
         errors.append(
             f"{rel_path}: corrected report must identify the superseded report"
+        )
+    if (
+        original_event.get("originalReportId") != original.get("reportId")
+        or original_event.get("newReportId")
+        != original.get("supersedesReportId")
+    ):
+        errors.append(
+            f"{rel_path}: original generation report IDs must match "
+            "its snapshot"
+        )
+    if (
+        corrected_event.get("newReportId") != corrected.get("reportId")
+        or corrected_event.get("supersedesReportId")
+        != corrected.get("supersedesReportId")
+    ):
+        errors.append(
+            f"{rel_path}: corrected generation report IDs must match "
+            "its snapshot"
         )
     if link_event.get("supersededReportId") != original.get("reportId"):
         errors.append(f"{rel_path}: supersession link has wrong original report")
