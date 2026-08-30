@@ -27,7 +27,6 @@
     "observedIdentity": "object",
     "passed": "boolean",
     "pauseCommanded": "boolean",
-    "postRebootMismatch": "boolean",
     "power": "string",
     "rawObservationRefs": "array",
     "reachable": "boolean",
@@ -50,7 +49,6 @@
     "parserVersion": "string",
     "finalPauseVerified": "boolean",
     "pass": "boolean",
-    "postRebootFirmwareMismatch": "boolean",
     "expiresAt": "string",
     "heartbeatAt": "string",
     "heartbeatIntervalSeconds": "integer",
@@ -64,7 +62,13 @@
     "leaseState": "string",
     "recoveryPolicy": "string",
     "pinned": "boolean",
-    "toolUsed": "string"
+    "toolUsed": "string",
+    "pauseAcknowledged": "boolean",
+    "rawCommandRefs": "array",
+    "command": "string",
+    "acknowledged": "boolean",
+    "postOperationMismatch": "boolean",
+    "postOperationFirmwareMismatch": "boolean"
   },
   "eventOrder": [
     "discovery",
@@ -80,7 +84,7 @@
     "tool-executed",
     "failure-output",
     "unsupported-version",
-    "post-reboot-firmware-mismatch",
+    "post-operation-firmware-readback",
     "blocked-with-evidence",
     "recovery-evidence",
     "final-pause-preflight",
@@ -98,10 +102,10 @@
     "failureReason": "unsupported version or tool failure",
     "finalPauseVerified": true,
     "pass": false,
-    "postRebootFirmwareMismatch": true,
     "recoveryEvidenceSaved": true,
     "result": "BLOCKED",
-    "safetyAttentionRequired": false
+    "safetyAttentionRequired": false,
+    "postOperationFirmwareMismatch": true
   },
   "provenance": {
     "captureHash": "",
@@ -389,17 +393,17 @@
         }
       },
       {
-        "event": "post-reboot-firmware-mismatch",
+        "event": "post-operation-firmware-readback",
         "payload": {
           "buildName": "braiins-synthetic-unknown",
           "expectedFirmware": "stock-synthetic",
-          "postRebootMismatch": true,
           "rawObservationRefs": [
-            "raw-braiins-post-reboot-readback-001"
+            "raw-braiins-post-operation-readback-001"
           ],
           "source": "synthetic-readback",
           "timestamp": "+600s",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "parserVersion": "parser-synthetic-1.0.0",
+          "postOperationMismatch": true
         }
       },
       {
@@ -519,7 +523,12 @@
           "minerLeaseExpiresAt": "+663s",
           "slotLeaseExpiresAt": "+663s",
           "recoveryPolicy": "expire-and-reacquire-exact-target",
-          "targetCount": 1
+          "targetCount": 1,
+          "pauseAcknowledged": true,
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -571,7 +580,7 @@
           },
           "observedAt": "+600s"
         },
-        "ref": "raw-braiins-post-reboot-readback-001",
+        "ref": "raw-braiins-post-operation-readback-001",
         "sha256": "e9c31d339a8d283e132778505a0bd2ad5a54e9acfe80e0b65c26c39ac4529536"
       },
       {
@@ -702,11 +711,21 @@
         },
         "ref": "raw-identity-verified-identity",
         "sha256": "73b99790afbbb01c8418ab6406024d8d612fce2f54f00459621e8040eef9aecc"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "command": "pause",
+          "acknowledged": true,
+          "observedAt": "+604s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "e791b53a98627922f8dda52e47cb312a2e84c0b238882c2390d88e7fe9735674"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "78ef7d69f7805fc4c4ecbf787f528348e4b417442fd46c895c0e3d45026d2a48",
+  "sourceHash": "8265f8380617c44371b927063f7d1edf2cbb141d7aa9ec217b20f7b8235f413a",
   "vendorCodes": []
 }

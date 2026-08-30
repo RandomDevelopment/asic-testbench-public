@@ -57,7 +57,10 @@
     "leaseState": "string",
     "minerLeaseExpiresAt": "string",
     "recoveryPolicy": "string",
-    "slotLeaseExpiresAt": "string"
+    "slotLeaseExpiresAt": "string",
+    "pauseAcknowledged": "boolean",
+    "command": "string",
+    "acknowledged": "boolean"
   },
   "eventOrder": [
     "report-version-selected",
@@ -285,7 +288,12 @@
           "minerLeaseExpiresAt": "+963s",
           "slotLeaseExpiresAt": "+963s",
           "recoveryPolicy": "expire-and-reacquire-exact-target",
-          "targetCount": 1
+          "targetCount": 1,
+          "pauseAcknowledged": true,
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -388,11 +396,21 @@
         },
         "ref": "raw-final-pause-preflight-identity",
         "sha256": "5891d2fba66c71f34d369c50b6fdca73d0431a964b96744aaadf41c595739d92"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "command": "pause",
+          "acknowledged": true,
+          "observedAt": "+905s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "ed1450c3a693ab6d1f875948575f223c324307a9fb27987e7bc0ef8f34913133"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "9de9bf2b5ab6e4b942f400d2fb5a096e21a45e171a8678a215672ef45a94acf7",
+  "sourceHash": "d64a9235373f37c1fbf41f030131d67e483789db5b65fc9a0ce0e646351cc936",
   "vendorCodes": []
 }

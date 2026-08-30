@@ -1302,7 +1302,7 @@ class TestExpectedResultOracles(unittest.TestCase):
             "braiins-restore-failure.json": (
                 ("failure-output", "synthetic-braiins-toolbox-v1"),
                 (
-                    "post-reboot-firmware-mismatch",
+                    "post-operation-firmware-readback",
                     "synthetic-braiins-firmware-readback-v1",
                 ),
             ),
@@ -3876,7 +3876,7 @@ class TestLeaseLifecycle(unittest.TestCase):
                 "braiins-restore-failure.json",
                 {
                     "failureReason": "arbitrary",
-                    "postRebootFirmwareMismatch": False,
+                    "postOperationFirmwareMismatch": False,
                     "recoveryEvidenceSaved": False,
                 },
                 "Braiins",
@@ -7675,6 +7675,122 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     "supersession link has wrong corrected report" in error
                     for error in errors
                 ),
+                errors,
+            )
+
+
+
+    def test_validator_rejects_bare_operational_hostname_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            discovery = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            )
+            discovery["poolHost"] = "production.poolcompany.com"
+            fixture["dataTypes"]["poolHost"] = "string"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("operational hostname" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_nonportable_json_integers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            discovery = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            )
+            discovery["portableIntegerProbe"] = 9007199254740993
+            fixture["dataTypes"]["portableIntegerProbe"] = "integer"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "outside the portable exact integer range" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_raw_final_pause_acknowledgement(self):
+        for tamper_target in ("normalized", "raw"):
+            with self.subTest(tamper_target=tamper_target):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "printing" / "completed.json"
+                    fixture = json.loads(victim.read_text())
+                    pause = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "final-pause"
+                    )
+                    if tamper_target == "normalized":
+                        pause["pauseAcknowledged"] = False
+                    else:
+                        command_ref = pause["rawCommandRefs"][0]
+                        command_raw = next(
+                            artifact
+                            for artifact in fixture["replayInputs"][
+                                "rawArtifacts"
+                            ]
+                            if artifact["ref"] == command_ref
+                        )
+                        command_raw["payload"]["acknowledged"] = False
+                        command_raw["sha256"] = module.canonical_json_hash(
+                            command_raw["payload"]
+                        )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "final-pause command acknowledgement" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_failed_braiins_uses_post_operation_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "braiins-restore-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            self.assertNotIn(
+                "post-reboot-firmware-mismatch",
+                fixture["eventOrder"],
+            )
+            readback = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "post-operation-firmware-readback"
+            )
+            readback["postOperationMismatch"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("post-operation mismatch" in error for error in errors),
                 errors,
             )
 

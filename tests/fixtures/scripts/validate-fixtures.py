@@ -75,6 +75,20 @@ def parse_finite_json_float(value: str) -> float:
     return parsed
 
 
+PORTABLE_JSON_INTEGER_MAX = (2 ** 53) - 1
+PORTABLE_JSON_INTEGER_MIN = -PORTABLE_JSON_INTEGER_MAX
+
+
+def parse_portable_json_int(value: str) -> int:
+    """Decode only integers that remain exact in browser and PHP consumers."""
+    parsed = int(value)
+    if not PORTABLE_JSON_INTEGER_MIN <= parsed <= PORTABLE_JSON_INTEGER_MAX:
+        raise ValueError(
+            f"JSON integer {value!r} is outside the portable exact integer range"
+        )
+    return parsed
+
+
 def validate_json_parses(path: Path):
     """Return (decoded JSON value or None, error string or None)."""
     try:
@@ -84,6 +98,7 @@ def validate_json_parses(path: Path):
                 object_pairs_hook=reject_duplicate_object_members,
                 parse_constant=reject_nonstandard_json_constant,
                 parse_float=parse_finite_json_float,
+                parse_int=parse_portable_json_int,
             ), None
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, str(exc)
@@ -136,6 +151,12 @@ MAC_LITERAL_RE = re.compile(
 )
 URL_LITERAL_RE = re.compile(
     r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+"
+)
+HOSTNAME_LITERAL_RE = re.compile(
+    r"(?i)(?<![A-Z0-9-])"
+    r"(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+"
+    r"(?:[A-Z]{2,63}|invalid|example)"
+    r"(?![A-Z0-9-])"
 )
 CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"(?i)(?:password|passwd|token|api[_-]?key|secret|authorization|bearer)"
@@ -254,6 +275,20 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     else:
                         report(value_path, "operational IP address")
 
+        if "://" not in lowered and not placeholder:
+            for hostname in HOSTNAME_LITERAL_RE.findall(value):
+                safe_host = (
+                    hostname.lower().endswith(".invalid")
+                    or hostname.lower().endswith(".example")
+                    or hostname.lower() in {
+                        "example.com",
+                        "example.net",
+                        "example.org",
+                    }
+                )
+                if not safe_host:
+                    report(value_path, "operational hostname")
+
         if MAC_LITERAL_RE.search(value):
             report(value_path, "MAC address")
         if CREDENTIAL_ASSIGNMENT_RE.search(value):
@@ -318,7 +353,10 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         ):
             report(value_path, "customer data")
         if (
-            normalized_field in {"address", "host", "hostname", "endpoint"}
+            any(
+                token in normalized_field
+                for token in ("address", "host", "endpoint")
+            )
             and value
             and not placeholder
             and not documentation_address(value)
@@ -775,7 +813,7 @@ RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "pool-readback-verified": {"synthetic-vnish-pool-config-v1"},
     "post-identity-evidence": {"synthetic-identity-readback-v1"},
     "post-pause-readback": {"synthetic-control-adapter-v1"},
-    "post-reboot-firmware-mismatch": {
+    "post-operation-firmware-readback": {
         "synthetic-braiins-firmware-readback-v1",
     },
     "pre-identity-evidence": {"synthetic-identity-readback-v1"},
@@ -1005,10 +1043,62 @@ def validate_stopped_state_raw_evidence(
             ),
             None,
         )
-        if pause.get("pauseCommanded") is not True:
+        command_refs = pause.get("rawCommandRefs")
+        command_raw = (
+            raw_by_ref.get(command_refs[0])
+            if isinstance(command_refs, list) and len(command_refs) == 1
+            else None
+        )
+        raw_command = (
+            command_raw.get("command")
+            if isinstance(command_raw, dict)
+            else None
+        )
+        raw_acknowledged = (
+            command_raw.get("acknowledged")
+            if isinstance(command_raw, dict)
+            else None
+        )
+        if isinstance(command_raw, dict):
+            request = command_raw.get("request")
+            response = command_raw.get("response")
+            if isinstance(request, dict):
+                raw_command = request.get("command")
+            if isinstance(response, dict):
+                raw_acknowledged = response.get("acknowledged")
+            responses = command_raw.get("responses")
+            if isinstance(responses, list):
+                final_response = next(
+                    (
+                        item.get("body") or {}
+                        for item in responses
+                        if isinstance(item, dict)
+                        and item.get("event") == "final-pause"
+                    ),
+                    {},
+                )
+                raw_command = final_response.get("command")
+                raw_acknowledged = final_response.get("accepted")
+        acknowledgement_valid = (
+            raw_command == "pause" and raw_acknowledged is True
+        )
+        if (
+            pause.get("pauseCommanded") is not True
+            or pause.get("pauseAcknowledged") is not True
+            or not acknowledgement_valid
+        ):
             errors.append(
-                f"{rel_path}: final-pause must record an issued and "
-                "acknowledged pause command"
+                f"{rel_path}: final-pause command acknowledgement must "
+                "match an explicit accepted raw pause response"
+            )
+        if (
+            isinstance(command_raw, dict)
+            and "observedAt" in command_raw
+            and command_raw.get("observedAt") != pause.get("timestamp")
+        ):
+            errors.append(
+                f"{rel_path}: final-pause raw command time does not match "
+                "the normalized event"
             )
         if verification is None:
             errors.append(
@@ -1938,7 +2028,7 @@ def validate_failed_firmware_tool_evidence(
             "tool-executed",
             "failure-output",
             "unsupported-version",
-            "post-reboot-firmware-mismatch",
+            "post-operation-firmware-readback",
             "blocked-with-evidence",
             "recovery-evidence",
         }
@@ -2157,7 +2247,7 @@ def validate_failed_firmware_tool_evidence(
                 errors.append(
                     f"{rel_path}: failed Braiins raw outcome cannot pass"
                 )
-        mismatch = events.get("post-reboot-firmware-mismatch") or {}
+        mismatch = events.get("post-operation-firmware-readback") or {}
         mismatch_refs = mismatch.get("rawObservationRefs")
         mismatch_raw = (
             raw_by_ref.get(mismatch_refs[0])
@@ -2176,7 +2266,7 @@ def validate_failed_firmware_tool_evidence(
             isinstance(firmware, dict)
             and firmware.get("build") == mismatch.get("buildName")
             and firmware.get("build") != mismatch.get("expectedFirmware")
-            and mismatch.get("postRebootMismatch") is True
+            and mismatch.get("postOperationMismatch") is True
         )
         recovery = events.get("recovery-evidence") or {}
         recovery_saved = (
@@ -2201,13 +2291,13 @@ def validate_failed_firmware_tool_evidence(
             )
         derived_diagnostics = {
             "failureReason": "unsupported version or tool failure",
-            "postRebootFirmwareMismatch": post_reboot_mismatch,
+            "postOperationFirmwareMismatch": post_reboot_mismatch,
             "recoveryEvidenceSaved": recovery_saved,
         }
         if not post_reboot_mismatch or not recovery_saved:
             errors.append(
                 f"{rel_path}: failed Braiins workflow must preserve the "
-                "raw post-reboot mismatch and recovery evidence"
+                "raw post-operation mismatch and recovery evidence"
             )
     normalized = fixture.get("normalizedResults") or {}
     for field, expected in derived_diagnostics.items():
@@ -2264,7 +2354,7 @@ def validate_firmware_readback_raw_evidence(
         for event in inputs.get("events") or []
     }
     contracts = (
-        ("post-reboot-firmware-mismatch", "mismatch"),
+        ("post-operation-firmware-readback", "mismatch"),
         ("target-firmware-readback", "target"),
         ("stock-firmware-readback", "stock"),
         ("firmware-readback", "readiness"),
@@ -2396,10 +2486,10 @@ def validate_firmware_readback_raw_evidence(
             and firmware.get("family") != event.get("expectedFirmware")
             and firmware.get("version") != event.get("expectedFirmware")
         )
-        if event.get("postRebootMismatch") is not mismatch:
+        if event.get("postOperationMismatch") is not mismatch:
             errors.append(
                 f"{rel_path}: firmware raw readback does not support "
-                "the normalized post-reboot mismatch"
+                "the normalized post-operation mismatch"
             )
     if mode in {"target", "stock"}:
         final = events.get("final-verification") or {}
@@ -4839,7 +4929,7 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "final-pause-slot-lease-acquired",
     "pause-acknowledged",
     "post-pause-readback",
-    "post-reboot-firmware-mismatch",
+    "post-operation-firmware-readback",
     "reboot-observed",
     "repeated-pause-readback",
     "resume-acknowledged",

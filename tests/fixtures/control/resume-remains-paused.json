@@ -55,7 +55,8 @@
     "leaseState": "string",
     "minerLeaseExpiresAt": "string",
     "recoveryPolicy": "string",
-    "slotLeaseExpiresAt": "string"
+    "slotLeaseExpiresAt": "string",
+    "pauseAcknowledged": "boolean"
   },
   "eventOrder": [
     "discovery",
@@ -503,7 +504,8 @@
           "minerLeaseExpiresAt": "+104s",
           "slotLeaseExpiresAt": "+104s",
           "recoveryPolicy": "expire-and-reacquire-exact-target",
-          "targetCount": 1
+          "targetCount": 1,
+          "pauseAcknowledged": true
         }
       },
       {
@@ -704,6 +706,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "f3216ca7682d18d10d0b7f33d2eb6b9c5e57d470eaf0dee8dc698337d5d27e7e",
+  "sourceHash": "ae7b25eb4abc7e7bff23c843e286f564d72042409d88ac7fcbfff903c9d40d61",
   "vendorCodes": []
 }
