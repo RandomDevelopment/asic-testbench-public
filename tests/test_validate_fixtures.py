@@ -388,6 +388,20 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertTrue(
             events["profile-dependent-threshold"]["payload"]["policyOutcome"].startswith("FAIL")
         )
+        threshold = events["profile-dependent-threshold"]["payload"]
+        self.assertEqual(threshold["allowedMissingChipsPerChain"], 0)
+        self.assertEqual(
+            threshold["minimumPassingChipsPerChain"],
+            threshold["expectedChipCount"] - threshold["allowedMissingChipsPerChain"],
+        )
+        self.assertEqual(
+            threshold["pass"],
+            threshold["actualChipCount"] >= threshold["minimumPassingChipsPerChain"],
+        )
+        self.assertEqual(
+            fixture["normalizedResults"]["minimumPassingChipsPerChain"],
+            threshold["minimumPassingChipsPerChain"],
+        )
 
     def test_successful_resume_acknowledgement_can_still_be_blocked(self):
         """The deceptive success response must not override repeated evidence
@@ -447,7 +461,6 @@ class TestExpectedResultOracles(unittest.TestCase):
         fixture_names = (
             "stock-to-vnish-failure.json",
             "braiins-restore-failure.json",
-            "post-reboot-identity-mismatch.json",
         )
         for fixture_name in fixture_names:
             fixture = json.loads((FIXTURES_DIR / "firmware" / fixture_name).read_text())
@@ -482,6 +495,18 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertEqual(set(conflict["conflictingFields"]), actual_conflicts)
         self.assertNotIn("identityMismatch", conflict)
         self.assertIs(fixture["normalizedResults"]["identityMismatch"], True)
+        self.assertEqual(fixture["expectedResult"], "SAFETY_ATTENTION_REQUIRED")
+        self.assertIs(fixture["normalizedResults"]["finalPauseVerified"], False)
+        self.assertIs(fixture["normalizedResults"]["safetyAttentionRequired"], True)
+        blocked = events["final-pause-blocked"]["payload"]
+        self.assertIs(blocked["attempted"], False)
+        self.assertIs(blocked["blockedByIdentityConflict"], True)
+        self.assertEqual(blocked["expectedIdentityManifest"], expected)
+        self.assertEqual(blocked["observedIdentity"], observed)
+        safety = events["safety-attention-required"]["payload"]
+        self.assertIs(safety["safetyAttentionRequired"], True)
+        self.assertIs(safety["verified"], False)
+        self.assertNotIn("stopped-state-verified", events)
 
     def test_successful_firmware_identity_matches_are_derived_from_records(self):
         fixture_names = (
@@ -509,6 +534,7 @@ class TestExpectedResultOracles(unittest.TestCase):
             "braiins-to-stock-success.json": "tool-executed",
             "stock-to-vnish-failure.json": "command-executed",
             "braiins-restore-failure.json": "tool-executed",
+            "post-reboot-identity-mismatch.json": "reboot",
         }
         required_fields = {"model", "macAddress", "serialNumber", "controllerId"}
         for fixture_name, mutation_name in mutation_events.items():
@@ -700,7 +726,10 @@ class TestFinalPauseEvidence(unittest.TestCase):
     def test_success_paths_command_pause_then_verify_fresh_stopped_state(self):
         fixture_paths = (
             FIXTURES_DIR / "control" / "already-paused.json",
+            FIXTURES_DIR / "firmware" / "braiins-to-stock-success.json",
+            FIXTURES_DIR / "firmware" / "stock-to-vnish-success.json",
             FIXTURES_DIR / "printing" / "accepted-never-completes.json",
+            FIXTURES_DIR / "printing" / "completed.json",
             FIXTURES_DIR / "printing" / "manual-after-failure.json",
             FIXTURES_DIR / "reporting" / "pass-and-fail.json",
             FIXTURES_DIR / "reporting" / "versioned-correction.json",
@@ -989,6 +1018,31 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(
                 any(".redacted: schema type must be boolean" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_requires_string_evidence_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "completed.json"
+            fixture = json.loads(victim.read_text())
+            fixture["replayInputs"]["events"][0]["payload"]["source"] = 7
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "printing/completed"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("evidence 'source' must be a non-empty string" in error for error in errors),
                 errors,
             )
 

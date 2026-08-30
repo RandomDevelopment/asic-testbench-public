@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "44282389df97de76a28355fbc463eccba8c3a891093a4b09dd3e20c9679d0587",
+  "sourceHash": "e4060ffe876573c64dc4d8c0184476a768ce37dd7d3ea87d6c602d7d453686d8",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -19,7 +19,12 @@
     "reboot-observed",
     "identity-match",
     "target-firmware-readback",
-    "final-verification"
+    "final-verification",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
@@ -60,7 +65,11 @@
     "leaseVerified": "boolean",
     "minerLeaseId": "string",
     "slotId": "string",
-    "slotLeaseId": "string"
+    "slotLeaseId": "string",
+    "freshEvidence": "boolean",
+    "isPaused": "boolean",
+    "pauseCommanded": "boolean",
+    "safetyAttentionRequired": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through verified firmware transition",
@@ -269,6 +278,95 @@
           "source": "synthetic-workflow",
           "timestamp": "+750s",
           "transitionSuccessful": true
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "identity": "synthetic-miner-008",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+751s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-008",
+          "exclusive": true,
+          "identity": "synthetic-miner-008",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-008",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+751s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-008",
+          "exclusive": true,
+          "identity": "synthetic-miner-008",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-008",
+          "slotId": "synthetic-slot-008",
+          "slotLeaseId": "synthetic-final-slot-lease-008",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+751s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "minerLeaseId": "synthetic-final-miner-lease-008",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-final-slot-lease-008",
+          "source": "synthetic-api",
+          "timestamp": "+752s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+757s",
+          "verified": true
         }
       }
     ]

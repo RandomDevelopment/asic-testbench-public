@@ -275,15 +275,15 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "d9e865ed86bafdbc2fce9a1d6a4dc2f8624f7a36a37ea595d185a15e909407e7",
+      "sourceHash": "093eccf9d7fbf725f678c246264a7d64fdf188d4438430e84dcd2ffddc21cead",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "ef5323b7f571ad024218c2dd4772ceca8f68b422cd19b10cf1c55c82643b8ba1",
+      "sourceHash": "d49aaea8ada0b2d4c577dd51d2b2d073c46e353b803172ba08c129ace0198eb1",
       "redacted": false,
-      "expectedResult": "BLOCKED"
+      "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "firmware/stock-to-vnish-failure",
@@ -293,7 +293,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "44282389df97de76a28355fbc463eccba8c3a891093a4b09dd3e20c9679d0587",
+      "sourceHash": "e4060ffe876573c64dc4d8c0184476a768ce37dd7d3ea87d6c602d7d453686d8",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -305,7 +305,7 @@
     },
     {
       "name": "printing/completed",
-      "sourceHash": "2c9f841695ee042b0970ca0529bb64047b5222d56eeb695cc3b7a19c9eae0e45",
+      "sourceHash": "45224db10d09d435e58d485b2416b37e4971d6b08cdf0c89b146651bc1e8eb9d",
       "redacted": false,
       "expectedResult": "COMPLETED"
     },
@@ -329,7 +329,7 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "8814b0738119ed62be736c2f7106113c24f544ab2f538d9b54765c5280a328bb",
+      "sourceHash": "b96d4d4b586d505aa3364eaaafdbe4b7f1e23f125d2c442f425cf9aa9ea91cd1",
       "redacted": false,
       "expectedResult": "FAIL"
     },

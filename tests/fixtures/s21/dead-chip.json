@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip",
-  "sourceHash": "8814b0738119ed62be736c2f7106113c24f544ab2f538d9b54765c5280a328bb",
+  "sourceHash": "b96d4d4b586d505aa3364eaaafdbe4b7f1e23f125d2c442f425cf9aa9ea91cd1",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -47,7 +47,9 @@
     "thresholdIsProfileData": "boolean",
     "timestamp": "string",
     "vendorMessage": "string",
-    "verified": "boolean"
+    "verified": "boolean",
+    "allowedMissingChipsPerChain": "integer",
+    "minimumPassingChipsPerChain": "integer"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup chip count validation",
@@ -63,7 +65,10 @@
     "expectedChipCount": 108,
     "boardCount": 3,
     "finalPauseVerified": true,
-    "safetyAttentionRequired": false
+    "safetyAttentionRequired": false,
+    "allowedMissingChipsPerChain": 0,
+    "minimumPassingChipsPerChain": 108,
+    "profileVersion": "profile-synthetic-1"
   },
   "provenance": {
     "origin": "synthetic",
@@ -165,7 +170,11 @@
           "policyOutcome": "FAIL under this profile (data-driven)",
           "profileVersion": "profile-synthetic-1",
           "source": "synthetic-workflow",
-          "timestamp": "+12s"
+          "timestamp": "+12s",
+          "actualChipCount": 107,
+          "allowedMissingChipsPerChain": 0,
+          "expectedChipCount": 108,
+          "minimumPassingChipsPerChain": 108
         }
       },
       {

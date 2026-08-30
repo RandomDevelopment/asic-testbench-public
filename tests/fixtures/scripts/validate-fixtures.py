@@ -211,8 +211,12 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: event '{name}' timestamp must be relative (+s), got {ts!r}"
             )
-        if "source" not in payload:
-            errors.append(f"{rel_path}: event '{name}' payload must declare its evidence 'source'")
+        source = payload.get("source")
+        if not isinstance(source, str) or not source:
+            errors.append(
+                f"{rel_path}: event '{name}' payload evidence 'source' "
+                f"must be a non-empty string, got {source!r}"
+            )
 
     # Timestamp-scheduled replay engines must preserve eventOrder, so the
     # relative timestamps must parse and be non-decreasing in event order.

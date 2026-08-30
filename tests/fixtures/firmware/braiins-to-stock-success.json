@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "d9e865ed86bafdbc2fce9a1d6a4dc2f8624f7a36a37ea595d185a15e909407e7",
+  "sourceHash": "093eccf9d7fbf725f678c246264a7d64fdf188d4438430e84dcd2ffddc21cead",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -20,7 +20,12 @@
     "rediscovery",
     "identity-match",
     "stock-firmware-readback",
-    "final-verification"
+    "final-verification",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
@@ -60,7 +65,12 @@
     "minerLeaseId": "string",
     "passed": "boolean",
     "slotId": "string",
-    "slotLeaseId": "string"
+    "slotLeaseId": "string",
+    "freshEvidence": "boolean",
+    "isPaused": "boolean",
+    "pauseCommanded": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "exact-target Braiins through verified stock restoration",
@@ -294,6 +304,95 @@
           "source": "synthetic-workflow",
           "timestamp": "+703s",
           "toolUsed": "Braiins Toolbox (synthetic)"
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "identity": "synthetic-miner-005",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+704s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-005",
+          "exclusive": true,
+          "identity": "synthetic-miner-005",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-005",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+704s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-005",
+          "exclusive": true,
+          "identity": "synthetic-miner-005",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-005",
+          "slotId": "synthetic-slot-005",
+          "slotLeaseId": "synthetic-final-slot-lease-005",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+704s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "minerLeaseId": "synthetic-final-miner-lease-005",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-final-slot-lease-005",
+          "source": "synthetic-api",
+          "timestamp": "+705s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+710s",
+          "verified": true
         }
       }
     ]
