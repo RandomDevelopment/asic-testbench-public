@@ -227,7 +227,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "d793892970ee2538ce47244f8c41c37ea3575221a0b670f31235d853f53bc387",
+      "sourceHash": "6347f503618332c8c7bcbc230016e0a3f4bb605c5707b9a8a8c5a087a9901a38",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -243,7 +243,8 @@
         "postTransitionHashrate": "positive",
         "transitionSuccessful": true,
         "versionVerified": true,
-        "result": "PASS"
+        "result": "PASS",
+        "rebootObserved": true
       },
       "redactionChecklist": [
         "credentials",

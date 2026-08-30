@@ -7279,6 +7279,87 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         )
 
 
+    def test_validator_requires_successful_hashcore_reboot_observation(self):
+        cases = ("missing-event", "contradictory-evidence")
+        for case in cases:
+            with self.subTest(case=case):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "firmware"
+                        / "stock-to-vnish-success.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if case == "missing-event":
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] != "reboot-observed"
+                        ]
+                        fixture["eventOrder"].remove("reboot-observed")
+                        diagnostic = (
+                            "incomplete successful HashCore tool contract; "
+                            "missing events: reboot-observed"
+                        )
+                    else:
+                        reboot = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "reboot-observed"
+                        )
+                        reboot["rebootCount"] = 0
+                        reboot["downtimeSeconds"] = 0
+                        fixture["normalizedResults"][
+                            "rebootObserved"
+                        ] = False
+                        diagnostic = (
+                            "HashCore workflow requires an observed "
+                            "positive-duration reboot transition"
+                        )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(diagnostic in error for error in errors),
+                        errors,
+                    )
+
+    def test_validator_binds_exact_braiins_input_to_preflight(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "braiins-to-stock-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            target_input = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "exact-braiins-input"
+            )
+            target_input["targetCount"] = 2
+            target_input["inputRecord"]["identity"] = (
+                "synthetic-unrelated-miner"
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "one exact input record bound to its validated "
+                    "preflight identity" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

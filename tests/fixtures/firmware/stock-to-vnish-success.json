@@ -73,7 +73,8 @@
     "leaseResourceType": "string",
     "leaseState": "string",
     "recoveryPolicy": "string",
-    "rawCommandRefs": "array"
+    "rawCommandRefs": "array",
+    "rebootObserved": "boolean"
   },
   "eventOrder": [
     "discovery",
@@ -114,7 +115,8 @@
     "postTransitionHashrate": "positive",
     "transitionSuccessful": true,
     "versionVerified": true,
-    "result": "PASS"
+    "result": "PASS",
+    "rebootObserved": true
   },
   "provenance": {
     "captureHash": "",
@@ -789,6 +791,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "d793892970ee2538ce47244f8c41c37ea3575221a0b670f31235d853f53bc387",
+  "sourceHash": "6347f503618332c8c7bcbc230016e0a3f4bb605c5707b9a8a8c5a087a9901a38",
   "vendorCodes": []
 }

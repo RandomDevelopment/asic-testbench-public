@@ -3973,8 +3973,10 @@ def validate_successful_firmware_tool_evidence(
     hashcore_events = hashcore_markers | {
         "pinned-hashcore-version",
         "artifact-hash-verified",
+        "reboot-observed",
     }
     braiins_events = {
+        "exact-braiins-input",
         "pinned-tool-metadata",
         "tool-executed",
         "output-recorded",
@@ -4057,24 +4059,45 @@ def validate_successful_firmware_tool_evidence(
                 f"{rel_path}: successful Braiins workflow requires pinned "
                 "tool metadata"
             )
-        reboot = events.get("reboot-observed") or {}
-        downtime_seconds = reboot.get("downtimeSeconds")
-        reboot_observed = (
-            reboot.get("rebootObserved") is True
-            and isinstance(downtime_seconds, int)
-            and not isinstance(downtime_seconds, bool)
-            and downtime_seconds > 0
-        )
+        exact_input = events.get("exact-braiins-input") or {}
+        initial_preflight = events.get("preflight-exact-target") or {}
+        preflight_identity = initial_preflight.get("identity")
         if (
-            not reboot_observed
-            or (fixture.get("normalizedResults") or {}).get(
-                "rebootObserved"
-            ) is not reboot_observed
+            exact_input.get("targetCount") != 1
+            or exact_input.get("inputRecord")
+            != {"identity": preflight_identity}
+            or not isinstance(preflight_identity, str)
+            or not preflight_identity
+            or initial_preflight.get("passed") is not True
+            or initial_preflight.get("targetCount") != 1
         ):
             errors.append(
-                f"{rel_path}: successful Braiins workflow requires an "
-                "observed positive-duration reboot transition"
+                f"{rel_path}: successful Braiins workflow requires one exact "
+                "input record bound to its validated preflight identity"
             )
+    reboot = events.get("reboot-observed") or {}
+    downtime_seconds = reboot.get("downtimeSeconds")
+    reboot_observed = (
+        isinstance(downtime_seconds, int)
+        and not isinstance(downtime_seconds, bool)
+        and downtime_seconds > 0
+        and (
+            reboot.get("rebootCount") == 1
+            if mode == "hashcore"
+            else reboot.get("rebootObserved") is True
+        )
+    )
+    if (
+        not reboot_observed
+        or (fixture.get("normalizedResults") or {}).get(
+            "rebootObserved"
+        ) is not reboot_observed
+    ):
+        errors.append(
+            f"{rel_path}: successful "
+            f"{'HashCore' if mode == 'hashcore' else 'Braiins'} workflow "
+            "requires an observed positive-duration reboot transition"
+        )
     if (
         not isinstance(command_refs, list)
         or len(command_refs) != 1
