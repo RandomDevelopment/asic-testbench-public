@@ -692,6 +692,62 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
     return errors
 
 
+def validate_post_mutation_identity_binding(
+    fixture: dict, rel_path: str
+) -> list:
+    """Bind post-mutation identity evidence to the mutation's target."""
+    errors = []
+    events = fixture.get("replayInputs", {}).get("events") or []
+    last_mutation = None
+    for event_index, event in enumerate(events):
+        name = event.get("event") or ""
+        payload = event.get("payload") or {}
+        if name in MUTATION_EVENT_NAMES:
+            last_mutation = {
+                "index": event_index,
+                "name": name,
+                "expected": payload.get("expectedIdentityManifest"),
+            }
+            continue
+        observed = payload.get("observedIdentity")
+        if last_mutation is None or not isinstance(observed, dict):
+            continue
+        expected = last_mutation["expected"]
+        event_expected = payload.get("expectedIdentityManifest")
+        if event_expected is not None and event_expected != expected:
+            errors.append(
+                f"{rel_path}: post-mutation event '{name}' expected identity "
+                f"manifest does not match mutation '{last_mutation['name']}'"
+            )
+        if observed == expected:
+            continue
+
+        # A deliberate identity-mismatch oracle may preserve the conflicting
+        # observation only when the run is aborted and a matching explicit
+        # identity-conflict event records the same expected/observed pair.
+        normalized = fixture.get("normalizedResults") or {}
+        conflict_recorded = (
+            normalized.get("identityMismatch") is True
+            and normalized.get("blockedBeforeMutation") is True
+            and any(
+                (candidate.get("event") or "") == "identity-conflict"
+                and (candidate.get("payload") or {}).get(
+                    "expectedIdentityManifest"
+                ) == expected
+                and (candidate.get("payload") or {}).get(
+                    "observedIdentity"
+                ) == observed
+                for candidate in events[last_mutation["index"] + 1:]
+            )
+        )
+        if name == "stopped-state-verified" or not conflict_recorded:
+            errors.append(
+                f"{rel_path}: post-mutation event '{name}' observed identity "
+                f"does not match mutation '{last_mutation['name']}' target"
+            )
+    return errors
+
+
 LEASE_RECOVERY_POLICY = "expire-and-reacquire-exact-target"
 REQUIRED_LEASE_LIFECYCLE_FIELDS = (
     "leaseOwner",
@@ -750,6 +806,16 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: event '{name}' leaseResourceId must be non-empty"
             )
+        if kind == "slot":
+            slot_id = payload.get("slotId")
+            if not isinstance(slot_id, str) or not slot_id:
+                errors.append(
+                    f"{rel_path}: event '{name}' slotId must be non-empty"
+                )
+            elif payload.get("leaseResourceId") != slot_id:
+                errors.append(
+                    f"{rel_path}: event '{name}' leaseResourceId must equal slotId"
+                )
         interval = payload.get("heartbeatIntervalSeconds")
         interval_valid = (
             isinstance(interval, int)
@@ -1038,6 +1104,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
     errors.extend(validate_mutation_preflights(fixture, rel_path))
+    errors.extend(validate_post_mutation_identity_binding(fixture, rel_path))
     errors.extend(validate_lease_lifecycle(fixture, rel_path))
 
     # 7. Declared schema types apply to both replay inputs and normalized

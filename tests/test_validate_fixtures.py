@@ -1705,6 +1705,103 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_binds_stopped_state_identity_to_final_pause_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            stopped = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "stopped-state-verified"
+            )
+            other_identity = {
+                "controllerId": "synthetic-controller-999",
+                "macAddress": "synthetic-mac-999",
+                "model": "S21-synthetic",
+                "serialNumber": "synthetic-serial-999",
+            }
+            stopped["payload"]["observedIdentity"] = other_identity
+            raw_ref = stopped["payload"]["rawObservationRefs"][0]
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == raw_ref
+            )
+            raw_artifact["payload"]["minerStatus"][
+                "observedIdentity"
+            ] = other_identity
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_stopped_identity_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "stopped-state-verified' observed identity does not match"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_slot_lease_resource_to_slot_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            slot_lease = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "final-pause-slot-lease-acquired"
+            )
+            slot_lease["payload"][
+                "leaseResourceId"
+            ] = "synthetic-slot-neighbor"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_slot_resource_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "leaseResourceId must equal slotId" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(
