@@ -3129,6 +3129,7 @@ def validate_control_session_raw_evidence(
         "repeated-pause-readback",
         "no-rise-in-hashrate",
         "no-rise-in-power",
+        "resume-blocked",
         "final-pause",
     }
     success_markers = success_events - {"final-pause"}
@@ -3314,6 +3315,17 @@ def validate_control_session_raw_evidence(
             and post_hashrate <= initial_hashrate
         )
         power_non_zero = post_power is not None and post_power > 0
+        terminal = events.get("resume-blocked") or {}
+        terminal_valid = (
+            terminal.get("classification") == "BLOCKED"
+            and terminal.get("reason")
+            == "resume did not take effect (synthetic)"
+        )
+        if not terminal_valid:
+            errors.append(
+                f"{rel_path}: blocked resume terminal event must match "
+                "the raw-derived resume failure"
+            )
         if (
             initial_hashrate != 0
             or initial_power != 0
@@ -3610,6 +3622,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "processing-poll",
             "bounded-timeout",
             "duplicate-submission-prevented",
+            "unknown-state",
         }
     else:
         return [
@@ -3642,11 +3655,13 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
     accepted = events.get("job-accepted") or {}
     first = responses[0] if responses else {}
     if (
-        accepted.get("accepted") is not True
+        submitted.get("submitted") is not True
+        or accepted.get("accepted") is not True
         or first.get("externalJobId") != accepted.get("externalJobId")
     ):
         errors.append(
-            f"{rel_path}: print raw accepted response does not match normalized job"
+            f"{rel_path}: print submission and raw accepted response do not "
+            "match the normalized job"
         )
     if mode == "completed":
         external_job_id_captured = (
@@ -3801,6 +3816,16 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: timeout print must preserve the persisted "
                 "duplicate-submission guard"
+            )
+        terminal = events.get("unknown-state") or {}
+        if (
+            terminal.get("jobNeverCompleted") is not job_never_completed
+            or terminal.get("neverFalseCompleted") is not job_never_completed
+            or terminal.get("result") != "UNKNOWN"
+        ):
+            errors.append(
+                f"{rel_path}: timeout print unknown-state must match the "
+                "raw accepted-processing-timeout session"
             )
         if (
             normalized.get("jobAccepted") is not job_accepted

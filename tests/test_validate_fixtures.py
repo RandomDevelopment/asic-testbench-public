@@ -6706,6 +6706,126 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_requires_blocked_resume_terminal_event(self):
+        for mutation in ("remove", "contradict"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "control"
+                        / "resume-remains-paused.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if mutation == "remove":
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] != "resume-blocked"
+                        ]
+                        fixture["eventOrder"] = [
+                            event["event"]
+                            for event in fixture["replayInputs"]["events"]
+                        ]
+                    else:
+                        terminal = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "resume-blocked"
+                        )
+                        terminal["classification"] = "PASS"
+                        terminal["reason"] = "unrelated"
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "incomplete blocked resume-control contract" in error
+                            or "blocked resume terminal event" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_requires_timeout_unknown_state_terminal(self):
+        for mutation in ("remove", "contradict"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "printing"
+                        / "accepted-never-completes.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if mutation == "remove":
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] != "unknown-state"
+                        ]
+                        fixture["eventOrder"] = [
+                            event["event"]
+                            for event in fixture["replayInputs"]["events"]
+                        ]
+                    else:
+                        terminal = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "unknown-state"
+                        )
+                        terminal["jobNeverCompleted"] = False
+                        terminal["neverFalseCompleted"] = False
+                        terminal["result"] = "COMPLETED"
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "incomplete print workflow for timeout" in error
+                            or "timeout print unknown-state" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_derives_print_submission_from_raw_acceptance(self):
+        cases = (
+            ("accepted-never-completes.json", "print-job-submitted"),
+            ("completed.json", "print-job-submitted"),
+            (
+                "manual-after-failure.json",
+                "print-job-submitted-automated",
+            ),
+        )
+        for filename, submitted_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "printing" / filename
+                    fixture = json.loads(victim.read_text())
+                    submitted = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == submitted_name
+                    )
+                    submitted["submitted"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "print submission and raw accepted response" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
