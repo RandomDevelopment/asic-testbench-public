@@ -3155,6 +3155,118 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_rejects_verified_suffixed_mutation_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            events = fixture["replayInputs"]["events"]
+            pause_index = next(
+                index for index, event in enumerate(events)
+                if event["event"] == "final-pause"
+            )
+            events.insert(
+                pause_index,
+                {
+                    "event": "firmware-install-verified",
+                    "payload": {
+                        "installed": True,
+                        "source": "synthetic-workflow",
+                        "timestamp": "+12s",
+                    },
+                },
+            )
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_verified_suffixed_mutation_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "unclassified mutation-like event "
+                    "'firmware-install-verified'" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_detects_terminal_fault_contract_by_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            fixture["name"] = "s21/dead-fan-copy"
+            fixture["expectedResult"] = "PASS"
+            fixture["normalizedResults"]["result"] = "PASS"
+            fixture["normalizedResults"]["pass"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_renamed_terminal_fault_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "terminal raw hardware fault must produce FAIL" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_raw_adapter_version_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "synthetic-observation-s21-1"
+            )
+            raw_artifact["payload"]["apiVersion"] = "unknown-v99"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_adapter_version_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "must use adapter version" in error
+                    and "unknown-v99" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"

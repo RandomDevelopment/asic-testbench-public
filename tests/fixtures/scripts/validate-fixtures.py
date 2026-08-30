@@ -380,14 +380,45 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
         payload = event.get("payload") or {}
         references_before = len(referenced_raw)
         collect_raw_refs(payload, f"event '{event.get('event')}' payload")
+        event_name = event.get("event")
+        event_refs = referenced_raw[references_before:]
         if (
-            len(referenced_raw) > references_before
+            event_refs
             and payload.get("parserVersion") != PINNED_PARSER_VERSION
         ):
             errors.append(
-                f"{rel_path}: raw-backed event '{event.get('event')}' must pin "
+                f"{rel_path}: raw-backed event {event_name!r} must pin "
                 f"{PINNED_PARSER_VERSION!r}"
             )
+        if event_refs:
+            allowed_versions = RAW_ADAPTER_VERSIONS_BY_EVENT.get(event_name)
+            if allowed_versions is None:
+                errors.append(
+                    f"{rel_path}: raw-backed event {event_name!r} has no "
+                    "pinned raw adapter contract"
+                )
+                continue
+            for ref in event_refs:
+                artifact_record = raw_by_ref.get(ref)
+                artifact_payload = (
+                    artifact_record.get("payload")
+                    if isinstance(artifact_record, dict)
+                    else None
+                )
+                adapter_version = (
+                    artifact_payload.get(
+                        "apiVersion", artifact_payload.get("format")
+                    )
+                    if isinstance(artifact_payload, dict)
+                    else None
+                )
+                if adapter_version not in allowed_versions:
+                    errors.append(
+                        f"{rel_path}: raw artifact {ref!r} for event "
+                        f"{event_name!r} must use adapter version from "
+                        f"{sorted(allowed_versions)!r}, got "
+                        f"{adapter_version!r}"
+                    )
     for ref in referenced_raw:
         if ref not in raw_by_ref:
             errors.append(f"{rel_path}: raw artifact reference {ref!r} does not resolve")
@@ -432,6 +463,92 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
 
 
 PINNED_PARSER_VERSION = "parser-synthetic-1.0.0"
+RAW_ADAPTER_VERSIONS_BY_EVENT = {
+    "automated-failure-timeout": {"synthetic-print-server-v1"},
+    "board-detection": {"synthetic-vnish-status-v1"},
+    "bounded-timeout": {"synthetic-print-server-v1"},
+    "chain-failure-detected": {"synthetic-vnish-startup-v1"},
+    "chip-count-readback": {"synthetic-vnish-status-v1"},
+    "command-plan-executed": {"synthetic-hashcore-runner-v1"},
+    "completion-polled": {"synthetic-print-server-v1"},
+    "execution-preflight-exact-target": {"synthetic-identity-readback-v1"},
+    "exit-state-recorded": {"synthetic-hashcore-runner-v1"},
+    "fail-report-rendered": {
+        "synthetic-vnish-log-v1",
+        "synthetic-vnish-report-evidence-v1",
+    },
+    "fail-run-frozen": {
+        "synthetic-vnish-log-v1",
+        "synthetic-vnish-report-evidence-v1",
+    },
+    "failure-output": {
+        "synthetic-braiins-toolbox-v1",
+        "synthetic-hashcore-runner-v1",
+    },
+    "final-pause": {
+        "synthetic-control-adapter-v1",
+        "synthetic-vnish-control-v1",
+    },
+    "final-pause-preflight": {"synthetic-identity-readback-v1"},
+    "firmware-readback": {"synthetic-vnish-firmware-v1"},
+    "identity-conflict": {"synthetic-identity-readback-v1"},
+    "identity-match": {"synthetic-identity-readback-v1"},
+    "identity-verified": {"synthetic-identity-readback-v1"},
+    "job-accepted": {"synthetic-print-server-v1"},
+    "loss-of-reachability": {"synthetic-control-adapter-v1"},
+    "mining-evidence": {"synthetic-control-adapter-v1"},
+    "mining-samples": {"synthetic-vnish-status-v1"},
+    "missing-board-identified": {"synthetic-vnish-status-v1"},
+    "new-immutable-report-generated": {"synthetic-report-renderer-v1"},
+    "no-rise-in-hashrate": {"synthetic-control-adapter-v1"},
+    "no-rise-in-power": {"synthetic-control-adapter-v1"},
+    "non-zero-hashrate": {"synthetic-control-adapter-v1"},
+    "non-zero-power": {"synthetic-control-adapter-v1"},
+    "original-linked-superseded": {"synthetic-report-renderer-v1"},
+    "original-report-generated": {"synthetic-report-renderer-v1"},
+    "output-recorded": {"synthetic-braiins-toolbox-v1"},
+    "pass-report-rendered": {"synthetic-vnish-report-evidence-v1"},
+    "pause-acknowledged": {"synthetic-control-adapter-v1"},
+    "pause-command": {"synthetic-control-adapter-v1"},
+    "paused-state-readback": {"synthetic-control-adapter-v1"},
+    "pool-applied": {"synthetic-vnish-pool-config-v1"},
+    "pool-preflight": {"synthetic-identity-readback-v1"},
+    "pool-readback-verified": {"synthetic-vnish-pool-config-v1"},
+    "post-identity-evidence": {"synthetic-identity-readback-v1"},
+    "post-pause-readback": {"synthetic-control-adapter-v1"},
+    "post-reboot-firmware-mismatch": {
+        "synthetic-braiins-firmware-readback-v1",
+    },
+    "pre-identity-evidence": {"synthetic-identity-readback-v1"},
+    "preflight-exact-target": {"synthetic-identity-readback-v1"},
+    "print-job-submitted": {"synthetic-print-server-v1"},
+    "print-job-submitted-automated": {"synthetic-print-server-v1"},
+    "processing": {"synthetic-print-server-v1"},
+    "processing-poll": {"synthetic-print-server-v1"},
+    "rediscovery": {
+        "synthetic-discovery-v1",
+        "synthetic-identity-readback-v1",
+    },
+    "repeated-pause-readback": {"synthetic-control-adapter-v1"},
+    "report-evidence": {"synthetic-vnish-startup-v1"},
+    "resume": {"synthetic-vnish-control-v1"},
+    "resume-acknowledged": {"synthetic-control-adapter-v1"},
+    "resume-command": {"synthetic-control-adapter-v1"},
+    "resume-command-sent": {"synthetic-control-adapter-v1"},
+    "resume-preflight": {"synthetic-identity-readback-v1"},
+    "resume-readback-verified": {"synthetic-vnish-status-v1"},
+    "resume-success": {"synthetic-control-adapter-v1"},
+    "settings-applied": {"synthetic-vnish-settings-v1"},
+    "settings-preflight": {"synthetic-identity-readback-v1"},
+    "settings-readback-verified": {"synthetic-vnish-settings-v1"},
+    "stabilization-samples": {"synthetic-vnish-status-v1"},
+    "stock-firmware-readback": {"synthetic-stock-firmware-v1"},
+    "stopped-state-verified": {"synthetic-miner-status-v1"},
+    "target-firmware-readback": {"synthetic-vnish-firmware-v1"},
+    "tool-executed": {"synthetic-braiins-toolbox-v1"},
+    "vendor-code-1005": {"synthetic-vnish-startup-v1"},
+    "vendor-message": {"synthetic-vnish-startup-v1"},
+}
 
 
 def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
@@ -595,9 +712,11 @@ def validate_vendor_fault_raw_evidence(
             return payload, None
         return payload, raw_by_ref.get(refs[0])
 
-    name = fixture.get("name")
     terminal_fault = False
-    if name == "s21/dead-fan-startup":
+    fan_event = events.get("vendor-message")
+    board_event = events.get("missing-board-identified")
+    chain_event = events.get("chain-failure-detected")
+    if isinstance(fan_event, dict) and "fanCode" in fan_event:
         payload, raw = raw_for("vendor-message")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         fans = status.get("fans") if isinstance(status, dict) else None
@@ -630,7 +749,7 @@ def validate_vendor_fault_raw_evidence(
             errors.append(
                 f"{rel_path}: dead-fan raw observedAt does not match vendor-message"
             )
-    elif name == "s21/dead-hashboard-startup":
+    elif isinstance(board_event, dict) and "missingBoardIndex" in board_event:
         payload, raw = raw_for("missing-board-identified")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         boards = status.get("boards") if isinstance(status, dict) else None
@@ -662,7 +781,7 @@ def validate_vendor_fault_raw_evidence(
                 f"{rel_path}: dead-hashboard raw artifact does not reproduce "
                 "the normalized missing-board fault"
             )
-    elif name == "s21/failed-asic-chain":
+    elif isinstance(chain_event, dict) and "failedChain" in chain_event:
         detected, raw = raw_for("chain-failure-detected")
         coded, _ = raw_for("vendor-code-1005")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
@@ -2284,19 +2403,23 @@ MUTATION_ACTION_TOKENS = {
     "resume",
     "upgrade",
 }
-NON_MUTATION_QUALIFIERS = {
-    "acknowledged",
-    "blocked",
-    "lease",
-    "mismatch",
-    "not",
-    "observed",
-    "preflight",
-    "readback",
-    "verified",
-    "verification",
-}
 KNOWN_NON_MUTATION_ACTION_EVENTS = {
+    "final-pause-blocked",
+    "final-pause-miner-lease-acquired",
+    "final-pause-not-sent",
+    "final-pause-preflight",
+    "final-pause-slot-lease-acquired",
+    "pause-acknowledged",
+    "post-pause-readback",
+    "post-reboot-firmware-mismatch",
+    "reboot-observed",
+    "repeated-pause-readback",
+    "resume-acknowledged",
+    "resume-blocked",
+    "resume-miner-lease-acquired",
+    "resume-preflight",
+    "resume-readback-verified",
+    "resume-slot-lease-acquired",
     "resume-success",
 }
 
@@ -2312,9 +2435,7 @@ def validate_mutation_classification(fixture: dict, rel_path: str) -> list:
         ):
             continue
         tokens = set(name.split("-"))
-        mutation_like = bool(tokens & MUTATION_ACTION_TOKENS)
-        observational = bool(tokens & NON_MUTATION_QUALIFIERS)
-        if mutation_like and not observational:
+        if tokens & MUTATION_ACTION_TOKENS:
             errors.append(
                 f"{rel_path}: unclassified mutation-like event {name!r} "
                 "must use a defined mutation operation"
