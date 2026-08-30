@@ -55,5 +55,5 @@ self-referential `sourceHash` field, verified by the validator.
 python3 tests/scripts/validate-fixtures.py
 
 # Run the fixture regression tests (offline)
-python3 -m unittest tests.test_validate_fixtures -v
+python3 -m unittest discover -s tests -v
 ```

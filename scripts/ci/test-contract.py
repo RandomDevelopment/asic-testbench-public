@@ -73,6 +73,10 @@ readme = (ROOT / "README.md").read_text()
 assert "git revert <merge-commit-for-this-pr>" in readme
 assert "git rm .dockerignore" not in readme
 
+report = (ROOT / "REPORT.md").read_text()
+assert "python3 -m unittest discover -s tests -v" in report
+assert "tests.test_validate_fixtures" not in report
+
 runner = (ROOT / "scripts/ci/run.sh").read_text()
 assert "python3" not in runner, "run.sh must not require a host project runtime"
 
