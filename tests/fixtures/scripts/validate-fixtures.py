@@ -41,11 +41,16 @@ def canonical_json_hash(value) -> str:
 
 
 def discover_fixture_files() -> list:
-    """Recursively find every fixture file under the category directories,
-    excluding the top-level manifest."""
-    metadata_files = {"manifest.json", "schema.json"}
-    files = sorted(p for p in FIXTURES_DIR.rglob("*.json") if p.name not in metadata_files)
-    return files
+    """Recursively find every category fixture, excluding only root metadata."""
+    metadata_files = {
+        MANIFEST_PATH.resolve(),
+        SCHEMA_PATH.resolve(),
+    }
+    return sorted(
+        path
+        for path in FIXTURES_DIR.rglob("*.json")
+        if path.resolve() not in metadata_files
+    )
 
 
 def reject_nonstandard_json_constant(value: str):
@@ -160,8 +165,10 @@ HOSTNAME_LITERAL_RE = re.compile(
     r"(?![A-Z0-9-])"
 )
 CREDENTIAL_ASSIGNMENT_RE = re.compile(
-    r"(?i)(?:password|passwd|token|api[_-]?key|secret|authorization|bearer)"
-    r"\s*[:=]\s*[^\s,;]+"
+    r"(?i)(?:^|[\s{\[(,;])[\"']?"
+    r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|worker|"
+    r"token|api[_-]?key|secret|credential|authorization|bearer)"
+    r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
 )
 EMAIL_LITERAL_RE = re.compile(
     r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@"
@@ -327,8 +334,14 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             )
         ):
             report(value_path, "MAC address")
-        if CREDENTIAL_ASSIGNMENT_RE.search(value):
-            report(value_path, "credential")
+        for assignment in CREDENTIAL_ASSIGNMENT_RE.finditer(value):
+            assigned_value = assignment.group("value").strip("\"'")
+            pass_score = (
+                assignment.group("key").lower() == "pass"
+                and re.fullmatch(r"\d+/\d+", assigned_value)
+            )
+            if not pass_score and not safe_placeholder(assigned_value):
+                report(value_path, "credential")
         email = EMAIL_LITERAL_RE.search(value)
         if email and not email.group(0).lower().endswith(".invalid"):
             report(value_path, "customer email address")

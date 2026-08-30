@@ -29,14 +29,14 @@
    python3 tests/scripts/validate-fixtures.py
    ```
    This checks:
-   - All fixture JSON files parse as valid JSON.
+   - All category fixture JSON files—including nested files named `manifest.json` or `schema.json`—parse as valid JSON; only the two root metadata paths are excluded.
    - Duplicate object members, `NaN`, `Infinity`, `-Infinity`, integers outside JavaScript's exact safe range, numeric overflow to non-finite values, and decimal tokens that cannot survive exact canonicalization are rejected so every decoder sees one deterministic value.
    - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
    - Every lease record has complete ownership/expiry/heartbeat/recovery metadata, each miner lease resource identifies the matching preflight target, each slot lease resource equals its declared slot ID, each referenced acquisition precedes its mutation in replay order, and every mutation executes inside the matching live miner/slot lease window with heartbeat age no greater than heartbeatIntervalSeconds.
-   - `redactionChecklist` covers all required categories, and a recursive content scan (exempting only `$.provenance.captureHash`, never same-named nested vendor fields) independently rejects sensitive literals in JSON member names, URL userinfo or credential parameters, credential assignments/fields with only explicit marker values/prefixes treated as placeholders, non-placeholder workers and device identifiers (including short vendor aliases such as `pw`, `pass`, `account`, `user`, `worker`, `serial`, and `mac`, plus delimiter-free values under `mac_key`), real email addresses, MAC literals, standalone non-documentation IPv4/IPv6 literals, operational hosts including bare hostname-like values in compound host/endpoint fields while treating only final known-extension basenames in raw artifact-reference paths as filenames, and non-placeholder URLs.
+   - `redactionChecklist` covers all required categories, and a recursive content scan (exempting only `$.provenance.captureHash`, never same-named nested vendor fields) independently rejects sensitive literals in JSON member names, URL userinfo or credential parameters, credential assignments/fields (including short `pw`, `pass`, and `account` assignments embedded in logs) with only explicit marker values/prefixes treated as placeholders, non-placeholder workers and device identifiers (including short vendor aliases such as `pw`, `pass`, `account`, `user`, `worker`, `serial`, and `mac`, plus delimiter-free values under `mac_key`), real email addresses, MAC literals, standalone non-documentation IPv4/IPv6 literals, operational hosts including bare hostname-like values in compound host/endpoint fields while treating only final known-extension basenames in raw artifact-reference paths as filenames, and non-placeholder URLs.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
    - Raw artifact hashes are canonical, every raw reference resolves, every referenced artifact's `apiVersion` matches the normalized event's pinned adapter contract, and unreferenced artifacts are rejected.
@@ -67,7 +67,7 @@
 
 4. **Validate event order and data types** — Confirm `eventOrder` and `dataTypes` match the expected fixture class behavior.
 
-5. **Run the full validation suite** — Both `python3 tests/scripts/validate-fixtures.py` and `python3 -m unittest discover -s tests -v` must pass. The repository-contract CI image copies `tests/` and runs both commands on every repository task.
+5. **Run the full validation suite** — Both `python3 tests/scripts/validate-fixtures.py` and `python3 -m unittest discover -s tests -v` must pass; `tests/test_fixture_corpus.py` is the single authoritative discovered test module. The repository-contract CI image copies `tests/` and runs both commands on every repository task.
 
 ## Manifest Schema
 

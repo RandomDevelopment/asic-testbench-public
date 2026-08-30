@@ -8510,6 +8510,54 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_scans_short_credentials_in_log_strings(self):
+        module = load_validator()
+        for alias in ("pw", "pass", "account"):
+            with self.subTest(alias=alias):
+                errors = module.validate_redacted_content(
+                    {"log": f"{alias}=real-device-password"},
+                    "vendor-log",
+                )
+                self.assertTrue(
+                    any("credential" in error for error in errors),
+                    errors,
+                )
+        self.assertEqual(
+            module.validate_redacted_content(
+                {"log": "pw=synthetic-password"},
+                "placeholder-log",
+            ),
+            [],
+        )
+
+    def test_validator_excludes_only_root_metadata_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "manifest.json"
+            victim.write_text(
+                json.dumps(
+                    {
+                        "password": "real-device-password",
+                        "host": "prod-mining.example.com",
+                    },
+                    indent=2,
+                )
+            )
+            errors, checked = module.validate_corpus()
+            self.assertEqual(checked, 20)
+            self.assertTrue(
+                any(
+                    "control/manifest.json" in error
+                    and (
+                        "credential" in error
+                        or "operational hostname" in error
+                    )
+                    for error in errors
+                ),
+                errors,
+            )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
