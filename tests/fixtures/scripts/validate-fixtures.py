@@ -1044,6 +1044,37 @@ def validate_healthy_evaluation_result(
     if not all(isinstance(sample, dict) for sample in samples):
         return [f"{rel_path}: healthy evaluation samples must be objects"]
 
+    errors = []
+    timed_start = events.get("timed-test-started") or {}
+    start_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+        timed_start.get("timestamp") or ""
+    )
+    duration_minutes = timed_start.get("testDurationMinutes")
+    sample_seconds = []
+    for sample in samples:
+        match = RELATIVE_TIMESTAMP_RE.fullmatch(sample.get("t") or "")
+        if match:
+            sample_seconds.append(int(match.group(1)))
+    cadence_valid = (
+        start_match is not None
+        and isinstance(duration_minutes, int)
+        and not isinstance(duration_minutes, bool)
+        and duration_minutes > 0
+        and len(samples) == duration_minutes
+        and sample_seconds
+        == [
+            int(start_match.group(1)) + 60 * minute
+            for minute in range(1, duration_minutes + 1)
+        ]
+        and sample_event.get("timestamp")
+        == f"+{sample_seconds[-1]}s"
+    )
+    if not cadence_valid:
+        errors.append(
+            f"{rel_path}: healthy mining samples must cover every minute "
+            "of testDurationMinutes at 60-second cadence"
+        )
+
     def measurement(value, suffix):
         if not isinstance(value, str) or not value.endswith(suffix):
             raise ValueError
@@ -1158,7 +1189,11 @@ def validate_healthy_evaluation_result(
     minutes_power = sum(power_ok)
     minutes_temperature = sum(temperature_ok)
     minutes_all = sum(all_rules_ok)
+    continuous_healthy_minutes = (
+        longest_healthy_run if cadence_valid else 0
+    )
     derived_pass = all((
+        cadence_valid,
         average_hashrate >= rules["minimumAverageHashrateThs"],
         hashrate_variability
         <= rules["maximumHashrateVariabilityPercent"],
@@ -1172,7 +1207,7 @@ def validate_healthy_evaluation_result(
     derived_fields = {
         "averageHashrate": f"{average_hashrate:.1f} TH/s",
         "averagePower": f"{average_power:.1f} W",
-        "continuousHealthyMinutes": longest_healthy_run,
+        "continuousHealthyMinutes": continuous_healthy_minutes,
         "evaluationPassed": derived_pass,
         "finalHashrate": f"{hashrates[-1]:.0f} TH/s",
         "finalPower": f"{powers[-1]:.0f} W",
@@ -1192,7 +1227,6 @@ def validate_healthy_evaluation_result(
         "powerVariabilityPercent": power_variability,
         "temperatureRangeC": max(temperatures) - min(temperatures),
     }
-    errors = []
     for field, expected in derived_fields.items():
         if evaluation.get(field) != expected:
             errors.append(
@@ -2582,6 +2616,26 @@ def validate_successful_firmware_tool_evidence(
                     f"{rel_path}: hashcore raw observedAt does not match "
                     "the recorded result timestamp"
                 )
+            if (
+                command_result.get("exitCode") != 0
+                or command_result.get("allStepsRecorded") is not True
+                or not isinstance(command_result.get("planSteps"), int)
+                or isinstance(command_result.get("planSteps"), bool)
+                or command_result.get("planSteps") <= 0
+                or not str(command_result.get("state", "")).startswith(
+                    "completed"
+                )
+                or execution.get("commandExitCode") != 0
+                or execution.get("allStepsRecorded") is not True
+                or execution.get("passed") is not True
+                or execution.get("planSteps") != command_result.get("planSteps")
+                or result.get("commandExitCode") != 0
+                or not str(result.get("state", "")).startswith("completed")
+            ):
+                errors.append(
+                    f"{rel_path}: successful HashCore evidence must record "
+                    "a zero-exit completed execution with all steps"
+                )
     else:
         tool_result = raw.get("toolResult")
         if not isinstance(tool_result, dict):
@@ -2601,6 +2655,18 @@ def validate_successful_firmware_tool_evidence(
                 errors.append(
                     f"{rel_path}: Braiins raw observedAt does not match "
                     "the recorded result timestamp"
+                )
+            if (
+                tool_result.get("exitCode") != 0
+                or execution.get("exitCode") != 0
+                or execution.get("passed") is not True
+                or not isinstance(tool_result.get("outputRecord"), dict)
+                or not tool_result.get("outputRecord")
+                or result.get("outputRecord") != tool_result.get("outputRecord")
+            ):
+                errors.append(
+                    f"{rel_path}: successful Braiins evidence must record "
+                    "a zero-exit passing execution with saved output"
                 )
     return errors
 

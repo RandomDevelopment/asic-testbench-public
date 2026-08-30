@@ -3625,6 +3625,105 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_requires_minute_cadence_for_healthy_duration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            samples_event = next(
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "mining-samples"
+            )
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_bunched_healthy_samples_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            for index, sample in enumerate(samples_event["payload"]["samples"]):
+                timestamp = f"+{2077 + index}s"
+                sample["t"] = timestamp
+                artifact = raw_by_ref[sample["rawObservationRefs"][0]]
+                artifact["payload"]["observedAt"] = timestamp
+                artifact["sha256"] = module.canonical_json_hash(
+                    artifact["payload"]
+                )
+
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "healthy mining samples must cover every minute" in error
+                    and "60-second cadence" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_successful_hashcore_tool_outcome(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "firmware" / "stock-to-vnish-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            execution = events["command-plan-executed"]
+            execution["commandExitCode"] = 1
+            execution["allStepsRecorded"] = False
+            execution["planSteps"] = 0
+            execution["passed"] = False
+            result = events["exit-state-recorded"]
+            result["commandExitCode"] = 1
+            result["state"] = "failed"
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-hashcore-success-output-001"
+            )
+            raw_result = raw_artifact["payload"]["commandResult"]
+            raw_result["exitCode"] = 1
+            raw_result["allStepsRecorded"] = False
+            raw_result["planSteps"] = 0
+            raw_result["state"] = "failed"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_failed_success_tool_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "successful HashCore evidence must record a zero-exit "
+                    "completed execution with all steps" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
