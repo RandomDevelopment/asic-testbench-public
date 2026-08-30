@@ -83,9 +83,15 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "cc8e8c75e62903a9a936e24fecca158013ae58e6c0acdefd6a88ea5565d3b59f",
+      "sourceHash": "af8a28bd972cb1e31f102e9942ab02c024fe2946c38ed4af6c5b10914718b148",
       "redacted": false,
       "expectedResult": "FAIL"
+    },
+    {
+      "name": "s21/dead-chip-tolerated",
+      "sourceHash": "062d47fd6e88a44d37f7a5468938c8c611c35c8f1c8906479b1d6df463543387",
+      "redacted": false,
+      "expectedResult": "PASS"
     },
     {
       "name": "s21/dead-fan-startup",

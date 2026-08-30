@@ -1,0 +1,344 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "firmwareFamily": "S21",
+  "name": "s21/dead-chip-tolerated",
+  "sourceHash": "062d47fd6e88a44d37f7a5468938c8c611c35c8f1c8906479b1d6df463543387",
+  "redacted": false,
+  "expectedResult": "PASS",
+  "eventOrder": [
+    "discovery",
+    "identity-verified",
+    "startup-telemetry",
+    "chip-count-readback",
+    "chip-mismatch-identified",
+    "one-chain-below-expected",
+    "marginal-chip-indicator",
+    "profile-dependent-threshold",
+    "tolerance-accepted",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "dataTypes": {
+    "actualChipCount": "integer",
+    "address": "string",
+    "attempted": "boolean",
+    "affectedChain": "integer",
+    "boardCount": "integer",
+    "chipCount": "integer",
+    "chipStatus": "string",
+    "expectedChipCount": "integer",
+    "failureReason": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "immediateReportIssued": "boolean",
+    "indicator": "string",
+    "isPaused": "boolean",
+    "matchConfirmed": "boolean",
+    "pass": "boolean",
+    "perChainChips": "array",
+    "policyOutcome": "string",
+    "power": "string",
+    "profileVersion": "string",
+    "reachable": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "temperature": "integer",
+    "thresholdIsProfileData": "boolean",
+    "timestamp": "string",
+    "vendorMessage": "string",
+    "verified": "boolean",
+    "allowedMissingChipsPerChain": "integer",
+    "minimumPassingChipsPerChain": "integer",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "rawObservationRefs": "array"
+  },
+  "missingVersusFalse": true,
+  "relativeTiming": "startup chip count validation with profile tolerance",
+  "vendorCodes": [
+    "107",
+    "1005"
+  ],
+  "normalizedResults": {
+    "pass": true,
+    "result": "PASS",
+    "actualChipCount": 107,
+    "expectedChipCount": 108,
+    "boardCount": 3,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false,
+    "allowedMissingChipsPerChain": 1,
+    "minimumPassingChipsPerChain": 107,
+    "profileVersion": "profile-synthetic-tolerates-one-missing-chip"
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "captureHash": ""
+  },
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses"
+  ],
+  "replayInputs": {
+    "events": [
+      {
+        "event": "discovery",
+        "payload": {
+          "address": "192.0.2.40",
+          "reachable": true,
+          "source": "synthetic-discovery",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "identity-verified",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "identity": "synthetic-miner-010",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "source": "synthetic-identity-readback",
+          "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "startup-telemetry",
+        "payload": {
+          "chipStatus": "",
+          "hashrate": "0 TH/s",
+          "power": "2100 W",
+          "source": "synthetic-telemetry",
+          "temperature": 48,
+          "timestamp": "+5s",
+          "vendorMessage": ""
+        }
+      },
+      {
+        "event": "chip-count-readback",
+        "payload": {
+          "perChainChips": [
+            108,
+            107,
+            108
+          ],
+          "source": "synthetic-api",
+          "timestamp": "+8s",
+          "rawObservationRefs": [
+            "raw-s21-chip-count-001"
+          ]
+        }
+      },
+      {
+        "event": "chip-mismatch-identified",
+        "payload": {
+          "actualChipCount": 323,
+          "boardCount": 3,
+          "chipCount": 323,
+          "chipStatus": "one chain below expected (synthetic)",
+          "expectedChipCount": 324,
+          "source": "synthetic-parser",
+          "timestamp": "+9s",
+          "vendorMessage": "chain 1 chip count 107 of 108 (synthetic message shape)"
+        }
+      },
+      {
+        "event": "one-chain-below-expected",
+        "payload": {
+          "actualChipCount": 107,
+          "affectedChain": 1,
+          "expectedChipCount": 108,
+          "source": "synthetic-parser",
+          "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "marginal-chip-indicator",
+        "payload": {
+          "chipStatus": "marginal",
+          "indicator": "within-profile-tolerance (synthetic)",
+          "source": "synthetic-parser",
+          "thresholdIsProfileData": true,
+          "timestamp": "+11s",
+          "vendorMessage": "marginal chip indicator (synthetic message shape)"
+        }
+      },
+      {
+        "event": "profile-dependent-threshold",
+        "payload": {
+          "failureReason": "chip count below threshold (synthetic)",
+          "pass": false,
+          "policyOutcome": "FAIL under this profile (data-driven)",
+          "profileVersion": "profile-synthetic-1",
+          "source": "synthetic-workflow",
+          "timestamp": "+12s",
+          "actualChipCount": 107,
+          "allowedMissingChipsPerChain": 0,
+          "expectedChipCount": 108,
+          "minimumPassingChipsPerChain": 108
+        }
+      },
+      {
+        "event": "tolerance-accepted",
+        "payload": {
+          "pass": true,
+          "policyOutcome": "PASS: one missing chip is within profile tolerance",
+          "profileVersion": "profile-synthetic-tolerates-one-missing-chip",
+          "source": "synthetic-workflow",
+          "timestamp": "+13s"
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "identity": "synthetic-miner-010",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-010",
+          "exclusive": true,
+          "identity": "synthetic-miner-010",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-010",
+          "exclusive": true,
+          "identity": "synthetic-miner-010",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "slotId": "synthetic-slot-010",
+          "slotLeaseId": "synthetic-final-slot-lease-010",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-final-slot-lease-010",
+          "source": "synthetic-api",
+          "timestamp": "+15s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+16s",
+          "verified": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          }
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-s21-chip-count-001",
+        "sha256": "8aaab66875debec28010f16900681eba6b9b355d70909afd957700402f6157c7",
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "minerStatus": {
+            "chains": [
+              {
+                "chainId": 0,
+                "chipCount": 108
+              },
+              {
+                "chainId": 1,
+                "chipCount": 107
+              },
+              {
+                "chainId": 2,
+                "chipCount": 108
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

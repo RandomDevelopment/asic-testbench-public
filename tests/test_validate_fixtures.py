@@ -33,7 +33,7 @@ class TestFixtureDiscovery(unittest.TestCase):
         validator = load_validator()
         files = validator.discover_fixture_files()
         names = [p.name for p in files]
-        self.assertEqual(len(files), 18, f"expected 18 fixtures, got {len(files)}: {names}")
+        self.assertEqual(len(files), 19, f"expected 19 fixtures, got {len(files)}: {names}")
         self.assertNotIn("manifest.json", names)
         self.assertNotIn("schema.json", names)
         # Every fixture lives in a category subdirectory, not the fixtures root.
@@ -697,6 +697,69 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertEqual(
             fixture["normalizedResults"]["minimumPassingChipsPerChain"],
             threshold["minimumPassingChipsPerChain"],
+        )
+
+    def test_tolerant_profile_accepts_the_same_missing_chip_observation(self):
+        validator = load_validator()
+        strict = json.loads((FIXTURES_DIR / "s21" / "dead-chip.json").read_text())
+        tolerant = json.loads(
+            (FIXTURES_DIR / "s21" / "dead-chip-tolerated.json").read_text()
+        )
+        strict_events = {
+            event["event"]: event for event in strict["replayInputs"]["events"]
+        }
+        tolerant_events = {
+            event["event"]: event for event in tolerant["replayInputs"]["events"]
+        }
+        self.assertEqual(
+            strict_events["chip-count-readback"]["payload"]["perChainChips"],
+            tolerant_events["chip-count-readback"]["payload"]["perChainChips"],
+        )
+        self.assertEqual(
+            strict["replayInputs"]["rawArtifacts"][0]["payload"],
+            tolerant["replayInputs"]["rawArtifacts"][0]["payload"],
+        )
+        for fixture, events in (
+            (strict, strict_events),
+            (tolerant, tolerant_events),
+        ):
+            threshold = events["profile-dependent-threshold"]["payload"]
+            derived_minimum = (
+                threshold["expectedChipCount"]
+                - threshold["allowedMissingChipsPerChain"]
+            )
+            derived_pass = threshold["actualChipCount"] >= derived_minimum
+            self.assertEqual(
+                threshold["minimumPassingChipsPerChain"], derived_minimum
+            )
+            self.assertEqual(threshold["pass"], derived_pass)
+            self.assertEqual(fixture["normalizedResults"]["pass"], derived_pass)
+            artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+            )
+        self.assertEqual(strict["expectedResult"], "FAIL")
+        self.assertEqual(tolerant["expectedResult"], "PASS")
+        self.assertEqual(
+            strict_events["profile-dependent-threshold"]["payload"][
+                "actualChipCount"
+            ],
+            tolerant_events["profile-dependent-threshold"]["payload"][
+                "actualChipCount"
+            ],
+        )
+        self.assertEqual(
+            strict_events["profile-dependent-threshold"]["payload"][
+                "allowedMissingChipsPerChain"
+            ],
+            0,
+        )
+        self.assertEqual(
+            tolerant_events["profile-dependent-threshold"]["payload"][
+                "allowedMissingChipsPerChain"
+            ],
+            1,
         )
 
     def test_successful_resume_acknowledgement_can_still_be_blocked(self):
@@ -1593,7 +1656,7 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             victim.write_text("[]\n")
             module = self._tmp_validator(tmp_fixtures)
             errors, checked = module.validate_corpus()
-            self.assertEqual(checked, 18)
+            self.assertEqual(checked, 19)
             self.assertTrue(
                 any("fixture root must be a JSON object" in error for error in errors),
                 errors,
@@ -1838,7 +1901,7 @@ class TestValidatorBehavior(unittest.TestCase):
         validator = load_validator()
         errors, checked = validator.validate_corpus()
         self.assertEqual(errors, [])
-        self.assertGreaterEqual(checked, 18)
+        self.assertGreaterEqual(checked, 19)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
@@ -1886,7 +1949,7 @@ class TestEntryPoints(unittest.TestCase):
             guide.count("python3 tests/scripts/validate-fixtures.py"),
             2,
         )
-        self.assertIn("| 2 | 2026-08-30 | Codex | All 18 synthetic fixtures | Yes |", guide)
+        self.assertIn("| 2 | 2026-08-30 | Codex | All 19 synthetic fixtures | Yes |", guide)
 
 
 if __name__ == "__main__":

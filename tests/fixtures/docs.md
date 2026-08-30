@@ -77,7 +77,7 @@ Each fixture file validates against `$defs.fixture`; the manifest validates agai
 
 | Review # | Date | Reviewer | Fixtures Verified | Pass? | Notes |
 |----------|------|----------|-------------------|-------|-------|
-| 1 | 2026-08-26 | Nickfost | All 18 synthetic fixtures | Yes | Author confirmed all fixture data is synthetic and contains no hardware observations. |
-| 2 | 2026-08-30 | Codex | All 18 synthetic fixtures | Yes | Independent scan found no credentials, tokens, MACs, private URLs, customer data, or operational addresses; IPv4 values are TEST-NET-1 documentation addresses. |
+| 1 | 2026-08-26 | Nickfost | All 19 synthetic fixtures | Yes | Author confirmed all fixture data is synthetic and contains no hardware observations. |
+| 2 | 2026-08-30 | Codex | All 19 synthetic fixtures | Yes | Independent scan found no credentials, tokens, MACs, private URLs, customer data, or operational addresses; IPv4 values are TEST-NET-1 documentation addresses. |
 
 *Both reviews must pass before the PR is considered ready for merge.*
