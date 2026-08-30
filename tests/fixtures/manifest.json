@@ -65,7 +65,7 @@
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "6895e2348a2c8a4df33703ca292343d7e5a7b6ad86779f8e443379e1ddf3060c",
+      "sourceHash": "082b8284f02d5de7a52091c402cef0e792a868fd8fd611e5a17b681341f0f5be",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "VNish",
@@ -96,7 +96,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "c5fdd00accd49956eb31eb979ae57bcfc9e06720c0975913ebf01cef85fb8434",
+      "sourceHash": "ccb22833e30d13c6b2923f378e57477492afc50dbd119925ed68e124f3ef4b0f",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "Braiins",
@@ -128,7 +128,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "b31cb11d313428d4e6fe57ec63f3e5efec8daf3d1d0d440f436b52c0178f1974",
+      "sourceHash": "109c6af2cc1a61cf6f1fc835fdeb5b697d303af50e3bc085431a068f9a5084cd",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "stock",
@@ -162,7 +162,7 @@
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "6f41a9c167521fd5922adfd6ee9eada4fa9603ef8cd96c77226c3ee372ea29de",
+      "sourceHash": "6a63de4e08208c3bcdca8708fd11ebf1ea35e4a71f1bf70e626ada7d7ded0644",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED",
       "firmwareFamily": "UNKNOWN",
@@ -194,7 +194,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "da7e9784ad628080d68e8fa71624d3def63bb435e4223c6cbfdc4db4679d915d",
+      "sourceHash": "f6d060e25d68d5bb310d26469c37bbc81e1abf4a4e4e2877a7df77582567e6df",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "UNKNOWN",
@@ -436,7 +436,7 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "4e5c7d4b2f5d75560e2e9bcbd8ee30094fc3b491045becbf32b7de51d428e3ec",
+      "sourceHash": "64b37836f5d66b90cde6260cf4e74ebfbdf8865311e1ff48d8a43d88d75ace20",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -472,7 +472,7 @@
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "6489284a161c086ae042d2533a2caced3d7ea38f2cd97e887c97f574a597b1db",
+      "sourceHash": "8d8f7ae587982af674d226297ad23ee290de7d5f94de8cd6cac85da7c920f0d0",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -539,7 +539,7 @@
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "51493d1de1852e5c18c410dcbe0a1693797ac3edf3961ac6c1a596268a5774fa",
+      "sourceHash": "db5a8ff30a9cf5a79d32ba7bfc12012408f08049e0a42b26efff9d7559950ab5",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -605,7 +605,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "97eccde7d6010f2b362df7993ac73090934b729fd9a4d7cf35bdf40376ade150",
+      "sourceHash": "7b962618721c91ea91b7d4ba60564dfeaacc0f923e0bc000a61f64d3dc3b3c01",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",

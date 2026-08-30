@@ -870,6 +870,33 @@ def validate_failed_firmware_tool_evidence(
     return errors
 
 
+def validate_vendor_code_evidence(fixture: dict, rel_path: str) -> list:
+    """Every advertised vendor code must occur in preserved raw evidence."""
+    observed = set()
+
+    def collect(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                collect(child)
+        elif isinstance(value, list):
+            for child in value:
+                collect(child)
+        elif (
+            isinstance(value, (str, int, float))
+            and not isinstance(value, bool)
+        ):
+            observed.add(str(value))
+
+    for artifact in fixture.get("replayInputs", {}).get("rawArtifacts") or []:
+        if isinstance(artifact, dict):
+            collect(artifact.get("payload"))
+    return [
+        f"{rel_path}: vendorCodes entry {code!r} has no matching raw evidence"
+        for code in fixture.get("vendorCodes") or []
+        if str(code) not in observed
+    ]
+
+
 def validate_firmware_readback_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -2319,6 +2346,7 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
     events = fixture.get("replayInputs", {}).get("events") or []
     miner_leases = {}
     slot_leases = {}
+    exclusive_leases = []
 
     for event_index, event in enumerate(events):
         name = event.get("event") or ""
@@ -2400,6 +2428,23 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
                     f"{rel_path}: event '{name}' heartbeat is older than "
                     "heartbeatIntervalSeconds at acquisition"
                 )
+        if (
+            payload.get("exclusive") is True
+            and acquired
+            and expiry
+            and isinstance(payload.get("leaseResourceId"), str)
+            and payload.get("leaseResourceId")
+        ):
+            exclusive_leases.append(
+                {
+                    "event": name,
+                    "kind": kind,
+                    "resource": payload["leaseResourceId"],
+                    "owner": payload.get("leaseOwner"),
+                    "start": int(acquired.group(1)),
+                    "end": int(expiry.group(1)),
+                }
+            )
         record = {"index": event_index, "payload": payload}
         if kind == "miner":
             lease_id = payload.get("minerLeaseId")
@@ -2409,6 +2454,23 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
             lease_id = payload.get("slotLeaseId")
             if lease_id:
                 slot_leases[lease_id] = record
+
+    for index, earlier in enumerate(exclusive_leases):
+        for later in exclusive_leases[index + 1:]:
+            same_resource = (
+                earlier["kind"] == later["kind"]
+                and earlier["resource"] == later["resource"]
+            )
+            overlaps = (
+                earlier["start"] < later["end"]
+                and later["start"] < earlier["end"]
+            )
+            if same_resource and overlaps:
+                errors.append(
+                    f"{rel_path}: exclusive lease '{later['event']}' overlaps "
+                    f"active lease '{earlier['event']}' for the same "
+                    f"{earlier['kind']} resource"
+                )
 
     required_binding_fields = (
         "leaseOwner",
@@ -2657,6 +2719,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_healthy_sample_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_failed_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_vendor_code_evidence(fixture, rel_path))
     errors.extend(validate_firmware_readback_raw_evidence(fixture, rel_path))
     errors.extend(validate_healthy_setup_raw_evidence(fixture, rel_path))
     errors.extend(validate_report_source_raw_evidence(fixture, rel_path))

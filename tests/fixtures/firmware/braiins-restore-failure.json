@@ -211,7 +211,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/braiins-restore-failure:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+5s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -233,7 +233,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/braiins-restore-failure:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+5s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -691,6 +691,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "c5fdd00accd49956eb31eb979ae57bcfc9e06720c0975913ebf01cef85fb8434",
+  "sourceHash": "ccb22833e30d13c6b2923f378e57477492afc50dbd119925ed68e124f3ef4b0f",
   "vendorCodes": []
 }

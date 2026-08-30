@@ -191,7 +191,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/post-reboot-identity-mismatch:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+5s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -213,7 +213,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/post-reboot-identity-mismatch:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+5s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -581,6 +581,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "6f41a9c167521fd5922adfd6ee9eada4fa9603ef8cd96c77226c3ee372ea29de",
+  "sourceHash": "6a63de4e08208c3bcdca8708fd11ebf1ea35e4a71f1bf70e626ada7d7ded0644",
   "vendorCodes": []
 }

@@ -227,7 +227,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+60s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -249,7 +249,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+60s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -760,6 +760,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "da7e9784ad628080d68e8fa71624d3def63bb435e4223c6cbfdc4db4679d915d",
+  "sourceHash": "f6d060e25d68d5bb310d26469c37bbc81e1abf4a4e4e2877a7df77582567e6df",
   "vendorCodes": []
 }

@@ -227,7 +227,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/braiins-to-stock-success:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+10s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -249,7 +249,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:firmware/braiins-to-stock-success:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+10s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -816,6 +816,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "b31cb11d313428d4e6fe57ec63f3e5efec8daf3d1d0d440f436b52c0178f1974",
+  "sourceHash": "109c6af2cc1a61cf6f1fc835fdeb5b697d303af50e3bc085431a068f9a5084cd",
   "vendorCodes": []
 }

@@ -189,7 +189,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+44s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -211,7 +211,7 @@
           "source": "synthetic-lease-registry",
           "timestamp": "+2s",
           "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:primary",
-          "expiresAt": "+62s",
+          "expiresAt": "+44s",
           "heartbeatAt": "+2s",
           "heartbeatIntervalSeconds": 30,
           "leaseState": "active",
@@ -272,8 +272,8 @@
           "leaseHeartbeatAt": "+2s",
           "leaseLivenessVerified": true,
           "leaseState": "active",
-          "minerLeaseExpiresAt": "+62s",
-          "slotLeaseExpiresAt": "+62s",
+          "minerLeaseExpiresAt": "+44s",
+          "slotLeaseExpiresAt": "+44s",
           "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
@@ -702,6 +702,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "6895e2348a2c8a4df33703ca292343d7e5a7b6ad86779f8e443379e1ddf3060c",
+  "sourceHash": "082b8284f02d5de7a52091c402cef0e792a868fd8fd611e5a17b681341f0f5be",
   "vendorCodes": []
 }

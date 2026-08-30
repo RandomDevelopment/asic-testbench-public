@@ -439,8 +439,8 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "51493d1de1852e5c18c410dcbe0a1693797ac3edf3961ac6c1a596268a5774fa",
+  "sourceHash": "db5a8ff30a9cf5a79d32ba7bfc12012408f08049e0a42b26efff9d7559950ab5",
   "vendorCodes": [
-    "1005"
+    "BOARD_MISSING"
   ]
 }
