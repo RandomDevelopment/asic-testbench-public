@@ -353,11 +353,11 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
     data_types = fixture.get("dataTypes") or {}
     for event in events:
         payload = event.get("payload") or {}
-        def validate_declared_values(value, value_path):
+        def validate_declared_values(value, value_path, payload_root=False):
             if isinstance(value, dict):
                 for key, child in value.items():
                     child_path = f"{value_path}.{key}"
-                    if key in ("source", "timestamp"):
+                    if payload_root and key in ("source", "timestamp"):
                         continue
                     declared = data_types.get(key)
                     if declared is None:
@@ -374,7 +374,9 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
                 for index, child in enumerate(value):
                     validate_declared_values(child, f"{value_path}[{index}]")
 
-        validate_declared_values(payload, f"event '{event.get('event')}' payload")
+        validate_declared_values(
+            payload, f"event '{event.get('event')}' payload", payload_root=True
+        )
     return errors
 
 

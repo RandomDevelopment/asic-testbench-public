@@ -427,6 +427,56 @@ class TestExpectedResultOracles(unittest.TestCase):
             ):
                 self.assertLess(order.index(prerequisite), order.index(mutation_name), fixture_name)
 
+    def test_control_post_operation_evidence_is_target_and_lease_bound(self):
+        cases = {
+            "already-paused.json": (
+                "resume-command",
+                ("resume-success", "mining-evidence"),
+            ),
+            "resume-remains-paused.json": (
+                "resume-command-sent",
+                (
+                    "resume-acknowledged",
+                    "repeated-pause-readback",
+                    "no-rise-in-hashrate",
+                    "no-rise-in-power",
+                ),
+            ),
+            "pause-verification-failure.json": (
+                "pause-command",
+                (
+                    "pause-acknowledged",
+                    "post-pause-readback",
+                    "non-zero-hashrate",
+                    "non-zero-power",
+                ),
+            ),
+        }
+        for fixture_name, (mutation_name, evidence_names) in cases.items():
+            fixture = json.loads((FIXTURES_DIR / "control" / fixture_name).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            mutation = events[mutation_name]["payload"]
+            for evidence_name in evidence_names:
+                evidence = events[evidence_name]["payload"]
+                self.assertEqual(
+                    evidence["expectedIdentityManifest"],
+                    mutation["expectedIdentityManifest"],
+                    f"{fixture_name}:{evidence_name}",
+                )
+                self.assertEqual(
+                    evidence["observedIdentity"],
+                    mutation["expectedIdentityManifest"],
+                    f"{fixture_name}:{evidence_name}",
+                )
+                self.assertEqual(
+                    evidence["minerLeaseId"], mutation["minerLeaseId"],
+                    f"{fixture_name}:{evidence_name}",
+                )
+                self.assertEqual(
+                    evidence["slotLeaseId"], mutation["slotLeaseId"],
+                    f"{fixture_name}:{evidence_name}",
+                )
+
     def test_conclusive_dead_chip_workflow_is_fail(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "dead-chip.json").read_text())
         self.assertEqual(fixture["expectedResult"], "FAIL")
@@ -781,6 +831,7 @@ class TestFinalPauseEvidence(unittest.TestCase):
     def test_known_target_paths_command_pause_then_verify_fresh_stopped_state(self):
         fixture_paths = (
             FIXTURES_DIR / "control" / "already-paused.json",
+            FIXTURES_DIR / "control" / "resume-remains-paused.json",
             FIXTURES_DIR / "firmware" / "braiins-restore-failure.json",
             FIXTURES_DIR / "firmware" / "braiins-to-stock-success.json",
             FIXTURES_DIR / "firmware" / "stock-to-vnish-failure.json",
@@ -1187,6 +1238,39 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(
                 any("evidence 'source' must be a non-empty string" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_type_checks_nested_source_and_timestamp_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            sample = events["mining-samples"]["payload"]["samples"][0]
+            sample["source"] = 7
+            sample["timestamp"] = 9
+            fixture["dataTypes"]["source"] = "string"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "s21/healthy-pass"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(".source declares string but contains int" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any(".timestamp declares string but contains int" in error for error in errors),
                 errors,
             )
 

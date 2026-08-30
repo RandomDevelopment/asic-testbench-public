@@ -5,19 +5,19 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "3b1c4151d2c21e7ca27fa0d97efbb34874da8d777dc292dc9b37301ce13725e8",
+      "sourceHash": "43a40edac25d401659d36d20ef4cce3ae360e3a14b5807d85bb76d4227ceed32",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "control/pause-verification-failure",
-      "sourceHash": "abd26cacb216ef72b3f703bfe64359dbffa4de31f2a33e3b44a49d37b4d225cf",
+      "sourceHash": "753261cbd407cf0375c7f73ae7537e24a62dfacb37cd08a491b29ce496906ea4",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "ac31ba5d11396fd7e5a73faa4febad27e4c25d6f7f7fddac1236d7c87cbad719",
+      "sourceHash": "11e7b5fc30a6c77be4e46e4f5639ab6eb2a4ea21c11e2e7a0e076e8542ac1491",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
