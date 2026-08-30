@@ -3724,6 +3724,105 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_rejects_missing_healthy_mining_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            mining = next(
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "mining-samples"
+            )
+            removed_refs = {
+                ref
+                for sample in mining["payload"]["samples"]
+                for ref in sample["rawObservationRefs"]
+            }
+            fixture["replayInputs"]["events"] = [
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] != "mining-samples"
+            ]
+            fixture["replayInputs"]["rawArtifacts"] = [
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] not in removed_refs
+            ]
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_healthy_samples_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "incomplete healthy evaluation contract" in error
+                    and "mining-samples" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_incomplete_print_workflow_shapes(self):
+        cases = (
+            ("completed.json", "completion-polled", "completed"),
+            ("accepted-never-completes.json", "bounded-timeout", "timeout"),
+            (
+                "manual-after-failure.json",
+                "manual-confirmation-attributed",
+                "manual",
+            ),
+        )
+        for filename, removed_event, mode in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / "printing" / filename
+                    fixture = json.loads(victim.read_text())
+                    fixture["replayInputs"]["events"] = [
+                        event
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] != removed_event
+                    ]
+                    fixture["eventOrder"] = [
+                        event["event"]
+                        for event in fixture["replayInputs"]["events"]
+                    ]
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_incomplete_print_shape_case", VALIDATOR_PATH
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            f"incomplete print workflow for {mode}" in error
+                            and removed_event in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"

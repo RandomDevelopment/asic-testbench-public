@@ -999,14 +999,49 @@ def validate_healthy_evaluation_result(
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    sample_event = events.get("mining-samples")
-    evaluation = events.get("timed-test-completed")
-    if (
-        not isinstance(sample_event, dict)
-        or not isinstance(evaluation, dict)
-        or "evaluationRules" not in evaluation
-    ):
+    healthy_markers = {
+        "pool-applied",
+        "pool-readback-verified",
+        "settings-applied",
+        "settings-readback-verified",
+        "resume",
+        "resume-readback-verified",
+        "stabilization-samples",
+        "timed-test-started",
+        "mining-samples",
+        "timed-test-completed",
+    }
+    if not healthy_markers.intersection(events):
         return []
+    required_events = {
+        "pool-applied",
+        "pool-readback-verified",
+        "settings-applied",
+        "settings-readback-verified",
+        "resume",
+        "resume-readback-verified",
+        "stabilization-samples",
+        "stabilization-completed",
+        "timed-test-started",
+        "mining-samples",
+        "timed-test-completed",
+        "final-pause",
+        "stopped-state-verified",
+    }
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete healthy evaluation contract; missing "
+            f"events: {', '.join(missing_events)}"
+        ]
+
+    sample_event = events["mining-samples"]
+    evaluation = events["timed-test-completed"]
+    if "evaluationRules" not in evaluation:
+        return [
+            f"{rel_path}: incomplete healthy evaluation contract; missing "
+            "timed-test-completed evaluationRules"
+        ]
 
     samples = sample_event.get("samples")
     rules = evaluation.get("evaluationRules")
@@ -2371,59 +2406,23 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    if {
-        "print-job-submitted-automated",
-        "automated-failure-timeout",
-        "manual-print-attempt",
-        "manual-confirmation-attributed",
-    }.issubset(events):
-        mode = "manual"
-        contract = {
-            "submitted": "print-job-submitted-automated",
-            "timeout": "automated-failure-timeout",
-            "expectedStates": ["accepted", "processing", "timeout"],
-            "completionCount": 0,
-            "result": "MANUALLY_PRINTED",
-            "pass": False,
-        }
-    elif {
-        "print-job-submitted",
-        "processing",
-        "completion-polled",
-    }.issubset(events):
-        mode = "completed"
-        contract = {
-            "submitted": "print-job-submitted",
-            "processing": "processing",
-            "completion": "completion-polled",
-            "expectedStates": ["accepted", "processing", "completed"],
-            "completionCount": 1,
-            "result": "COMPLETED",
-            "pass": True,
-        }
-    elif {
-        "print-job-submitted",
-        "processing-poll",
-        "bounded-timeout",
-    }.issubset(events):
-        mode = "timeout"
-        contract = {
-            "submitted": "print-job-submitted",
-            "processing": "processing-poll",
-            "timeout": "bounded-timeout",
-            "expectedStates": ["accepted", "processing", "timeout"],
-            "completionCount": 0,
-            "result": "UNKNOWN",
-            "pass": False,
-        }
-    else:
+    automated_submission = "print-job-submitted-automated" in events
+    regular_submission = "print-job-submitted" in events
+    if not automated_submission and not regular_submission:
         return []
+    if automated_submission and regular_submission:
+        return [f"{rel_path}: print workflow has ambiguous submission events"]
+    submitted_name = (
+        "print-job-submitted-automated"
+        if automated_submission
+        else "print-job-submitted"
+    )
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
-    submitted = events.get(contract["submitted"]) or {}
+    submitted = events.get(submitted_name) or {}
     refs = submitted.get("rawCommandRefs")
     raw = (
         raw_by_ref.get(refs[0])
@@ -2434,7 +2433,75 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
     responses = raw.get("responses") if isinstance(raw, dict) else None
     if not isinstance(request, dict) or not isinstance(responses, list):
         return [f"{rel_path}: print raw request/responses are required"]
+    states = [
+        response.get("state")
+        for response in responses if isinstance(response, dict)
+    ]
+    if automated_submission:
+        mode = "manual"
+        contract = {
+            "submitted": submitted_name,
+            "timeout": "automated-failure-timeout",
+            "expectedStates": ["accepted", "processing", "timeout"],
+            "completionCount": 0,
+            "result": "MANUALLY_PRINTED",
+            "pass": False,
+        }
+        required_events = {
+            "report-version-selected",
+            "job-accepted",
+            "automated-failure-timeout",
+            "failed-automated-attempt-recorded",
+            "manual-print-attempt",
+            "manual-confirmation-attributed",
+            "MANUALLY_PRINTED",
+        }
+    elif states == ["accepted", "processing", "completed"]:
+        mode = "completed"
+        contract = {
+            "submitted": submitted_name,
+            "processing": "processing",
+            "completion": "completion-polled",
+            "expectedStates": states,
+            "completionCount": 1,
+            "result": "COMPLETED",
+            "pass": True,
+        }
+        required_events = {
+            "report-version-selected",
+            "job-accepted",
+            "processing",
+            "completion-polled",
+        }
+    elif states == ["accepted", "processing", "timeout"]:
+        mode = "timeout"
+        contract = {
+            "submitted": submitted_name,
+            "processing": "processing-poll",
+            "timeout": "bounded-timeout",
+            "expectedStates": states,
+            "completionCount": 0,
+            "result": "UNKNOWN",
+            "pass": False,
+        }
+        required_events = {
+            "report-version-selected",
+            "job-accepted",
+            "processing-poll",
+            "bounded-timeout",
+        }
+    else:
+        return [
+            f"{rel_path}: raw print session has unsupported response states "
+            f"{states!r}"
+        ]
     errors = []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        errors.append(
+            f"{rel_path}: incomplete print workflow for {mode}; missing "
+            f"events: {', '.join(missing_events)}"
+        )
     selected = events.get("report-version-selected") or {}
     if (
         request.get("printerId") != submitted.get("printerId")
