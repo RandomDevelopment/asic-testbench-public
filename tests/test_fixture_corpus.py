@@ -8514,6 +8514,44 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_rejects_private_key_fields_and_material(self):
+        module = load_validator()
+        cases = (
+            (
+                {"privateKey": "live-private-key-material"},
+                "credential field",
+            ),
+            (
+                {"sshKey": "live-ssh-key-material"},
+                "credential field",
+            ),
+            (
+                {"log": "ssh_key=live-private-key-material"},
+                "credential",
+            ),
+            (
+                {
+                    "payload": (
+                        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+                        "live-key-body\n"
+                        "-----END OPENSSH PRIVATE KEY-----"
+                    )
+                },
+                "private key material",
+            ),
+        )
+        for fixture, category in cases:
+            with self.subTest(category=category, fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "private-key-case",
+                )
+                self.assertTrue(
+                    any(category in error for error in errors),
+                    errors,
+                )
+                self.assertNotIn("live-key", "\n".join(errors))
+
     def test_validator_scans_short_credentials_in_log_strings(self):
         module = load_validator()
         for alias in ("pw", "pass", "account"):
@@ -8814,6 +8852,13 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             "factory-reset",
             "firmware-deploy",
             "miner-power-cycle",
+            "start-mining",
+            "enable-hashing",
+            "stop-mining",
+            "disable-hashing",
+            "mining-start",
+            "hashing-enabled",
+            "power-enable",
         ):
             with self.subTest(event=event_name):
                 with tempfile.TemporaryDirectory() as tmp:

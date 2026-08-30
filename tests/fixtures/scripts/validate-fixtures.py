@@ -168,8 +168,13 @@ CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"(?i)(?:^|[\s{\[(,;])[\"']?"
     r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|"
     r"worker(?:[_-]?(?:name|suffix))?|"
-    r"auth[_-]?used|token|api[_-]?key|secret|credential|authorization|bearer)"
+    r"auth[_-]?used|token|api[_-]?key|private[_-]?key|ssh[_-]?key|"
+    r"secret|credential|authorization|bearer)"
     r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
+)
+PRIVATE_KEY_BLOCK_RE = re.compile(
+    r"(?i)-----BEGIN "
+    r"(?:[A-Z0-9][A-Z0-9 ]* )?PRIVATE KEY(?: BLOCK)?-----"
 )
 EMAIL_LITERAL_RE = re.compile(
     r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@"
@@ -183,7 +188,11 @@ SENSITIVE_URL_QUERY_KEYS = {
     "password",
     "passwd",
     "pass",
+    "private_key",
+    "privatekey",
     "secret",
+    "ssh_key",
+    "sshkey",
     "token",
 }
 SAFE_PLACEHOLDER_MARKERS = (
@@ -242,6 +251,9 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         lowered = value.lower()
         placeholder = safe_placeholder(value)
         normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
+
+        if PRIVATE_KEY_BLOCK_RE.search(value):
+            report(value_path, "private key material")
 
         for match in IPV4_LITERAL_RE.finditer(value):
             literal = match.group(0)
@@ -390,6 +402,8 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                         "authorization",
                         "secret",
                         "credential",
+                        "privatekey",
+                        "sshkey",
                     )
                 )
             )
@@ -473,6 +487,8 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     "authorization",
                     "secret",
                     "credential",
+                    "privatekey",
+                    "sshkey",
                 )
             )
         ):
@@ -5674,6 +5690,22 @@ MUTATION_ACTION_TOKENS = {
     "configured",
     "configures",
     "configuring",
+    "disable",
+    "disabled",
+    "disables",
+    "disabling",
+    "enable",
+    "enabled",
+    "enables",
+    "enabling",
+    "start",
+    "started",
+    "starts",
+    "starting",
+    "stop",
+    "stopped",
+    "stops",
+    "stopping",
     "cycle",
     "cycled",
     "cycles",
@@ -5753,8 +5785,11 @@ MUTATION_ACTION_TOKENS = {
 MUTATION_RESOURCE_TOKENS = {
     "factory",
     "firmware",
+    "hashing",
     "miner",
+    "mining",
     "pool",
+    "power",
     "settings",
 }
 KNOWN_NON_MUTATION_ACTION_EVENTS = {
@@ -5790,6 +5825,13 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "sticker-rating-update",
     "stock-firmware-readback",
     "target-firmware-readback",
+    "mining-evidence",
+    "mining-samples",
+    "original-run-started",
+    "run-started",
+    "stabilization-started",
+    "stopped-state-verified",
+    "timed-test-started",
 }
 
 
