@@ -79,7 +79,9 @@
     "pauseAcknowledged": "boolean",
     "rawCommandRefs": "array",
     "command": "string",
-    "acknowledged": "boolean"
+    "acknowledged": "boolean",
+    "isMining": "boolean",
+    "faults": "array"
   },
   "eventOrder": [
     "run-started",
@@ -159,7 +161,11 @@
         "payload": {
           "healthy": true,
           "source": "synthetic-workflow",
-          "timestamp": "+305s"
+          "timestamp": "+305s",
+          "rawObservationRefs": [
+            "raw-report-stabilization-201"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -876,12 +882,36 @@
         },
         "ref": "raw-final-pause-command-001",
         "sha256": "1af3e38df66297ada1b4ccc1f9b85a4289ea6917fb8180f8745635fcbb5d7c8f"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "minerStatus": {
+            "boardAsicCounts": [
+              108,
+              108,
+              108
+            ],
+            "faults": [],
+            "hashrate": "190 TH/s",
+            "isMining": true,
+            "power": "3400 W",
+            "shares": {
+              "accepted": 1,
+              "rejected": 0
+            },
+            "temperature": 55
+          },
+          "observedAt": "+305s"
+        },
+        "ref": "raw-report-stabilization-201",
+        "sha256": "802728d9bc592220928b52c3c48f5117712d9f81cd3093153f97ca92ed02e98d"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "003ffbe83d18bc16ddfa4fb4e47c6405c096b2cd22a6ec4adf2d83de9bab6643",
+  "sourceHash": "af1788b2ea8962ae39a52b08622d826574892e65379d0ff4c42b79fe62f077db",
   "vendorCodes": [
     "1005"
   ]

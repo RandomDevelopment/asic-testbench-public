@@ -842,6 +842,7 @@ RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "settings-applied": {"synthetic-vnish-settings-v1"},
     "settings-preflight": {"synthetic-identity-readback-v1"},
     "settings-readback-verified": {"synthetic-vnish-settings-v1"},
+    "stabilization-completed": {"synthetic-vnish-report-evidence-v1"},
     "stabilization-samples": {"synthetic-vnish-status-v1"},
     "stock-firmware-readback": {"synthetic-stock-firmware-v1"},
     "stopped-state-verified": {"synthetic-miner-status-v1"},
@@ -2537,6 +2538,15 @@ def validate_firmware_readback_raw_evidence(
             )
     if mode in {"target", "stock"}:
         final = events.get("final-verification") or {}
+        normalized = fixture.get("normalizedResults") or {}
+        if mode == "target" and (
+            "postTransitionHashrate" in final
+            or "postTransitionHashrate" in normalized
+        ):
+            errors.append(
+                f"{rel_path}: post-transition hashrate must be omitted "
+                "without a dedicated raw telemetry observation"
+            )
         required_final_flags = {
             "buildVerified",
             "firmwareFamilyVerified",
@@ -2822,6 +2832,7 @@ def validate_report_source_raw_evidence(
     }
     required_events = {
         "run-started",
+        "stabilization-completed",
         "timed-test-sampling",
         "samples-collected",
         "report-generation",
@@ -2844,6 +2855,70 @@ def validate_report_source_raw_evidence(
     }
     errors = []
     run_started = events.get("run-started") or {}
+    stabilization = events.get("stabilization-completed") or {}
+    stabilization_refs = stabilization.get("rawObservationRefs")
+    stabilization_raw = (
+        raw_by_ref.get(stabilization_refs[0])
+        if isinstance(stabilization_refs, list)
+        and len(stabilization_refs) == 1
+        else None
+    )
+    stabilization_status = (
+        stabilization_raw.get("minerStatus")
+        if isinstance(stabilization_raw, dict)
+        else None
+    )
+    stabilization_boards = (
+        stabilization_status.get("boardAsicCounts")
+        if isinstance(stabilization_status, dict)
+        else None
+    )
+    stabilization_shares = (
+        stabilization_status.get("shares")
+        if isinstance(stabilization_status, dict)
+        else None
+    )
+    stabilization_hashrate = parse_numeric_measurement(
+        stabilization_status.get("hashrate")
+        if isinstance(stabilization_status, dict)
+        else None,
+        " TH/s",
+    )
+    stabilization_power = parse_numeric_measurement(
+        stabilization_status.get("power")
+        if isinstance(stabilization_status, dict)
+        else None,
+        " W",
+    )
+    stabilization_healthy = (
+        isinstance(stabilization_status, dict)
+        and stabilization_raw.get("observedAt")
+        == stabilization.get("timestamp")
+        and stabilization_status.get("isMining") is True
+        and isinstance(stabilization_boards, list)
+        and len(stabilization_boards) == 3
+        and all(
+            isinstance(count, int)
+            and not isinstance(count, bool)
+            and count > 0
+            for count in stabilization_boards
+        )
+        and stabilization_status.get("faults") == []
+        and isinstance(stabilization_shares, dict)
+        and stabilization_shares.get("rejected") == 0
+        and stabilization_hashrate is not None
+        and stabilization_hashrate > 0
+        and stabilization_power is not None
+        and stabilization_power > 0
+    )
+    if (
+        stabilization.get("healthy") is not stabilization_healthy
+        or not stabilization_healthy
+    ):
+        errors.append(
+            f"{rel_path}: stabilization-completed healthy must derive "
+            "from its raw pre-test readiness evidence"
+        )
     sampling = events.get("timed-test-sampling") or {}
     frozen = events.get("samples-collected") or {}
     generation = events.get("report-generation") or {}
@@ -4556,6 +4631,19 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: identity event '{name}' captured must derive "
                 "from its validated raw observation"
+            )
+        match_confirmed = (
+            capture_valid
+            and payload.get("observedIdentity")
+            == payload.get("expectedIdentityManifest")
+        )
+        if (
+            "matchConfirmed" in payload
+            and payload.get("matchConfirmed") is not match_confirmed
+        ):
+            errors.append(
+                f"{rel_path}: identity event '{name}' matchConfirmed must "
+                "derive from the validated raw identity match"
             )
     identity_events = {
         event.get("event"): event.get("payload") or {}

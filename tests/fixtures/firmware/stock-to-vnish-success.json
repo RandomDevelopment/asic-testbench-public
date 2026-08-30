@@ -41,7 +41,6 @@
     "pauseCommanded": "boolean",
     "pinned": "boolean",
     "planSteps": "integer",
-    "postTransitionHashrate": "string",
     "power": "string",
     "rawObservationRefs": "array",
     "reachable": "boolean",
@@ -115,7 +114,6 @@
     "firmwareVerified": true,
     "identityConfirmed": true,
     "pass": true,
-    "postTransitionHashrate": "positive",
     "transitionSuccessful": true,
     "versionVerified": true,
     "result": "PASS",
@@ -469,7 +467,6 @@
           "firmwareFamilyVerified": true,
           "firmwareVerified": true,
           "identityConfirmed": true,
-          "postTransitionHashrate": "positive (synthetic telemetry)",
           "result": "PASS",
           "source": "synthetic-workflow",
           "timestamp": "+750s",
@@ -809,6 +806,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "e083f0a544308c2a62f717136f326f2ce21da22b49cb1c87765ef04df27957f4",
+  "sourceHash": "f32dc8d1f5d233c4e45a8643c3e8a4b9658f8d552a1e633bf30070661c042872",
   "vendorCodes": []
 }

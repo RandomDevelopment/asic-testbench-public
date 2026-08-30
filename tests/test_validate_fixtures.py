@@ -8048,6 +8048,93 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+
+    def test_validator_derives_initial_firmware_identity_match(self):
+        for filename in (
+            "stock-to-vnish-success.json",
+            "braiins-to-stock-success.json",
+        ):
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    identity = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "identity-verified"
+                    )
+                    identity["matchConfirmed"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "matchConfirmed must derive from the validated "
+                            "raw identity match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_derives_report_stabilization_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            completion = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "stabilization-completed"
+            )
+            completion["healthy"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "stabilization-completed healthy must derive" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_unbacked_post_transition_hashrate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "stock-to-vnish-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            final = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "final-verification"
+            )
+            final["postTransitionHashrate"] = "arbitrary"
+            fixture["normalizedResults"]["postTransitionHashrate"] = (
+                "arbitrary"
+            )
+            fixture["dataTypes"]["postTransitionHashrate"] = "string"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "post-transition hashrate must be omitted" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
