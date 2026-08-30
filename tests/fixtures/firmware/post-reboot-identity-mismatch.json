@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/post-reboot-identity-mismatch",
-  "sourceHash": "d51e99ab91101db602f4ae58cd4347a826a92e8630a63104be65755f16f4ba0f",
+  "sourceHash": "ef5323b7f571ad024218c2dd4772ceca8f68b422cd19b10cf1c55c82643b8ba1",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -14,31 +14,43 @@
     "identity-conflict",
     "conflicting-result",
     "blocked-before-mutation",
-    "synthetic-fixture-needed"
+    "synthetic-fixture-needed",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
+    "attempted": "boolean",
     "blocked": "boolean",
     "blockedBeforeMutation": "boolean",
     "conflictSaved": "boolean",
+    "conflictingFields": "array",
+    "controllerId": "string",
     "detail": "string",
-    "expectedId": "string",
+    "expectedIdentityManifest": "object",
     "firmwareVersion": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "identity": "string",
     "identityMismatch": "boolean",
+    "isPaused": "boolean",
+    "macAddress": "string",
     "matchConfirmed": "boolean",
     "nextStageSkipped": "boolean",
     "note": "string",
     "observed": "boolean",
+    "observedIdentity": "object",
     "power": "string",
     "reachable": "boolean",
-    "rediscoveredId": "string",
     "requested": "boolean",
     "result": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
     "syntheticFixtureNeeded": "boolean",
     "temperature": "integer",
-    "timestamp": "string"
+    "timestamp": "string",
+    "verified": "boolean",
+    "model": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "reboot through identity conflict blocking",
@@ -48,7 +60,9 @@
     "result": "BLOCKED",
     "identityMismatch": true,
     "blockedBeforeMutation": true,
-    "syntheticFixtureNeeded": true
+    "syntheticFixtureNeeded": true,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -78,6 +92,12 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-006",
+            "macAddress": "synthetic-mac-006",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-006"
+          },
           "identity": "synthetic-miner-006",
           "matchConfirmed": true,
           "source": "synthetic-identity",
@@ -97,6 +117,12 @@
         "event": "rediscovery",
         "payload": {
           "address": "192.0.2.31",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-099",
+            "macAddress": "synthetic-mac-099",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-099"
+          },
           "reachable": true,
           "source": "synthetic-discovery",
           "timestamp": "+305s"
@@ -105,9 +131,23 @@
       {
         "event": "identity-conflict",
         "payload": {
-          "expectedId": "synthetic-miner-006",
-          "identityMismatch": true,
-          "rediscoveredId": "synthetic-miner-unmatched",
+          "conflictingFields": [
+            "controllerId",
+            "macAddress",
+            "serialNumber"
+          ],
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-006",
+            "macAddress": "synthetic-mac-006",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-006"
+          },
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-099",
+            "macAddress": "synthetic-mac-099",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-099"
+          },
           "source": "synthetic-identity",
           "timestamp": "+306s"
         }
@@ -138,6 +178,27 @@
           "source": "synthetic-workflow",
           "syntheticFixtureNeeded": true,
           "timestamp": "+309s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+310s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+312s",
+          "verified": true
         }
       }
     ]

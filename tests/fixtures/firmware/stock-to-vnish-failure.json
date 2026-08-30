@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-failure",
-  "sourceHash": "27d37964da374c9f5694e002a8e9e4269835b738c9bbf9c1b647031576ec5052",
+  "sourceHash": "d1950ea14a6171c47b2642ac6487b59e2c6dcdbc37a8827b3f04ae8b0bc5c100",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -16,19 +16,24 @@
     "pre-identity-evidence",
     "post-identity-evidence",
     "ambiguous-exit-classification",
-    "recovery-evidence"
+    "recovery-evidence",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
     "ambiguousExit": "boolean",
+    "attempted": "boolean",
     "buildName": "string",
     "captured": "boolean",
     "classification": "string",
     "commandExitCode": "integer",
     "failureReason": "string",
+    "freshEvidence": "boolean",
     "firmwareVersion": "string",
     "hashrate": "string",
     "identity": "string",
+    "isPaused": "boolean",
     "manualReviewRequired": "boolean",
     "matchConfirmed": "boolean",
     "passed": "boolean",
@@ -38,12 +43,14 @@
     "recoveryEvidence": "string",
     "recoveryEvidenceAvailable": "boolean",
     "retryable": "boolean",
+    "safetyAttentionRequired": "boolean",
     "targetCount": "integer",
     "temperature": "integer",
     "timedOut": "boolean",
     "timestamp": "string",
     "toolVersion": "string",
-    "unchanged": "boolean"
+    "unchanged": "boolean",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through retryable failure classification",
@@ -53,7 +60,9 @@
     "result": "BLOCKED",
     "failureReason": "hashcore failure or ambiguous interruption",
     "retryable": true,
-    "recoveryEvidenceAvailable": true
+    "recoveryEvidenceAvailable": true,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -163,6 +172,27 @@
           "recoveryEvidenceAvailable": true,
           "source": "synthetic-workflow",
           "timestamp": "+362s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+363s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+365s",
+          "verified": true
         }
       }
     ]

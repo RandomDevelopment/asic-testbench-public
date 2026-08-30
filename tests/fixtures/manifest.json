@@ -268,7 +268,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "ad3bd9625a3672de666237b927b0eeca6236b15b42610b1ccc7adc36a036fab7",
+      "sourceHash": "b92ded22a9831fdfb01e2bc5f25a4ee36aed659c442dfe249c247439c6eab525",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -280,13 +280,13 @@
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "d51e99ab91101db602f4ae58cd4347a826a92e8630a63104be65755f16f4ba0f",
+      "sourceHash": "ef5323b7f571ad024218c2dd4772ceca8f68b422cd19b10cf1c55c82643b8ba1",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "27d37964da374c9f5694e002a8e9e4269835b738c9bbf9c1b647031576ec5052",
+      "sourceHash": "d1950ea14a6171c47b2642ac6487b59e2c6dcdbc37a8827b3f04ae8b0bc5c100",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -316,7 +316,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "62f9402659e379a80cca7b346a4f96a7b2b2220f6b76c60e81cc5d50a178838c",
+      "sourceHash": "e5c87e0ab1a2785bf435f786e052560e17ddd2d66fbd7ccda5fa706648f0f59e",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -352,7 +352,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "c09ba3301b0a168009096e60e3a091314f302afa0464d172fb99175c05e3eb86",
+      "sourceHash": "b6bb7b4c8978e2fced28ad4d2beaa44b6d66928221e586330bb87edff84999ed",
       "redacted": false,
       "expectedResult": "PASS"
     }

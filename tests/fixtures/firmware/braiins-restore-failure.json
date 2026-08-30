@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-restore-failure",
-  "sourceHash": "ad3bd9625a3672de666237b927b0eeca6236b15b42610b1ccc7adc36a036fab7",
+  "sourceHash": "b92ded22a9831fdfb01e2bc5f25a4ee36aed659c442dfe249c247439c6eab525",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -15,19 +15,24 @@
     "unsupported-version",
     "post-reboot-firmware-mismatch",
     "blocked-with-evidence",
-    "recovery-evidence"
+    "recovery-evidence",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
+    "attempted": "boolean",
     "blocked": "boolean",
     "buildName": "string",
     "evidenceSaved": "boolean",
     "exitCode": "integer",
     "expectedFirmware": "string",
     "failureReason": "string",
+    "freshEvidence": "boolean",
     "firmwareVersion": "string",
     "hashrate": "string",
     "identity": "string",
+    "isPaused": "boolean",
     "inputRecord": "object",
     "manualRecoveryRequired": "boolean",
     "matchConfirmed": "boolean",
@@ -39,12 +44,14 @@
     "reportedVersion": "string",
     "result": "string",
     "retryable": "boolean",
+    "safetyAttentionRequired": "boolean",
     "supported": "boolean",
     "targetCount": "integer",
     "temperature": "integer",
     "timestamp": "string",
     "toolVersion": "string",
-    "unsupportedVersion": "boolean"
+    "unsupportedVersion": "boolean",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "Braiins restore attempt to blocked failure",
@@ -54,7 +61,9 @@
     "result": "BLOCKED",
     "failureReason": "unsupported version or tool failure",
     "postRebootFirmwareMismatch": true,
-    "recoveryEvidenceSaved": true
+    "recoveryEvidenceSaved": true,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -158,6 +167,27 @@
           "retryable": false,
           "source": "synthetic-workflow",
           "timestamp": "+602s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+603s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+605s",
+          "verified": true
         }
       }
     ]

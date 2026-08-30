@@ -143,21 +143,27 @@ class TestAggregateConsistency(unittest.TestCase):
         self.assertEqual(healthy["dataTypes"]["shareCount"], "integer")
 
         samples = events["mining-samples"]["payload"]["samples"]
-        expected_hashrate = (
+        expected_average_hashrate = (
             f"{sum(float(sample['hashrate'].split()[0]) for sample in samples) / len(samples):.1f} TH/s"
         )
-        expected_power = (
+        expected_average_power = (
             f"{sum(float(sample['power'].split()[0]) for sample in samples) / len(samples):.1f} W"
         )
-        expected_temperature = f"{max(sample['temperature'] for sample in samples)} C"
+        expected_maximum_temperature = f"{max(sample['temperature'] for sample in samples)} C"
+        expected_final_hashrate = samples[-1]["hashrate"]
+        expected_final_power = samples[-1]["power"]
+        expected_final_temperature = f"{samples[-1]['temperature']} C"
         for oracle in (
             healthy["normalizedResults"],
             events["timed-test-completed"]["payload"],
             events["stopped-state-verified"]["payload"],
         ):
-            self.assertEqual(oracle["finalHashrate"], expected_hashrate)
-            self.assertEqual(oracle["finalPower"], expected_power)
-            self.assertEqual(oracle["finalTemperature"], expected_temperature)
+            self.assertEqual(oracle["averageHashrate"], expected_average_hashrate)
+            self.assertEqual(oracle["averagePower"], expected_average_power)
+            self.assertEqual(oracle["maximumTemperature"], expected_maximum_temperature)
+            self.assertEqual(oracle["finalHashrate"], expected_final_hashrate)
+            self.assertEqual(oracle["finalPower"], expected_final_power)
+            self.assertEqual(oracle["finalTemperature"], expected_final_temperature)
 
 
 class TestSchemaTypeEnforcement(unittest.TestCase):
@@ -358,6 +364,46 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertIs(stopped["safetyAttentionRequired"], False, fixture_name)
             self.assertIs(fixture["normalizedResults"]["finalPauseVerified"], True)
 
+    def test_terminal_firmware_failures_end_with_verified_pause_evidence(self):
+        fixture_names = (
+            "stock-to-vnish-failure.json",
+            "braiins-restore-failure.json",
+            "post-reboot-identity-mismatch.json",
+        )
+        for fixture_name in fixture_names:
+            fixture = json.loads((FIXTURES_DIR / "firmware" / fixture_name).read_text())
+            self.assertEqual(fixture["expectedResult"], "BLOCKED", fixture_name)
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            self.assertIs(events["final-pause-attempted"]["payload"]["attempted"], True)
+            stopped = events["stopped-state-verified"]["payload"]
+            self.assertIs(stopped["freshEvidence"], True, fixture_name)
+            self.assertIs(stopped["verified"], True, fixture_name)
+            self.assertIs(stopped["isPaused"], True, fixture_name)
+            self.assertEqual(stopped["hashrate"], "0 TH/s", fixture_name)
+            self.assertEqual(stopped["power"], "0 W", fixture_name)
+            self.assertIs(stopped["safetyAttentionRequired"], False, fixture_name)
+            self.assertIs(fixture["normalizedResults"]["finalPauseVerified"], True)
+
+    def test_identity_mismatch_is_derived_from_concrete_identity_records(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "firmware" / "post-reboot-identity-mismatch.json").read_text()
+        )
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        expected = events["identity-verified"]["payload"]["expectedIdentityManifest"]
+        observed = events["rediscovery"]["payload"]["observedIdentity"]
+        conflict = events["identity-conflict"]["payload"]
+        required_fields = {"model", "macAddress", "serialNumber", "controllerId"}
+        self.assertEqual(set(expected), required_fields)
+        self.assertEqual(set(observed), required_fields)
+        self.assertEqual(conflict["expectedIdentityManifest"], expected)
+        self.assertEqual(conflict["observedIdentity"], observed)
+        actual_conflicts = {
+            field for field in required_fields if expected[field] != observed[field]
+        }
+        self.assertEqual(set(conflict["conflictingFields"]), actual_conflicts)
+        self.assertNotIn("identityMismatch", conflict)
+        self.assertIs(fixture["normalizedResults"]["identityMismatch"], True)
+
     def test_unverified_pause_remains_safety_attention_required(self):
         fixture = json.loads(
             (FIXTURES_DIR / "control" / "pause-verification-failure.json").read_text()
@@ -385,20 +431,33 @@ class TestReportOracle(unittest.TestCase):
         expected_average_hashrate = (
             f"{sum(float(sample['hashrate'].split()[0]) for sample in samples) / len(samples):.3f} TH/s"
         )
-        expected_final_power = (
+        expected_average_power = (
             f"{sum(float(sample['power'].split()[0]) for sample in samples) / len(samples):.1f} W"
         )
         expected_maximum_temperature = f"{max(sample['temperature'] for sample in samples)} C"
+        expected_final_hashrate = samples[-1]["hashrate"]
+        expected_final_power = samples[-1]["power"]
+        expected_final_temperature = f"{samples[-1]['temperature']} C"
         self.assertEqual(collected["averageHashrate"], expected_average_hashrate)
-        self.assertEqual(collected["finalPower"], expected_final_power)
+        self.assertEqual(collected["averagePower"], expected_average_power)
         self.assertEqual(collected["maximumTemperature"], expected_maximum_temperature)
+        self.assertEqual(collected["finalHashrate"], expected_final_hashrate)
+        self.assertEqual(collected["finalPower"], expected_final_power)
+        self.assertEqual(collected["finalTemperature"], expected_final_temperature)
         self.assertEqual(
             fixture["normalizedResults"]["averageHashrate"], expected_average_hashrate
         )
-        self.assertEqual(fixture["normalizedResults"]["finalPower"], expected_final_power)
+        self.assertEqual(fixture["normalizedResults"]["averagePower"], expected_average_power)
         self.assertEqual(
             fixture["normalizedResults"]["maximumTemperature"],
             expected_maximum_temperature,
+        )
+        self.assertEqual(
+            fixture["normalizedResults"]["finalHashrate"], expected_final_hashrate
+        )
+        self.assertEqual(fixture["normalizedResults"]["finalPower"], expected_final_power)
+        self.assertEqual(
+            fixture["normalizedResults"]["finalTemperature"], expected_final_temperature
         )
         rendered = events["pass-report-rendered"]["payload"]
         expected = rendered.get("expectedReport")
@@ -436,11 +495,17 @@ class TestReportOracle(unittest.TestCase):
         self.assertEqual(rendered.get("profileVersion"), "profile-synthetic-1")
         self.assertEqual(rendered.get("shareCount"), 240)
         self.assertEqual(rendered.get("averageHashrate"), expected_average_hashrate)
+        self.assertEqual(rendered.get("averagePower"), expected_average_power)
+        self.assertEqual(rendered.get("finalHashrate"), expected_final_hashrate)
         self.assertEqual(rendered.get("finalPower"), expected_final_power)
+        self.assertEqual(rendered.get("finalTemperature"), expected_final_temperature)
         self.assertEqual(rendered.get("maximumTemperature"), expected_maximum_temperature)
         for expected_line in (
             f"Average hashrate: {expected_average_hashrate}",
+            f"Average power: {expected_average_power}",
+            f"Final hashrate: {expected_final_hashrate}",
             f"Final power: {expected_final_power}",
+            f"Final temperature: {expected_final_temperature}",
             f"Maximum temperature: {expected_maximum_temperature}",
         ):
             self.assertIn(expected_line, text_lines)
