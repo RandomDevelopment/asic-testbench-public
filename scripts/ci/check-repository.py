@@ -22,7 +22,7 @@ REQUIRED = [
     "tests/fixtures/scripts/validate-fixtures.py",
     "tests/fixtures/schema.json",
     "tests/fixtures/manifest.json",
-    "tests/test_validate_fixtures.py",
+    "tests/test_fixture_corpus.py",
     "compose.ci.yaml", ".dockerignore",
     "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]

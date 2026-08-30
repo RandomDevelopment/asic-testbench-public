@@ -5966,7 +5966,9 @@ def validate_fixture(fixture_path: Path) -> list:
         return [f"{rel_path}: manifest fixture schema is unavailable"]
     schema_errors = validate_schema_value(fixture, fixture_schema, rel_path)
     if schema_errors:
-        return schema_errors
+        errors.extend(schema_errors)
+        errors.extend(validate_redacted_content(fixture, rel_path))
+        return errors
 
     # 1. Required fields present (kept explicit for actionable diagnostics).
     missing = validate_required_fields(fixture, REQUIRED_FIXTURE_FIELDS)

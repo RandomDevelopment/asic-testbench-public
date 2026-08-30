@@ -29,7 +29,7 @@
    python3 tests/scripts/validate-fixtures.py
    ```
    This checks:
-   - All category fixture JSON files—including nested files named `manifest.json` or `schema.json`—parse as valid JSON; only the two root metadata paths are excluded.
+   - All category fixture JSON files—including nested files named `manifest.json` or `schema.json`—parse as valid JSON; only the two root metadata paths are excluded, and schema-invalid discovered objects are still redaction-scanned before validation returns.
    - Duplicate object members, `NaN`, `Infinity`, `-Infinity`, integers outside JavaScript's exact safe range, numeric overflow to non-finite values, and decimal tokens that cannot survive exact canonicalization are rejected so every decoder sees one deterministic value.
    - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.

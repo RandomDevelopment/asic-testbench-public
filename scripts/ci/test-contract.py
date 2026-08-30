@@ -50,6 +50,8 @@ assert "COPY tests /workspace/tests" in Dockerfile
 validator = (ROOT / "scripts/ci/check-repository.py").read_text()
 assert "scripts/ci/test-contract.py" in validator
 assert "tests/scripts/validate-fixtures.py" in validator
+assert "tests/test_fixture_corpus.py" in validator
+assert "tests/test_validate_fixtures.py" not in validator
 assert '"unittest"' in validator and '"discover"' in validator
 assert "subprocess.run" in validator
 for unsafe in [
