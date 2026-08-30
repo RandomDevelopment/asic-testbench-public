@@ -8558,6 +8558,90 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_binds_failed_pause_command_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "control"
+                / "pause-verification-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            command = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "pause-command"
+            )
+            command["command"] = "resume"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "failed-pause raw pause command name" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_all_stopped_state_temperatures(self):
+        cases = (
+            ("reporting", "pass-and-fail.json"),
+            ("s21", "dead-fan-startup.json"),
+            ("s21", "healthy-pass.json"),
+        )
+        for category, filename in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / category / filename
+                    fixture = json.loads(victim.read_text())
+                    stopped = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "stopped-state-verified"
+                    )
+                    stopped["temperature"] += 1
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "raw minerStatus.temperature does not match"
+                            in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_chain_failure_expected_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "failed-asic-chain.json"
+            fixture = json.loads(victim.read_text())
+            detected = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "chain-failure-detected"
+            )
+            detected["expectedChainCount"] = 4
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "chain-failure-detected expectedChainCount" in error
+                    and "shared raw chain topology" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):

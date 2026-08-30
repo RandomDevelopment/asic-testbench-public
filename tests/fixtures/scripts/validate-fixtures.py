@@ -1053,6 +1053,7 @@ def validate_stopped_state_raw_evidence(
             "isPaused",
             "hashrate",
             "power",
+            "temperature",
             "freshEvidence",
             "verified",
             "safetyAttentionRequired",
@@ -1534,14 +1535,24 @@ def validate_vendor_fault_raw_evidence(
                 for message in messages
             )
         )
+        expected_chain_count = (
+            len(chains) if isinstance(chains, list) else None
+        )
         topology_valid = (
             topology_raw == raw
             and topology.get("chainCount") == healthy_count
             and topology.get("detectedChains") == healthy_chain_ids
-            and topology.get("expectedChainCount")
-            == (len(chains) if isinstance(chains, list) else None)
+            and topology.get("expectedChainCount") == expected_chain_count
             and topology.get("failedChain") == raw_failed_chain
         )
+        detected_expected_count_valid = (
+            detected.get("expectedChainCount") == expected_chain_count
+        )
+        if not detected_expected_count_valid:
+            errors.append(
+                f"{rel_path}: chain-failure-detected expectedChainCount "
+                "must match the shared raw chain topology"
+            )
         if not topology_valid:
             errors.append(
                 f"{rel_path}: chain-detection must match the shared raw "
@@ -1549,14 +1560,14 @@ def validate_vendor_fault_raw_evidence(
             )
         terminal_fault = (
             topology_valid
+            and detected_expected_count_valid
             and failed
             and healthy_count == detected.get("reportedChainCount")
             and coded.get("codePresent") is True
             and code_present
         )
         derived_diagnostics = {
-            "expectedChainCount":
-                len(chains) if isinstance(chains, list) else None,
+            "expectedChainCount": expected_chain_count,
             "failedChain": raw_failed_chain,
             "failureReason": "ASIC chain detection failure",
             "reportedChainCount": healthy_count,
@@ -3986,6 +3997,16 @@ def validate_failed_pause_raw_evidence(
     telemetry = response_by_event.get("non-zero-telemetry") or {}
     network = response_by_event.get("loss-of-reachability") or {}
     checks = (
+        (
+            command_raw.get("command"),
+            command.get("command"),
+            "pause command name",
+        ),
+        (
+            command_raw.get("command"),
+            "pause",
+            "raw pause command name",
+        ),
         (
             command_raw.get("accepted"),
             command.get("sent"),

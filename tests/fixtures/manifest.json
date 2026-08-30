@@ -360,7 +360,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "af1788b2ea8962ae39a52b08622d826574892e65379d0ff4c42b79fe62f077db",
+      "sourceHash": "42aa280dbb6e00636a3485beab7606d97be32276d2f311b2078c41691bc2e127",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -510,7 +510,7 @@
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "bd1a41d8dde8a0a75c271de93282dc852d629fe514dd89ac740581a49ddc920c",
+      "sourceHash": "fece6b7571a9ca9a2f153b9221cefafbbbf2c509e79918b727824b950b6ec0b2",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -610,7 +610,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "2c9d209b4a8ffbccb12b195ec7b422165e524c2f6f715eed4ce38a9ed702b015",
+      "sourceHash": "bda9d17c22d6f3355bfcf0948e0c36110af783cb07a6c9c1b8057f5f90f0b560",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
