@@ -7586,6 +7586,99 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+
+    def test_validator_derives_repeated_pause_verified_from_raw_readbacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "control"
+                / "resume-remains-paused.json"
+            )
+            fixture = json.loads(victim.read_text())
+            repeated = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "repeated-pause-readback"
+            )
+            repeated["verified"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "control raw repeated pause verified state" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_preserves_automated_attempt_until_print_timeout(self):
+        cases = (
+            ("print-job-submitted-automated", "automated", False),
+            ("print-job-submitted-automated", "automatedFailed", True),
+            ("job-accepted", "automatedFailureOccurred", True),
+        )
+        for event_name, field, bad_value in cases:
+            with self.subTest(event=event_name, field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "printing"
+                        / "manual-after-failure.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    payload = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    payload[field] = bad_value
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "initial automated print attempt must remain "
+                            "active through raw acceptance" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_superseded_by_to_corrected_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "reporting"
+                / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            link = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "original-linked-superseded"
+            )
+            link["supersededByReportId"] = "report-synthetic-unrelated"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "supersession link has wrong corrected report" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

@@ -3451,6 +3451,17 @@ def validate_control_session_raw_evidence(
             repeated.get("readbacks"),
             "repeated pause count",
         )
+        repeated_verified = (
+            repeated_raw.get("isPaused") is True
+            and isinstance(repeated_raw.get("readbacks"), int)
+            and not isinstance(repeated_raw.get("readbacks"), bool)
+            and repeated_raw.get("readbacks") > 0
+        )
+        compare(
+            repeated_verified,
+            repeated.get("verified"),
+            "repeated pause verified state",
+        )
         telemetry = response_by_event.get("no-rise-telemetry") or {}
         no_hashrate = events.get("no-rise-in-hashrate") or {}
         no_power = events.get("no-rise-in-power") or {}
@@ -3501,6 +3512,7 @@ def validate_control_session_raw_evidence(
             or post_power is None
             or post_power < 0
             or repeated_raw.get("isPaused") is not True
+            or not repeated_verified
             or no_hashrate.get("hashrateDidNotIncrease")
             is not hashrate_did_not_increase
             or no_power.get("powerNonZero") is not power_non_zero
@@ -3915,6 +3927,15 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             )
     normalized = fixture.get("normalizedResults") or {}
     if mode == "manual":
+        if (
+            submitted.get("automated") is not True
+            or submitted.get("automatedFailed") is not False
+            or accepted.get("automatedFailureOccurred") is not False
+        ):
+            errors.append(
+                f"{rel_path}: initial automated print attempt must remain "
+                "active through raw acceptance before the later timeout"
+            )
         raw_processing = responses[1] if len(responses) > 1 else {}
         if (
             raw_processing.get("state") != "processing"
@@ -4442,7 +4463,11 @@ def validate_versioned_correction_evidence(
         )
     if link_event.get("supersededReportId") != original.get("reportId"):
         errors.append(f"{rel_path}: supersession link has wrong original report")
-    if link_event.get("newReportId") != corrected.get("reportId"):
+    if (
+        link_event.get("newReportId") != corrected.get("reportId")
+        or link_event.get("supersededByReportId")
+        != corrected.get("reportId")
+    ):
         errors.append(f"{rel_path}: supersession link has wrong corrected report")
     original_refs = original_event.get("rawObservationRefs")
     corrected_refs = corrected_event.get("rawObservationRefs")
@@ -4564,6 +4589,8 @@ def validate_versioned_correction_evidence(
         corrected.get("supersedesReportId") == original.get("reportId")
         and link_event.get("supersededReportId") == original.get("reportId")
         and link_event.get("newReportId") == corrected.get("reportId")
+        and link_event.get("supersededByReportId")
+        == corrected.get("reportId")
         and isinstance(original_refs, list)
         and isinstance(corrected_refs, list)
         and link_refs == original_refs + corrected_refs
