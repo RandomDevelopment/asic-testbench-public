@@ -43,7 +43,19 @@
     "parserVersion": "string",
     "finalPauseVerified": "boolean",
     "pass": "boolean",
-    "result": "string"
+    "result": "string",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "discovery",
@@ -167,7 +179,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-miner-lease-003",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:primary",
+          "expiresAt": "+62s",
+          "heartbeatAt": "+2s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "{\"controllerId\":\"synthetic-controller-003\",\"macAddress\":\"synthetic-mac-003\",\"model\":\"S21-synthetic\",\"serialNumber\":\"synthetic-serial-003\"}"
         }
       },
       {
@@ -181,7 +201,15 @@
           "slotId": "synthetic-slot-003",
           "slotLeaseId": "synthetic-slot-lease-003",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:primary",
+          "expiresAt": "+62s",
+          "heartbeatAt": "+2s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-003"
         }
       },
       {
@@ -231,7 +259,14 @@
           "source": "synthetic-api",
           "targetCount": 1,
           "timestamp": "+3s",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "parserVersion": "parser-synthetic-1.0.0",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:primary",
+          "leaseHeartbeatAt": "+2s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+62s",
+          "slotLeaseExpiresAt": "+62s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -393,7 +428,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-final-miner-lease-003",
           "source": "synthetic-lease-registry",
-          "timestamp": "+44s"
+          "timestamp": "+44s",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:final-pause",
+          "expiresAt": "+104s",
+          "heartbeatAt": "+44s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-controller-003"
         }
       },
       {
@@ -412,7 +455,15 @@
           "slotId": "synthetic-slot-003",
           "slotLeaseId": "synthetic-final-slot-lease-003",
           "source": "synthetic-lease-registry",
-          "timestamp": "+44s"
+          "timestamp": "+44s",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:final-pause",
+          "expiresAt": "+104s",
+          "heartbeatAt": "+44s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-003"
         }
       },
       {
@@ -432,7 +483,14 @@
           "slotLeaseId": "synthetic-final-slot-lease-003",
           "source": "synthetic-api",
           "timestamp": "+45s",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "parserVersion": "parser-synthetic-1.0.0",
+          "leaseOwner": "synthetic-workflow-owner:control/resume-remains-paused:final-pause",
+          "leaseHeartbeatAt": "+44s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+104s",
+          "slotLeaseExpiresAt": "+104s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -552,6 +610,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "36bb804d01b8310a76d8efe0ce6fb98235101e937b1769b9a0a22fe11b543bf7",
+  "sourceHash": "d3ce4c6aa1752937baadeb441d17b1e5da2626e3b44b023401c94a35f6a92fc9",
   "vendorCodes": []
 }

@@ -22,6 +22,7 @@
    - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and `captureHash`; sanitized captures require a 64-character lowercase SHA-256 capture hash, while synthetic fixtures use an empty string.
    - `redactionChecklist`: Array of categories that were redacted (credentials, serials, MACs, IPs, pool workers, private firmware URLs, customer data, operational addresses).
    - `replayInputs`: Concrete ordered events plus optional canonical-hashed `rawArtifacts`; every raw-reference list (including `rawObservationRefs` and `rawEvidenceRefs`) in event evidence must resolve to one of those artifacts.
+   - Every miner/slot lease acquisition records a non-empty owner, resource type/ID, expiry, heartbeat time/interval, active state, and `expire-and-reacquire-exact-target` recovery policy. Every mutation binds those live records and repeats their owner, heartbeat, expiry, state, and recovery policy.
 
 3. **Run the validation script** — Before committing, run:
    ```bash
@@ -29,11 +30,12 @@
    ```
    This checks:
    - All fixture JSON files parse as valid JSON.
-   - Duplicate object members, `NaN`, `Infinity`, `-Infinity`, and numeric overflow to non-finite values are rejected so every decoder sees one deterministic value.
+   - Duplicate object members, `NaN`, `Infinity`, `-Infinity`, numeric overflow to non-finite values, and decimal tokens that cannot survive exact canonicalization are rejected so every decoder sees one deterministic value.
    - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
+   - Every lease record has complete ownership/expiry/heartbeat/recovery metadata, and every mutation executes inside the matching live miner/slot lease window.
    - `redactionChecklist` covers all required categories.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.

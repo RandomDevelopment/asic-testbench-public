@@ -47,7 +47,19 @@
     "verified": "boolean",
     "rawObservationRefs": "array",
     "parserVersion": "string",
-    "pass": "boolean"
+    "pass": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "original-run-started",
@@ -208,7 +220,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-miner-lease-013",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2005s"
+          "timestamp": "+2005s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "expiresAt": "+2065s",
+          "heartbeatAt": "+2005s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-013"
         }
       },
       {
@@ -222,7 +242,15 @@
           "slotId": "synthetic-slot-013",
           "slotLeaseId": "synthetic-slot-lease-013",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2005s"
+          "timestamp": "+2005s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "expiresAt": "+2065s",
+          "heartbeatAt": "+2005s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-013"
         }
       },
       {
@@ -238,7 +266,14 @@
           "pauseCommanded": true,
           "slotLeaseId": "synthetic-slot-lease-013",
           "source": "synthetic-api",
-          "timestamp": "+2010s"
+          "timestamp": "+2010s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "leaseHeartbeatAt": "+2005s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+2065s",
+          "slotLeaseExpiresAt": "+2065s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -291,6 +326,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "04586533d978ccbf1bb54cc6781099aa266afb69d7d2eabb0c7f8e6b6a38ed91",
+  "sourceHash": "d8c80a5a4965bdd2406ea0046b8f7326138ab74c7920b96b2f38c55ac757dfd2",
   "vendorCodes": []
 }

@@ -54,7 +54,12 @@
     "leaseHeartbeatAt": "string",
     "leaseLivenessVerified": "boolean",
     "minerLeaseExpiresAt": "string",
-    "slotLeaseExpiresAt": "string"
+    "slotLeaseExpiresAt": "string",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "recoveryPolicy": "string"
   },
   "eventOrder": [
     "discovery",
@@ -208,7 +213,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-miner-lease-007",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:primary",
+          "expiresAt": "+62s",
+          "heartbeatAt": "+2s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-007"
         }
       },
       {
@@ -222,7 +235,15 @@
           "slotId": "synthetic-slot-007",
           "slotLeaseId": "synthetic-slot-lease-007",
           "source": "synthetic-lease-registry",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:primary",
+          "expiresAt": "+62s",
+          "heartbeatAt": "+2s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-007"
         }
       },
       {
@@ -273,7 +294,12 @@
           "timestamp": "+60s",
           "expiresAt": "+120s",
           "heartbeatAt": "+60s",
-          "heartbeatIntervalSeconds": 30
+          "heartbeatIntervalSeconds": 30,
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:execution",
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-007"
         }
       },
       {
@@ -290,7 +316,12 @@
           "timestamp": "+60s",
           "expiresAt": "+120s",
           "heartbeatAt": "+60s",
-          "heartbeatIntervalSeconds": 30
+          "heartbeatIntervalSeconds": 30,
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:execution",
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-007"
         }
       },
       {
@@ -325,7 +356,10 @@
           "leaseHeartbeatAt": "+60s",
           "leaseLivenessVerified": true,
           "minerLeaseExpiresAt": "+120s",
-          "slotLeaseExpiresAt": "+120s"
+          "slotLeaseExpiresAt": "+120s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:execution",
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -425,7 +459,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-final-miner-lease-007",
           "source": "synthetic-lease-registry",
-          "timestamp": "+363s"
+          "timestamp": "+363s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:final-pause",
+          "expiresAt": "+423s",
+          "heartbeatAt": "+363s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-007"
         }
       },
       {
@@ -439,7 +481,15 @@
           "slotId": "synthetic-slot-007",
           "slotLeaseId": "synthetic-final-slot-lease-007",
           "source": "synthetic-lease-registry",
-          "timestamp": "+363s"
+          "timestamp": "+363s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:final-pause",
+          "expiresAt": "+423s",
+          "heartbeatAt": "+363s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-007"
         }
       },
       {
@@ -455,7 +505,14 @@
           "pauseCommanded": true,
           "slotLeaseId": "synthetic-final-slot-lease-007",
           "source": "synthetic-api",
-          "timestamp": "+364s"
+          "timestamp": "+364s",
+          "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-failure:final-pause",
+          "leaseHeartbeatAt": "+363s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+423s",
+          "slotLeaseExpiresAt": "+423s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -520,6 +577,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "44140a05d5bd748b45505f3c384ec518dc2aadf0ee9f94d049c55e77b00b29ad",
+  "sourceHash": "8d2d379eab46dff7eee65e9c8be5dc39d5457935f0dcd644e8110f74cdce1c9e",
   "vendorCodes": []
 }

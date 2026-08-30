@@ -48,7 +48,19 @@
     "vendorMessage": "string",
     "verified": "boolean",
     "finalPauseVerified": "boolean",
-    "result": "string"
+    "result": "string",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "discovery",
@@ -264,7 +276,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-final-miner-lease-010",
           "source": "synthetic-lease-registry",
-          "timestamp": "+14s"
+          "timestamp": "+14s",
+          "leaseOwner": "synthetic-workflow-owner:s21/dead-chip:final-pause",
+          "expiresAt": "+74s",
+          "heartbeatAt": "+14s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-010"
         }
       },
       {
@@ -278,7 +298,15 @@
           "slotId": "synthetic-slot-010",
           "slotLeaseId": "synthetic-final-slot-lease-010",
           "source": "synthetic-lease-registry",
-          "timestamp": "+14s"
+          "timestamp": "+14s",
+          "leaseOwner": "synthetic-workflow-owner:s21/dead-chip:final-pause",
+          "expiresAt": "+74s",
+          "heartbeatAt": "+14s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-010"
         }
       },
       {
@@ -294,7 +322,14 @@
           "pauseCommanded": true,
           "slotLeaseId": "synthetic-final-slot-lease-010",
           "source": "synthetic-api",
-          "timestamp": "+15s"
+          "timestamp": "+15s",
+          "leaseOwner": "synthetic-workflow-owner:s21/dead-chip:final-pause",
+          "leaseHeartbeatAt": "+14s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+74s",
+          "slotLeaseExpiresAt": "+74s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -370,7 +405,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "34f512b96b86ff3238a975d578d95e648f24441f22bc3f4822a2b479614afc28",
+  "sourceHash": "75d5d0c25371d09a2c68bf2c36a7f42d25978b6f4a984c8686a5c334229270e6",
   "vendorCodes": [
     "107",
     "1005"

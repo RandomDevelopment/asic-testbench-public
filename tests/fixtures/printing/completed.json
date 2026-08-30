@@ -42,7 +42,19 @@
     "timestamp": "string",
     "verified": "boolean",
     "parserVersion": "string",
-    "pass": "boolean"
+    "pass": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string"
   },
   "eventOrder": [
     "report-version-selected",
@@ -211,7 +223,15 @@
           "leaseVerified": true,
           "minerLeaseId": "synthetic-miner-lease-014",
           "source": "synthetic-lease-registry",
-          "timestamp": "+48s"
+          "timestamp": "+48s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "expiresAt": "+108s",
+          "heartbeatAt": "+48s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-014"
         }
       },
       {
@@ -225,7 +245,15 @@
           "slotId": "synthetic-slot-014",
           "slotLeaseId": "synthetic-slot-lease-014",
           "source": "synthetic-lease-registry",
-          "timestamp": "+48s"
+          "timestamp": "+48s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "expiresAt": "+108s",
+          "heartbeatAt": "+48s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-014"
         }
       },
       {
@@ -241,7 +269,14 @@
           "pauseCommanded": true,
           "slotLeaseId": "synthetic-slot-lease-014",
           "source": "synthetic-api",
-          "timestamp": "+50s"
+          "timestamp": "+50s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "leaseHeartbeatAt": "+48s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+108s",
+          "slotLeaseExpiresAt": "+108s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target"
         }
       },
       {
@@ -321,6 +356,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "9bff5fb46f8866e42d26e24ecf1884a1db9277535fdc388c4a0019f2bdbb9f7f",
+  "sourceHash": "8606ba99d92e8dfdb1f377303652091d4f01319c148a6471c66d03b91c6f9460",
   "vendorCodes": []
 }

@@ -421,6 +421,191 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
     return errors
 
 
+MUTATION_EVENT_NAMES = {
+    "resume-command",
+    "pause-command",
+    "resume-command-sent",
+    "tool-executed",
+    "reboot",
+    "command-executed",
+    "command-plan-executed",
+    "pool-applied",
+    "settings-applied",
+    "resume",
+    "final-pause",
+}
+LEASE_RECOVERY_POLICY = "expire-and-reacquire-exact-target"
+REQUIRED_LEASE_LIFECYCLE_FIELDS = (
+    "leaseOwner",
+    "expiresAt",
+    "heartbeatAt",
+    "heartbeatIntervalSeconds",
+    "leaseState",
+    "recoveryPolicy",
+    "leaseResourceType",
+    "leaseResourceId",
+)
+
+
+def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
+    """Require owned, expiring, heartbeat-backed leases for every mutation."""
+    errors = []
+    events = fixture.get("replayInputs", {}).get("events") or []
+    miner_leases = {}
+    slot_leases = {}
+
+    for event in events:
+        name = event.get("event") or ""
+        match = re.fullmatch(r"(?:(.*)-)?(miner|slot)-lease-acquired", name)
+        if not match:
+            continue
+        kind = match.group(2)
+        payload = event.get("payload") or {}
+        missing = [
+            field for field in REQUIRED_LEASE_LIFECYCLE_FIELDS
+            if field not in payload
+        ]
+        if missing:
+            errors.append(
+                f"{rel_path}: event '{name}' missing lease lifecycle fields: "
+                f"{', '.join(missing)}"
+            )
+            continue
+        if payload.get("exclusive") is not True or payload.get("leaseVerified") is not True:
+            errors.append(
+                f"{rel_path}: event '{name}' must record a verified exclusive lease"
+            )
+        if not isinstance(payload.get("leaseOwner"), str) or not payload["leaseOwner"]:
+            errors.append(f"{rel_path}: event '{name}' leaseOwner must be non-empty")
+        if payload.get("leaseState") != "active":
+            errors.append(f"{rel_path}: event '{name}' leaseState must be 'active'")
+        if payload.get("recoveryPolicy") != LEASE_RECOVERY_POLICY:
+            errors.append(
+                f"{rel_path}: event '{name}' must use recovery policy "
+                f"{LEASE_RECOVERY_POLICY!r}"
+            )
+        if payload.get("leaseResourceType") != kind:
+            errors.append(
+                f"{rel_path}: event '{name}' leaseResourceType must be {kind!r}"
+            )
+        if not isinstance(payload.get("leaseResourceId"), str) or not payload["leaseResourceId"]:
+            errors.append(
+                f"{rel_path}: event '{name}' leaseResourceId must be non-empty"
+            )
+        interval = payload.get("heartbeatIntervalSeconds")
+        if not isinstance(interval, int) or isinstance(interval, bool) or interval <= 0:
+            errors.append(
+                f"{rel_path}: event '{name}' heartbeatIntervalSeconds "
+                "must be a positive integer"
+            )
+        acquired = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("timestamp") or "")
+        heartbeat = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("heartbeatAt") or "")
+        expiry = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("expiresAt") or "")
+        if not heartbeat or not expiry or not acquired:
+            errors.append(
+                f"{rel_path}: event '{name}' heartbeatAt/expiresAt must use +<seconds>s"
+            )
+        elif not (
+            int(heartbeat.group(1)) <= int(acquired.group(1)) < int(expiry.group(1))
+        ):
+            errors.append(
+                f"{rel_path}: event '{name}' lease must be live at acquisition "
+                "and expire afterward"
+            )
+        if kind == "miner":
+            lease_id = payload.get("minerLeaseId")
+            if lease_id:
+                miner_leases[lease_id] = payload
+        else:
+            lease_id = payload.get("slotLeaseId")
+            if lease_id:
+                slot_leases[lease_id] = payload
+
+    required_binding_fields = (
+        "leaseOwner",
+        "leaseHeartbeatAt",
+        "leaseLivenessVerified",
+        "leaseState",
+        "minerLeaseExpiresAt",
+        "slotLeaseExpiresAt",
+        "recoveryPolicy",
+    )
+    for event in events:
+        name = event.get("event") or ""
+        payload = event.get("payload") or {}
+        if name not in MUTATION_EVENT_NAMES:
+            continue
+        if not payload.get("minerLeaseId") or not payload.get("slotLeaseId"):
+            continue
+        missing = [
+            field for field in required_binding_fields if field not in payload
+        ]
+        if missing:
+            errors.append(
+                f"{rel_path}: mutation '{name}' missing lease binding fields: "
+                f"{', '.join(missing)}"
+            )
+            continue
+        miner = miner_leases.get(payload["minerLeaseId"])
+        slot = slot_leases.get(payload["slotLeaseId"])
+        if not miner or not slot:
+            errors.append(
+                f"{rel_path}: mutation '{name}' does not resolve both lease records"
+            )
+            continue
+        if slot.get("minerLeaseId") != miner.get("minerLeaseId"):
+            errors.append(
+                f"{rel_path}: mutation '{name}' slot lease is not bound to miner lease"
+            )
+        if not (
+            payload.get("leaseOwner")
+            == miner.get("leaseOwner")
+            == slot.get("leaseOwner")
+        ):
+            errors.append(f"{rel_path}: mutation '{name}' lease owner mismatch")
+        if payload.get("leaseLivenessVerified") is not True:
+            errors.append(
+                f"{rel_path}: mutation '{name}' must verify lease liveness"
+            )
+        comparisons = (
+            ("leaseHeartbeatAt", "heartbeatAt", miner),
+            ("minerLeaseExpiresAt", "expiresAt", miner),
+            ("slotLeaseExpiresAt", "expiresAt", slot),
+            ("recoveryPolicy", "recoveryPolicy", miner),
+            ("leaseState", "leaseState", miner),
+        )
+        for mutation_field, lease_field, record in comparisons:
+            if payload.get(mutation_field) != record.get(lease_field):
+                errors.append(
+                    f"{rel_path}: mutation '{name}' {mutation_field} "
+                    "does not match its lease record"
+                )
+        mutation_time = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("timestamp") or "")
+        heartbeat = RELATIVE_TIMESTAMP_RE.fullmatch(
+            payload.get("leaseHeartbeatAt") or ""
+        )
+        miner_expiry = RELATIVE_TIMESTAMP_RE.fullmatch(
+            payload.get("minerLeaseExpiresAt") or ""
+        )
+        slot_expiry = RELATIVE_TIMESTAMP_RE.fullmatch(
+            payload.get("slotLeaseExpiresAt") or ""
+        )
+        if not mutation_time or not heartbeat or not miner_expiry or not slot_expiry:
+            errors.append(
+                f"{rel_path}: mutation '{name}' lease times must use +<seconds>s"
+            )
+        else:
+            when = int(mutation_time.group(1))
+            if not (
+                int(heartbeat.group(1)) <= when < int(miner_expiry.group(1))
+                and when < int(slot_expiry.group(1))
+            ):
+                errors.append(
+                    f"{rel_path}: mutation '{name}' executed outside live lease window"
+                )
+    return errors
+
+
 REQUIRED_FIXTURE_FIELDS = [
     "schemaVersion", "sourceClass", "firmwareFamily", "firmwareVersion", "name",
     "sourceHash", "redacted", "expectedResult", "eventOrder",
@@ -523,6 +708,7 @@ def validate_fixture(fixture_path: Path) -> list:
 
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
+    errors.extend(validate_lease_lifecycle(fixture, rel_path))
 
     # 7. Declared schema types apply to both replay inputs and normalized
     # evaluator outputs.

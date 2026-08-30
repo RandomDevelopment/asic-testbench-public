@@ -1330,6 +1330,111 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertNotIn("slotLeaseId", final_pause)
 
 
+class TestLeaseLifecycle(unittest.TestCase):
+    def test_every_mutation_uses_owned_live_recoverable_leases(self):
+        validator = load_validator()
+        lease_count = 0
+        mutation_count = 0
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            miner_leases = {}
+            slot_leases = {}
+            for name, payload in events.items():
+                if not name.endswith("lease-acquired"):
+                    continue
+                for field in validator.REQUIRED_LEASE_LIFECYCLE_FIELDS:
+                    self.assertIn(field, payload, (fixture["name"], name, field))
+                self.assertTrue(payload["leaseOwner"])
+                self.assertEqual(payload["leaseState"], "active")
+                self.assertEqual(
+                    payload["recoveryPolicy"], validator.LEASE_RECOVERY_POLICY
+                )
+                self.assertGreater(payload["heartbeatIntervalSeconds"], 0)
+                heartbeat = int(payload["heartbeatAt"][1:-1])
+                acquired = int(payload["timestamp"][1:-1])
+                expiry = int(payload["expiresAt"][1:-1])
+                self.assertLessEqual(heartbeat, acquired)
+                self.assertLess(acquired, expiry)
+                if name.endswith("miner-lease-acquired"):
+                    miner_leases[payload["minerLeaseId"]] = payload
+                else:
+                    slot_leases[payload["slotLeaseId"]] = payload
+                lease_count += 1
+
+            for name, payload in events.items():
+                if name not in validator.MUTATION_EVENT_NAMES:
+                    continue
+                if "minerLeaseId" not in payload or "slotLeaseId" not in payload:
+                    continue
+                miner = miner_leases[payload["minerLeaseId"]]
+                slot = slot_leases[payload["slotLeaseId"]]
+                self.assertEqual(payload["leaseOwner"], miner["leaseOwner"])
+                self.assertEqual(payload["leaseOwner"], slot["leaseOwner"])
+                self.assertIs(payload["leaseLivenessVerified"], True)
+                self.assertEqual(payload["leaseState"], "active")
+                self.assertEqual(payload["leaseHeartbeatAt"], miner["heartbeatAt"])
+                self.assertEqual(payload["minerLeaseExpiresAt"], miner["expiresAt"])
+                self.assertEqual(payload["slotLeaseExpiresAt"], slot["expiresAt"])
+                self.assertEqual(
+                    payload["recoveryPolicy"], validator.LEASE_RECOVERY_POLICY
+                )
+                when = int(payload["timestamp"][1:-1])
+                self.assertLess(when, int(payload["minerLeaseExpiresAt"][1:-1]))
+                self.assertLess(when, int(payload["slotLeaseExpiresAt"][1:-1]))
+                mutation_count += 1
+        self.assertEqual(lease_count, 66)
+        self.assertEqual(mutation_count, 28)
+
+    def test_validator_rejects_incomplete_or_expired_mutation_leases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            del events["pool-miner-lease-acquired"]["leaseOwner"]
+            events["pool-slot-lease-acquired"]["expiresAt"] = "+3s"
+            events["pool-applied"]["slotLeaseExpiresAt"] = "+3s"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_lease_lifecycle_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("missing lease lifecycle fields" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "live at acquisition" in error
+                    or "outside live lease window" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_pass_and_fail_reports_carry_expected_contents(self):
         """The reporting/pass-and-fail oracle must contain deterministic
