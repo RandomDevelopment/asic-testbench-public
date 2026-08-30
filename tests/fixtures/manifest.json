@@ -107,7 +107,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "399e974a5bc928f41b0b38bc176bb2228d4a4f356b7ba5f0b9116ac6fdce44e2",
+      "sourceHash": "138200d32d3c63922f3a024218c03186124955bcf2de1f97346aef7b504a75e8",
       "redacted": false,
       "expectedResult": "PASS"
     }

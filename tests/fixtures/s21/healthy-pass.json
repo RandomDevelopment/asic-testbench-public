@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "399e974a5bc928f41b0b38bc176bb2228d4a4f356b7ba5f0b9116ac6fdce44e2",
+  "sourceHash": "138200d32d3c63922f3a024218c03186124955bcf2de1f97346aef7b504a75e8",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -2886,7 +2886,7 @@
     "rawArtifacts": [
       {
         "ref": "synthetic-observation-s21-1",
-        "sha256": "4bdea4e89e3fb0704a09cc05ed12436f687391d8788b09ca5b709daa74ea2000",
+        "sha256": "bdeeea8c7e743665e49ccfe1bf5a75d056fed93832ccd2ee370976f473e68dcc",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+366s",
@@ -2959,7 +2959,7 @@
       },
       {
         "ref": "synthetic-observation-s21-2",
-        "sha256": "53dadff50419c96ebafdc836333741603a81aad9fc0c8492adf607674026c659",
+        "sha256": "a28467783abff7bd5fa1a4b4133a6abb36a9c2a66e4f1faa88711099f10b8677",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+426s",
@@ -3032,7 +3032,7 @@
       },
       {
         "ref": "synthetic-observation-s21-3",
-        "sha256": "5d88af917230554891945b099c2a28666403ff4b9b6f9b48e218e8094104f63f",
+        "sha256": "11f08f7ed55bd4b67e4c83485084e4d7ac515f3300f321acb1b990c528293cc7",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+486s",
@@ -3105,7 +3105,7 @@
       },
       {
         "ref": "synthetic-observation-s21-4",
-        "sha256": "bc612f006982a927caf334e6bf3c5b9511af9c1ea28a57a94f216d935de7f202",
+        "sha256": "f77e1be2e9e5f8963ae291c8468b42656ea11d3f885ddbda628e1e410169103e",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+546s",
@@ -3178,7 +3178,7 @@
       },
       {
         "ref": "synthetic-observation-s21-5",
-        "sha256": "d2c5f181dc8fed7c5a5b6910683e701738c16932ca15bf955746189cbb8c8996",
+        "sha256": "030ba318b858812beb2efc9c1a2e44656204f25f5da22b80027434810d831b75",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+606s",
@@ -3251,7 +3251,7 @@
       },
       {
         "ref": "synthetic-observation-s21-6",
-        "sha256": "f6ad96a313163cbde83681817f3c531a1126834fcae89dd5465172ed61c46a55",
+        "sha256": "0c0d45b528f9ff51300a4dce504202b8bc35140d5f24d697e36964d66841961c",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+666s",
@@ -3324,7 +3324,7 @@
       },
       {
         "ref": "synthetic-observation-s21-7",
-        "sha256": "0cec362e1e645bca7968a3746c6456d264dfb675b7c30deae48fb540a2aec061",
+        "sha256": "4b1ef168bc69a221c3728c13f306c50f584ebbd2829cdb015227ba6068bdc103",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+726s",
@@ -3397,7 +3397,7 @@
       },
       {
         "ref": "synthetic-observation-s21-8",
-        "sha256": "e1fb5e4844a82acf92d6a608cabea1532a68b2f72e76a732b0bdb36091de082d",
+        "sha256": "10ad2620a6b5ad8518a75d5b96fe4e1646aa070eb1d2fe4acb3798f0b73a3562",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+786s",
@@ -3470,7 +3470,7 @@
       },
       {
         "ref": "synthetic-observation-s21-9",
-        "sha256": "4b34fc8c95d1f444b17f489d3949498a29108176d16eee9a1cffff23c9ce3477",
+        "sha256": "902ac3a35ad5d7674ae8d121ed83d3e8044fc7133dbab6105c68a8970024c7aa",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+846s",
@@ -3543,7 +3543,7 @@
       },
       {
         "ref": "synthetic-observation-s21-10",
-        "sha256": "dcc19186113fe9ca8796eab47084ac2930fb46a175e3fb561bb6e1265fcdae7d",
+        "sha256": "5ec21cb2214c6affefb16532bab237b2ffbcacb8859a65899d611589b8fc287c",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+906s",
@@ -3616,7 +3616,7 @@
       },
       {
         "ref": "synthetic-observation-s21-11",
-        "sha256": "65ad8fdfe7508550fecc3222af795819bc515aa0479822215f8b3d06f6ef43a8",
+        "sha256": "d5387c248f531cb5e978f5587b3377edecb0ef845f81f6a3179bba7a1f8b4f45",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+966s",
@@ -3689,7 +3689,7 @@
       },
       {
         "ref": "synthetic-observation-s21-12",
-        "sha256": "19c05a483d1a90eb32310008bdc0bfd4a7f8139bd99d6e5bcebab878ab6f0478",
+        "sha256": "5f93f3e252015120191035b56ab9fdc0ee5570629b5468a9e678655bcde9c517",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1026s",
@@ -3762,7 +3762,7 @@
       },
       {
         "ref": "synthetic-observation-s21-13",
-        "sha256": "08aca12fd85dc10277dd28895d0a7004d9d62ea13644a9b302f19b4dc900467a",
+        "sha256": "029835e4d76efda5d1b0d413091536c3d3a460b81ba8d875e8b0f32de58702ec",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1086s",
@@ -3835,7 +3835,7 @@
       },
       {
         "ref": "synthetic-observation-s21-14",
-        "sha256": "44bef04c059510ad1bd11f373b05e48db4e612222e80f9f44da8f3cb3e74746f",
+        "sha256": "c8a8ab36bc4172bde29dcbd4875f9bf7f1e9b78ebf97cf2d1121b8588e535229",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1146s",
@@ -3908,7 +3908,7 @@
       },
       {
         "ref": "synthetic-observation-s21-15",
-        "sha256": "96747b78b0cd2a21dc021e6e07bc2f4ef4c49ed1670eefe478d1da43c06f7e8b",
+        "sha256": "8f409bc5a3391c8d4693946a557296173d925f205a3621fb559e394ab8bbb9e2",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1206s",
@@ -3981,7 +3981,7 @@
       },
       {
         "ref": "synthetic-observation-s21-16",
-        "sha256": "2f8d8bd6875a0c82de588dcc7b2ee75e78fbb38a4fde1617e86448b99f872b9b",
+        "sha256": "82e8789010642f7fb0e067c2c17fa91cd209af9c9c644d4138eb155551eea5f7",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1266s",
@@ -4054,7 +4054,7 @@
       },
       {
         "ref": "synthetic-observation-s21-17",
-        "sha256": "8fd420adbb3f387b82d17218615f0edc8a54da23b349a4bf071c8f6ca3839b8b",
+        "sha256": "70c84becfc8c24eff0f9f3bfade2e09b78e4c57a1c0cf29c52ab743d2c1cd452",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1326s",
@@ -4127,7 +4127,7 @@
       },
       {
         "ref": "synthetic-observation-s21-18",
-        "sha256": "d940bec6f0a24af95916dd748cea4742858069a927e2d7df10ee04ab1a2fb5c4",
+        "sha256": "5bc432ee4de930d91e40bc8ebcfcaf0fe1bca8429ed2aaad78275b900180751b",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1386s",
@@ -4200,7 +4200,7 @@
       },
       {
         "ref": "synthetic-observation-s21-19",
-        "sha256": "7c42df47a7f32048018f825430a12c8749da1a0cce92fb6e3f6e9a2de5da8858",
+        "sha256": "d32c172f134196dafd868533cf53bdce6fecc2cd7f64aad7aa33c0a574d7aa6a",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1446s",
@@ -4273,7 +4273,7 @@
       },
       {
         "ref": "synthetic-observation-s21-20",
-        "sha256": "8d65afc412f4557b6b37b5ed045132076b6800f1d1b507bf8543ad41b1331ccb",
+        "sha256": "ab1b6ceeb10a754c16d8967446e0c43bbd768689a676b42aa49a370891736791",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1506s",
@@ -4346,7 +4346,7 @@
       },
       {
         "ref": "synthetic-observation-s21-21",
-        "sha256": "d7de2207efd2a0ac492eb0f96859cf521c628a8a7760d3355e176385beb8aad5",
+        "sha256": "69039256bf2b955f80d9a53992fb589be70493211d031892656cf771360bb043",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1566s",
@@ -4419,7 +4419,7 @@
       },
       {
         "ref": "synthetic-observation-s21-22",
-        "sha256": "411d830cf2e821e7dc4d787639586e9fb7a4964a50fbd4bcdd37fa1674e6f56f",
+        "sha256": "e9e8780197fcfd57eafe4c21042c8264a1fbc486682e46fe354fb1f34252e41b",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1626s",
@@ -4492,7 +4492,7 @@
       },
       {
         "ref": "synthetic-observation-s21-23",
-        "sha256": "4a57e5bec986b9e10430bf4b35d47c3e33adcc1f2957dabd6e1fe01f4d221cc7",
+        "sha256": "ea271b27aff8edaa1fc0121866468d8bd127a6255a0bfc28ee4d9776a724bbe1",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1686s",
@@ -4565,7 +4565,7 @@
       },
       {
         "ref": "synthetic-observation-s21-24",
-        "sha256": "fd7fd6727608ae7c7a145dc22aae1af9701bad1349d4f3abbbdd7dfe1ee2fc61",
+        "sha256": "47a64959d96c6f254ca1f139510c3e4eed8ede67bd6454117229e2af04c47fd5",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1746s",
@@ -4638,7 +4638,7 @@
       },
       {
         "ref": "synthetic-observation-s21-25",
-        "sha256": "eb4681c5ac911e6e40efccbbe07f645d4e13bfce676eed7e98d200981e3dea98",
+        "sha256": "0d07e9a30044099c8fe63a4e0ab8445cd2a7258a62610716bf174c0878f9b5f1",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1806s",
@@ -4711,7 +4711,7 @@
       },
       {
         "ref": "synthetic-observation-s21-26",
-        "sha256": "4420fae2d2a271d8be30df82c9dba4ed24d640506953a3e1225d6d45ebd279c4",
+        "sha256": "8c58359cb576d088bc272b048a68409883bfb2a03c2a3ccb8e86652238522013",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1866s",
@@ -4784,7 +4784,7 @@
       },
       {
         "ref": "synthetic-observation-s21-27",
-        "sha256": "6b729f1621ed5e5eb5fa3514bfcec30452c277b732820b84935ed239f8a39703",
+        "sha256": "0a8e1e7f3bcecaaa29faf81e03161a0810e2e079d0597e35c993d8dfa14e84cb",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1926s",
@@ -4857,7 +4857,7 @@
       },
       {
         "ref": "synthetic-observation-s21-28",
-        "sha256": "e87f8066ca3b29f1ef20ba9e6867406277a51a3aeb18fcd4319585c3b9eea5e5",
+        "sha256": "b047cb82e83d1142c5bd3dcd58913bccbbdd79f583cbbe77b4eae0d15052dbc1",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+1986s",
@@ -4930,7 +4930,7 @@
       },
       {
         "ref": "synthetic-observation-s21-29",
-        "sha256": "095644506271bc3019bca21daecf1abdbfbadd3144e6397355afda9dfbc4c5f3",
+        "sha256": "35e72755d215ce3d8ac00249089ae98135f50c5fb0e3aeb048022e37bd4c7093",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+2046s",
@@ -5003,7 +5003,7 @@
       },
       {
         "ref": "synthetic-observation-s21-30",
-        "sha256": "2febef1c460d6633aa0d0187a60c57b57b6f34b8d6cca6d05dcf1f3bcbc82dfc",
+        "sha256": "def2b8302f1900a13889fd52629c5d13149a0af9ff37cba2942d31b187a98ff9",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "observedAt": "+2106s",
