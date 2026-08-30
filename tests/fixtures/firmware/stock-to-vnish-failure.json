@@ -363,7 +363,7 @@
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-007"
           },
-          "passed": true,
+          "passed": false,
           "slotLeaseId": "synthetic-execution-slot-lease-007",
           "source": "synthetic-runner",
           "targetCount": 1,
@@ -762,6 +762,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "54ee7f3c8875465c35ef46602f04158d05315f91d5ffef3794b039c4e975ec47",
+  "sourceHash": "16763c355ed0c8ffb32245012d35747d1097f17221a5e033f5931364928db2d6",
   "vendorCodes": []
 }

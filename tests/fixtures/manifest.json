@@ -96,7 +96,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "1000949ec9c8af530fdce64918f25d325cb950095f302323bc69ad1352d410d5",
+      "sourceHash": "e98f7b8603ed7ea4d38d15998c5dd8bc4ec1471e717abfa49df2134ea1c7aa24",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "Braiins",
@@ -194,7 +194,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "54ee7f3c8875465c35ef46602f04158d05315f91d5ffef3794b039c4e975ec47",
+      "sourceHash": "16763c355ed0c8ffb32245012d35747d1097f17221a5e033f5931364928db2d6",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "UNKNOWN",

@@ -1766,8 +1766,15 @@ def validate_healthy_evaluation_result(
     continuous_healthy_minutes = (
         longest_healthy_run if cadence_valid else 0
     )
+    terminal_completed = evaluation.get("completed") is True
+    if not terminal_completed:
+        errors.append(
+            f"{rel_path}: timed-test-completed must record completed true "
+            "before a PASS can be derived"
+        )
     derived_pass = all((
         cadence_valid,
+        terminal_completed,
         average_hashrate >= rules["minimumAverageHashrateThs"],
         hashrate_variability
         <= rules["maximumHashrateVariabilityPercent"],
@@ -1925,9 +1932,19 @@ def validate_failed_firmware_tool_evidence(
                         f"{rel_path}: failed HashCore raw {raw_field} does not "
                         "match normalized failure output"
                     )
-            if result.get("state") in ("completed", "success", "passed"):
+            execution_passed = (
+                result.get("exitCode") == 0
+                and result.get("timedOut") is False
+                and result.get("state") in (None, "completed", "success", "passed")
+            )
+            if execution.get("passed") is not execution_passed:
                 errors.append(
-                    f"{rel_path}: failed HashCore raw state cannot indicate success"
+                    f"{rel_path}: failed HashCore execution passed flag "
+                    "must match the raw command outcome"
+                )
+            if execution_passed:
+                errors.append(
+                    f"{rel_path}: failed HashCore raw outcome cannot pass"
                 )
             if failure.get("ambiguousExit") is not True:
                 errors.append(
@@ -1980,6 +1997,19 @@ def validate_failed_firmware_tool_evidence(
                 errors.append(
                     f"{rel_path}: failed Braiins raw reportedVersion does not "
                     "match normalized failure output"
+                )
+            execution_passed = (
+                result.get("exitCode") == 0
+                and result.get("status") in ("completed", "success", "passed")
+            )
+            if execution.get("passed") is not execution_passed:
+                errors.append(
+                    f"{rel_path}: failed Braiins execution passed flag "
+                    "must match the raw tool outcome"
+                )
+            if execution_passed:
+                errors.append(
+                    f"{rel_path}: failed Braiins raw outcome cannot pass"
                 )
         mismatch = events.get("post-reboot-firmware-mismatch") or {}
         mismatch_refs = mismatch.get("rawObservationRefs")
@@ -2503,6 +2533,7 @@ def validate_report_source_raw_evidence(
     required_events = {
         "timed-test-sampling",
         "samples-collected",
+        "report-generation",
         "pass-report-rendered",
         "fail-run-frozen",
         "fail-report-rendered",
@@ -2763,6 +2794,20 @@ def validate_report_source_raw_evidence(
     ):
         errors.append(
             f"{rel_path}: FAIL rendered report does not match raw-derived fields"
+        )
+    generation = events.get("report-generation") or {}
+    frozen_inputs_valid = (
+        generation.get("inputsFrozen") is True
+        and generation.get("reportDeterministic") is True
+        and frozen.get("reportDeterministic") is True
+        and fail_frozen.get("inputsFrozen") is True
+        and pass_report.get("renderedFromFrozenInputs") is True
+        and fail_report.get("renderedFromFrozenInputs") is True
+    )
+    if not frozen_inputs_valid:
+        errors.append(
+            f"{rel_path}: PASS and FAIL reports must preserve frozen "
+            "deterministic inputs through rendering"
         )
     report_evidence_valid = not errors
     normalized = fixture.get("normalizedResults") or {}

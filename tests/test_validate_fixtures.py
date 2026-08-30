@@ -6455,6 +6455,87 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_derives_failed_firmware_execution_passed_flags(self):
+        cases = (
+            ("braiins-restore-failure.json", "tool-executed"),
+            ("stock-to-vnish-failure.json", "command-executed"),
+        )
+        for filename, execution_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    execution = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == execution_name
+                    )
+                    execution["passed"] = True
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "execution passed flag must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_requires_frozen_deterministic_report_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            events["report-generation"]["inputsFrozen"] = False
+            events["report-generation"]["reportDeterministic"] = False
+            events["samples-collected"]["reportDeterministic"] = False
+            events["fail-run-frozen"]["inputsFrozen"] = False
+            events["pass-report-rendered"]["renderedFromFrozenInputs"] = False
+            events["fail-report-rendered"]["renderedFromFrozenInputs"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "reports must preserve frozen deterministic inputs" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_timed_test_terminal_completion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            completed = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "timed-test-completed"
+            )
+            completed["completed"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "timed-test-completed must record completed true" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
