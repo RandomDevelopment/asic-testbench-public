@@ -185,6 +185,101 @@ class TestAggregateConsistency(unittest.TestCase):
             self.assertEqual(oracle["finalPower"], expected_final_power)
             self.assertEqual(oracle["finalTemperature"], expected_final_temperature)
 
+    def test_healthy_evaluation_oracle_is_profile_driven_and_complete(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        samples = events["mining-samples"]["payload"]["samples"]
+        evaluation = events["timed-test-completed"]["payload"]
+        rules = evaluation["evaluationRules"]
+        hashrates = [float(sample["hashrate"].split()[0]) for sample in samples]
+        powers = [float(sample["power"].split()[0]) for sample in samples]
+        temperatures = [sample["temperature"] for sample in samples]
+        fan_speeds = [
+            rpm for sample in samples for board in sample["boards"] for rpm in board["fanRpm"]
+        ]
+        average = sum(hashrates) / len(hashrates)
+        variability = round((max(hashrates) - min(hashrates)) / average * 100, 1)
+        average_power = sum(powers) / len(powers)
+        power_variability = round(
+            (max(powers) - min(powers)) / average_power * 100, 1
+        )
+        minutes_in_hashrate_range = sum(
+            rules["minimumSampleHashrateThs"] <= value <= rules["maximumSampleHashrateThs"]
+            for value in hashrates
+        )
+        minutes_in_temperature_range = sum(
+            rules["minimumTemperatureC"] <= value <= rules["maximumAllowedTemperatureC"]
+            for value in temperatures
+        )
+        minutes_in_power_range = sum(
+            rules["minimumPowerWatts"] <= value <= rules["maximumPowerWatts"]
+            for value in powers
+        )
+        minutes_in_all_rules = sum(
+            rules["minimumSampleHashrateThs"] <= hashrate <= rules["maximumSampleHashrateThs"]
+            and rules["minimumPowerWatts"] <= power <= rules["maximumPowerWatts"]
+            and rules["minimumTemperatureC"] <= sample["temperature"]
+            <= rules["maximumAllowedTemperatureC"]
+            and len(sample["boards"]) == rules["requiredBoardCount"]
+            and sum(board["chipCount"] for board in sample["boards"])
+            == rules["requiredChipCount"]
+            and min(rpm for board in sample["boards"] for rpm in board["fanRpm"])
+            >= rules["minimumFanRpm"]
+            and sample["sharesRejected"] <= rules["allowedRejectedShares"]
+            for sample, hashrate, power in zip(samples, hashrates, powers)
+        )
+
+        self.assertEqual(evaluation["profileVersion"], "profile-synthetic-1")
+        self.assertEqual(evaluation["minimumHashrate"], f"{min(hashrates):.0f} TH/s")
+        self.assertEqual(evaluation["maximumHashrate"], f"{max(hashrates):.0f} TH/s")
+        self.assertEqual(evaluation["hashrateVariabilityPercent"], variability)
+        self.assertEqual(evaluation["minimumPower"], f"{min(powers):.0f} W")
+        self.assertEqual(evaluation["maximumPower"], f"{max(powers):.0f} W")
+        self.assertEqual(evaluation["powerVariabilityPercent"], power_variability)
+        self.assertEqual(
+            evaluation["minimumTemperature"], f"{min(temperatures)} C"
+        )
+        self.assertEqual(
+            evaluation["temperatureRangeC"], max(temperatures) - min(temperatures)
+        )
+        self.assertEqual(evaluation["minutesWithinHashrateThreshold"], minutes_in_hashrate_range)
+        self.assertEqual(evaluation["minutesWithinPowerThreshold"], minutes_in_power_range)
+        self.assertEqual(
+            evaluation["minutesWithinTemperatureThreshold"],
+            minutes_in_temperature_range,
+        )
+        self.assertEqual(
+            evaluation["minutesWithinRequiredThresholds"],
+            minutes_in_all_rules,
+        )
+        self.assertEqual(evaluation["minimumObservedFanRpm"], min(fan_speeds))
+        self.assertGreaterEqual(average, rules["minimumAverageHashrateThs"])
+        self.assertLessEqual(variability, rules["maximumHashrateVariabilityPercent"])
+        self.assertGreaterEqual(min(fan_speeds), rules["minimumFanRpm"])
+        self.assertEqual(rules["requiredBoardCount"], 3)
+        self.assertEqual(rules["requiredChipCount"], 324)
+        self.assertEqual(rules["requiredContinuousHealthyMinutes"], 30)
+        self.assertEqual(rules["requiredMinutesWithinHashrateThreshold"], 30)
+        self.assertEqual(rules["requiredMinutesWithinRequiredThresholds"], 30)
+        derived_pass = all((
+            average >= rules["minimumAverageHashrateThs"],
+            variability <= rules["maximumHashrateVariabilityPercent"],
+            minutes_in_hashrate_range >= rules["requiredMinutesWithinHashrateThreshold"],
+            minutes_in_all_rules >= rules["requiredMinutesWithinRequiredThresholds"],
+            evaluation["continuousHealthyMinutes"]
+            >= rules["requiredContinuousHealthyMinutes"],
+        ))
+        self.assertEqual(evaluation["evaluationPassed"], derived_pass)
+        self.assertTrue(evaluation["passReason"].startswith("PASS: 30/30 minutes"))
+        for key in (
+            "profileVersion", "evaluationPassed", "minimumHashrate", "maximumHashrate",
+            "hashrateVariabilityPercent", "minimumPower", "maximumPower",
+            "powerVariabilityPercent", "minimumTemperature", "temperatureRangeC",
+            "minutesWithinRequiredThresholds",
+            "minimumObservedFanRpm", "passReason",
+        ):
+            self.assertEqual(fixture["normalizedResults"][key], evaluation[key])
+
 
 class TestSchemaTypeEnforcement(unittest.TestCase):
     def test_dataTypes_values_are_schema_strings(self):
@@ -551,6 +646,36 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertIs(stopped["safetyAttentionRequired"], False, fixture_name)
             self.assertIs(fixture["normalizedResults"]["finalPauseVerified"], True)
 
+    def test_startup_vendor_faults_resolve_to_hashed_raw_artifacts(self):
+        cases = {
+            "dead-fan-startup.json": ("vendor-message", "2004"),
+            "failed-asic-chain.json": ("vendor-code-1005", "1005"),
+        }
+        validator = load_validator()
+        for fixture_name, (event_name, vendor_code) in cases.items():
+            fixture = json.loads((FIXTURES_DIR / "s21" / fixture_name).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            refs = events[event_name]["payload"]["rawObservationRefs"]
+            self.assertEqual(len(refs), 1, fixture_name)
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            self.assertEqual(set(refs), set(raw_by_ref), fixture_name)
+            artifact = raw_by_ref[refs[0]]
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+                fixture_name,
+            )
+            messages = artifact["payload"]["minerStatus"]["messages"]
+            self.assertTrue(
+                any(message["code"] == vendor_code for message in messages),
+                fixture_name,
+            )
+            report_refs = events["report-evidence"]["payload"]["rawEvidenceRefs"]
+            self.assertEqual(report_refs, refs, fixture_name)
+
     def test_terminal_firmware_failures_end_with_verified_pause_evidence(self):
         fixture_names = (
             "stock-to-vnish-failure.json",
@@ -621,6 +746,35 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(set(match["matchingFields"]), required_fields, fixture_name)
             self.assertNotIn("identityMatch", match, fixture_name)
             self.assertIs(fixture["normalizedResults"]["identityConfirmed"], True)
+
+    def test_target_firmware_approval_is_derived_from_complete_readback(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "firmware" / "stock-to-vnish-success.json").read_text()
+        )
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        readback = events["target-firmware-readback"]["payload"]
+        final = events["final-verification"]["payload"]
+        comparisons = {
+            "buildVerified": readback["expectedBuildName"] == readback["observedBuildName"],
+            "firmwareFamilyVerified": (
+                readback["expectedFirmwareFamily"] == readback["observedFirmwareFamily"]
+            ),
+            "versionVerified": (
+                readback["expectedFirmwareVersion"] == readback["observedFirmwareVersion"]
+            ),
+            "apiReady": (
+                readback["expectedApiReady"] is True
+                and readback["observedApiReady"] is True
+            ),
+            "controlBoardCompatible": (
+                readback["expectedControlBoard"] == readback["observedControlBoard"]
+            ),
+        }
+        for field, derived in comparisons.items():
+            self.assertIs(derived, True, field)
+            self.assertEqual(final[field], derived, field)
+            self.assertEqual(fixture["normalizedResults"][field], derived, field)
+        self.assertEqual(final["firmwareVerified"], all(comparisons.values()))
 
     def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
         mutation_events = {
@@ -1199,6 +1353,38 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             self.assertEqual(checked, 18)
             self.assertTrue(
                 any("fixture root must be a JSON object" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_duplicate_json_object_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            source = victim.read_text().replace(
+                '"fanCode": "2004",',
+                '"fanCode": "9999",\n          "fanCode": "2004",',
+                1,
+            )
+            victim.write_text(source)
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("duplicate JSON object member 'fanCode'" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_json_number_overflow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            source = victim.read_text().replace(
+                '"temperature": 52', '"temperature": 1e400', 1
+            )
+            victim.write_text(source)
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("non-finite JSON number '1e400'" in error for error in errors),
                 errors,
             )
 

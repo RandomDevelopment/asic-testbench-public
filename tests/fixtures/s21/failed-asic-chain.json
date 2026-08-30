@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/failed-asic-chain",
-  "sourceHash": "1d671b0563575598322b39950795540a1399f3a85c2ae5fbca50e777befc0499",
+  "sourceHash": "abb0a1712bf7ce44f08eeb8abc32ecb8cf422085f82144d2717519167ec05868",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -40,6 +40,8 @@
     "pass": "boolean",
     "power": "string",
     "rawMessagePreserved": "boolean",
+    "rawEvidenceRefs": "array",
+    "rawObservationRefs": "array",
     "reachable": "boolean",
     "reportSaved": "boolean",
     "reportedChainCount": "integer",
@@ -165,6 +167,9 @@
           "failedChain": 1,
           "failureReason": "ASIC chain detection failure (synthetic)",
           "reportedChainCount": 2,
+          "rawObservationRefs": [
+            "evidence/run-synthetic-013/vendor-status.json"
+          ],
           "source": "synthetic-parser",
           "timestamp": "+8s",
           "vendorMessage": "ASIC chain detection failed on chain 1 (synthetic message shape)"
@@ -175,6 +180,9 @@
         "payload": {
           "chainCode": "1005",
           "codePresent": true,
+          "rawObservationRefs": [
+            "evidence/run-synthetic-013/vendor-status.json"
+          ],
           "source": "synthetic-parser",
           "timestamp": "+9s",
           "vendorMessage": "ASIC chain detection failure code 1005 (synthetic message shape)"
@@ -193,6 +201,9 @@
       {
         "event": "report-evidence",
         "payload": {
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-013/vendor-status.json"
+          ],
           "rawMessagePreserved": true,
           "reportSaved": true,
           "source": "synthetic-evidence",
@@ -285,6 +296,43 @@
             "macAddress": "synthetic-mac-013",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-013"
+          }
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "evidence/run-synthetic-013/vendor-status.json",
+        "sha256": "1dbe9ce36be39a4f5cf14f45d688ac2a69f7505f24dcfbb5ec092d599f1308e9",
+        "payload": {
+          "apiVersion": "synthetic-vnish-startup-v1",
+          "observedAt": "+7s",
+          "minerStatus": {
+            "chains": [
+              {
+                "asicCount": 108,
+                "chain": 0,
+                "status": "healthy"
+              },
+              {
+                "asicCount": 0,
+                "chain": 1,
+                "status": "failed"
+              },
+              {
+                "asicCount": 108,
+                "chain": 2,
+                "status": "healthy"
+              }
+            ],
+            "messages": [
+              {
+                "chain": 1,
+                "code": "1005",
+                "level": "error",
+                "text": "ASIC chain detection failure (synthetic vendor shape)"
+              }
+            ]
           }
         }
       }

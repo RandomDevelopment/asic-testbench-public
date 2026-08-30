@@ -28,7 +28,7 @@
    ```
    This checks:
    - All fixture JSON files parse as valid JSON.
-   - `NaN`, `Infinity`, and `-Infinity` are rejected as non-standard JSON constants.
+   - Duplicate object members, `NaN`, `Infinity`, `-Infinity`, and numeric overflow to non-finite values are rejected so every decoder sees one deterministic value.
    - All fixture files have a corresponding entry in `manifest.json` (or vice versa).
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.

@@ -47,7 +47,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "e4060ffe876573c64dc4d8c0184476a768ce37dd7d3ea87d6c602d7d453686d8",
+      "sourceHash": "85888d42172f2ad06ee71e5cabb7edfeb4b4b3944e5d577984d130349897f200",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -89,7 +89,7 @@
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "428c73a501892c077c704d1600497b451df6b3f790b9b84a672e43c4d74787b6",
+      "sourceHash": "7dad2fbb0f33d0ed0192aee6f41e3c2d6536dbab725765b2d9575f6fd0265dc3",
       "redacted": false,
       "expectedResult": "FAIL"
     },
@@ -101,13 +101,13 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "1d671b0563575598322b39950795540a1399f3a85c2ae5fbca50e777befc0499",
+      "sourceHash": "abb0a1712bf7ce44f08eeb8abc32ecb8cf422085f82144d2717519167ec05868",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "d5623b0531099603290a23a674a20ec1cfdce18b8704ef6d80f59511daefb2e0",
+      "sourceHash": "1aff833008749e5c8efe3671d0a549c029aa9fdbe41fed02871dd45db2d4ca09",
       "redacted": false,
       "expectedResult": "PASS"
     }

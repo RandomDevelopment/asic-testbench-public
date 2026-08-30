@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "e4060ffe876573c64dc4d8c0184476a768ce37dd7d3ea87d6c602d7d453686d8",
+  "sourceHash": "85888d42172f2ad06ee71e5cabb7edfeb4b4b3944e5d577984d130349897f200",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -31,11 +31,20 @@
     "allStepsRecorded": "boolean",
     "artifactHash": "string",
     "buildName": "string",
+    "buildVerified": "boolean",
     "commandExitCode": "integer",
     "controllerId": "string",
+    "controlBoardCompatible": "boolean",
     "downtimeSeconds": "integer",
     "firmwareVerified": "boolean",
+    "firmwareFamilyVerified": "boolean",
     "firmwareVersion": "string",
+    "apiReady": "boolean",
+    "expectedApiReady": "boolean",
+    "expectedBuildName": "string",
+    "expectedControlBoard": "string",
+    "expectedFirmwareFamily": "string",
+    "expectedFirmwareVersion": "string",
     "expectedIdentityManifest": "object",
     "hashrate": "string",
     "identity": "string",
@@ -45,6 +54,11 @@
     "matchingFields": "array",
     "model": "string",
     "observedIdentity": "object",
+    "observedApiReady": "boolean",
+    "observedBuildName": "string",
+    "observedControlBoard": "string",
+    "observedFirmwareFamily": "string",
+    "observedFirmwareVersion": "string",
     "passed": "boolean",
     "pinned": "boolean",
     "planSteps": "integer",
@@ -60,6 +74,7 @@
     "timestamp": "string",
     "toolVersion": "string",
     "transitionSuccessful": "boolean",
+    "versionVerified": "boolean",
     "verified": "boolean",
     "exclusive": "boolean",
     "leaseVerified": "boolean",
@@ -75,11 +90,16 @@
   "relativeTiming": "preflight through verified firmware transition",
   "vendorCodes": [],
   "normalizedResults": {
+    "apiReady": true,
+    "buildVerified": true,
+    "controlBoardCompatible": true,
+    "firmwareFamilyVerified": true,
     "pass": true,
     "transitionSuccessful": true,
     "firmwareVerified": true,
     "identityConfirmed": true,
-    "postTransitionHashrate": "positive"
+    "postTransitionHashrate": "positive",
+    "versionVerified": true
   },
   "provenance": {
     "origin": "synthetic",
@@ -262,8 +282,16 @@
       {
         "event": "target-firmware-readback",
         "payload": {
-          "buildName": "vnish-synthetic",
-          "firmwareVersion": "vnish-synthetic-1.2.3",
+          "expectedApiReady": true,
+          "expectedBuildName": "vnish-synthetic",
+          "expectedControlBoard": "synthetic-cb-s21",
+          "expectedFirmwareFamily": "VNish",
+          "expectedFirmwareVersion": "vnish-synthetic-1.2.3",
+          "observedApiReady": true,
+          "observedBuildName": "vnish-synthetic",
+          "observedControlBoard": "synthetic-cb-s21",
+          "observedFirmwareFamily": "VNish",
+          "observedFirmwareVersion": "vnish-synthetic-1.2.3",
           "source": "synthetic-readback",
           "timestamp": "+721s"
         }
@@ -271,13 +299,18 @@
       {
         "event": "final-verification",
         "payload": {
+          "apiReady": true,
+          "buildVerified": true,
+          "controlBoardCompatible": true,
+          "firmwareFamilyVerified": true,
           "firmwareVerified": true,
           "identityConfirmed": true,
           "postTransitionHashrate": "positive (synthetic telemetry)",
           "result": "PASS",
           "source": "synthetic-workflow",
           "timestamp": "+750s",
-          "transitionSuccessful": true
+          "transitionSuccessful": true,
+          "versionVerified": true
         }
       },
       {

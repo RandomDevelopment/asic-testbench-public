@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -49,11 +50,34 @@ def reject_nonstandard_json_constant(value: str):
     raise ValueError(f"non-standard JSON numeric constant {value!r}")
 
 
+def reject_duplicate_object_members(pairs):
+    """Build a JSON object while rejecting ambiguous duplicate members."""
+    value = {}
+    for key, child in pairs:
+        if key in value:
+            raise ValueError(f"duplicate JSON object member {key!r}")
+        value[key] = child
+    return value
+
+
+def parse_finite_json_float(value: str) -> float:
+    """Decode a JSON fractional/exponent number and reject float overflow."""
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError(f"non-finite JSON number {value!r}")
+    return parsed
+
+
 def validate_json_parses(path: Path):
     """Return (decoded JSON value or None, error string or None)."""
     try:
         with open(path) as f:
-            return json.load(f, parse_constant=reject_nonstandard_json_constant), None
+            return json.load(
+                f,
+                object_pairs_hook=reject_duplicate_object_members,
+                parse_constant=reject_nonstandard_json_constant,
+                parse_float=parse_finite_json_float,
+            ), None
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, str(exc)
 
