@@ -377,7 +377,17 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
                 collect_raw_refs(child, f"{value_path}[{index}]")
 
     for event in events:
-        collect_raw_refs(event.get("payload") or {}, f"event '{event.get('event')}' payload")
+        payload = event.get("payload") or {}
+        references_before = len(referenced_raw)
+        collect_raw_refs(payload, f"event '{event.get('event')}' payload")
+        if (
+            len(referenced_raw) > references_before
+            and payload.get("parserVersion") != PINNED_PARSER_VERSION
+        ):
+            errors.append(
+                f"{rel_path}: raw-backed event '{event.get('event')}' must pin "
+                f"{PINNED_PARSER_VERSION!r}"
+            )
     for ref in referenced_raw:
         if ref not in raw_by_ref:
             errors.append(f"{rel_path}: raw artifact reference {ref!r} does not resolve")
@@ -599,6 +609,89 @@ MUTATION_EVENT_NAMES = {
     "resume",
     "final-pause",
 }
+
+MUTATION_PREFLIGHT_BY_NAME = {
+    "resume-command": "preflight-exact-target",
+    "pause-command": "preflight-exact-target",
+    "resume-command-sent": "preflight-exact-target",
+    "tool-executed": "execution-preflight-exact-target",
+    "reboot": "execution-preflight-exact-target",
+    "command-executed": "execution-preflight-exact-target",
+    "command-plan-executed": "execution-preflight-exact-target",
+    "pool-applied": "pool-preflight",
+    "settings-applied": "settings-preflight",
+    "resume": "resume-preflight",
+    "final-pause": "final-pause-preflight",
+}
+
+
+def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
+    """Bind every mutation to its latest preceding exact-target preflight."""
+    errors = []
+    events = fixture.get("replayInputs", {}).get("events") or []
+    preflights = {}
+    for event_index, event in enumerate(events):
+        name = event.get("event") or ""
+        if "preflight" in name:
+            preflights.setdefault(name, []).append(
+                {"index": event_index, "payload": event.get("payload") or {}}
+            )
+
+    for mutation_index, event in enumerate(events):
+        name = event.get("event") or ""
+        if name not in MUTATION_EVENT_NAMES:
+            continue
+        expected_name = MUTATION_PREFLIGHT_BY_NAME[name]
+        candidates = [
+            record for record in preflights.get(expected_name, [])
+            if record["index"] < mutation_index
+        ]
+        if not candidates:
+            errors.append(
+                f"{rel_path}: mutation '{name}' must follow a preceding "
+                f"'{expected_name}' exact-target preflight"
+            )
+            continue
+        preflight_record = candidates[-1]
+        preflight_index = preflight_record["index"]
+        preflight = preflight_record["payload"]
+        intervening_mutations = [
+            candidate.get("event") or ""
+            for candidate in events[preflight_index + 1:mutation_index]
+            if (candidate.get("event") or "") in MUTATION_EVENT_NAMES
+        ]
+        if intervening_mutations:
+            errors.append(
+                f"{rel_path}: mutation '{name}' must use the immediately preceding "
+                f"preflight; intervening mutations: {', '.join(intervening_mutations)}"
+            )
+        if preflight.get("passed") is not True or preflight.get("targetCount") != 1:
+            errors.append(
+                f"{rel_path}: mutation '{name}' preflight must pass for exactly "
+                "one target"
+            )
+        expected_manifest = preflight.get("expectedIdentityManifest")
+        observed_manifest = preflight.get("observedIdentity")
+        mutation_manifest = (event.get("payload") or {}).get(
+            "expectedIdentityManifest"
+        )
+        if (
+            not isinstance(expected_manifest, dict)
+            or not isinstance(observed_manifest, dict)
+            or expected_manifest != observed_manifest
+        ):
+            errors.append(
+                f"{rel_path}: mutation '{name}' preflight identity must match "
+                "its expected identity manifest"
+            )
+        if mutation_manifest != expected_manifest:
+            errors.append(
+                f"{rel_path}: mutation '{name}' expected identity manifest must "
+                "match its preceding preflight"
+            )
+    return errors
+
+
 LEASE_RECOVERY_POLICY = "expire-and-reacquire-exact-target"
 REQUIRED_LEASE_LIFECYCLE_FIELDS = (
     "leaseOwner",
@@ -944,6 +1037,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
+    errors.extend(validate_mutation_preflights(fixture, rel_path))
     errors.extend(validate_lease_lifecycle(fixture, rel_path))
 
     # 7. Declared schema types apply to both replay inputs and normalized

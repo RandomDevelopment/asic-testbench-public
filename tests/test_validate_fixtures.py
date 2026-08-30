@@ -1621,6 +1621,90 @@ class TestLeaseLifecycle(unittest.TestCase):
 
 
 
+    def test_validator_requires_preflight_before_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = fixture["replayInputs"]["events"]
+            preflight_index = next(
+                index for index, event in enumerate(events)
+                if event["event"] == "pool-preflight"
+            )
+            preflight = events.pop(preflight_index)
+            mutation_index = next(
+                index for index, event in enumerate(events)
+                if event["event"] == "pool-applied"
+            )
+            events.insert(mutation_index + 1, preflight)
+            fixture["eventOrder"] = [event["event"] for event in events]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_late_preflight_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "must follow a preceding 'pool-preflight'" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_parser_version_for_all_raw_backed_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            stopped = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "stopped-state-verified"
+            )
+            del stopped["payload"]["parserVersion"]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_unversioned_raw_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "raw-backed event 'stopped-state-verified' must pin" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

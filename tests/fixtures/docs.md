@@ -40,7 +40,7 @@
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
    - Raw artifact hashes are canonical, every raw reference resolves, and unreferenced artifacts are rejected.
-   - Every exact-target preflight and every decisive identity/rediscovery comparison references canonical identity evidence with the pinned parser version; successful firmware execution/result events share one canonical raw tool-output artifact.
+   - Every mutation follows its matching passing single-target exact-target preflight and carries the same expected identity manifest. Every raw-backed event pins the parser version; successful firmware execution/result events share one canonical raw tool-output artifact.
    - Versioned report corrections preserve canonical original and corrected snapshots, immutable content, corrected owner/sticker fields, and an explicit new-to-superseded report link.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
