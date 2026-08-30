@@ -167,7 +167,7 @@ HOSTNAME_LITERAL_RE = re.compile(
 CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"(?i)(?:^|[\s{\[(,;])[\"']?"
     r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|worker|"
-    r"token|api[_-]?key|secret|credential|authorization|bearer)"
+    r"auth[_-]?used|token|api[_-]?key|secret|credential|authorization|bearer)"
     r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
 )
 EMAIL_LITERAL_RE = re.compile(
@@ -192,6 +192,13 @@ SAFE_PLACEHOLDER_MARKERS = (
     "example",
     "dummy",
 )
+SAFE_AUTH_USED_STATUSES = {
+    "none",
+    "not-used",
+    "not_used",
+    "disabled",
+    "unavailable",
+}
 
 
 def validate_redacted_content(fixture: dict, rel_path: str) -> list:
@@ -336,11 +343,23 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             report(value_path, "MAC address")
         for assignment in CREDENTIAL_ASSIGNMENT_RE.finditer(value):
             assigned_value = assignment.group("value").strip("\"'")
+            assignment_key = re.sub(
+                r"[^a-z0-9]", "", assignment.group("key").lower()
+            )
             pass_score = (
-                assignment.group("key").lower() == "pass"
+                assignment_key == "pass"
                 and re.fullmatch(r"\d+/\d+", assigned_value)
             )
-            if not pass_score and not safe_placeholder(assigned_value):
+            auth_status = (
+                assignment_key == "authused"
+                and assigned_value.strip().lower()
+                in SAFE_AUTH_USED_STATUSES
+            )
+            if (
+                not pass_score
+                and not auth_status
+                and not safe_placeholder(assigned_value)
+            ):
                 report(value_path, "credential")
         email = EMAIL_LITERAL_RE.search(value)
         if email and not email.group(0).lower().endswith(".invalid"):
@@ -351,9 +370,14 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and DELIMITER_FREE_MAC_RE.fullmatch(value)
         ):
             report(value_path, "MAC address")
+        auth_used_status = (
+            normalized_field == "authused"
+            and lowered.strip() in SAFE_AUTH_USED_STATUSES
+        )
         if (
             (
-                normalized_field in {"pw", "pwd", "pass", "account"}
+                normalized_field
+                in {"pw", "pwd", "pass", "account", "authused"}
                 or any(
                     token in normalized_field
                     for token in (
@@ -369,6 +393,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             )
             and value
             and not placeholder
+            and not auth_used_status
         ):
             report(value_path, "credential field")
         if (
@@ -4350,12 +4375,13 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
     first = responses[0] if responses else {}
     if (
         submitted.get("submitted") is not True
+        or submitted.get("externalJobId") != ""
         or accepted.get("accepted") is not True
         or first.get("externalJobId") != accepted.get("externalJobId")
     ):
         errors.append(
-            f"{rel_path}: print submission and raw accepted response do not "
-            "match the normalized job"
+            f"{rel_path}: print submission externalJobId must remain empty "
+            "before the raw accepted response assigns the normalized job"
         )
     if mode == "completed":
         external_job_id_captured = (

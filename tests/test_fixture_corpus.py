@@ -8727,6 +8727,77 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     )
 
 
+    def test_validator_scans_auth_used_credentials_but_allows_status(self):
+        cases = (
+            ("operator/actual-secret", True),
+            ("none", False),
+        )
+        for value, prohibited in cases:
+            with self.subTest(value=value):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "control" / "already-paused.json"
+                    fixture = json.loads(victim.read_text())
+                    fixture["sourceClass"] = "sanitized-capture"
+                    fixture["provenance"]["origin"] = "sanitized-capture"
+                    fixture["provenance"]["captureHash"] = "c" * 64
+                    fixture["redacted"] = True
+                    artifact = fixture["replayInputs"]["rawArtifacts"][0]
+                    artifact["payload"]["auth_used"] = value
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    auth_errors = [
+                        error for error in errors
+                        if ".auth_used contains prohibited unredacted "
+                        "credential field" in error
+                    ]
+                    self.assertEqual(bool(auth_errors), prohibited, errors)
+
+    def test_validator_rejects_preassigned_print_submission_job_ids(self):
+        cases = (
+            ("accepted-never-completes.json", "print-job-submitted"),
+            ("completed.json", "print-job-submitted"),
+            (
+                "manual-after-failure.json",
+                "print-job-submitted-automated",
+            ),
+        )
+        for filename, event_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "printing" / filename
+                    fixture = json.loads(victim.read_text())
+                    submission = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    submission["externalJobId"] = (
+                        "synthetic-unrelated-preassigned-job"
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "externalJobId must remain empty" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
