@@ -37,7 +37,7 @@ def discover_fixture_files() -> list:
 
 
 def validate_json_parses(path: Path):
-    """Return (parsed dict or None, error string or None)."""
+    """Return (decoded JSON value or None, error string or None)."""
     try:
         with open(path) as f:
             return json.load(f), None
@@ -81,6 +81,93 @@ VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
 
 # Relative replay timestamps: +<non-negative integer>s
 RELATIVE_TIMESTAMP_RE = re.compile(r"\+(\d+)s")
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def json_type_matches(value, declared_type: str) -> bool:
+    """Match a decoded JSON value to one of the corpus type names."""
+    if declared_type == "null":
+        return value is None
+    if declared_type == "boolean":
+        return isinstance(value, bool)
+    if declared_type == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if declared_type == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if declared_type == "string":
+        return isinstance(value, str)
+    if declared_type == "array":
+        return isinstance(value, list)
+    if declared_type == "object":
+        return isinstance(value, dict)
+    return False
+
+
+def validate_schema_value(value, schema: dict, path: str) -> list:
+    """Validate the JSON Schema subset used by manifest.json.
+
+    Keeping this small validator in-tree avoids a network-installed dependency
+    while still enforcing required fields, JSON types, enums, patterns,
+    arrays, objects, and additional-property rules in ordinary offline CI.
+    """
+    errors = []
+    declared_type = schema.get("type")
+    if declared_type and not json_type_matches(value, declared_type):
+        return [
+            f"{path}: schema type must be {declared_type}, "
+            f"got {type(value).__name__}"
+        ]
+
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{path}: value {value!r} is not in {schema['enum']!r}")
+
+    if isinstance(value, str):
+        pattern = schema.get("pattern")
+        if pattern and not re.fullmatch(pattern, value):
+            errors.append(f"{path}: value does not match required pattern {pattern!r}")
+        if schema.get("format") == "sha256" and not SHA256_RE.fullmatch(value):
+            errors.append(f"{path}: value must be a lowercase 64-character SHA-256")
+
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            errors.append(f"{path}: array must contain at least {schema['minItems']} item(s)")
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for index, item in enumerate(value):
+                errors.extend(validate_schema_value(item, item_schema, f"{path}[{index}]"))
+
+    if isinstance(value, dict):
+        required = schema.get("required", [])
+        for key in required:
+            if key not in value:
+                errors.append(f"{path}: missing required field '{key}'")
+
+        properties = schema.get("properties", {})
+        for key, child in value.items():
+            if key in properties:
+                errors.extend(
+                    validate_schema_value(child, properties[key], f"{path}.{key}")
+                )
+                continue
+            additional = schema.get("additionalProperties", True)
+            if additional is False:
+                errors.append(f"{path}: unexpected field '{key}'")
+            elif isinstance(additional, dict):
+                errors.extend(validate_schema_value(child, additional, f"{path}.{key}"))
+
+    return errors
+
+
+def load_fixture_schema():
+    """Load the embedded fixture schema from the current manifest."""
+    manifest, parse_error = validate_json_parses(MANIFEST_PATH)
+    if parse_error or not isinstance(manifest, dict):
+        return None
+    return (
+        manifest.get("properties", {})
+        .get("fixtures", {})
+        .get("items")
+    )
 
 
 def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
@@ -142,10 +229,12 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
             )
             break
 
-    # Cross-check: any dataTypes keys used by payloads should exist in dataTypes.
+    # Cross-check top-level payload keys and validate every declared value,
+    # including declared keys nested in samples, boards, and report objects.
     data_types = fixture.get("dataTypes") or {}
     for event in events:
-        for key in (event.get("payload") or {}):
+        payload = event.get("payload") or {}
+        for key in payload:
             if key in ("timestamp", "source"):
                 continue
             if data_types and key not in data_types:
@@ -153,6 +242,23 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
                     f"{rel_path}: event '{event.get('event')}' payload key "
                     f"'{key}' is absent from dataTypes"
                 )
+
+        def validate_declared_values(value, value_path):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    child_path = f"{value_path}.{key}"
+                    declared = data_types.get(key)
+                    if declared and not json_type_matches(child, declared):
+                        errors.append(
+                            f"{rel_path}: {child_path} declares {declared} "
+                            f"but contains {type(child).__name__}"
+                        )
+                    validate_declared_values(child, child_path)
+            elif isinstance(value, list):
+                for index, child in enumerate(value):
+                    validate_declared_values(child, f"{value_path}[{index}]")
+
+        validate_declared_values(payload, f"event '{event.get('event')}' payload")
     return errors
 
 
@@ -173,9 +279,20 @@ def validate_fixture(fixture_path: Path) -> list:
     fixture, parse_error = validate_json_parses(fixture_path)
     if parse_error:
         return [f"{rel_path}: does not parse as valid JSON ({parse_error})"]
-    assert fixture is not None  # parse success guarantees a decoded object
+    if not isinstance(fixture, dict):
+        return [
+            f"{rel_path}: fixture root must be a JSON object, "
+            f"got {type(fixture).__name__}"
+        ]
 
-    # 1. Required fields present
+    fixture_schema = load_fixture_schema()
+    if not isinstance(fixture_schema, dict):
+        return [f"{rel_path}: manifest fixture schema is unavailable"]
+    schema_errors = validate_schema_value(fixture, fixture_schema, rel_path)
+    if schema_errors:
+        return schema_errors
+
+    # 1. Required fields present (kept explicit for actionable diagnostics).
     missing = validate_required_fields(fixture, REQUIRED_FIXTURE_FIELDS)
     if missing:
         errors.append(f"{rel_path}: missing required fields: {', '.join(missing)}")
@@ -232,6 +349,24 @@ def validate_fixture(fixture_path: Path) -> list:
             errors.append(
                 f"{rel_path}: dataTypes['{key}'] must be a string per "
                 f"manifest.json, got {value!r}"
+            )
+
+    # 8. Result oracles must agree with normalized workflow outcomes.
+    normalized = fixture.get("normalizedResults") or {}
+    expected_result = fixture.get("expectedResult")
+    normalized_result = normalized.get("result")
+    if normalized_result is not None and normalized_result != expected_result:
+        errors.append(
+            f"{rel_path}: normalizedResults.result {normalized_result!r} "
+            f"does not match expectedResult {expected_result!r}"
+        )
+    normalized_pass = normalized.get("pass")
+    if expected_result in ("PASS", "FAIL", "BLOCKED") and isinstance(normalized_pass, bool):
+        should_pass = expected_result == "PASS"
+        if normalized_pass != should_pass:
+            errors.append(
+                f"{rel_path}: normalizedResults.pass must be {should_pass} "
+                f"when expectedResult is {expected_result}"
             )
 
     return errors
@@ -297,7 +432,10 @@ def validate_manifest(manifest_path=None) -> list:
     manifest, parse_error = validate_json_parses(manifest_path)
     if parse_error:
         return [f"manifest.json does not parse as valid JSON ({parse_error})"]
-    assert manifest is not None  # parse success guarantees a decoded object
+    if not isinstance(manifest, dict):
+        return [
+            f"manifest.json root must be a JSON object, got {type(manifest).__name__}"
+        ]
 
     properties = manifest.get("properties", {})
 
@@ -316,9 +454,13 @@ def validate_manifest(manifest_path=None) -> list:
 
     items = fixtures_schema.get("items", {})
     item_required = items.get("required", [])
-    for field in ("name", "sourceHash", "redacted", "expectedResult"):
+    for field in REQUIRED_FIXTURE_FIELDS:
         if field not in item_required:
             errors.append(f"manifest.json fixtures.items.required must include '{field}'")
+    if items.get("type") != "object":
+        errors.append("manifest.json fixtures.items must be type 'object'")
+    if items.get("additionalProperties") is not False:
+        errors.append("manifest.json fixtures.items must reject additional properties")
 
     result_enum = (
         items.get("properties", {}).get("expectedResult", {}).get("enum")
