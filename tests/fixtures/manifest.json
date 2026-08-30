@@ -29,7 +29,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "093eccf9d7fbf725f678c246264a7d64fdf188d4438430e84dcd2ffddc21cead",
+      "sourceHash": "0b679771449c0ebac7558be328c02268ff88274264e05362f31c67d5895295db",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -107,7 +107,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "1aff833008749e5c8efe3671d0a549c029aa9fdbe41fed02871dd45db2d4ca09",
+      "sourceHash": "399e974a5bc928f41b0b38bc176bb2228d4a4f356b7ba5f0b9116ac6fdce44e2",
       "redacted": false,
       "expectedResult": "PASS"
     }

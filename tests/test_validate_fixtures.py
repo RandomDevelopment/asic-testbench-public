@@ -776,6 +776,32 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(fixture["normalizedResults"][field], derived, field)
         self.assertEqual(final["firmwareVerified"], all(comparisons.values()))
 
+    def test_braiins_stock_approval_is_derived_from_readback(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "firmware" / "braiins-to-stock-success.json").read_text()
+        )
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        readback = events["stock-firmware-readback"]["payload"]
+        final = events["final-verification"]["payload"]
+        comparisons = {
+            "buildVerified": (
+                readback["expectedBuildName"] == readback["observedBuildName"]
+            ),
+            "firmwareFamilyVerified": (
+                readback["expectedFirmwareFamily"]
+                == readback["observedFirmwareFamily"]
+            ),
+            "versionVerified": (
+                readback["expectedFirmwareVersion"]
+                == readback["observedFirmwareVersion"]
+            ),
+        }
+        for field, derived in comparisons.items():
+            self.assertIs(derived, True, field)
+            self.assertEqual(final[field], derived, field)
+            self.assertEqual(fixture["normalizedResults"][field], derived, field)
+        self.assertEqual(final["firmwareVerified"], all(comparisons.values()))
+
     def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
         mutation_events = {
             "stock-to-vnish-success.json": "command-plan-executed",
@@ -1133,6 +1159,53 @@ class TestMiningSampleTelemetry(unittest.TestCase):
             lease_pairs.append((miner_lease["minerLeaseId"], slot_lease["slotLeaseId"]))
 
         self.assertEqual(len(lease_pairs), len(set(lease_pairs)))
+
+    def test_healthy_firmware_gate_and_stabilization_recheck_readiness(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        gate = events["firmware-readback"]["payload"]
+        comparisons = {
+            "buildVerified": gate["expectedBuildName"] == gate["observedBuildName"],
+            "firmwareFamilyVerified": (
+                gate["expectedFirmwareFamily"] == gate["observedFirmwareFamily"]
+            ),
+            "versionVerified": (
+                gate["expectedFirmwareVersion"] == gate["observedFirmwareVersion"]
+            ),
+            "apiReady": (
+                gate["expectedApiReady"] is True
+                and gate["observedApiReady"] is True
+            ),
+            "controlBoardCompatible": (
+                gate["expectedControlBoard"] == gate["observedControlBoard"]
+            ),
+        }
+        for field, derived in comparisons.items():
+            self.assertIs(derived, True, field)
+            self.assertEqual(gate[field], derived, field)
+        self.assertEqual(gate["approved"], all(comparisons.values()))
+        self.assertLess(
+            fixture["eventOrder"].index("firmware-readback"),
+            fixture["eventOrder"].index("pool-preflight"),
+        )
+
+        expected_identity = events["identity-verified"]["payload"][
+            "expectedIdentityManifest"
+        ]
+        expected_pools = events["pool-readback-verified"]["payload"]["expectedPools"]
+        settings = events["settings-readback-verified"]["payload"]
+        for sample in events["stabilization-samples"]["payload"]["samples"]:
+            self.assertEqual(sample["observedIdentity"], expected_identity)
+            self.assertIs(sample["firmwareApproved"], True)
+            self.assertEqual(
+                sample["firmwareVersion"], gate["expectedFirmwareVersion"]
+            )
+            self.assertEqual(sample["observedPools"], expected_pools)
+            self.assertIs(sample["poolConfigurationVerified"], True)
+            self.assertEqual(sample["poolUrl"], expected_pools[0]["poolUrl"])
+            self.assertEqual(sample["workerName"], expected_pools[0]["workerName"])
+            self.assertEqual(sample["profileVersion"], settings["profileVersion"])
+            self.assertEqual(sample["settings"], settings["settings"])
 
     def test_healthy_pass_pool_write_has_independent_complete_readback(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())

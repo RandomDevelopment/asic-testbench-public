@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "1aff833008749e5c8efe3671d0a549c029aa9fdbe41fed02871dd45db2d4ca09",
+  "sourceHash": "399e974a5bc928f41b0b38bc176bb2228d4a4f356b7ba5f0b9116ac6fdce44e2",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -148,7 +148,23 @@
     "minerLeaseId": "string",
     "passed": "boolean",
     "slotLeaseId": "string",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "apiReady": "boolean",
+    "buildVerified": "boolean",
+    "controlBoardCompatible": "boolean",
+    "expectedApiReady": "boolean",
+    "expectedBuildName": "string",
+    "expectedControlBoard": "string",
+    "expectedFirmwareFamily": "string",
+    "expectedFirmwareVersion": "string",
+    "firmwareApproved": "boolean",
+    "firmwareFamilyVerified": "boolean",
+    "observedApiReady": "boolean",
+    "observedBuildName": "string",
+    "observedControlBoard": "string",
+    "observedFirmwareFamily": "string",
+    "observedFirmwareVersion": "string",
+    "versionVerified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup through 5-minute stabilization and 30-minute timed test",
@@ -238,7 +254,22 @@
           "approved": true,
           "firmwareVersion": "vnish-synthetic-1.2.3",
           "source": "synthetic-readback",
-          "timestamp": "+3s"
+          "timestamp": "+3s",
+          "apiReady": true,
+          "buildVerified": true,
+          "controlBoardCompatible": true,
+          "expectedApiReady": true,
+          "expectedBuildName": "vnish-synthetic",
+          "expectedControlBoard": "synthetic-cb-s21",
+          "expectedFirmwareFamily": "VNish",
+          "expectedFirmwareVersion": "vnish-synthetic-1.2.3",
+          "firmwareFamilyVerified": true,
+          "observedApiReady": true,
+          "observedBuildName": "vnish-synthetic",
+          "observedControlBoard": "synthetic-cb-s21",
+          "observedFirmwareFamily": "VNish",
+          "observedFirmwareVersion": "vnish-synthetic-1.2.3",
+          "versionVerified": true
         }
       },
       {
@@ -618,7 +649,31 @@
               "power": "3438 W",
               "shareCount": 2,
               "t": "+66s",
-              "temperature": 53
+              "temperature": 53,
+              "firmwareApproved": true,
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "observedPools": [
+                {
+                  "priority": 0,
+                  "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                  "workerName": "synthetic-worker-01",
+                  "credentialRef": "synthetic-credential-001",
+                  "enabled": true
+                }
+              ],
+              "poolConfigurationVerified": true,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "profileVersion": "profile-synthetic-1",
+              "settings": {
+                "ignoreBrokenSensors": false
+              }
             },
             {
               "boardCount": 3,
@@ -636,7 +691,31 @@
               "power": "3440 W",
               "shareCount": 5,
               "t": "+126s",
-              "temperature": 54
+              "temperature": 54,
+              "firmwareApproved": true,
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "observedPools": [
+                {
+                  "priority": 0,
+                  "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                  "workerName": "synthetic-worker-01",
+                  "credentialRef": "synthetic-credential-001",
+                  "enabled": true
+                }
+              ],
+              "poolConfigurationVerified": true,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "profileVersion": "profile-synthetic-1",
+              "settings": {
+                "ignoreBrokenSensors": false
+              }
             },
             {
               "boardCount": 3,
@@ -654,7 +733,31 @@
               "power": "3442 W",
               "shareCount": 9,
               "t": "+186s",
-              "temperature": 55
+              "temperature": 55,
+              "firmwareApproved": true,
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "observedPools": [
+                {
+                  "priority": 0,
+                  "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                  "workerName": "synthetic-worker-01",
+                  "credentialRef": "synthetic-credential-001",
+                  "enabled": true
+                }
+              ],
+              "poolConfigurationVerified": true,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "profileVersion": "profile-synthetic-1",
+              "settings": {
+                "ignoreBrokenSensors": false
+              }
             },
             {
               "boardCount": 3,
@@ -672,7 +775,31 @@
               "power": "3444 W",
               "shareCount": 14,
               "t": "+246s",
-              "temperature": 56
+              "temperature": 56,
+              "firmwareApproved": true,
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "observedPools": [
+                {
+                  "priority": 0,
+                  "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                  "workerName": "synthetic-worker-01",
+                  "credentialRef": "synthetic-credential-001",
+                  "enabled": true
+                }
+              ],
+              "poolConfigurationVerified": true,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "profileVersion": "profile-synthetic-1",
+              "settings": {
+                "ignoreBrokenSensors": false
+              }
             },
             {
               "boardCount": 3,
@@ -690,7 +817,31 @@
               "power": "3446 W",
               "shareCount": 20,
               "t": "+306s",
-              "temperature": 57
+              "temperature": 57,
+              "firmwareApproved": true,
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "observedPools": [
+                {
+                  "priority": 0,
+                  "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+                  "workerName": "synthetic-worker-01",
+                  "credentialRef": "synthetic-credential-001",
+                  "enabled": true
+                }
+              ],
+              "poolConfigurationVerified": true,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "profileVersion": "profile-synthetic-1",
+              "settings": {
+                "ignoreBrokenSensors": false
+              }
             }
           ],
           "source": "synthetic-telemetry",
@@ -2579,13 +2730,13 @@
           "evaluationRules": {
             "allowedRejectedShares": 0,
             "maximumAllowedTemperatureC": 75,
-            "maximumHashrateVariabilityPercent": 5.0,
-            "maximumSampleHashrateThs": 205.0,
-            "maximumPowerWatts": 3600.0,
-            "minimumAverageHashrateThs": 190.0,
+            "maximumHashrateVariabilityPercent": 5,
+            "maximumSampleHashrateThs": 205,
+            "maximumPowerWatts": 3600,
+            "minimumAverageHashrateThs": 190,
             "minimumFanRpm": 3800,
-            "minimumPowerWatts": 3300.0,
-            "minimumSampleHashrateThs": 188.0,
+            "minimumPowerWatts": 3300,
+            "minimumSampleHashrateThs": 188,
             "minimumTemperatureC": 40,
             "requiredBoardCount": 3,
             "requiredChipCount": 324,
@@ -2780,9 +2931,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -2853,9 +3004,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -2926,9 +3077,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -2999,9 +3150,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3072,9 +3223,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3145,9 +3296,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3218,9 +3369,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3291,9 +3442,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3364,9 +3515,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3437,9 +3588,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3510,9 +3661,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3583,9 +3734,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3656,9 +3807,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3729,9 +3880,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3802,9 +3953,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3875,9 +4026,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -3948,9 +4099,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4021,9 +4172,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4094,9 +4245,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4167,9 +4318,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4240,9 +4391,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4313,9 +4464,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4386,9 +4537,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4459,9 +4610,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4532,9 +4683,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4605,9 +4756,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 193.0,
-              "rolling_ths": 193.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 193,
+              "rolling_ths": 193,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4678,9 +4829,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 194.0,
-              "rolling_ths": 194.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 194,
+              "rolling_ths": 194,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4751,9 +4902,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 195.0,
-              "rolling_ths": 195.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 195,
+              "rolling_ths": 195,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4824,9 +4975,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 196.0,
-              "rolling_ths": 196.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 196,
+              "rolling_ths": 196,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,
@@ -4897,9 +5048,9 @@
             ],
             "faults": [],
             "hashrate": {
-              "instant_ths": 197.0,
-              "rolling_ths": 197.0,
-              "theoretical_ths": 200.0
+              "instant_ths": 197,
+              "rolling_ths": 197,
+              "theoretical_ths": 200
             },
             "messages": [],
             "mining": true,

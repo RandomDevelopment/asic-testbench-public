@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "093eccf9d7fbf725f678c246264a7d64fdf188d4438430e84dcd2ffddc21cead",
+  "sourceHash": "0b679771449c0ebac7558be328c02268ff88274264e05362f31c67d5895295db",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -70,7 +70,16 @@
     "isPaused": "boolean",
     "pauseCommanded": "boolean",
     "safetyAttentionRequired": "boolean",
-    "verified": "boolean"
+    "verified": "boolean",
+    "buildVerified": "boolean",
+    "expectedBuildName": "string",
+    "expectedFirmwareFamily": "string",
+    "expectedFirmwareVersion": "string",
+    "firmwareFamilyVerified": "boolean",
+    "observedBuildName": "string",
+    "observedFirmwareFamily": "string",
+    "observedFirmwareVersion": "string",
+    "versionVerified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "exact-target Braiins through verified stock restoration",
@@ -80,7 +89,10 @@
     "restorationSuccessful": true,
     "firmwareVerified": true,
     "identityConfirmed": true,
-    "toolUsed": "Braiins Toolbox"
+    "toolUsed": "Braiins Toolbox",
+    "buildVerified": true,
+    "firmwareFamilyVerified": true,
+    "versionVerified": true
   },
   "provenance": {
     "origin": "synthetic",
@@ -291,7 +303,13 @@
           "buildName": "stock-synthetic",
           "firmwareVersion": "stock-synthetic-2026.01",
           "source": "synthetic-readback",
-          "timestamp": "+702s"
+          "timestamp": "+702s",
+          "expectedBuildName": "stock-synthetic",
+          "expectedFirmwareFamily": "stock",
+          "expectedFirmwareVersion": "stock-synthetic-2026.01",
+          "observedBuildName": "stock-synthetic",
+          "observedFirmwareFamily": "stock",
+          "observedFirmwareVersion": "stock-synthetic-2026.01"
         }
       },
       {
@@ -303,7 +321,10 @@
           "result": "PASS",
           "source": "synthetic-workflow",
           "timestamp": "+703s",
-          "toolUsed": "Braiins Toolbox (synthetic)"
+          "toolUsed": "Braiins Toolbox (synthetic)",
+          "buildVerified": true,
+          "firmwareFamilyVerified": true,
+          "versionVerified": true
         }
       },
       {
