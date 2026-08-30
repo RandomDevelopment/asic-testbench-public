@@ -62,7 +62,9 @@
     "leaseResourceId": "string",
     "leaseResourceType": "string",
     "leaseState": "string",
-    "recoveryPolicy": "string"
+    "recoveryPolicy": "string",
+    "pinned": "boolean",
+    "toolUsed": "string"
   },
   "eventOrder": [
     "discovery",
@@ -71,6 +73,7 @@
     "preflight-exact-target",
     "miner-lease-acquired",
     "slot-lease-acquired",
+    "pinned-tool-metadata",
     "execution-preflight-exact-target",
     "execution-miner-lease-acquired",
     "execution-slot-lease-acquired",
@@ -240,6 +243,16 @@
           "recoveryPolicy": "expire-and-reacquire-exact-target",
           "leaseResourceType": "slot",
           "leaseResourceId": "synthetic-slot-004"
+        }
+      },
+      {
+        "event": "pinned-tool-metadata",
+        "payload": {
+          "pinned": true,
+          "source": "synthetic-tool-metadata",
+          "timestamp": "+3s",
+          "toolUsed": "Braiins Toolbox (synthetic)",
+          "toolVersion": "toolbox-synthetic-1.0"
         }
       },
       {
@@ -694,6 +707,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "e98f7b8603ed7ea4d38d15998c5dd8bc4ec1471e717abfa49df2134ea1c7aa24",
+  "sourceHash": "78ef7d69f7805fc4c4ecbf787f528348e4b417442fd46c895c0e3d45026d2a48",
   "vendorCodes": []
 }

@@ -1395,7 +1395,13 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(mutation["expectedIdentityManifest"], expected, fixture_name)
             self.assertEqual(mutation["observedIdentity"], expected, fixture_name)
             self.assertEqual(set(mutation["matchingFields"]), required_fields, fixture_name)
-            self.assertIs(mutation["passed"], True, fixture_name)
+            expected_execution_pass = fixture_name not in {
+                "stock-to-vnish-failure.json",
+                "braiins-restore-failure.json",
+            }
+            self.assertIs(
+                mutation["passed"], expected_execution_pass, fixture_name
+            )
             self.assertEqual(mutation["targetCount"], 1, fixture_name)
             self.assertEqual(mutation["minerLeaseId"], miner_lease["minerLeaseId"])
             self.assertEqual(mutation["slotLeaseId"], slot_lease["slotLeaseId"])
@@ -6533,6 +6539,98 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                 ),
                 errors,
             )
+
+
+
+    def test_validator_requires_failed_firmware_supply_chain_pins(self):
+        cases = (
+            (
+                "stock-to-vnish-failure.json",
+                "pinned-hashcore-version",
+                "command-executed",
+            ),
+            (
+                "braiins-restore-failure.json",
+                "pinned-tool-metadata",
+                "tool-executed",
+            ),
+        )
+        for filename, pin_name, execution_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    events = {
+                        event["event"]: event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                    }
+                    events[pin_name]["pinned"] = False
+                    events[pin_name]["toolVersion"] = "unapproved-tool"
+                    if execution_name == "command-executed":
+                        artifact = events["artifact-hash-verified"]
+                        artifact["verified"] = False
+                        artifact["artifactHash"] = "sha256:" + "f" * 64
+                    else:
+                        events[execution_name]["toolVersion"] = (
+                            "unapproved-tool"
+                        )
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "requires pinned" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_cross_checks_failed_firmware_classifications(self):
+        cases = (
+            (
+                "stock-to-vnish-failure.json",
+                "ambiguous-exit-classification",
+                {
+                    "classification": "unrelated",
+                    "retryable": False,
+                    "recoveryEvidenceAvailable": False,
+                },
+            ),
+            (
+                "braiins-restore-failure.json",
+                "blocked-with-evidence",
+                {
+                    "blocked": False,
+                    "evidenceSaved": False,
+                    "result": "PASS",
+                },
+            ),
+        )
+        for filename, terminal_name, mutations in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    terminal = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == terminal_name
+                    )
+                    terminal.update(mutations)
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "terminal classification must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
 
 
 

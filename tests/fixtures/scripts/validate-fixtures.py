@@ -1878,17 +1878,22 @@ def validate_failed_firmware_tool_evidence(
     if hashcore_marker:
         mode = "hashcore"
         required_events = {
+            "pinned-hashcore-version",
+            "artifact-hash-verified",
             "command-executed",
             "failure-output",
+            "ambiguous-exit-classification",
             "recovery-evidence",
         }
     elif braiins_marker:
         mode = "braiins"
         required_events = {
+            "pinned-tool-metadata",
             "tool-executed",
             "failure-output",
             "unsupported-version",
             "post-reboot-firmware-mismatch",
+            "blocked-with-evidence",
             "recovery-evidence",
         }
     else:
@@ -1906,6 +1911,56 @@ def validate_failed_firmware_tool_evidence(
         for artifact in (inputs.get("rawArtifacts") or [])
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
+    event_sequence = [
+        event.get("event")
+        for event in inputs.get("events") or []
+        if isinstance(event, dict)
+    ]
+    if mode == "hashcore":
+        pinned = events.get("pinned-hashcore-version") or {}
+        artifact = events.get("artifact-hash-verified") or {}
+        execution_name = "command-executed"
+        if (
+            pinned.get("pinned") is not True
+            or pinned.get("toolVersion") != PINNED_HASHCORE_TOOL_VERSION
+            or pinned.get("buildName") != PINNED_HASHCORE_BUILD_NAME
+            or artifact.get("verified") is not True
+            or artifact.get("artifactHash")
+            not in APPROVED_HASHCORE_ARTIFACT_HASHES
+        ):
+            errors.append(
+                f"{rel_path}: failed HashCore workflow requires pinned tool "
+                "metadata and an approved verified artifact hash"
+            )
+        prerequisites = (
+            "pinned-hashcore-version",
+            "artifact-hash-verified",
+        )
+    else:
+        pinned = events.get("pinned-tool-metadata") or {}
+        execution_name = "tool-executed"
+        if (
+            pinned.get("pinned") is not True
+            or pinned.get("toolVersion") != PINNED_BRAIINS_TOOL_VERSION
+            or pinned.get("toolUsed") != "Braiins Toolbox (synthetic)"
+            or tool_execution.get("toolVersion")
+            != pinned.get("toolVersion")
+        ):
+            errors.append(
+                f"{rel_path}: failed Braiins workflow requires pinned "
+                "tool metadata through execution"
+            )
+        prerequisites = ("pinned-tool-metadata",)
+    execution_index = event_sequence.index(execution_name)
+    if any(
+        event_sequence.index(prerequisite) >= execution_index
+        for prerequisite in prerequisites
+    ):
+        errors.append(
+            f"{rel_path}: failed firmware supply-chain prerequisites must "
+            "precede execution"
+        )
+
     failure = events.get("failure-output") or {}
     refs = failure.get("rawObservationRefs")
     raw = (
@@ -1963,6 +2018,20 @@ def validate_failed_firmware_tool_evidence(
             and recovery.get("manualReviewRequired") is True
             and recovery_available
         )
+        classification = events.get(
+            "ambiguous-exit-classification"
+        ) or {}
+        if (
+            classification.get("classification")
+            != "retryable-blocked (synthetic)"
+            or classification.get("retryable") is not retryable
+            or classification.get("recoveryEvidenceAvailable")
+            is not recovery_available
+        ):
+            errors.append(
+                f"{rel_path}: failed HashCore terminal classification must "
+                "match the raw-derived retryable recovery state"
+            )
         derived_diagnostics = {
             "failureReason": "hashcore failure or ambiguous interruption",
             "recoveryEvidenceAvailable": recovery_available,
@@ -2043,6 +2112,16 @@ def validate_failed_firmware_tool_evidence(
             and recovery.get("recoveryEvidenceAvailable") is False
             and recovery.get("retryable") is False
         )
+        blocked = events.get("blocked-with-evidence") or {}
+        if (
+            blocked.get("blocked") is not True
+            or blocked.get("evidenceSaved") is not recovery_saved
+            or blocked.get("result") != "BLOCKED"
+        ):
+            errors.append(
+                f"{rel_path}: failed Braiins terminal classification must "
+                "match the raw-derived blocked recovery state"
+            )
         derived_diagnostics = {
             "failureReason": "unsupported version or tool failure",
             "postRebootFirmwareMismatch": post_reboot_mismatch,

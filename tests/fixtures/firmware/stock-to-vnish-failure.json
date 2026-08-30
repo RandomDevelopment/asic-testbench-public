@@ -59,7 +59,8 @@
     "leaseResourceId": "string",
     "leaseResourceType": "string",
     "leaseState": "string",
-    "recoveryPolicy": "string"
+    "recoveryPolicy": "string",
+    "artifactHash": "string"
   },
   "eventOrder": [
     "discovery",
@@ -69,14 +70,15 @@
     "miner-lease-acquired",
     "slot-lease-acquired",
     "pinned-hashcore-version",
+    "artifact-hash-verified",
     "execution-preflight-exact-target",
     "execution-miner-lease-acquired",
     "execution-slot-lease-acquired",
     "command-executed",
     "failure-output",
     "post-identity-evidence",
-    "ambiguous-exit-classification",
     "recovery-evidence",
+    "ambiguous-exit-classification",
     "final-pause-preflight",
     "final-pause-miner-lease-acquired",
     "final-pause-slot-lease-acquired",
@@ -264,7 +266,17 @@
           "pinned": true,
           "source": "synthetic-tool-metadata",
           "timestamp": "+3s",
-          "toolVersion": "hashcore-synthetic-2.1"
+          "toolVersion": "hashcore-synthetic-2.1",
+          "buildName": "vnish-synthetic target (declared, synthetic)"
+        }
+      },
+      {
+        "event": "artifact-hash-verified",
+        "payload": {
+          "artifactHash": "sha256:000000000000000000000000000000000000000000000000000000000000abc0",
+          "source": "synthetic-artifact",
+          "timestamp": "+4s",
+          "verified": true
         }
       },
       {
@@ -423,21 +435,21 @@
         }
       },
       {
-        "event": "ambiguous-exit-classification",
-        "payload": {
-          "classification": "retryable-blocked (synthetic)",
-          "recoveryEvidenceAvailable": false,
-          "retryable": true,
-          "source": "synthetic-workflow",
-          "timestamp": "+361s"
-        }
-      },
-      {
         "event": "recovery-evidence",
         "payload": {
           "manualReviewRequired": true,
           "recoveryEvidence": "saved recovery evidence reference (synthetic)",
           "recoveryEvidenceAvailable": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+361s"
+        }
+      },
+      {
+        "event": "ambiguous-exit-classification",
+        "payload": {
+          "classification": "retryable-blocked (synthetic)",
+          "recoveryEvidenceAvailable": true,
+          "retryable": true,
           "source": "synthetic-workflow",
           "timestamp": "+362s"
         }
@@ -762,6 +774,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "16763c355ed0c8ffb32245012d35747d1097f17221a5e033f5931364928db2d6",
+  "sourceHash": "dc5da1d204dea874c830032000a02a8b5c6a25b45055325702b4544dd4ec220a",
   "vendorCodes": []
 }
