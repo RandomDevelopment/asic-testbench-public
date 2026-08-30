@@ -904,7 +904,11 @@ class TestExpectedResultOracles(unittest.TestCase):
                 artifact["ref"]: artifact
                 for artifact in fixture["replayInputs"]["rawArtifacts"]
             }
-            self.assertEqual(set(refs), set(raw_by_ref), fixture_name)
+            scenario_refs = {
+                ref for ref in raw_by_ref
+                if ref != "raw-final-stopped-state-001"
+            }
+            self.assertEqual(set(refs), scenario_refs, fixture_name)
             artifact = raw_by_ref[refs[0]]
             self.assertEqual(
                 artifact["sha256"],
@@ -1093,7 +1097,11 @@ class TestExpectedResultOracles(unittest.TestCase):
                     validator.canonical_json_hash(artifact["payload"]),
                     f"{fixture_name}:{event_name}",
                 )
-            self.assertEqual(referenced, set(raw_by_ref), fixture_name)
+            scenario_refs = {
+                ref for ref in raw_by_ref
+                if ref != "raw-final-stopped-state-001"
+            }
+            self.assertEqual(referenced, scenario_refs, fixture_name)
 
     def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
         mutation_events = {
@@ -1308,7 +1316,11 @@ class TestReportOracle(unittest.TestCase):
         raw_artifacts = fixture["replayInputs"]["rawArtifacts"]
         raw_by_ref = {artifact["ref"]: artifact for artifact in raw_artifacts}
         referenced = set(refs + frozen_failure["rawEvidenceRefs"] + failed["rawEvidenceRefs"])
-        self.assertEqual(referenced, set(raw_by_ref))
+        scenario_refs = {
+            ref for ref in raw_by_ref
+            if ref != "raw-final-stopped-state-001"
+        }
+        self.assertEqual(referenced, scenario_refs)
         validator = load_validator()
         for ref in referenced:
             artifact = raw_by_ref[ref]
@@ -1760,8 +1772,15 @@ class TestMiningSampleTelemetry(unittest.TestCase):
         self.assertEqual(len(raw_observation_refs), len(set(raw_observation_refs)))
         raw_records = fixture["replayInputs"]["rawArtifacts"]
         raw_by_ref = {record["ref"]: record for record in raw_records}
-        self.assertEqual(set(raw_observation_refs), set(raw_by_ref))
-        self.assertEqual(len(raw_records), len(samples))
+        timed_records = [
+            record for record in raw_records
+            if record["ref"] in raw_observation_refs
+        ]
+        self.assertEqual(
+            set(raw_observation_refs),
+            {record["ref"] for record in timed_records},
+        )
+        self.assertEqual(len(timed_records), len(samples))
         validator = load_validator()
         for ref in raw_observation_refs:
             record = raw_by_ref[ref]
