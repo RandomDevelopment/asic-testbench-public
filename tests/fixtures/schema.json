@@ -229,7 +229,7 @@
                 "additionalProperties": false
               }
             },
-            "rawObservations": {
+            "rawArtifacts": {
               "type": "array",
               "items": {
                 "type": "object",
@@ -241,7 +241,7 @@
                 "properties": {
                   "ref": {
                     "type": "string",
-                    "pattern": "^synthetic-observation-[a-z0-9-]+$"
+                    "pattern": "^[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9._-]*)*$"
                   },
                   "sha256": {
                     "type": "string",

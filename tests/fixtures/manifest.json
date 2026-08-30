@@ -5,7 +5,7 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "5ef1803438a3ac3b2a716255a1cd78be735b4fbc837a8601dec6c42a5988ec60",
+      "sourceHash": "3b1c4151d2c21e7ca27fa0d97efbb34874da8d777dc292dc9b37301ce13725e8",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -71,7 +71,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "38deab0ab72e40bcee88e2e7f3014b31215e01d77e5c26bd047764735a022f3b",
+      "sourceHash": "357e2ac6c515f81d0d62cb3bb9d8cf2ddfad0a975f4e517ac69efb28cdab4c09",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -107,7 +107,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "551771e38d47cc32405511bb2cc5776d9600795aefe22cf5196daf950724524c",
+      "sourceHash": "d5623b0531099603290a23a674a20ec1cfdce18b8704ef6d80f59511daefb2e0",
       "redacted": false,
       "expectedResult": "PASS"
     }

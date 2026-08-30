@@ -765,6 +765,17 @@ class TestReportOracle(unittest.TestCase):
             self.assertIn(expected_line, failure_lines)
             self.assertIn(expected_line, failure_summary)
 
+        raw_artifacts = fixture["replayInputs"]["rawArtifacts"]
+        raw_by_ref = {artifact["ref"]: artifact for artifact in raw_artifacts}
+        referenced = set(refs + frozen_failure["rawEvidenceRefs"] + failed["rawEvidenceRefs"])
+        self.assertEqual(referenced, set(raw_by_ref))
+        validator = load_validator()
+        for ref in referenced:
+            artifact = raw_by_ref[ref]
+            self.assertEqual(
+                artifact["sha256"], validator.canonical_json_hash(artifact["payload"])
+            )
+
 
 class TestFinalPauseEvidence(unittest.TestCase):
     def test_known_target_paths_command_pause_then_verify_fresh_stopped_state(self):
@@ -807,23 +818,58 @@ class TestFinalPauseEvidence(unittest.TestCase):
                 fixture["eventOrder"].index("stopped-state-verified"),
                 str(path),
             )
-            if "final-pause-preflight" in events:
-                preflight = events["final-pause-preflight"]["payload"]
+            preflight = events["final-pause-preflight"]["payload"]
+            miner_lease = events["final-pause-miner-lease-acquired"]["payload"]
+            slot_lease = events["final-pause-slot-lease-acquired"]["payload"]
+            self.assertEqual(
+                preflight["expectedIdentityManifest"], command["expectedIdentityManifest"]
+            )
+            self.assertEqual(
+                preflight["observedIdentity"], command["expectedIdentityManifest"]
+            )
+            self.assertIs(miner_lease["exclusive"], True, str(path))
+            self.assertIs(miner_lease["leaseVerified"], True, str(path))
+            self.assertIs(slot_lease["exclusive"], True, str(path))
+            self.assertIs(slot_lease["leaseVerified"], True, str(path))
+            self.assertEqual(slot_lease["minerLeaseId"], miner_lease["minerLeaseId"])
+            self.assertEqual(command["minerLeaseId"], miner_lease["minerLeaseId"])
+            self.assertEqual(command["slotLeaseId"], slot_lease["slotLeaseId"])
+            self.assertEqual(preflight["timestamp"], miner_lease["timestamp"])
+            self.assertEqual(preflight["timestamp"], slot_lease["timestamp"])
+            preflight_second = int(preflight["timestamp"][1:-1])
+            command_second = int(command["timestamp"][1:-1])
+            self.assertGreaterEqual(command_second, preflight_second, str(path))
+            if fixture["name"] == "control/already-paused":
+                self.assertLessEqual(command_second - preflight_second, 1, str(path))
                 self.assertEqual(
-                    preflight["expectedIdentityManifest"], command["expectedIdentityManifest"]
+                    miner_lease["expectedIdentityManifest"],
+                    command["expectedIdentityManifest"],
                 )
                 self.assertEqual(
-                    preflight["observedIdentity"], command["expectedIdentityManifest"]
+                    slot_lease["expectedIdentityManifest"],
+                    command["expectedIdentityManifest"],
                 )
-                self.assertLess(
-                    fixture["eventOrder"].index("final-pause-slot-lease-acquired"),
-                    fixture["eventOrder"].index("final-pause"),
+            self.assertLess(
+                fixture["eventOrder"].index("final-pause-slot-lease-acquired"),
+                fixture["eventOrder"].index("final-pause"),
+                str(path),
+            )
+            if "miner-lease-acquired" in events:
+                self.assertNotEqual(
+                    command["minerLeaseId"],
+                    events["miner-lease-acquired"]["payload"]["minerLeaseId"],
+                    str(path),
+                )
+            if "slot-lease-acquired" in events:
+                self.assertNotEqual(
+                    command["slotLeaseId"],
+                    events["slot-lease-acquired"]["payload"]["slotLeaseId"],
                     str(path),
                 )
 
 
 class TestMiningSampleTelemetry(unittest.TestCase):
-    def test_healthy_pass_preflight_binds_identity_to_exclusive_lease(self):
+    def test_healthy_pass_each_mutation_binds_fresh_preflight_and_both_leases(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
         events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
         identity = events["identity-verified"]["payload"]
@@ -834,18 +880,54 @@ class TestMiningSampleTelemetry(unittest.TestCase):
         self.assertEqual(observed, expected)
         self.assertEqual(set(identity["matchingFields"]), expected_fields)
 
-        lease = events["preflight-lease-verified"]["payload"]
-        for field in expected_fields:
-            self.assertEqual(lease[field], expected[field])
-        self.assertIs(lease["exclusive"], True)
-        self.assertIs(lease["identityLeaseVerified"], True)
-        self.assertTrue(lease["leaseId"].startswith("synthetic-lease-"))
-        self.assertTrue(lease["slotId"].startswith("synthetic-slot-"))
-        for mutation in ("pool-applied", "settings-applied", "resume"):
+        lease_pairs = []
+        contracts = (
+            ("pool", "pool-applied", "pool-readback-verified"),
+            ("settings", "settings-applied", "settings-readback-verified"),
+            ("resume", "resume", "resume-readback-verified"),
+        )
+        for prefix, mutation_name, readback_name in contracts:
+            preflight = events[f"{prefix}-preflight"]["payload"]
+            miner_lease = events[f"{prefix}-miner-lease-acquired"]["payload"]
+            slot_lease = events[f"{prefix}-slot-lease-acquired"]["payload"]
+            mutation = events[mutation_name]["payload"]
+            readback = events[readback_name]["payload"]
+
+            self.assertEqual(preflight["expectedIdentityManifest"], expected)
+            self.assertEqual(preflight["observedIdentity"], expected)
+            self.assertEqual(set(preflight["matchingFields"]), expected_fields)
+            self.assertIs(preflight["passed"], True)
+            self.assertEqual(preflight["targetCount"], 1)
+            self.assertEqual(preflight["timestamp"], miner_lease["timestamp"])
+            self.assertEqual(preflight["timestamp"], slot_lease["timestamp"])
+            self.assertEqual(preflight["timestamp"], mutation["timestamp"])
+
+            self.assertEqual(miner_lease["expectedIdentityManifest"], expected)
+            self.assertEqual(slot_lease["expectedIdentityManifest"], expected)
+            self.assertIs(miner_lease["exclusive"], True)
+            self.assertIs(miner_lease["leaseVerified"], True)
+            self.assertIs(slot_lease["exclusive"], True)
+            self.assertIs(slot_lease["leaseVerified"], True)
+            self.assertEqual(slot_lease["minerLeaseId"], miner_lease["minerLeaseId"])
+
+            self.assertEqual(mutation["expectedIdentityManifest"], expected)
+            self.assertEqual(mutation["minerLeaseId"], miner_lease["minerLeaseId"])
+            self.assertEqual(mutation["slotLeaseId"], slot_lease["slotLeaseId"])
+            self.assertEqual(readback["expectedIdentityManifest"], expected)
+            self.assertEqual(readback["observedIdentity"], expected)
+            self.assertEqual(readback["minerLeaseId"], miner_lease["minerLeaseId"])
+            self.assertEqual(readback["slotLeaseId"], slot_lease["slotLeaseId"])
             self.assertLess(
-                fixture["eventOrder"].index("preflight-lease-verified"),
-                fixture["eventOrder"].index(mutation),
+                fixture["eventOrder"].index(f"{prefix}-slot-lease-acquired"),
+                fixture["eventOrder"].index(mutation_name),
             )
+            self.assertLess(
+                fixture["eventOrder"].index(mutation_name),
+                fixture["eventOrder"].index(readback_name),
+            )
+            lease_pairs.append((miner_lease["minerLeaseId"], slot_lease["slotLeaseId"]))
+
+        self.assertEqual(len(lease_pairs), len(set(lease_pairs)))
 
     def test_healthy_pass_pool_write_has_independent_complete_readback(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
@@ -955,7 +1037,7 @@ class TestMiningSampleTelemetry(unittest.TestCase):
         # Per-sample chip counts must agree with the recorded aggregate.
         self.assertEqual(total_chips / len(samples), events["mining-samples"]["payload"]["chipCount"])
         self.assertEqual(len(raw_observation_refs), len(set(raw_observation_refs)))
-        raw_records = fixture["replayInputs"]["rawObservations"]
+        raw_records = fixture["replayInputs"]["rawArtifacts"]
         raw_by_ref = {record["ref"]: record for record in raw_records}
         self.assertEqual(set(raw_observation_refs), set(raw_by_ref))
         self.assertEqual(len(raw_records), len(samples))
@@ -1158,7 +1240,36 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
             errors, _ = module.validate_corpus()
             self.assertTrue(
-                any("raw observation reference" in error and "does not resolve" in error
+                any("raw artifact reference" in error and "does not resolve" in error
+                    for error in errors),
+                errors,
+            )
+
+    def test_validator_requires_reporting_raw_evidence_references_to_resolve(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            events["pass-report-rendered"]["payload"]["rawEvidenceRefs"] = [
+                "evidence/run-synthetic-201/missing.json"
+            ]
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "reporting/pass-and-fail"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("raw artifact reference" in error and "missing.json" in error
                     for error in errors),
                 errors,
             )

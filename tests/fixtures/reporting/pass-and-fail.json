@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "38deab0ab72e40bcee88e2e7f3014b31215e01d77e5c26bd047764735a022f3b",
+  "sourceHash": "357e2ac6c515f81d0d62cb3bb9d8cf2ddfad0a975f4e517ac69efb28cdab4c09",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -595,6 +595,58 @@
           },
           "safetyAttentionRequired": false,
           "verified": true
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "evidence/run-synthetic-201/samples-collected.json",
+        "sha256": "72aa30a73c866f187ecb042f6a29ce8483152274c148326044f405b1259b04df",
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "observedAt": "+2105s",
+          "runId": "run-synthetic-201",
+          "minerStatus": {
+            "boardAsicCounts": [108, 108, 108],
+            "hashrateSamplesThs": [190, 191, 192, 193, 194, 195, 196, 190, 191, 192, 193, 194, 195, 196, 190, 191, 192, 193, 194, 195, 196, 190, 191, 192, 193, 194, 195, 196, 190, 191],
+            "powerSamplesWatts": [3400, 3401, 3402, 3403, 3404, 3405, 3406, 3407, 3408, 3409, 3410, 3400, 3401, 3402, 3403, 3404, 3405, 3406, 3407, 3408, 3409, 3410, 3400, 3401, 3402, 3403, 3404, 3405, 3406, 3407],
+            "temperatureSamplesC": [55, 56, 57, 58, 59, 60, 61, 62, 63, 55, 56, 57, 58, 59, 60, 61, 62, 63, 55, 56, 57, 58, 59, 60, 61, 62, 63, 55, 56, 57],
+            "shares": {
+              "accepted": 240,
+              "rejected": 0
+            }
+          }
+        }
+      },
+      {
+        "ref": "evidence/run-synthetic-202/chain-detection.json",
+        "sha256": "06e412892a4bde3ef7c1e0213e32b0f37addca80768edb0b5bc30a529e0186d8",
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "observedAt": "+2112s",
+          "runId": "run-synthetic-202",
+          "minerStatus": {
+            "chains": [
+              {"chain": 0, "asicCount": 108, "status": "healthy"},
+              {"chain": 1, "asicCount": 0, "status": "failed"},
+              {"chain": 2, "asicCount": 108, "status": "healthy"}
+            ],
+            "faults": [
+              {"chain": 1, "code": "ASIC_CHAIN_FAILURE", "vendorCode": "1005"}
+            ]
+          }
+        }
+      },
+      {
+        "ref": "evidence/run-synthetic-202/vendor-code-1005.log",
+        "sha256": "28a90a962297b80c151490768d5cb96d152c6e2264b39a44e0b8df4e4214974d",
+        "payload": {
+          "format": "synthetic-vnish-log-v1",
+          "observedAt": "+2112s",
+          "runId": "run-synthetic-202",
+          "lines": [
+            "synthetic chain 1 fault code 1005"
+          ]
         }
       }
     ]

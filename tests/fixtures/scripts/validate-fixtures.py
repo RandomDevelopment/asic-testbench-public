@@ -96,6 +96,7 @@ VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
 # Relative replay timestamps: +<non-negative integer>s
 RELATIVE_TIMESTAMP_RE = re.compile(r"\+(\d+)s")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
+RAW_REFERENCE_KEY_RE = re.compile(r"raw[A-Z][A-Za-z0-9]*Refs")
 
 
 def json_type_matches(value, declared_type: str) -> bool:
@@ -287,27 +288,30 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
     # Raw evidence references must resolve to uniquely named, canonical-hashed
     # artifacts embedded alongside the replay events. This preserves the
     # parser boundary instead of treating normalized facts as raw input.
-    raw_observations = inputs.get("rawObservations", [])
-    if not isinstance(raw_observations, list):
-        errors.append(f"{rel_path}: replayInputs.rawObservations must be an array")
-        raw_observations = []
+    raw_artifacts = inputs.get("rawArtifacts", [])
+    if not isinstance(raw_artifacts, list):
+        errors.append(f"{rel_path}: replayInputs.rawArtifacts must be an array")
+        raw_artifacts = []
     raw_by_ref = {}
-    for index, record in enumerate(raw_observations):
+    for index, record in enumerate(raw_artifacts):
         if not isinstance(record, dict):
-            errors.append(f"{rel_path}: raw observation {index} must be an object")
+            errors.append(f"{rel_path}: raw artifact {index} must be an object")
             continue
         ref = record.get("ref")
         if not isinstance(ref, str) or not ref:
-            errors.append(f"{rel_path}: raw observation {index} has invalid ref {ref!r}")
+            errors.append(f"{rel_path}: raw artifact {index} has invalid ref {ref!r}")
             continue
         if ref in raw_by_ref:
-            errors.append(f"{rel_path}: duplicate raw observation ref {ref!r}")
+            errors.append(f"{rel_path}: duplicate raw artifact ref {ref!r}")
         raw_by_ref[ref] = record
-        payload = record.get("payload")
+        if "payload" not in record:
+            errors.append(f"{rel_path}: raw artifact {ref!r} has no payload")
+            continue
+        payload = record["payload"]
         expected_hash = canonical_json_hash(payload)
         if record.get("sha256") != expected_hash:
             errors.append(
-                f"{rel_path}: raw observation {ref!r} sha256 mismatch: "
+                f"{rel_path}: raw artifact {ref!r} sha256 mismatch: "
                 f"expected {expected_hash}"
             )
 
@@ -317,7 +321,7 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
         if isinstance(value, dict):
             for key, child in value.items():
                 child_path = f"{value_path}.{key}"
-                if key == "rawObservationRefs":
+                if RAW_REFERENCE_KEY_RE.fullmatch(key):
                     if not isinstance(child, list) or not all(
                         isinstance(ref, str) and ref for ref in child
                     ):
@@ -335,11 +339,11 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
         collect_raw_refs(event.get("payload") or {}, f"event '{event.get('event')}' payload")
     for ref in referenced_raw:
         if ref not in raw_by_ref:
-            errors.append(f"{rel_path}: raw observation reference {ref!r} does not resolve")
+            errors.append(f"{rel_path}: raw artifact reference {ref!r} does not resolve")
     unreferenced = sorted(set(raw_by_ref) - set(referenced_raw))
     if unreferenced:
         errors.append(
-            f"{rel_path}: unreferenced raw observations: {', '.join(unreferenced)}"
+            f"{rel_path}: unreferenced raw artifacts: {', '.join(unreferenced)}"
         )
 
     # Cross-check every payload key and validate every declared value,

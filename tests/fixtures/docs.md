@@ -20,7 +20,7 @@
    - `normalizedResults`: Object with expected normalized outcomes after parsing.
    - `provenance`: Object with `origin` (`"sanitized-capture"` or `"synthetic"`) and `captureHash`; sanitized captures require a 64-character lowercase SHA-256 capture hash, while synthetic fixtures use an empty string.
    - `redactionChecklist`: Array of categories that were redacted (credentials, serials, MACs, IPs, pool workers, private firmware URLs, customer data, operational addresses).
-   - `replayInputs`: Concrete ordered events plus optional canonical-hashed `rawObservations`; every `rawObservationRefs` entry in event evidence must resolve to one of those artifacts.
+   - `replayInputs`: Concrete ordered events plus optional canonical-hashed `rawArtifacts`; every raw-reference list (including `rawObservationRefs` and `rawEvidenceRefs`) in event evidence must resolve to one of those artifacts.
 
 3. **Run the validation script** — Before committing, run:
    ```bash
@@ -36,7 +36,7 @@
    - `redactionChecklist` covers all required categories.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
-   - Raw observation hashes are canonical and every raw reference resolves exactly.
+   - Raw artifact hashes are canonical, every raw reference resolves, and unreferenced artifacts are rejected.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
 
