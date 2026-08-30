@@ -3928,6 +3928,34 @@ class TestLeaseLifecycle(unittest.TestCase):
                 True,
                 "incomplete pass/fail report contract",
             ),
+            (
+                ("s21", "dead-fan-startup.json"),
+                "vendor-message",
+                "PASS",
+                True,
+                "incomplete startup fan fault contract",
+            ),
+            (
+                ("s21", "dead-hashboard-startup.json"),
+                "missing-board-identified",
+                "PASS",
+                True,
+                "incomplete startup board fault contract",
+            ),
+            (
+                ("s21", "failed-asic-chain.json"),
+                "chain-failure-detected",
+                "PASS",
+                True,
+                "incomplete startup chain fault contract",
+            ),
+            (
+                ("s21", "dead-chip.json"),
+                "chip-count-readback",
+                "PASS",
+                True,
+                "incomplete chip-count contract",
+            ),
         )
         for (
             path_parts,

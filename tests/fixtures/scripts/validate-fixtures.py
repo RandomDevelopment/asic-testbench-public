@@ -764,6 +764,90 @@ def validate_vendor_fault_raw_evidence(
         for artifact in (inputs.get("rawArtifacts") or [])
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
+    startup_markers = {
+        "startup-telemetry",
+        "immediate-fail",
+        "report-evidence",
+    }
+    mode_markers = {
+        "fan": {"vendor-message"},
+        "board": {"board-detection", "missing-board-identified"},
+        "chain": {
+            "chain-detection",
+            "chain-failure-detected",
+            "vendor-code-1005",
+        },
+    }
+    detected_modes = {
+        mode
+        for mode, markers in mode_markers.items()
+        if markers.intersection(events)
+    }
+    if startup_markers.intersection(events):
+        for raw in raw_by_ref.values():
+            status = raw.get("minerStatus") if isinstance(raw, dict) else None
+            if not isinstance(status, dict):
+                continue
+            fans = status.get("fans")
+            boards = status.get("boards")
+            chains = status.get("chains")
+            if isinstance(fans, list) and any(
+                isinstance(fan, dict)
+                and fan.get("required") is True
+                and fan.get("rpm") == 0
+                and fan.get("status") == "missing"
+                for fan in fans
+            ):
+                detected_modes.add("fan")
+            if isinstance(boards, list) and any(
+                isinstance(board, dict)
+                and board.get("active") is False
+                for board in boards
+            ):
+                detected_modes.add("board")
+            if isinstance(chains, list) and any(
+                isinstance(chain, dict)
+                and chain.get("status") == "failed"
+                and chain.get("asicCount") == 0
+                for chain in chains
+            ):
+                detected_modes.add("chain")
+    if not detected_modes:
+        return []
+    if len(detected_modes) != 1:
+        return [
+            f"{rel_path}: startup hardware-fault workflow mode is ambiguous"
+        ]
+    mode = next(iter(detected_modes))
+    required_events_by_mode = {
+        "fan": {
+            "startup-telemetry",
+            "vendor-message",
+            "immediate-fail",
+            "report-evidence",
+        },
+        "board": {
+            "startup-telemetry",
+            "board-detection",
+            "missing-board-identified",
+            "immediate-fail",
+            "report-evidence",
+        },
+        "chain": {
+            "startup-telemetry",
+            "chain-detection",
+            "chain-failure-detected",
+            "vendor-code-1005",
+            "immediate-fail",
+            "report-evidence",
+        },
+    }
+    missing_events = sorted(required_events_by_mode[mode] - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete startup {mode} fault contract; missing "
+            f"events: {', '.join(missing_events)}"
+        ]
 
     def raw_for(event_name):
         payload = events.get(event_name) or {}
@@ -2140,9 +2224,40 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    chip_markers = {
+        "chip-count-readback",
+        "chip-mismatch-identified",
+        "one-chain-below-expected",
+        "marginal-chip-indicator",
+        "profile-dependent-threshold",
+        "immediate-report",
+        "tolerance-accepted",
+    }
+    if not chip_markers.intersection(events):
+        return []
+    required_events = {
+        "chip-count-readback",
+        "chip-mismatch-identified",
+        "one-chain-below-expected",
+        "marginal-chip-indicator",
+        "profile-dependent-threshold",
+    }
+    threshold = events.get("profile-dependent-threshold") or {}
+    if threshold.get("pass") is True:
+        required_events.add("tolerance-accepted")
+    elif threshold.get("pass") is False:
+        required_events.add("immediate-report")
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete chip-count contract; missing events: "
+            f"{', '.join(missing_events)}"
+        ]
     readback = events.get("chip-count-readback")
     if not isinstance(readback, dict) or "perChainChips" not in readback:
-        return []
+        return [
+            f"{rel_path}: chip-count-readback requires perChainChips"
+        ]
     refs = readback.get("rawObservationRefs")
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
