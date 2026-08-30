@@ -2,12 +2,14 @@
 """Validate replay fixtures and manifest for the ASIC Testbench."""
 
 import hashlib
+import ipaddress
 import json
 import math
 from decimal import Decimal
 import re
 import sys
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 FIXTURES_DIR = Path(__file__).parent.parent.resolve()
 MANIFEST_PATH = FIXTURES_DIR / "manifest.json"
@@ -113,6 +115,212 @@ def validate_redaction_checklist(fixture: dict) -> list:
     provided = set(fixture.get("redactionChecklist", []))
     missing = [c for c in REQUIRED_REDACTION_CATEGORIES if c not in provided]
     return missing
+
+
+DOCUMENTATION_NETWORKS = (
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("198.51.100.0/24"),
+    ipaddress.ip_network("203.0.113.0/24"),
+    ipaddress.ip_network("2001:db8::/32"),
+)
+IPV4_LITERAL_RE = re.compile(
+    r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])"
+)
+MAC_LITERAL_RE = re.compile(
+    r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
+    r"(?![0-9A-Fa-f])"
+)
+URL_LITERAL_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+"
+)
+CREDENTIAL_ASSIGNMENT_RE = re.compile(
+    r"(?i)(?:password|passwd|token|api[_-]?key|secret|authorization|bearer)"
+    r"\s*[:=]\s*[^\s,;]+"
+)
+EMAIL_LITERAL_RE = re.compile(
+    r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@"
+    r"[A-Z0-9.-]+\.[A-Z]{2,}(?![A-Z0-9.-])"
+)
+SENSITIVE_URL_QUERY_KEYS = {
+    "access_token",
+    "apikey",
+    "api_key",
+    "authorization",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+}
+SAFE_PLACEHOLDER_MARKERS = (
+    "synthetic",
+    "redacted",
+    "placeholder",
+    "example",
+    "dummy",
+)
+
+
+def validate_redacted_content(fixture: dict, rel_path: str) -> list:
+    """Reject deterministic private-data patterns despite checklist claims."""
+    errors = []
+    reported = set()
+
+    def report(value_path, category):
+        key = (value_path, category)
+        if key not in reported:
+            reported.add(key)
+            errors.append(
+                f"{rel_path}: {value_path} contains prohibited unredacted "
+                f"{category}"
+            )
+
+    def documentation_address(value):
+        try:
+            address = ipaddress.ip_address(value)
+        except ValueError:
+            return False
+        return any(address in network for network in DOCUMENTATION_NETWORKS)
+
+    def safe_placeholder(value):
+        lowered = value.lower()
+        return any(marker in lowered for marker in SAFE_PLACEHOLDER_MARKERS)
+
+    def inspect_string(value, value_path, field_name):
+        lowered = value.lower()
+        placeholder = safe_placeholder(value)
+
+        for match in IPV4_LITERAL_RE.finditer(value):
+            literal = match.group(0)
+            try:
+                ipaddress.ip_address(literal)
+            except ValueError:
+                continue
+            if not documentation_address(literal):
+                report(value_path, "operational IP address")
+
+        for url in URL_LITERAL_RE.findall(value):
+            try:
+                parsed = urlsplit(url)
+                hostname = parsed.hostname
+            except ValueError:
+                report(value_path, "URL")
+                continue
+            if parsed.username is not None or parsed.password is not None:
+                report(value_path, "URL credentials")
+            try:
+                query_items = parse_qsl(
+                    parsed.query, keep_blank_values=True, strict_parsing=False
+                )
+            except ValueError:
+                query_items = []
+            if any(
+                key.lower() in SENSITIVE_URL_QUERY_KEYS
+                for key, _ in query_items
+            ):
+                report(value_path, "URL credential parameter")
+            if hostname:
+                if documentation_address(hostname):
+                    pass
+                else:
+                    try:
+                        ipaddress.ip_address(hostname)
+                    except ValueError:
+                        safe_host = (
+                            hostname.lower().endswith(".invalid")
+                            or hostname.lower().endswith(".example")
+                            or hostname.lower() in {
+                                "example.com",
+                                "example.net",
+                                "example.org",
+                            }
+                        )
+                        if not safe_host:
+                            report(value_path, "private or operational URL")
+                    else:
+                        report(value_path, "operational IP address")
+
+        if MAC_LITERAL_RE.search(value):
+            report(value_path, "MAC address")
+        if CREDENTIAL_ASSIGNMENT_RE.search(value):
+            report(value_path, "credential")
+        email = EMAIL_LITERAL_RE.search(value)
+        if email and not email.group(0).lower().endswith(".invalid"):
+            report(value_path, "customer email address")
+
+        normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
+        if (
+            any(
+                token in normalized_field
+                for token in (
+                    "password",
+                    "passwd",
+                    "token",
+                    "apikey",
+                    "authorization",
+                    "secret",
+                    "credential",
+                )
+            )
+            and value
+            and not placeholder
+        ):
+            report(value_path, "credential field")
+        if (
+            any(
+                token in normalized_field
+                for token in ("workername", "poolworker", "username")
+            )
+            and value
+            and not placeholder
+        ):
+            report(value_path, "pool worker or username")
+        if (
+            any(
+                token in normalized_field
+                for token in ("serialnumber", "macaddress")
+            )
+            and value
+            and not placeholder
+        ):
+            report(value_path, "device identifier")
+        if (
+            any(
+                token in normalized_field
+                for token in ("customer", "emailaddress")
+            )
+            and value
+            and not placeholder
+        ):
+            report(value_path, "customer data")
+        if (
+            normalized_field in {"address", "host", "hostname", "endpoint"}
+            and value
+            and not placeholder
+            and not documentation_address(value)
+            and "://" not in lowered
+        ):
+            report(value_path, "operational address")
+
+    def walk(value, value_path="$", field_name=""):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if value_path == "$" and key in {
+                    "dataTypes",
+                    "redactionChecklist",
+                    "sourceHash",
+                }:
+                    continue
+                if key == "captureHash":
+                    continue
+                walk(child, f"{value_path}.{key}", key)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                walk(child, f"{value_path}[{index}]", field_name)
+        elif isinstance(value, str):
+            inspect_string(value, value_path, field_name)
+
+    walk(fixture)
+    return errors
 
 
 VALID_RESULTS = (
@@ -483,6 +691,12 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
 
 
 PINNED_PARSER_VERSION = "parser-synthetic-1.0.0"
+PINNED_HASHCORE_TOOL_VERSION = "hashcore-synthetic-2.1"
+PINNED_HASHCORE_BUILD_NAME = "vnish-synthetic target (declared, synthetic)"
+PINNED_BRAIINS_TOOL_VERSION = "toolbox-synthetic-1.0"
+APPROVED_HASHCORE_ARTIFACT_HASHES = {
+    "sha256:000000000000000000000000000000000000000000000000000000000000abc0",
+}
 RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "automated-failure-timeout": {"synthetic-print-server-v1"},
     "board-detection": {"synthetic-vnish-status-v1"},
@@ -3077,8 +3291,16 @@ def validate_successful_firmware_tool_evidence(
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    hashcore_events = {"command-plan-executed", "exit-state-recorded"}
-    braiins_events = {"tool-executed", "output-recorded"}
+    hashcore_markers = {"command-plan-executed", "exit-state-recorded"}
+    hashcore_events = hashcore_markers | {
+        "pinned-hashcore-version",
+        "artifact-hash-verified",
+    }
+    braiins_events = {
+        "pinned-tool-metadata",
+        "tool-executed",
+        "output-recorded",
+    }
     tool_execution = events.get("tool-executed") or {}
     successful_braiins_marker = (
         "output-recorded" in events
@@ -3091,7 +3313,7 @@ def validate_successful_firmware_tool_evidence(
             )
         )
     )
-    if hashcore_events.intersection(events):
+    if hashcore_markers.intersection(events):
         missing_events = sorted(hashcore_events - set(events))
         if missing_events:
             return [
@@ -3122,6 +3344,40 @@ def validate_successful_firmware_tool_evidence(
     command_refs = execution.get("rawCommandRefs")
     observation_refs = result.get("rawObservationRefs")
     errors = []
+    if mode == "hashcore":
+        pinned = events.get("pinned-hashcore-version") or {}
+        artifact = events.get("artifact-hash-verified") or {}
+        if (
+            pinned.get("pinned") is not True
+            or pinned.get("toolVersion") != PINNED_HASHCORE_TOOL_VERSION
+            or pinned.get("buildName") != PINNED_HASHCORE_BUILD_NAME
+        ):
+            errors.append(
+                f"{rel_path}: successful HashCore workflow requires pinned "
+                "tool metadata"
+            )
+        if (
+            artifact.get("verified") is not True
+            or artifact.get("artifactHash")
+            not in APPROVED_HASHCORE_ARTIFACT_HASHES
+        ):
+            errors.append(
+                f"{rel_path}: successful HashCore workflow requires an "
+                "approved verified artifact hash"
+            )
+    else:
+        pinned = events.get("pinned-tool-metadata") or {}
+        final = events.get("final-verification") or {}
+        if (
+            pinned.get("pinned") is not True
+            or pinned.get("toolVersion") != PINNED_BRAIINS_TOOL_VERSION
+            or pinned.get("toolUsed") != "Braiins Toolbox (synthetic)"
+            or final.get("toolUsed") != pinned.get("toolUsed")
+        ):
+            errors.append(
+                f"{rel_path}: successful Braiins workflow requires pinned "
+                "tool metadata"
+            )
     if (
         not isinstance(command_refs, list)
         or len(command_refs) != 1
@@ -4266,6 +4522,7 @@ def validate_fixture(fixture_path: Path) -> list:
         errors.append(
             f"{rel_path}: redaction checklist missing categories: {', '.join(red_missing)}"
         )
+    errors.extend(validate_redacted_content(fixture, rel_path))
 
     # 4. Provenance and sourceClass agreement
     provenance_origin = fixture.get("provenance", {}).get("origin", "")

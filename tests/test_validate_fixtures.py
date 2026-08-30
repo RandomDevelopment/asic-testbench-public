@@ -517,6 +517,56 @@ class TestManifestInventory(unittest.TestCase):
 
 
 class TestProvenanceRules(unittest.TestCase):
+    def test_validator_rejects_unredacted_private_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["sourceClass"] = "sanitized-capture"
+            fixture["provenance"]["origin"] = "sanitized-capture"
+            fixture["provenance"]["captureHash"] = "a" * 64
+            fixture["redacted"] = True
+            discovery = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            )
+            discovery["address"] = "10.0.3.88"
+            discovery["source"] = (
+                "https://operator:private-password@10.0.3.88/"
+                "firmware?token=private-token"
+            )
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_unredacted_private_content_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("operational IP address" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("URL credentials" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "URL credential parameter" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertNotIn("private-password", "\n".join(errors))
+            self.assertNotIn("private-token", "\n".join(errors))
+
     def test_sanitized_capture_requires_redaction_and_capture_hash(self):
         """A capture cannot pass validation without explicit sanitization
         state and a verifiable reference to its private source artifact."""
@@ -3775,6 +3825,74 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_requires_pinned_successful_firmware_tools(self):
+        cases = (
+            (
+                "stock-to-vnish-success.json",
+                {
+                    "pinned-hashcore-version": {
+                        "pinned": False,
+                        "toolVersion": "arbitrary",
+                    },
+                    "artifact-hash-verified": {
+                        "verified": False,
+                        "artifactHash": "sha256:" + "f" * 64,
+                    },
+                },
+                (
+                    "successful HashCore workflow requires pinned tool metadata",
+                    "approved verified artifact hash",
+                ),
+            ),
+            (
+                "braiins-to-stock-success.json",
+                {
+                    "pinned-tool-metadata": {
+                        "pinned": False,
+                        "toolVersion": "arbitrary",
+                    },
+                },
+                (
+                    "successful Braiins workflow requires pinned tool metadata",
+                ),
+            ),
+        )
+        for filename, updates, diagnostics in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    events = {
+                        event["event"]: event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                    }
+                    for event_name, fields in updates.items():
+                        events[event_name].update(fields)
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_unpinned_success_tool_case", VALIDATOR_PATH
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    for diagnostic in diagnostics:
+                        self.assertTrue(
+                            any(
+                                diagnostic in error
+                                for error in errors
+                            ),
+                            errors,
+                        )
+
     def test_validator_requires_successful_hashcore_tool_outcome(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
@@ -4769,6 +4887,30 @@ class TestAdapterReplayEvidence(unittest.TestCase):
                 execution["parserVersion"], validator.PINNED_PARSER_VERSION
             )
             self.assertEqual(result["parserVersion"], validator.PINNED_PARSER_VERSION)
+            if execution_name == "command-plan-executed":
+                pinned = events["pinned-hashcore-version"]
+                artifact_pin = events["artifact-hash-verified"]
+                self.assertIs(pinned["pinned"], True)
+                self.assertEqual(
+                    pinned["toolVersion"],
+                    validator.PINNED_HASHCORE_TOOL_VERSION,
+                )
+                self.assertEqual(
+                    pinned["buildName"],
+                    validator.PINNED_HASHCORE_BUILD_NAME,
+                )
+                self.assertIs(artifact_pin["verified"], True)
+                self.assertIn(
+                    artifact_pin["artifactHash"],
+                    validator.APPROVED_HASHCORE_ARTIFACT_HASHES,
+                )
+            else:
+                pinned = events["pinned-tool-metadata"]
+                self.assertIs(pinned["pinned"], True)
+                self.assertEqual(
+                    pinned["toolVersion"],
+                    validator.PINNED_BRAIINS_TOOL_VERSION,
+                )
             raw_by_ref = {
                 artifact["ref"]: artifact
                 for artifact in fixture["replayInputs"]["rawArtifacts"]
