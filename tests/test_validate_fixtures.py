@@ -606,6 +606,23 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(mutation["expectedIdentityManifest"], expected, fixture_name)
             self.assertEqual(mutation["minerLeaseId"], miner_lease["minerLeaseId"])
             self.assertEqual(mutation["slotLeaseId"], slot_lease["slotLeaseId"])
+            mutation = events[mutation_name]["payload"]
+            self.assertEqual(
+                mutation["expectedIdentityManifest"], expected, fixture_name
+            )
+            self.assertEqual(mutation["observedIdentity"], expected, fixture_name)
+            self.assertEqual(
+                set(mutation["matchingFields"]), required_fields, fixture_name
+            )
+            self.assertIs(mutation["passed"], True, fixture_name)
+            self.assertEqual(mutation["targetCount"], 1, fixture_name)
+            self.assertEqual(
+                mutation["minerLeaseId"], miner_lease["minerLeaseId"], fixture_name
+            )
+            self.assertEqual(
+                mutation["slotLeaseId"], slot_lease["slotLeaseId"], fixture_name
+            )
+
             order = fixture["eventOrder"]
             for prerequisite in (
                 "preflight-exact-target", "miner-lease-acquired", "slot-lease-acquired"
@@ -891,6 +908,50 @@ class TestExpectedResultOracles(unittest.TestCase):
             self.assertEqual(final[field], derived, field)
             self.assertEqual(fixture["normalizedResults"][field], derived, field)
         self.assertEqual(final["firmwareVerified"], all(comparisons.values()))
+
+    def test_firmware_observations_resolve_to_hashed_vendor_artifacts(self):
+        cases = {
+            "stock-to-vnish-success.json": (
+                "target-firmware-readback",
+                "synthetic-vnish-firmware-v1",
+            ),
+            "stock-to-vnish-failure.json": (
+                "failure-output",
+                "synthetic-hashcore-runner-v1",
+            ),
+            "braiins-to-stock-success.json": (
+                "stock-firmware-readback",
+                "synthetic-stock-firmware-v1",
+            ),
+            "braiins-restore-failure.json": (
+                "post-reboot-firmware-mismatch",
+                "synthetic-braiins-toolbox-v1",
+            ),
+            "post-reboot-identity-mismatch.json": (
+                "rediscovery",
+                "synthetic-discovery-v1",
+            ),
+        }
+        validator = load_validator()
+        for fixture_name, (event_name, api_version) in cases.items():
+            fixture = json.loads(
+                (FIXTURES_DIR / "firmware" / fixture_name).read_text()
+            )
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            refs = events[event_name]["payload"]["rawObservationRefs"]
+            self.assertEqual(len(refs), 1, fixture_name)
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            self.assertEqual(set(refs), set(raw_by_ref), fixture_name)
+            artifact = raw_by_ref[refs[0]]
+            self.assertEqual(artifact["payload"]["apiVersion"], api_version, fixture_name)
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+                fixture_name,
+            )
 
     def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
         mutation_events = {

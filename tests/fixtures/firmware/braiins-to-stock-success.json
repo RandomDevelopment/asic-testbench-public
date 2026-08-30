@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "0b679771449c0ebac7558be328c02268ff88274264e05362f31c67d5895295db",
+  "sourceHash": "aacfbb360f9b01efda50d64d932745b43cae201c197ba50e56e1efd32a564ebc",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -79,7 +79,8 @@
     "observedBuildName": "string",
     "observedFirmwareFamily": "string",
     "observedFirmwareVersion": "string",
-    "versionVerified": "boolean"
+    "versionVerified": "boolean",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "exact-target Braiins through verified stock restoration",
@@ -235,7 +236,29 @@
             "status": "restore issued (synthetic)"
           },
           "source": "synthetic-runner",
-          "timestamp": "+10s"
+          "timestamp": "+10s",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1,
+          "minerLeaseId": "synthetic-miner-lease-005",
+          "slotLeaseId": "synthetic-slot-lease-005"
         }
       },
       {
@@ -309,7 +332,10 @@
           "expectedFirmwareVersion": "stock-synthetic-2026.01",
           "observedBuildName": "stock-synthetic",
           "observedFirmwareFamily": "stock",
-          "observedFirmwareVersion": "stock-synthetic-2026.01"
+          "observedFirmwareVersion": "stock-synthetic-2026.01",
+          "rawObservationRefs": [
+            "raw-stock-firmware-readback-001"
+          ]
         }
       },
       {
@@ -414,6 +440,22 @@
           "source": "synthetic-telemetry",
           "timestamp": "+710s",
           "verified": true
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-stock-firmware-readback-001",
+        "sha256": "63e03036166651e86fa87f30e2f79c967c10dce1b7c701a068891a6e2536630b",
+        "payload": {
+          "apiVersion": "synthetic-stock-firmware-v1",
+          "minerStatus": {
+            "firmware": {
+              "family": "stock",
+              "build": "stock-synthetic",
+              "version": "stock-synthetic-2026.01"
+            }
+          }
         }
       }
     ]

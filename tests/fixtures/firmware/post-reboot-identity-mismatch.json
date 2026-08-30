@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/post-reboot-identity-mismatch",
-  "sourceHash": "d49aaea8ada0b2d4c577dd51d2b2d073c46e353b803172ba08c129ace0198eb1",
+  "sourceHash": "a5672d618798e9176112adb158152d4b9789b38d13043c953e7b562b9c6d8848",
   "redacted": false,
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "eventOrder": [
@@ -63,7 +63,8 @@
     "reason": "string",
     "slotId": "string",
     "slotLeaseId": "string",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "reboot through identity conflict blocking",
@@ -196,7 +197,21 @@
             "serialNumber": "synthetic-serial-006"
           },
           "minerLeaseId": "synthetic-miner-lease-006",
-          "slotLeaseId": "synthetic-slot-lease-006"
+          "slotLeaseId": "synthetic-slot-lease-006",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-006",
+            "macAddress": "synthetic-mac-006",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-006"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1
         }
       },
       {
@@ -211,7 +226,10 @@
           },
           "reachable": true,
           "source": "synthetic-discovery",
-          "timestamp": "+305s"
+          "timestamp": "+305s",
+          "rawObservationRefs": [
+            "raw-post-reboot-discovery-001"
+          ]
         }
       },
       {
@@ -308,6 +326,25 @@
           "source": "synthetic-workflow",
           "timestamp": "+312s",
           "verified": false
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-post-reboot-discovery-001",
+        "sha256": "ce6a9cb2b63a2db8d266c8f53b4fc5621fe635cec3ee6d616b46396192675c53",
+        "payload": {
+          "apiVersion": "synthetic-discovery-v1",
+          "discovery": {
+            "address": "192.0.2.31",
+            "reachable": true,
+            "identity": {
+              "controllerId": "synthetic-controller-099",
+              "macAddress": "synthetic-mac-099",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-099"
+            }
+          }
         }
       }
     ]

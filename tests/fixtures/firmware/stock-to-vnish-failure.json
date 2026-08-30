@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-failure",
-  "sourceHash": "41a147addf8f42842e396df14ec537841cafd91ac7a27dcf495df08a27a8eca6",
+  "sourceHash": "b94035bae8e2c98769ac134aa3a6c2aac537fa2f81d52f13fffc4051cb408924",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -68,7 +68,8 @@
     "serialNumber": "string",
     "slotId": "string",
     "slotLeaseId": "string",
-    "pauseCommanded": "boolean"
+    "pauseCommanded": "boolean",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through retryable failure classification",
@@ -228,7 +229,29 @@
           "commandExitCode": -1,
           "source": "synthetic-runner",
           "timedOut": true,
-          "timestamp": "+60s"
+          "timestamp": "+60s",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1,
+          "minerLeaseId": "synthetic-miner-lease-007",
+          "slotLeaseId": "synthetic-slot-lease-007"
         }
       },
       {
@@ -237,7 +260,10 @@
           "ambiguousExit": true,
           "failureReason": "ambiguous interruption (synthetic)",
           "source": "synthetic-tool-output",
-          "timestamp": "+61s"
+          "timestamp": "+61s",
+          "rawObservationRefs": [
+            "raw-hashcore-command-failure-001"
+          ]
         }
       },
       {
@@ -373,6 +399,20 @@
             "macAddress": "synthetic-mac-007",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-007"
+          }
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-hashcore-command-failure-001",
+        "sha256": "e07afb90cc7fde0456cd97057cb5283fdfbb5cbcd59b25609ee286153a2ed031",
+        "payload": {
+          "apiVersion": "synthetic-hashcore-runner-v1",
+          "commandResult": {
+            "exitCode": -1,
+            "timedOut": true,
+            "stderr": "ambiguous interruption (synthetic)"
           }
         }
       }

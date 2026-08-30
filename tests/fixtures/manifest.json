@@ -23,31 +23,31 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "6bbefc07ef550dd768d173fbed62814564862bfe6af8c1f6ab3d08bf767e7f47",
+      "sourceHash": "88baae67a4c8a41db1b567433d2bc5c154e73330921ce556a3cd55c82cdf6962",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "0b679771449c0ebac7558be328c02268ff88274264e05362f31c67d5895295db",
+      "sourceHash": "aacfbb360f9b01efda50d64d932745b43cae201c197ba50e56e1efd32a564ebc",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "d49aaea8ada0b2d4c577dd51d2b2d073c46e353b803172ba08c129ace0198eb1",
+      "sourceHash": "a5672d618798e9176112adb158152d4b9789b38d13043c953e7b562b9c6d8848",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "41a147addf8f42842e396df14ec537841cafd91ac7a27dcf495df08a27a8eca6",
+      "sourceHash": "b94035bae8e2c98769ac134aa3a6c2aac537fa2f81d52f13fffc4051cb408924",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "85888d42172f2ad06ee71e5cabb7edfeb4b4b3944e5d577984d130349897f200",
+      "sourceHash": "f37170eed1aed25dc20c1b51691d1ad671d9da2072e79e7dd6e1ab8cb5d5aca9",
       "redacted": false,
       "expectedResult": "PASS"
     },

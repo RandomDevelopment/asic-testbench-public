@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/stock-to-vnish-success",
-  "sourceHash": "85888d42172f2ad06ee71e5cabb7edfeb4b4b3944e5d577984d130349897f200",
+  "sourceHash": "f37170eed1aed25dc20c1b51691d1ad671d9da2072e79e7dd6e1ab8cb5d5aca9",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -84,7 +84,8 @@
     "freshEvidence": "boolean",
     "isPaused": "boolean",
     "pauseCommanded": "boolean",
-    "safetyAttentionRequired": "boolean"
+    "safetyAttentionRequired": "boolean",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "preflight through verified firmware transition",
@@ -233,7 +234,29 @@
           "commandExitCode": 0,
           "planSteps": 4,
           "source": "synthetic-runner",
-          "timestamp": "+120s"
+          "timestamp": "+120s",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1,
+          "minerLeaseId": "synthetic-miner-lease-008",
+          "slotLeaseId": "synthetic-slot-lease-008"
         }
       },
       {
@@ -293,7 +316,10 @@
           "observedFirmwareFamily": "VNish",
           "observedFirmwareVersion": "vnish-synthetic-1.2.3",
           "source": "synthetic-readback",
-          "timestamp": "+721s"
+          "timestamp": "+721s",
+          "rawObservationRefs": [
+            "raw-vnish-firmware-readback-001"
+          ]
         }
       },
       {
@@ -400,6 +426,24 @@
           "source": "synthetic-telemetry",
           "timestamp": "+757s",
           "verified": true
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-vnish-firmware-readback-001",
+        "sha256": "d391d43d9b138da7ceffe32555385a3d6214937c8c11d6712279c63f492bca65",
+        "payload": {
+          "apiVersion": "synthetic-vnish-firmware-v1",
+          "minerStatus": {
+            "firmware": {
+              "family": "VNish",
+              "build": "vnish-synthetic",
+              "version": "vnish-synthetic-1.2.3",
+              "apiReady": true,
+              "controlBoard": "synthetic-cb-s21"
+            }
+          }
         }
       }
     ]

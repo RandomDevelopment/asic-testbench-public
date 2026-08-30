@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-restore-failure",
-  "sourceHash": "6bbefc07ef550dd768d173fbed62814564862bfe6af8c1f6ab3d08bf767e7f47",
+  "sourceHash": "88baae67a4c8a41db1b567433d2bc5c154e73330921ce556a3cd55c82cdf6962",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -71,7 +71,8 @@
     "serialNumber": "string",
     "slotId": "string",
     "slotLeaseId": "string",
-    "pauseCommanded": "boolean"
+    "pauseCommanded": "boolean",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "Braiins restore attempt to blocked failure",
@@ -207,7 +208,29 @@
           "exitCode": 3,
           "source": "synthetic-runner",
           "timestamp": "+5s",
-          "toolVersion": "toolbox-synthetic-1.0"
+          "toolVersion": "toolbox-synthetic-1.0",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-004",
+            "macAddress": "synthetic-mac-004",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-004"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1,
+          "minerLeaseId": "synthetic-miner-lease-004",
+          "slotLeaseId": "synthetic-slot-lease-004"
         }
       },
       {
@@ -235,7 +258,10 @@
           "expectedFirmware": "stock-synthetic",
           "postRebootMismatch": true,
           "source": "synthetic-readback",
-          "timestamp": "+600s"
+          "timestamp": "+600s",
+          "rawObservationRefs": [
+            "raw-braiins-restore-failure-001"
+          ]
         }
       },
       {
@@ -346,6 +372,20 @@
             "macAddress": "synthetic-mac-004",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-004"
+          }
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-braiins-restore-failure-001",
+        "sha256": "b212d26ad1bf3aae4a129650baab80f25702f8a2abdc68f220f2ed41b3b2e507",
+        "payload": {
+          "apiVersion": "synthetic-braiins-toolbox-v1",
+          "restoreResult": {
+            "exitCode": 3,
+            "status": "unsupported-version",
+            "reportedVersion": "braiins-synthetic-unknown"
           }
         }
       }
