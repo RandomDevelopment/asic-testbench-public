@@ -4380,8 +4380,8 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
         or first.get("externalJobId") != accepted.get("externalJobId")
     ):
         errors.append(
-            f"{rel_path}: print submission externalJobId must remain empty "
-            "before the raw accepted response assigns the normalized job"
+            f"{rel_path}: print submission and raw accepted response do not "
+            "match: externalJobId must remain empty before acceptance"
         )
     if mode == "completed":
         external_job_id_captured = (
