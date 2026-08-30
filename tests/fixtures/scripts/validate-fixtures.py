@@ -2840,7 +2840,12 @@ def validate_report_source_raw_evidence(
         "fail-run-frozen",
         "fail-report-rendered",
     }
-    if not required_events.intersection(events):
+    report_markers = {
+        "report-generation",
+        "pass-report-rendered",
+        "fail-report-rendered",
+    }
+    if not report_markers.intersection(events):
         return []
     missing_events = sorted(required_events - set(events))
     if missing_events:

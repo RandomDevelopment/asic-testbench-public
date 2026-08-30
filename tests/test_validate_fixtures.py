@@ -8135,6 +8135,18 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+
+    def test_report_validator_ignores_non_report_stabilization(self):
+        module = load_validator()
+        victim = FIXTURES_DIR / "s21" / "healthy-pass.json"
+        fixture = json.loads(victim.read_text())
+        errors = module.validate_report_source_raw_evidence(
+            fixture,
+            "s21/healthy-pass.json",
+        )
+        self.assertEqual(errors, [])
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
