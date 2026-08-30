@@ -363,7 +363,7 @@
       },
       {
         "ref": "raw-final-stopped-state-001",
-        "sha256": "69f590060bf8e1b6f1a899d8d1070a6bf0bc935ae5f42e6ef948364b4aca4939",
+        "sha256": "e06feb94f2ae225839e443c6cac8c922b167f3c47f36a6bbdd5e3d4972d4ac38",
         "payload": {
           "apiVersion": "synthetic-miner-status-v1",
           "minerStatus": {
@@ -379,7 +379,8 @@
               "model": "S21-synthetic",
               "serialNumber": "synthetic-serial-012"
             }
-          }
+          },
+          "observedAt": "+14s"
         }
       },
       {
@@ -439,7 +440,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "db5a8ff30a9cf5a79d32ba7bfc12012408f08049e0a42b26efff9d7559950ab5",
+  "sourceHash": "f92aa384439bab9adebf6e07432d4564d736503c64d0cfc79f8a576e3f677dfc",
   "vendorCodes": [
     "BOARD_MISSING"
   ]

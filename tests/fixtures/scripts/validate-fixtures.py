@@ -486,9 +486,10 @@ def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
 def validate_stopped_state_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
-    """Require final paused-state claims to match their canonical raw status."""
+    """Require final paused-state claims to match fresh canonical raw status."""
     errors = []
     inputs = fixture.get("replayInputs", {})
+    events = inputs.get("events") or []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -502,12 +503,16 @@ def validate_stopped_state_raw_evidence(
         "verified": True,
         "safetyAttentionRequired": False,
     }
-    for event in inputs.get("events") or []:
+    for event_index, event in enumerate(events):
         if (event.get("event") or "") != "stopped-state-verified":
             continue
         payload = event.get("payload") or {}
         refs = payload.get("rawObservationRefs")
-        raw = raw_by_ref.get(refs[0]) if isinstance(refs, list) and len(refs) == 1 else None
+        raw = (
+            raw_by_ref.get(refs[0])
+            if isinstance(refs, list) and len(refs) == 1
+            else None
+        )
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         if not isinstance(status, dict):
             errors.append(
@@ -534,6 +539,35 @@ def validate_stopped_state_raw_evidence(
                 errors.append(
                     f"{rel_path}: stopped-state-verified {field} must equal "
                     f"{expected!r}"
+                )
+        raw_time = raw.get("observedAt")
+        if raw_time != payload.get("timestamp"):
+            errors.append(
+                f"{rel_path}: stopped-state raw observedAt does not match "
+                "the normalized readback"
+            )
+        pause_events = [
+            candidate.get("payload") or {}
+            for candidate in events[:event_index]
+            if (candidate.get("event") or "") in {"final-pause", "pause-command"}
+        ]
+        pause = pause_events[-1] if pause_events else {}
+        pause_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+            pause.get("timestamp") or ""
+        )
+        stopped_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+            raw_time if isinstance(raw_time, str) else ""
+        )
+        if not pause_match or not stopped_match:
+            errors.append(
+                f"{rel_path}: stopped-state freshness requires raw and pause times"
+            )
+        else:
+            age = int(stopped_match.group(1)) - int(pause_match.group(1))
+            if not 0 <= age <= 30:
+                errors.append(
+                    f"{rel_path}: stopped-state raw evidence must be observed "
+                    "within 30 seconds after the pause command"
                 )
     return errors
 
@@ -562,6 +596,7 @@ def validate_vendor_fault_raw_evidence(
         return payload, raw_by_ref.get(refs[0])
 
     name = fixture.get("name")
+    terminal_fault = False
     if name == "s21/dead-fan-startup":
         payload, raw = raw_for("vendor-message")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
@@ -585,7 +620,8 @@ def validate_vendor_fault_raw_evidence(
                 for fan in fans
             )
         )
-        if not code_present or not missing_required_fan:
+        terminal_fault = code_present and missing_required_fan
+        if not terminal_fault:
             errors.append(
                 f"{rel_path}: dead-fan raw artifact does not reproduce the "
                 "normalized missing-fan vendor fault"
@@ -616,11 +652,12 @@ def validate_vendor_fault_raw_evidence(
             if isinstance(boards, list)
             else None
         )
-        if (
-            payload.get("missingBoard") is not True
-            or not missing_board
-            or active_count != payload.get("reportedBoardCount")
-        ):
+        terminal_fault = (
+            payload.get("missingBoard") is True
+            and missing_board
+            and active_count == payload.get("reportedBoardCount")
+        )
+        if not terminal_fault:
             errors.append(
                 f"{rel_path}: dead-hashboard raw artifact does not reproduce "
                 "the normalized missing-board fault"
@@ -659,15 +696,26 @@ def validate_vendor_fault_raw_evidence(
                 for message in messages
             )
         )
-        if (
-            not failed
-            or healthy_count != detected.get("reportedChainCount")
-            or coded.get("codePresent") is not True
-            or not code_present
-        ):
+        terminal_fault = (
+            failed
+            and healthy_count == detected.get("reportedChainCount")
+            and coded.get("codePresent") is True
+            and code_present
+        )
+        if not terminal_fault:
             errors.append(
                 f"{rel_path}: failed-chain raw artifact does not reproduce "
                 "the normalized chain fault"
+            )
+    if terminal_fault:
+        normalized = fixture.get("normalizedResults") or {}
+        if (
+            fixture.get("expectedResult") != "FAIL"
+            or normalized.get("result") != "FAIL"
+            or normalized.get("pass") is not False
+        ):
+            errors.append(
+                f"{rel_path}: terminal raw hardware fault must produce FAIL"
             )
     return errors
 
@@ -2174,6 +2222,52 @@ MUTATION_PREFLIGHT_BY_NAME = {
 }
 
 
+MUTATION_ACTION_TOKENS = {
+    "applied",
+    "command",
+    "executed",
+    "flash",
+    "install",
+    "pause",
+    "reboot",
+    "restore",
+    "resume",
+    "upgrade",
+}
+NON_MUTATION_QUALIFIERS = {
+    "acknowledged",
+    "blocked",
+    "failure",
+    "lease",
+    "mismatch",
+    "not",
+    "observed",
+    "preflight",
+    "readback",
+    "success",
+    "verified",
+    "verification",
+}
+
+
+def validate_mutation_classification(fixture: dict, rel_path: str) -> list:
+    """Reject action-shaped events that lack a defined safety contract."""
+    errors = []
+    for event in fixture.get("replayInputs", {}).get("events") or []:
+        name = event.get("event") or ""
+        if name in MUTATION_EVENT_NAMES:
+            continue
+        tokens = set(name.split("-"))
+        mutation_like = bool(tokens & MUTATION_ACTION_TOKENS)
+        observational = bool(tokens & NON_MUTATION_QUALIFIERS)
+        if mutation_like and not observational:
+            errors.append(
+                f"{rel_path}: unclassified mutation-like event {name!r} "
+                "must use a defined mutation operation"
+            )
+    return errors
+
+
 def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
     """Bind every mutation to its latest preceding exact-target preflight."""
     errors = []
@@ -2803,6 +2897,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_print_raw_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
+    errors.extend(validate_mutation_classification(fixture, rel_path))
     errors.extend(validate_mutation_preflights(fixture, rel_path))
     errors.extend(validate_post_mutation_identity_binding(fixture, rel_path))
     errors.extend(validate_lease_lifecycle(fixture, rel_path))

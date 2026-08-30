@@ -341,7 +341,7 @@
       },
       {
         "ref": "raw-final-stopped-state-001",
-        "sha256": "094760c36c222dcf41f7b09516b9d1de2d4959405dda95fd26cab8cfe3d0fac4",
+        "sha256": "e120ff11430c1d7f556904b62f0e7879d32a6bc3d73f39071bb86bddf6666e46",
         "payload": {
           "apiVersion": "synthetic-miner-status-v1",
           "minerStatus": {
@@ -357,7 +357,8 @@
               "model": "S21-synthetic",
               "serialNumber": "synthetic-serial-010"
             }
-          }
+          },
+          "observedAt": "+910s"
         }
       },
       {
@@ -391,6 +392,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "94ad2d5ef4502155d3600e53fec66de42f1afe065a88714266d4f0222d2d1009",
+  "sourceHash": "a30fa50225d340ba2f9b50d198606950a95447a09ebc70cf658b06775812fe10",
   "vendorCodes": []
 }

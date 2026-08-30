@@ -5,7 +5,7 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "cf2f5e1ae5b44584e94b9f9ceb293e04d3a2d08a8f52a2e1d973155dccc3cd4e",
+      "sourceHash": "bf25072a4e845a438371b16884a40e4b8fd9ac45b7de6d02d8e9e7da66b466ed",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -65,7 +65,7 @@
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "082b8284f02d5de7a52091c402cef0e792a868fd8fd611e5a17b681341f0f5be",
+      "sourceHash": "8d3b4a72e6a9c46bc60ed1309b2885a101a3b4b886a7c3c2aba93362cf56385f",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "VNish",
@@ -96,7 +96,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "ccb22833e30d13c6b2923f378e57477492afc50dbd119925ed68e124f3ef4b0f",
+      "sourceHash": "0a0c55d49fb5d03681b232b3f3b934fadc689c6cde055769d8cbc2a0da6ede87",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "Braiins",
@@ -128,7 +128,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "109c6af2cc1a61cf6f1fc835fdeb5b697d303af50e3bc085431a068f9a5084cd",
+      "sourceHash": "fa25416e07adc0e02af90ef4e7d6ad90266800380bec93e0d49b84ebbd9e03c2",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "stock",
@@ -194,7 +194,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "f6d060e25d68d5bb310d26469c37bbc81e1abf4a4e4e2877a7df77582567e6df",
+      "sourceHash": "0b31c154c45fe7f3e30995449308fad404f97c3c65c4b072cf71fd6fa9e86fe4",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "UNKNOWN",
@@ -226,7 +226,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "811e7f28b7ffa1e2974b2c6de74c12df1dc05abe56d61970cfd4ca153c1187e0",
+      "sourceHash": "5c60675dc48aa792f9da85a5b23768693e423dfccac1f2715d84d3798c5b5abf",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -262,7 +262,7 @@
     },
     {
       "name": "printing/accepted-never-completes",
-      "sourceHash": "94ad2d5ef4502155d3600e53fec66de42f1afe065a88714266d4f0222d2d1009",
+      "sourceHash": "a30fa50225d340ba2f9b50d198606950a95447a09ebc70cf658b06775812fe10",
       "redacted": false,
       "expectedResult": "UNKNOWN",
       "firmwareFamily": "VNish",
@@ -295,7 +295,7 @@
     },
     {
       "name": "printing/completed",
-      "sourceHash": "e61f823bff72a6acf0b39ede019f46afec0d470518cb1e243fc0fb04ff32eca0",
+      "sourceHash": "35c74ca7bc91cf83ef41319629673e2968254a7cb96df52b5ae32ebe91f5dc63",
       "redacted": false,
       "expectedResult": "COMPLETED",
       "firmwareFamily": "VNish",
@@ -327,7 +327,7 @@
     },
     {
       "name": "printing/manual-after-failure",
-      "sourceHash": "715e07ee80cb4016acb6a039ae4f0a0e5684e98392ef8bafc68144c7464058f8",
+      "sourceHash": "7890818ae51cefa3d0c96d19ea36728ed2a486a216b938e2b5a9204f9290d5d3",
       "redacted": false,
       "expectedResult": "MANUALLY_PRINTED",
       "firmwareFamily": "VNish",
@@ -359,7 +359,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "fca051a1ad3fa8e54d3bc9e508641ddc347c0bd0b4b4b02fb9f67978ea5a30ea",
+      "sourceHash": "8ecfb0c37ef2bbd0a1d2c7f8a8464e547b23d0a613c1c91b5c803e6dc32d8eb8",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -396,7 +396,7 @@
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "cc739792d205b29e242a641f92e745c6bbe13cd14ee461db150c363a84333047",
+      "sourceHash": "59208cb83264a07bfa0cbbf5c181a56fecca134b980f00646d2765ab2af318c8",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -436,7 +436,7 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "64b37836f5d66b90cde6260cf4e74ebfbdf8865311e1ff48d8a43d88d75ace20",
+      "sourceHash": "0921b03dc73f375e1c8c3b8106aab6d623c14e590d2c9a5dbf74ceaff073ce7a",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -472,7 +472,7 @@
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "8d8f7ae587982af674d226297ad23ee290de7d5f94de8cd6cac85da7c920f0d0",
+      "sourceHash": "11ceab7411ca045c8d8854bb38f58532162700a1e457513d9b53c1629c8a52ed",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -507,7 +507,7 @@
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "b2992df89f835855cae5b94d30389587fc5a256f03a9f48d5f311a8a3e6b7f9c",
+      "sourceHash": "489b84ac274335c8b4b05d479298e3425b50e5d5952032d6c771b331ae5a59f6",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -539,7 +539,7 @@
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "db5a8ff30a9cf5a79d32ba7bfc12012408f08049e0a42b26efff9d7559950ab5",
+      "sourceHash": "f92aa384439bab9adebf6e07432d4564d736503c64d0cfc79f8a576e3f677dfc",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -572,7 +572,7 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "8f1c62d8c466efc1bd57b51b02f30b51288b0af28f0c9392e3826e5cc4b93fe3",
+      "sourceHash": "e5d526c75d6c4768c2d3b372a041640cf6be4148611f91b97a46779ec20e8620",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -605,7 +605,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "7b962618721c91ea91b7d4ba60564dfeaacc0f923e0bc000a61f64d3dc3b3c01",
+      "sourceHash": "ac9c26ee7fe7b35554deea21b817183ed5a359e7fe1a7d8cba18a24c24fe65c8",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",

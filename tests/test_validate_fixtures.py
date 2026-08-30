@@ -2858,6 +2858,141 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_derives_terminal_fault_results(self):
+        fixtures = (
+            ("dead-fan-startup.json", "s21/dead-fan-startup"),
+            ("dead-hashboard-startup.json", "s21/dead-hashboard-startup"),
+            ("failed-asic-chain.json", "s21/failed-asic-chain"),
+        )
+        for filename, fixture_name in fixtures:
+            with self.subTest(fixture=fixture_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    fixture["expectedResult"] = "PASS"
+                    fixture["normalizedResults"]["result"] = "PASS"
+                    fixture["normalizedResults"]["pass"] = True
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_wrong_terminal_fault_result_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "terminal raw hardware fault must produce FAIL"
+                            in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_requires_fresh_stopped_state_timestamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            stopped = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "stopped-state-verified"
+            )
+            raw_ref = stopped["payload"]["rawObservationRefs"][0]
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == raw_ref
+            )
+            raw_artifact["payload"]["observedAt"] = "+0s"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_stale_stopped_timestamp_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "stopped-state raw observedAt does not match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "within 30 seconds after the pause command" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_unclassified_mutation_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            mutation = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "final-pause"
+            )
+            mutation["event"] = "final-pause-command"
+            for field in (
+                "expectedIdentityManifest",
+                "minerLeaseId",
+                "slotLeaseId",
+                "leaseOwner",
+                "leaseHeartbeatAt",
+                "leaseLivenessVerified",
+                "leaseState",
+                "minerLeaseExpiresAt",
+                "slotLeaseExpiresAt",
+                "recoveryPolicy",
+            ):
+                mutation["payload"].pop(field, None)
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_unclassified_mutation_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "unclassified mutation-like event 'final-pause-command'"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(
