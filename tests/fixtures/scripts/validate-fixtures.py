@@ -437,7 +437,13 @@ PINNED_PARSER_VERSION = "parser-synthetic-1.0.0"
 def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
     """Every exact-target preflight must parse one canonical identity response."""
     errors = []
-    events = fixture.get("replayInputs", {}).get("events") or []
+    inputs = fixture.get("replayInputs", {})
+    events = inputs.get("events") or []
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
     for event in events:
         name = event.get("event") or ""
         if "preflight" not in name:
@@ -449,6 +455,26 @@ def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: preflight '{name}' must reference exactly one "
                 "raw identity observation"
             )
+        else:
+            raw = raw_by_ref.get(refs[0])
+            if not isinstance(raw, dict):
+                errors.append(
+                    f"{rel_path}: preflight '{name}' raw identity artifact "
+                    "does not resolve to an object"
+                )
+            else:
+                comparisons = (
+                    ("identity", "observedIdentity"),
+                    ("expectedIdentityManifest", "expectedIdentityManifest"),
+                    ("targetCount", "targetCount"),
+                    ("observedAt", "timestamp"),
+                )
+                for raw_field, normalized_field in comparisons:
+                    if raw.get(raw_field) != payload.get(normalized_field):
+                        errors.append(
+                            f"{rel_path}: preflight '{name}' raw {raw_field} "
+                            f"does not match normalized {normalized_field}"
+                        )
         if payload.get("parserVersion") != PINNED_PARSER_VERSION:
             errors.append(
                 f"{rel_path}: preflight '{name}' must pin "
@@ -630,12 +656,20 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
     errors = []
     events = fixture.get("replayInputs", {}).get("events") or []
     preflights = {}
+    miner_leases = {}
     for event_index, event in enumerate(events):
         name = event.get("event") or ""
+        payload = event.get("payload") or {}
         if "preflight" in name:
             preflights.setdefault(name, []).append(
-                {"index": event_index, "payload": event.get("payload") or {}}
+                {"index": event_index, "payload": payload}
             )
+        if re.fullmatch(r"(?:(.*)-)?miner-lease-acquired", name):
+            lease_id = payload.get("minerLeaseId")
+            if lease_id:
+                miner_leases.setdefault(lease_id, []).append(
+                    {"index": event_index, "payload": payload}
+                )
 
     for mutation_index, event in enumerate(events):
         name = event.get("event") or ""
@@ -689,6 +723,65 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: mutation '{name}' expected identity manifest must "
                 "match its preceding preflight"
             )
+
+        lease_candidates = [
+            record
+            for record in miner_leases.get(
+                (event.get("payload") or {}).get("minerLeaseId"), []
+            )
+            if record["index"] < mutation_index
+        ]
+        if lease_candidates and isinstance(expected_manifest, dict):
+            miner_lease = lease_candidates[-1]["payload"]
+            canonical_manifest = json.dumps(
+                expected_manifest, sort_keys=True, separators=(",", ":")
+            )
+            allowed_resources = {
+                canonical_manifest,
+                expected_manifest.get("controllerId"),
+            }
+            allowed_resources.discard(None)
+            for records in preflights.values():
+                for record in records:
+                    candidate_payload = record["payload"]
+                    if (
+                        record["index"] < mutation_index
+                        and candidate_payload.get("expectedIdentityManifest")
+                        == expected_manifest
+                    ):
+                        candidate_identity = candidate_payload.get("identity")
+                        if (
+                            isinstance(candidate_identity, str)
+                            and candidate_identity
+                        ):
+                            allowed_resources.add(candidate_identity)
+            resource = miner_lease.get("leaseResourceId")
+            if resource not in allowed_resources:
+                errors.append(
+                    f"{rel_path}: mutation '{name}' miner lease resource does "
+                    "not identify its preflight target"
+                )
+            lease_identity = miner_lease.get("identity")
+            if lease_identity is not None and lease_identity != resource:
+                errors.append(
+                    f"{rel_path}: mutation '{name}' miner lease identity does "
+                    "not match leaseResourceId"
+                )
+            lease_controller = miner_lease.get("controllerId")
+            if (
+                lease_controller is not None
+                and lease_controller != expected_manifest.get("controllerId")
+            ):
+                errors.append(
+                    f"{rel_path}: mutation '{name}' miner lease controllerId "
+                    "does not match its preflight target"
+                )
+            lease_manifest = miner_lease.get("expectedIdentityManifest")
+            if lease_manifest is not None and lease_manifest != expected_manifest:
+                errors.append(
+                    f"{rel_path}: mutation '{name}' miner lease expected identity "
+                    "manifest does not match its preflight target"
+                )
     return errors
 
 

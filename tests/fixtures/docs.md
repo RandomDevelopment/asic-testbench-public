@@ -35,12 +35,12 @@
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
-   - Every lease record has complete ownership/expiry/heartbeat/recovery metadata, each slot lease resource equals its declared slot ID, each referenced acquisition precedes its mutation in replay order, and every mutation executes inside the matching live miner/slot lease window with heartbeat age no greater than heartbeatIntervalSeconds.
+   - Every lease record has complete ownership/expiry/heartbeat/recovery metadata, each miner lease resource identifies the matching preflight target, each slot lease resource equals its declared slot ID, each referenced acquisition precedes its mutation in replay order, and every mutation executes inside the matching live miner/slot lease window with heartbeat age no greater than heartbeatIntervalSeconds.
    - `redactionChecklist` covers all required categories.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
    - Raw artifact hashes are canonical, every raw reference resolves, and unreferenced artifacts are rejected.
-   - Every mutation follows its matching passing single-target exact-target preflight and carries the same expected identity manifest; post-mutation confirmation evidence, including stopped-state verification, must report that same identity. Every raw-backed event pins the parser version; successful firmware execution/result events share one canonical raw tool-output artifact.
+   - Every mutation follows its matching passing single-target exact-target preflight and carries the same expected identity manifest; each preflight's raw response must agree on observed identity, expected manifest, target count, and observation time, and post-mutation confirmation evidence—including stopped-state verification—must report that same identity. Every raw-backed event pins the parser version; successful firmware execution/result events share one canonical raw tool-output artifact.
    - Versioned report corrections preserve canonical original and corrected snapshots, immutable content, corrected owner/sticker fields, and an explicit new-to-superseded report link.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.

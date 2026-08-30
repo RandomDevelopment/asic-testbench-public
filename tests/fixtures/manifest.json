@@ -605,7 +605,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "99fe20bf731318f35d767aa97ba0688911074156dcabbcced15e99fe6203db4d",
+      "sourceHash": "eb5d57664af987e6bc700cce36a1e3934c548753a0867faaadbc7415b36f1963",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",

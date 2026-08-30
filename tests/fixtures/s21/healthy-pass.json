@@ -5353,10 +5353,22 @@
             "serialNumber": "synthetic-serial-000"
           },
           "observedAt": "+4s",
-          "targetCount": 1
+          "targetCount": 1,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
         },
         "ref": "raw-pool-preflight-setup-001",
-        "sha256": "310d69e4c870b3c88424e08613dd20e9b603ff2680abd692d44856d494fdbf66"
+        "sha256": "c2907df7303d83e9d05acd22ced508f061722de97c81d5332b2f2efdc6f330ff"
       },
       {
         "payload": {
@@ -5424,10 +5436,22 @@
             "serialNumber": "synthetic-serial-000"
           },
           "observedAt": "+5s",
-          "targetCount": 1
+          "targetCount": 1,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
         },
         "ref": "raw-settings-preflight-setup-001",
-        "sha256": "7e48af6edf9ae0f76585d0299a28144cb6cf8e0c1cdbffbc231d719705035d8c"
+        "sha256": "f148fec7e9aac8c82bf12f827eb7195adb2d564a822e75004a7b856a59aeba1e"
       },
       {
         "payload": {
@@ -5484,10 +5508,22 @@
             "serialNumber": "synthetic-serial-000"
           },
           "observedAt": "+5s",
-          "targetCount": 1
+          "targetCount": 1,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
         },
         "ref": "raw-resume-preflight-setup-001",
-        "sha256": "7e48af6edf9ae0f76585d0299a28144cb6cf8e0c1cdbffbc231d719705035d8c"
+        "sha256": "f148fec7e9aac8c82bf12f827eb7195adb2d564a822e75004a7b856a59aeba1e"
       },
       {
         "payload": {
@@ -5922,10 +5958,22 @@
             "serialNumber": "synthetic-serial-000"
           },
           "observedAt": "+2114s",
-          "targetCount": 1
+          "targetCount": 1,
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-000",
+            "macAddress": "synthetic-mac-000",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-000"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ]
         },
         "ref": "raw-final-pause-preflight-001",
-        "sha256": "08f302c52044a6ee4ac2125314374c7df8a62847adc7a7512dada00f0a6822a3"
+        "sha256": "afad961d918fcd92c8bf91c73d20bfb66cf8473192dfda4c2a208f0d78c2559c"
       },
       {
         "payload": {
@@ -5953,7 +6001,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "99fe20bf731318f35d767aa97ba0688911074156dcabbcced15e99fe6203db4d",
+  "sourceHash": "eb5d57664af987e6bc700cce36a1e3934c548753a0867faaadbc7415b36f1963",
   "vendorCodes": [
     "2004",
     "1005"
