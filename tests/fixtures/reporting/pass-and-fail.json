@@ -94,8 +94,8 @@
     "stopped-state-verified"
   ],
   "expectedResult": "PASS",
-  "firmwareFamily": "S21",
-  "firmwareVersion": "synthetic-s21-fixture-v1",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
   "missingVersusFalse": true,
   "name": "reporting/pass-and-fail",
   "normalizedResults": {
@@ -543,7 +543,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+2114s"
+          "timestamp": "+2114s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -824,12 +828,39 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+2114s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "b0fcd505d377a0eae46e1173f24e24e3b29be831b8f47481e2df4618b2ab95f8"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "3ec6907189a01de60a3797897959ef99b0b22ceb815cc896a44ba68245ea3d52",
+  "sourceHash": "fca051a1ad3fa8e54d3bc9e508641ddc347c0bd0b4b4b02fb9f67978ea5a30ea",
   "vendorCodes": [
     "1005"
   ]

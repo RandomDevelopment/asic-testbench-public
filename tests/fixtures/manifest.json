@@ -5,11 +5,11 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "09cf660acd622f87dd0551f9a11a8064e95eb763799cc84030f05f5f521b755d",
+      "sourceHash": "120dc5e95ea4335a7718730b72542f8474016e55248a46507cb0f222108fbbc0",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "minerSubsequentlyMined": true,
         "pass": true,
@@ -34,11 +34,11 @@
     },
     {
       "name": "control/pause-verification-failure",
-      "sourceHash": "d9aa802353d47032923ec2135cc05ea859110d01fa7f2ef00283c0554883555b",
+      "sourceHash": "654f0efbb92992e61ec8c26212b2186da1db2c347faf681ad49a984f37a1c8b2",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "hashrateNonZero": true,
         "pass": false,
@@ -65,11 +65,11 @@
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "d3ce4c6aa1752937baadeb441d17b1e5da2626e3b44b023401c94a35f6a92fc9",
+      "sourceHash": "0861fd6194e3204ee68f30d1a5990b3c5338a1268aaa13ef06375696569e6316",
       "redacted": false,
       "expectedResult": "BLOCKED",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "finalPauseVerified": true,
         "hashrateDidNotIncrease": true,
@@ -96,10 +96,10 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "e72437fea1df8c72a516af19c9c2c8f604919ded12714da1040dcd98a84db982",
+      "sourceHash": "11d915a31ba78a3c41d249ce99acf47139ce55729fd91277b8f77580d5e4c2c3",
       "redacted": false,
       "expectedResult": "BLOCKED",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "Braiins",
       "firmwareVersion": "braiins-synthetic-unknown",
       "expectedParserOutput": {
         "failureReason": "unsupported version or tool failure",
@@ -128,10 +128,10 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "2e0d397ee9138f4c440d739fa0dfa422e0cb366e56f4502678cc7a8794f1fbdc",
+      "sourceHash": "954fc135a0d3adbd05be9ffda20ba9a861b4294a972b5ec169a1b8ff1686b5f5",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "stock",
       "firmwareVersion": "stock-synthetic-2026.01",
       "expectedParserOutput": {
         "buildVerified": true,
@@ -162,10 +162,10 @@
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "d483139217cf53538c96ef85d48306ff3ac817cae17885b1b5b37dae1d43356f",
+      "sourceHash": "b6a1d73ffbe55ec05b9b643c6d75e83be8ae33e0578cab85d0f259e8fae97256",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "UNKNOWN",
       "firmwareVersion": "synthetic-post-reboot-unknown",
       "expectedParserOutput": {
         "blockedBeforeMutation": true,
@@ -194,10 +194,10 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "8d2d379eab46dff7eee65e9c8be5dc39d5457935f0dcd644e8110f74cdce1c9e",
+      "sourceHash": "0e235f5df9af93eb7f0277b83415dc38f92b8786a5f9d94c4323aaf692fe6438",
       "redacted": false,
       "expectedResult": "BLOCKED",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "UNKNOWN",
       "firmwareVersion": "synthetic-transition-ambiguous",
       "expectedParserOutput": {
         "failureReason": "hashcore failure or ambiguous interruption",
@@ -226,10 +226,10 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "834d4e7728bbdef2192631e51787bfcf326a5fd254f69e51ff5f60820076ba19",
+      "sourceHash": "e79c716ad3f5431d1492f21fbd730ac83b95b0659fea1569750d58e417aa0b27",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "VNish",
       "firmwareVersion": "vnish-synthetic-1.2.3",
       "expectedParserOutput": {
         "apiReady": true,
@@ -262,11 +262,11 @@
     },
     {
       "name": "printing/accepted-never-completes",
-      "sourceHash": "0cea38cc4ed8c74f33b0e16093f686a6f28b624b11ee44268b12d495ecef232f",
+      "sourceHash": "94ad2d5ef4502155d3600e53fec66de42f1afe065a88714266d4f0222d2d1009",
       "redacted": false,
       "expectedResult": "UNKNOWN",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "duplicateSubmissionPrevented": true,
         "jobAccepted": true,
@@ -295,11 +295,11 @@
     },
     {
       "name": "printing/completed",
-      "sourceHash": "8606ba99d92e8dfdb1f377303652091d4f01319c148a6471c66d03b91c6f9460",
+      "sourceHash": "e61f823bff72a6acf0b39ede019f46afec0d470518cb1e243fc0fb04ff32eca0",
       "redacted": false,
       "expectedResult": "COMPLETED",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "duplicatePrevention": true,
         "externalJobIdCaptured": true,
@@ -327,11 +327,11 @@
     },
     {
       "name": "printing/manual-after-failure",
-      "sourceHash": "32829d989e61c79ba95745f55d43bbb1458bc9e75fe31c114eb4a163b12c0cd0",
+      "sourceHash": "715e07ee80cb4016acb6a039ae4f0a0e5684e98392ef8bafc68144c7464058f8",
       "redacted": false,
       "expectedResult": "MANUALLY_PRINTED",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "automatedFailureOccurred": true,
         "automatedHistoryPreserved": true,
@@ -359,11 +359,11 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "3ec6907189a01de60a3797897959ef99b0b22ceb815cc896a44ba68245ea3d52",
+      "sourceHash": "fca051a1ad3fa8e54d3bc9e508641ddc347c0bd0b4b4b02fb9f67978ea5a30ea",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "averageHashrate": "192.833 TH/s",
         "averagePower": "3404.6 W",
@@ -396,11 +396,11 @@
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "d8c80a5a4965bdd2406ea0046b8f7326138ab74c7920b96b2f38c55ac757dfd2",
+      "sourceHash": "5eabda5502680327add70a85dc2f4367c7ca1e98f2b57c8bbcbdc2aa50a1c967",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "correctionAttributed": true,
         "newImmutable": true,
@@ -428,11 +428,11 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "75d5d0c25371d09a2c68bf2c36a7f42d25978b6f4a984c8686a5c334229270e6",
+      "sourceHash": "57d2b60451178a709e691036474e073addb848e53b23ba9209164fc3f2960864",
       "redacted": false,
       "expectedResult": "FAIL",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "actualChipCount": 107,
         "allowedMissingChipsPerChain": 0,
@@ -464,11 +464,11 @@
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "67c81a665dffe7074302b09045e7ea409769a78f231c5ef9cbe59e80a5a82509",
+      "sourceHash": "c6b3854858cf5d94cc546a662ee71a0d67de35b008c7145e76f1c6552dbc85e0",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "actualChipCount": 107,
         "allowedMissingChipsPerChain": 1,
@@ -499,11 +499,11 @@
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "7c19719e1ae2cb47a9b6c9d04a35fdb240ed9ef6fdfe8eb744240d05f01f225a",
+      "sourceHash": "abf947c61b3d8637a5f370d040394a59003220ddf9627404ba26666abacb11ba",
       "redacted": false,
       "expectedResult": "FAIL",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "failureReason": "missing or stopped required fan",
         "fanCode": "2004",
@@ -531,11 +531,11 @@
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "76d8078b57c1791b1e9a56d4515b497ab8a37b76dc1889e71f729c3ade2b23d7",
+      "sourceHash": "423b155698eab6b579fd8018b20566fc971a5598714470f59acfe58dae5d5a2c",
       "redacted": false,
       "expectedResult": "FAIL",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "expectedBoardCount": 3,
         "failureReason": "missing or inactive hashboard",
@@ -564,11 +564,11 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "1a469113dbce509e02319bd52aa31ba9e9e8060a466c442a9fc6fc89e8124fa2",
+      "sourceHash": "2e5e50830b85deab2f9501a99a07040c5ebfa9de9d70140c252d8c89b2bb14e1",
       "redacted": false,
       "expectedResult": "FAIL",
-      "firmwareFamily": "S21",
-      "firmwareVersion": "synthetic-s21-fixture-v1",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "expectedChainCount": 3,
         "failedChain": 1,
@@ -597,10 +597,10 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "33271abc49b8832328fe02312794ec547ca40749953a11556c3e38459d3e7857",
+      "sourceHash": "99fe20bf731318f35d767aa97ba0688911074156dcabbcced15e99fe6203db4d",
       "redacted": false,
       "expectedResult": "PASS",
-      "firmwareFamily": "S21",
+      "firmwareFamily": "VNish",
       "firmwareVersion": "vnish-synthetic-1.2.3",
       "expectedParserOutput": {
         "averageHashrate": "195.0 TH/s",

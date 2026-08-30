@@ -67,8 +67,8 @@
     "stopped-state-verified"
   ],
   "expectedResult": "FAIL",
-  "firmwareFamily": "S21",
-  "firmwareVersion": "synthetic-s21-fixture-v1",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
   "missingVersusFalse": true,
   "name": "s21/dead-fan-startup",
   "normalizedResults": {
@@ -206,7 +206,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+12s"
+          "timestamp": "+12s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -345,12 +349,39 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+12s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "b211d6768080b7d39b6a615b93caad97d137a9a6dc2441e726adc225fe6e6aff"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "7c19719e1ae2cb47a9b6c9d04a35fdb240ed9ef6fdfe8eb744240d05f01f225a",
+  "sourceHash": "abf947c61b3d8637a5f370d040394a59003220ddf9627404ba26666abacb11ba",
   "vendorCodes": [
     "2004"
   ]

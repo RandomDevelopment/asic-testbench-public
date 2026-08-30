@@ -7,7 +7,7 @@
 2. **Populate the fixture and manifest** — Every fixture JSON file must conform to `schema.json` at the root of `tests/fixtures/`, and must have a matching `fixtureInventory` entry in `manifest.json`. Required fields:
    - `schemaVersion`: Always `"1.0.0"`.
    - `sourceClass`: `"sanitized-capture"` or `"synthetic"`.
-   - `firmwareFamily`: The miner firmware family (e.g., `"S21"`, `"S19j Pro"`).
+   - `firmwareFamily`: The observed software family (for example `"VNish"`, `"stock"`, or `"Braiins"`); use `"UNKNOWN"` only when the post-operation family cannot be verified. Hardware model families such as S21 belong in identity evidence.
    - `firmwareVersion`: The exact or intentionally synthetic firmware version represented by the replay scenario.
    - `name`: The fixture identifier matching the plan (e.g., `"s21/healthy-pass"`).
    - `sourceHash`: Canonical SHA-256 of the compact, key-sorted fixture JSON with the `sourceHash` field excluded.
@@ -40,6 +40,7 @@
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.
    - Raw artifact hashes are canonical, every raw reference resolves, and unreferenced artifacts are rejected.
+   - Every exact-target preflight references one canonical identity response with the pinned parser version, and successful firmware execution/result events share one canonical raw tool-output artifact.
 
 4. **Commit the fixture** — Only commit after validation passes. Do not commit credentials, customer data, real pool data, serial numbers, MAC addresses, private firmware URLs, tokens, or operational addresses.
 

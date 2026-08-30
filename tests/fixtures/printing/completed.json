@@ -71,8 +71,8 @@
     "stopped-state-verified"
   ],
   "expectedResult": "COMPLETED",
-  "firmwareFamily": "S21",
-  "firmwareVersion": "synthetic-s21-fixture-v1",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
   "missingVersusFalse": true,
   "name": "printing/completed",
   "normalizedResults": {
@@ -211,7 +211,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+48s"
+          "timestamp": "+48s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -351,11 +355,38 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+48s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "ade253a160aebac3d7f0e37467515d2ac16f7e3bf083c4850d01973e7542c242"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "8606ba99d92e8dfdb1f377303652091d4f01319c148a6471c66d03b91c6f9460",
+  "sourceHash": "e61f823bff72a6acf0b39ede019f46afec0d470518cb1e243fc0fb04ff32eca0",
   "vendorCodes": []
 }

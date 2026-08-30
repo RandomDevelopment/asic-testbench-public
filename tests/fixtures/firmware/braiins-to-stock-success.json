@@ -66,7 +66,8 @@
     "leaseResourceId": "string",
     "leaseResourceType": "string",
     "leaseState": "string",
-    "recoveryPolicy": "string"
+    "recoveryPolicy": "string",
+    "rawCommandRefs": "array"
   },
   "eventOrder": [
     "discovery",
@@ -93,7 +94,7 @@
     "stopped-state-verified"
   ],
   "expectedResult": "PASS",
-  "firmwareFamily": "S21",
+  "firmwareFamily": "stock",
   "firmwareVersion": "stock-synthetic-2026.01",
   "missingVersusFalse": true,
   "name": "firmware/braiins-to-stock-success",
@@ -204,7 +205,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "rawObservationRefs": [
+            "raw-preflight-exact-target-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -283,7 +288,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+10s"
+          "timestamp": "+10s",
+          "rawObservationRefs": [
+            "raw-execution-preflight-exact-target-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -365,7 +374,11 @@
           "slotLeaseExpiresAt": "+70s",
           "leaseOwner": "synthetic-workflow-owner:firmware/braiins-to-stock-success:execution",
           "leaseState": "active",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "rawCommandRefs": [
+            "raw-braiins-success-output-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -375,7 +388,11 @@
             "log": "restore output captured (synthetic)"
           },
           "source": "synthetic-tool-output",
-          "timestamp": "+11s"
+          "timestamp": "+11s",
+          "rawObservationRefs": [
+            "raw-braiins-success-output-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -486,7 +503,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+704s"
+          "timestamp": "+704s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -613,11 +634,110 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+2s",
+          "targetCount": 1
+        },
+        "ref": "raw-preflight-exact-target-identity",
+        "sha256": "f56bcb0aedc74a9c35a51c6406834dfefb9e7a1083a65976d576b11a6198632a"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+10s",
+          "targetCount": 1
+        },
+        "ref": "raw-execution-preflight-exact-target-identity",
+        "sha256": "6eb7ea697a31fa5f21f453fdcd573adb322b63e5b0a8329e9fabccd9b3d9b6fb"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+704s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "167c67077183ede3bf811dd782f1a09cd71ec35f57d3356642a50f2358201afb"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-braiins-toolbox-v1",
+          "observedAt": "+11s",
+          "tool": {
+            "name": "Braiins Toolbox (synthetic)",
+            "version": "toolbox-synthetic-1.0"
+          },
+          "toolResult": {
+            "exitCode": 0,
+            "outputRecord": {
+              "log": "restore output captured (synthetic)"
+            }
+          }
+        },
+        "ref": "raw-braiins-success-output-001",
+        "sha256": "d145a0ffc014528a8fb3be06a807ffb1a533fbe785c2e9c3534ec428283cd5d8"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "2e0d397ee9138f4c440d739fa0dfa422e0cb366e56f4502678cc7a8794f1fbdc",
+  "sourceHash": "954fc135a0d3adbd05be9ffda20ba9a861b4294a972b5ec169a1b8ff1686b5f5",
   "vendorCodes": []
 }

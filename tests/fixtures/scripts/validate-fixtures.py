@@ -421,6 +421,75 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
     return errors
 
 
+PINNED_PARSER_VERSION = "parser-synthetic-1.0.0"
+
+
+def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
+    """Every exact-target preflight must parse one canonical identity response."""
+    errors = []
+    events = fixture.get("replayInputs", {}).get("events") or []
+    for event in events:
+        name = event.get("event") or ""
+        if "preflight" not in name:
+            continue
+        payload = event.get("payload") or {}
+        refs = payload.get("rawObservationRefs")
+        if not isinstance(refs, list) or len(refs) != 1:
+            errors.append(
+                f"{rel_path}: preflight '{name}' must reference exactly one "
+                "raw identity observation"
+            )
+        if payload.get("parserVersion") != PINNED_PARSER_VERSION:
+            errors.append(
+                f"{rel_path}: preflight '{name}' must pin "
+                f"{PINNED_PARSER_VERSION!r}"
+            )
+    return errors
+
+
+def validate_successful_firmware_tool_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Successful firmware tools must preserve one shared raw result record."""
+    contracts = {
+        "firmware/stock-to-vnish-success": (
+            "command-plan-executed", "exit-state-recorded"
+        ),
+        "firmware/braiins-to-stock-success": (
+            "tool-executed", "output-recorded"
+        ),
+    }
+    contract = contracts.get(fixture.get("name"))
+    if not contract:
+        return []
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in fixture.get("replayInputs", {}).get("events") or []
+    }
+    execution_name, result_name = contract
+    execution = events.get(execution_name) or {}
+    result = events.get(result_name) or {}
+    command_refs = execution.get("rawCommandRefs")
+    observation_refs = result.get("rawObservationRefs")
+    errors = []
+    if (
+        not isinstance(command_refs, list)
+        or len(command_refs) != 1
+        or command_refs != observation_refs
+    ):
+        errors.append(
+            f"{rel_path}: successful firmware tool execution/result must "
+            "share exactly one raw output artifact"
+        )
+    for name, payload in ((execution_name, execution), (result_name, result)):
+        if payload.get("parserVersion") != PINNED_PARSER_VERSION:
+            errors.append(
+                f"{rel_path}: firmware tool event '{name}' must pin "
+                f"{PINNED_PARSER_VERSION!r}"
+            )
+    return errors
+
+
 MUTATION_EVENT_NAMES = {
     "resume-command",
     "pause-command",
@@ -535,7 +604,15 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
         payload = event.get("payload") or {}
         if name not in MUTATION_EVENT_NAMES:
             continue
-        if not payload.get("minerLeaseId") or not payload.get("slotLeaseId"):
+        missing_ids = [
+            field for field in ("minerLeaseId", "slotLeaseId")
+            if not payload.get(field)
+        ]
+        if missing_ids:
+            errors.append(
+                f"{rel_path}: mutation '{name}' requires both lease IDs; "
+                f"missing {', '.join(missing_ids)}"
+            )
             continue
         missing = [
             field for field in required_binding_fields if field not in payload
@@ -708,6 +785,8 @@ def validate_fixture(fixture_path: Path) -> list:
 
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
+    errors.extend(validate_preflight_raw_evidence(fixture, rel_path))
+    errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_lease_lifecycle(fixture, rel_path))
 
     # 7. Declared schema types apply to both replay inputs and normalized

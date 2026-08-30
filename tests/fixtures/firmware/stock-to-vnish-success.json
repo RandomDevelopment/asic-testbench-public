@@ -72,7 +72,8 @@
     "leaseResourceId": "string",
     "leaseResourceType": "string",
     "leaseState": "string",
-    "recoveryPolicy": "string"
+    "recoveryPolicy": "string",
+    "rawCommandRefs": "array"
   },
   "eventOrder": [
     "discovery",
@@ -98,7 +99,7 @@
     "stopped-state-verified"
   ],
   "expectedResult": "PASS",
-  "firmwareFamily": "S21",
+  "firmwareFamily": "VNish",
   "firmwareVersion": "vnish-synthetic-1.2.3",
   "missingVersusFalse": true,
   "name": "firmware/stock-to-vnish-success",
@@ -194,7 +195,11 @@
           "passed": true,
           "source": "synthetic-preflight",
           "targetCount": 1,
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "rawObservationRefs": [
+            "raw-preflight-exact-target-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -282,7 +287,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+120s"
+          "timestamp": "+120s",
+          "rawObservationRefs": [
+            "raw-execution-preflight-exact-target-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -363,7 +372,11 @@
           "slotLeaseExpiresAt": "+180s",
           "leaseOwner": "synthetic-workflow-owner:firmware/stock-to-vnish-success:execution",
           "leaseState": "active",
-          "recoveryPolicy": "expire-and-reacquire-exact-target"
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "rawCommandRefs": [
+            "raw-hashcore-success-output-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -372,7 +385,11 @@
           "commandExitCode": 0,
           "source": "synthetic-runner",
           "state": "completed (synthetic)",
-          "timestamp": "+121s"
+          "timestamp": "+121s",
+          "rawObservationRefs": [
+            "raw-hashcore-success-output-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -472,7 +489,11 @@
           "passed": true,
           "source": "synthetic-preflight-readback",
           "targetCount": 1,
-          "timestamp": "+751s"
+          "timestamp": "+751s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -601,11 +622,110 @@
             }
           }
         }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+2s",
+          "targetCount": 1
+        },
+        "ref": "raw-preflight-exact-target-identity",
+        "sha256": "9483d17f0275112e4285e2b9bef4e09ea5008b24e62912cb91c0b05345867edf"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+120s",
+          "targetCount": 1
+        },
+        "ref": "raw-execution-preflight-exact-target-identity",
+        "sha256": "6ca6d87bc05f0796c4c16ab6f7f75537addd439097818a2f2bdbc4e50efcd678"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-008",
+            "macAddress": "synthetic-mac-008",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-008"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+751s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "b2268f7efd7643df40c8a56d308404b47d086c950b05ef8b1a14c5bbe2f6e082"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-hashcore-runner-v1",
+          "commandResult": {
+            "allStepsRecorded": true,
+            "exitCode": 0,
+            "planSteps": 4,
+            "state": "completed (synthetic)"
+          },
+          "observedAt": "+121s",
+          "tool": {
+            "buildName": "vnish-synthetic target (declared, synthetic)",
+            "version": "hashcore-synthetic-2.1"
+          }
+        },
+        "ref": "raw-hashcore-success-output-001",
+        "sha256": "c04abbccdeb4943929372b84c3cfdf861d4726af1c43da4845ecfd391290d2ff"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "834d4e7728bbdef2192631e51787bfcf326a5fd254f69e51ff5f60820076ba19",
+  "sourceHash": "e79c716ad3f5431d1492f21fbd730ac83b95b0659fea1569750d58e417aa0b27",
   "vendorCodes": []
 }

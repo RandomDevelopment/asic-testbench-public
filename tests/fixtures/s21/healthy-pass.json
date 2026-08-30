@@ -176,7 +176,7 @@
     "stopped-state-verified"
   ],
   "expectedResult": "PASS",
-  "firmwareFamily": "S21",
+  "firmwareFamily": "VNish",
   "firmwareVersion": "vnish-synthetic-1.2.3",
   "missingVersusFalse": true,
   "name": "s21/healthy-pass",
@@ -5953,7 +5953,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "33271abc49b8832328fe02312794ec547ca40749953a11556c3e38459d3e7857",
+  "sourceHash": "99fe20bf731318f35d767aa97ba0688911074156dcabbcced15e99fe6203db4d",
   "vendorCodes": [
     "2004",
     "1005"

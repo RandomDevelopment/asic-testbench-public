@@ -476,6 +476,45 @@ class TestManifestInventory(unittest.TestCase):
                     (field, errors),
                 )
 
+    def test_manifest_firmware_metadata_names_software_family(self):
+        validator = load_validator()
+        manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text())
+        inventory = {
+            entry["name"]: entry for entry in manifest["fixtureInventory"]
+        }
+        exceptions = {
+            "firmware/braiins-restore-failure": "Braiins",
+            "firmware/braiins-to-stock-success": "stock",
+            "firmware/post-reboot-identity-mismatch": "UNKNOWN",
+            "firmware/stock-to-vnish-failure": "UNKNOWN",
+            "firmware/stock-to-vnish-success": "VNish",
+        }
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            expected = exceptions.get(fixture["name"], "VNish")
+            self.assertEqual(fixture["firmwareFamily"], expected, fixture["name"])
+            self.assertNotEqual(fixture["firmwareFamily"], "S21", fixture["name"])
+            self.assertEqual(
+                inventory[fixture["name"]]["firmwareFamily"], expected
+            )
+            self.assertEqual(
+                inventory[fixture["name"]]["firmwareVersion"],
+                fixture["firmwareVersion"],
+            )
+            identity = next(
+                (
+                    event["payload"]
+                    for event in fixture["replayInputs"]["events"]
+                    if event["event"] == "identity-verified"
+                ),
+                None,
+            )
+            if identity and "observedIdentity" in identity:
+                self.assertTrue(
+                    identity["observedIdentity"]["model"].startswith("S21"),
+                    fixture["name"],
+                )
+
 
 class TestProvenanceRules(unittest.TestCase):
     def test_sanitized_capture_requires_redaction_and_capture_hash(self):
@@ -999,7 +1038,7 @@ class TestExpectedResultOracles(unittest.TestCase):
                 ref for ref in raw_by_ref
                 if ref != "raw-final-stopped-state-001"
             }
-            self.assertEqual(set(refs), scenario_refs, fixture_name)
+            self.assertTrue(set(refs).issubset(scenario_refs), fixture_name)
             artifact = raw_by_ref[refs[0]]
             self.assertEqual(
                 artifact["sha256"],
@@ -1192,7 +1231,7 @@ class TestExpectedResultOracles(unittest.TestCase):
                 ref for ref in raw_by_ref
                 if ref != "raw-final-stopped-state-001"
             }
-            self.assertEqual(referenced, scenario_refs, fixture_name)
+            self.assertTrue(referenced.issubset(scenario_refs), fixture_name)
 
     def test_firmware_mutations_have_identity_preflight_and_both_leases(self):
         mutation_events = {
@@ -1434,6 +1473,47 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_rejects_mutation_without_both_lease_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            mutation = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "final-pause"
+            )
+            del mutation["minerLeaseId"]
+            del mutation["slotLeaseId"]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_mutation_leases_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "mutation 'final-pause' requires both lease IDs" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 
 class TestReportOracle(unittest.TestCase):
     def test_pass_and_fail_reports_carry_expected_contents(self):
@@ -1563,7 +1643,7 @@ class TestReportOracle(unittest.TestCase):
             ref for ref in raw_by_ref
             if ref != "raw-final-stopped-state-001"
         }
-        self.assertEqual(referenced, scenario_refs)
+        self.assertTrue(referenced.issubset(scenario_refs))
         validator = load_validator()
         for ref in referenced:
             artifact = raw_by_ref[ref]
@@ -1573,6 +1653,98 @@ class TestReportOracle(unittest.TestCase):
 
 
 class TestAdapterReplayEvidence(unittest.TestCase):
+    def test_every_exact_target_preflight_has_raw_identity_evidence(self):
+        validator = load_validator()
+        checked = 0
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            for event in fixture["replayInputs"]["events"]:
+                if "preflight" not in event["event"]:
+                    continue
+                payload = event["payload"]
+                self.assertEqual(
+                    payload["parserVersion"], validator.PINNED_PARSER_VERSION
+                )
+                self.assertEqual(len(payload["rawObservationRefs"]), 1)
+                artifact = raw_by_ref[payload["rawObservationRefs"][0]]
+                self.assertEqual(
+                    artifact["payload"]["apiVersion"],
+                    "synthetic-identity-readback-v1",
+                )
+                self.assertEqual(
+                    artifact["payload"]["identity"],
+                    payload["observedIdentity"],
+                )
+                self.assertEqual(
+                    artifact["sha256"],
+                    validator.canonical_json_hash(artifact["payload"]),
+                )
+                checked += 1
+        self.assertEqual(checked, 33)
+
+    def test_successful_firmware_tools_preserve_raw_output(self):
+        cases = {
+            "stock-to-vnish-success.json": (
+                "command-plan-executed",
+                "exit-state-recorded",
+                "synthetic-hashcore-runner-v1",
+            ),
+            "braiins-to-stock-success.json": (
+                "tool-executed",
+                "output-recorded",
+                "synthetic-braiins-toolbox-v1",
+            ),
+        }
+        validator = load_validator()
+        for fixture_name, (execution_name, result_name, api_version) in cases.items():
+            fixture = json.loads(
+                (FIXTURES_DIR / "firmware" / fixture_name).read_text()
+            )
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            execution = events[execution_name]
+            result = events[result_name]
+            self.assertEqual(execution["rawCommandRefs"], result["rawObservationRefs"])
+            self.assertEqual(len(execution["rawCommandRefs"]), 1)
+            self.assertEqual(
+                execution["parserVersion"], validator.PINNED_PARSER_VERSION
+            )
+            self.assertEqual(result["parserVersion"], validator.PINNED_PARSER_VERSION)
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            artifact = raw_by_ref[execution["rawCommandRefs"][0]]
+            self.assertEqual(artifact["payload"]["apiVersion"], api_version)
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+            )
+            if "commandExitCode" in execution:
+                self.assertEqual(
+                    artifact["payload"]["commandResult"]["exitCode"],
+                    execution["commandExitCode"],
+                )
+                self.assertEqual(
+                    artifact["payload"]["commandResult"]["state"],
+                    result["state"],
+                )
+            else:
+                self.assertEqual(
+                    artifact["payload"]["toolResult"]["exitCode"],
+                    execution["exitCode"],
+                )
+                self.assertEqual(
+                    artifact["payload"]["toolResult"]["outputRecord"],
+                    result["outputRecord"],
+                )
+
     def test_remaining_adapter_replays_resolve_to_raw_artifacts(self):
         cases = {
             "control/already-paused.json": ("resume-command", "mining-evidence"),
