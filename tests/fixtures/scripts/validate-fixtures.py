@@ -209,8 +209,19 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         return any(address in network for network in DOCUMENTATION_NETWORKS)
 
     def safe_placeholder(value):
-        lowered = value.lower()
-        return any(marker in lowered for marker in SAFE_PLACEHOLDER_MARKERS)
+        lowered = value.strip().lower()
+        explicit_wrappers = {
+            wrapped
+            for marker in SAFE_PLACEHOLDER_MARKERS
+            for wrapped in (f"<{marker}>", f"[{marker}]")
+        }
+        if lowered in SAFE_PLACEHOLDER_MARKERS or lowered in explicit_wrappers:
+            return True
+        return any(
+            lowered.startswith(f"{marker}{separator}")
+            for marker in SAFE_PLACEHOLDER_MARKERS
+            for separator in ("-", "_", ":", "/", ".", " ")
+        )
 
     def inspect_string(value, value_path, field_name):
         lowered = value.lower()

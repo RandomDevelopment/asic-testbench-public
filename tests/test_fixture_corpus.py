@@ -8447,6 +8447,42 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         errors,
                     )
 
+    def test_validator_rejects_internal_placeholder_marker_substrings(self):
+        cases = {
+            "password": (
+                "production-example-password",
+                "credential field",
+            ),
+            "host": (
+                "prod-example-mining.com",
+                "operational hostname",
+            ),
+        }
+        for field, (value, category) in cases.items():
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures / "control" / "already-paused.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    artifact = fixture["replayInputs"]["rawArtifacts"][0]
+                    artifact["payload"][field] = value
+                    artifact["sha256"] = module.canonical_json_hash(
+                        artifact["payload"]
+                    )
+                    fixture["dataTypes"][field] = "string"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(category in error for error in errors),
+                        errors,
+                    )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
