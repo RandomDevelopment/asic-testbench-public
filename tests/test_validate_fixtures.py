@@ -3109,6 +3109,90 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_rejects_success_suffixed_mutation_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            events = fixture["replayInputs"]["events"]
+            pause_index = next(
+                index for index, event in enumerate(events)
+                if event["event"] == "final-pause"
+            )
+            events.insert(
+                pause_index,
+                {
+                    "event": "firmware-install-success",
+                    "payload": {
+                        "installed": True,
+                        "source": "synthetic-workflow",
+                        "timestamp": "+12s",
+                    },
+                },
+            )
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_success_suffixed_mutation_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "unclassified mutation-like event "
+                    "'firmware-install-success'" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_attributed_manual_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "printing" / "manual-after-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            confirmation = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "manual-confirmation-attributed"
+            )
+            confirmation["manualConfirmation"] = False
+            confirmation["manualPrintAttributed"] = False
+            confirmation["attributedTo"] = ""
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_manual_confirmation_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "MANUALLY_PRINTED requires an attributed "
+                    "manual confirmation" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

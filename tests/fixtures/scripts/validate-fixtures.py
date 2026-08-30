@@ -1899,6 +1899,20 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: print raw completion does not match normalized event"
             )
+    if name == "printing/manual-after-failure":
+        attempt = events.get("manual-print-attempt") or {}
+        confirmation = events.get("manual-confirmation-attributed") or {}
+        if (
+            attempt.get("manualAttempted") is not True
+            or confirmation.get("manualConfirmation") is not True
+            or confirmation.get("manualPrintAttributed") is not True
+            or not isinstance(confirmation.get("attributedTo"), str)
+            or not confirmation.get("attributedTo")
+        ):
+            errors.append(
+                f"{rel_path}: MANUALLY_PRINTED requires an attributed "
+                "manual confirmation"
+            )
     normalized = fixture.get("normalizedResults") or {}
     if (
         fixture.get("expectedResult") != contract["result"]
@@ -2273,16 +2287,17 @@ MUTATION_ACTION_TOKENS = {
 NON_MUTATION_QUALIFIERS = {
     "acknowledged",
     "blocked",
-    "failure",
     "lease",
     "mismatch",
     "not",
     "observed",
     "preflight",
     "readback",
-    "success",
     "verified",
     "verification",
+}
+KNOWN_NON_MUTATION_ACTION_EVENTS = {
+    "resume-success",
 }
 
 
@@ -2291,7 +2306,10 @@ def validate_mutation_classification(fixture: dict, rel_path: str) -> list:
     errors = []
     for event in fixture.get("replayInputs", {}).get("events") or []:
         name = event.get("event") or ""
-        if name in MUTATION_EVENT_NAMES:
+        if (
+            name in MUTATION_EVENT_NAMES
+            or name in KNOWN_NON_MUTATION_ACTION_EVENTS
+        ):
             continue
         tokens = set(name.split("-"))
         mutation_like = bool(tokens & MUTATION_ACTION_TOKENS)
