@@ -3363,6 +3363,8 @@ def validate_failed_pause_raw_evidence(
         "non-zero-hashrate",
         "non-zero-power",
         "loss-of-reachability",
+        "safety-attention-required",
+        "final-pause-not-sent",
     }
     if not required_events.intersection(events):
         return []
@@ -3459,6 +3461,24 @@ def validate_failed_pause_raw_evidence(
     hashrate_non_zero = raw_hashrate is not None and raw_hashrate > 0
     power_non_zero = raw_power is not None and raw_power > 0
     reachability_lost = network.get("reachable") is False
+    attention = events.get("safety-attention-required") or {}
+    final_unsent = events.get("final-pause-not-sent") or {}
+    terminal_records_valid = (
+        attention.get("classification") == "SAFETY_ATTENTION_REQUIRED"
+        and attention.get("reason") == "pause not verified (synthetic)"
+        and final_unsent.get("attempted") is False
+        and final_unsent.get("verified") is False
+        and final_unsent.get("blockedByUnverifiableTarget") is True
+        and final_unsent.get("expectedIdentityManifest")
+        == command.get("expectedIdentityManifest")
+        and final_unsent.get("reason")
+        == "target unreachable; pause retry not sent (synthetic)"
+    )
+    if not terminal_records_valid:
+        errors.append(
+            f"{rel_path}: failed-pause terminal safety records must preserve "
+            "the classification and blocked unsent pause"
+        )
     normalized = fixture.get("normalizedResults") or {}
     if (
         (events.get("non-zero-hashrate") or {}).get("hashrateNonZero")

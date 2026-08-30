@@ -6634,6 +6634,59 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_requires_failed_pause_terminal_safety_records(self):
+        for mutation in ("remove", "contradict"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "control"
+                        / "pause-verification-failure.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if mutation == "remove":
+                        removed = {
+                            "safety-attention-required",
+                            "final-pause-not-sent",
+                        }
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] not in removed
+                        ]
+                        fixture["eventOrder"] = [
+                            event["event"]
+                            for event in fixture["replayInputs"]["events"]
+                        ]
+                    else:
+                        events = {
+                            event["event"]: event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                        }
+                        attention = events["safety-attention-required"]
+                        attention["classification"] = "PASS"
+                        attention["reason"] = "unrelated"
+                        unsent = events["final-pause-not-sent"]
+                        unsent["attempted"] = True
+                        unsent["verified"] = True
+                        unsent["blockedByUnverifiableTarget"] = False
+                        unsent["reason"] = "unrelated"
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "incomplete failed-pause contract" in error
+                            or "failed-pause terminal safety records" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
