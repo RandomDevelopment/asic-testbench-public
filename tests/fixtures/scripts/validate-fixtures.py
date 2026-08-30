@@ -271,26 +271,25 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
                     f"+{sample_stamps[0]}s..+{sample_stamps[-1]}s"
                 )
 
-    # Cross-check top-level payload keys and validate every declared value,
-    # including declared keys nested in samples, boards, and report objects.
+    # Cross-check every payload key and validate every declared value,
+    # including keys nested in samples, boards, identity records, and report
+    # objects. ``source`` and ``timestamp`` are replay-envelope metadata with
+    # dedicated checks above; every other field must have a dataTypes entry.
     data_types = fixture.get("dataTypes") or {}
     for event in events:
         payload = event.get("payload") or {}
-        for key in payload:
-            if key in ("timestamp", "source"):
-                continue
-            if data_types and key not in data_types:
-                errors.append(
-                    f"{rel_path}: event '{event.get('event')}' payload key "
-                    f"'{key}' is absent from dataTypes"
-                )
-
         def validate_declared_values(value, value_path):
             if isinstance(value, dict):
                 for key, child in value.items():
                     child_path = f"{value_path}.{key}"
+                    if key in ("source", "timestamp"):
+                        continue
                     declared = data_types.get(key)
-                    if declared and not json_type_matches(child, declared):
+                    if declared is None:
+                        errors.append(
+                            f"{rel_path}: {child_path} is absent from dataTypes"
+                        )
+                    elif not json_type_matches(child, declared):
                         errors.append(
                             f"{rel_path}: {child_path} declares {declared} "
                             f"but contains {type(child).__name__}"

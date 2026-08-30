@@ -3,14 +3,16 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "a19baf1fac0967e08883b49bb74abf34a344ac5d2f2a4fcba436632fc88a5b15",
+  "sourceHash": "7d8436c58cb366a3370972455f64aa5b8cbe745b2b41fa1d0b2effad3fee2b7d",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
     "discovery",
     "identity-verified",
+    "preflight-lease-verified",
     "firmware-readback",
     "pool-applied",
+    "pool-readback-verified",
     "settings-applied",
     "settings-readback-verified",
     "resume",
@@ -27,7 +29,6 @@
     "address": "string",
     "averageHashrate": "string",
     "averagePower": "string",
-    "appliedAndVerified": "boolean",
     "approved": "boolean",
     "boardCount": "integer",
     "chipCount": "integer",
@@ -42,11 +43,9 @@
     "firmwareVersion": "string",
     "faults": "array",
     "hashrate": "string",
-    "identity": "string",
     "ignoreBrokenSensors": "boolean",
     "isMining": "boolean",
     "isPaused": "boolean",
-    "matchConfirmed": "boolean",
     "maximumTemperature": "string",
     "pauseCommanded": "boolean",
     "phase": "string",
@@ -72,7 +71,33 @@
     "boardId": "integer",
     "chipTemp": "integer",
     "fanRpm": "array",
-    "pcbTemp": "integer"
+    "pcbTemp": "integer",
+    "controllerId": "string",
+    "credentialRef": "string",
+    "enabled": "boolean",
+    "expectedIdentityManifest": "object",
+    "expectedPools": "array",
+    "exclusive": "boolean",
+    "identityLeaseVerified": "boolean",
+    "leaseId": "string",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "messages": "array",
+    "model": "string",
+    "observedIdentity": "object",
+    "observedPools": "array",
+    "poolConfigurationVerified": "boolean",
+    "priority": "integer",
+    "rawObservationRefs": "array",
+    "replacementMode": "string",
+    "rollingHashrate": "string",
+    "serialNumber": "string",
+    "sharesAccepted": "integer",
+    "sharesRejected": "integer",
+    "slotId": "string",
+    "t": "string",
+    "theoreticalHashrate": "string",
+    "writeAcknowledged": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup through 5-minute stabilization and 30-minute timed test",
@@ -118,10 +143,41 @@
       {
         "event": "identity-verified",
         "payload": {
-          "identity": "synthetic-miner-000",
-          "matchConfirmed": true,
-          "source": "synthetic-identity",
+          "expectedIdentityManifest": {
+            "model": "S21-synthetic",
+            "macAddress": "synthetic-mac-000",
+            "serialNumber": "synthetic-serial-000",
+            "controllerId": "synthetic-controller-000"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "model": "S21-synthetic",
+            "macAddress": "synthetic-mac-000",
+            "serialNumber": "synthetic-serial-000",
+            "controllerId": "synthetic-controller-000"
+          },
+          "source": "synthetic-identity-readback",
           "timestamp": "+1s"
+        }
+      },
+      {
+        "event": "preflight-lease-verified",
+        "payload": {
+          "controllerId": "synthetic-controller-000",
+          "exclusive": true,
+          "identityLeaseVerified": true,
+          "leaseId": "synthetic-lease-001",
+          "macAddress": "synthetic-mac-000",
+          "model": "S21-synthetic",
+          "serialNumber": "synthetic-serial-000",
+          "slotId": "synthetic-slot-01",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2s"
         }
       },
       {
@@ -130,17 +186,58 @@
           "approved": true,
           "firmwareVersion": "vnish-synthetic-1.2.3",
           "source": "synthetic-readback",
-          "timestamp": "+2s"
+          "timestamp": "+3s"
         }
       },
       {
         "event": "pool-applied",
         "payload": {
-          "appliedAndVerified": true,
-          "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+          "expectedPools": [
+            {
+              "priority": 0,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "credentialRef": "synthetic-credential-001",
+              "enabled": true
+            }
+          ],
+          "replacementMode": "complete",
           "source": "synthetic-api",
           "timestamp": "+4s",
-          "workerName": "synthetic-worker-01"
+          "writeAcknowledged": true
+        }
+      },
+      {
+        "event": "pool-readback-verified",
+        "payload": {
+          "expectedPools": [
+            {
+              "priority": 0,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "credentialRef": "synthetic-credential-001",
+              "enabled": true
+            }
+          ],
+          "matchingFields": [
+            "priority",
+            "poolUrl",
+            "workerName",
+            "credentialRef",
+            "enabled"
+          ],
+          "observedPools": [
+            {
+              "priority": 0,
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "workerName": "synthetic-worker-01",
+              "credentialRef": "synthetic-credential-001",
+              "enabled": true
+            }
+          ],
+          "poolConfigurationVerified": true,
+          "source": "synthetic-readback",
+          "timestamp": "+5s"
         }
       },
       {
@@ -151,7 +248,7 @@
             "ignoreBrokenSensors": false
           },
           "source": "synthetic-api",
-          "timestamp": "+4s"
+          "timestamp": "+5s"
         }
       },
       {
@@ -195,7 +292,12 @@
               "boardCount": 3,
               "chipCount": 324,
               "complete": true,
-              "fanRpm": [3980, 4060, 4140, 4220],
+              "fanRpm": [
+                3980,
+                4060,
+                4140,
+                4220
+              ],
               "faults": [],
               "hashrate": "191 TH/s",
               "isMining": true,
@@ -208,7 +310,12 @@
               "boardCount": 3,
               "chipCount": 324,
               "complete": true,
-              "fanRpm": [4000, 4080, 4160, 4240],
+              "fanRpm": [
+                4000,
+                4080,
+                4160,
+                4240
+              ],
               "faults": [],
               "hashrate": "192 TH/s",
               "isMining": true,
@@ -221,7 +328,12 @@
               "boardCount": 3,
               "chipCount": 324,
               "complete": true,
-              "fanRpm": [4020, 4100, 4180, 4260],
+              "fanRpm": [
+                4020,
+                4100,
+                4180,
+                4260
+              ],
               "faults": [],
               "hashrate": "193 TH/s",
               "isMining": true,
@@ -234,7 +346,12 @@
               "boardCount": 3,
               "chipCount": 324,
               "complete": true,
-              "fanRpm": [4040, 4120, 4200, 4280],
+              "fanRpm": [
+                4040,
+                4120,
+                4200,
+                4280
+              ],
               "faults": [],
               "hashrate": "194 TH/s",
               "isMining": true,
@@ -247,7 +364,12 @@
               "boardCount": 3,
               "chipCount": 324,
               "complete": true,
-              "fanRpm": [4060, 4140, 4220, 4300],
+              "fanRpm": [
+                4060,
+                4140,
+                4220,
+                4300
+              ],
               "faults": [],
               "hashrate": "195 TH/s",
               "isMining": true,
@@ -333,7 +455,29 @@
                   ],
                   "pcbTemp": 53
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-1"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+366s",
@@ -372,7 +516,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-2"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+426s",
@@ -411,7 +577,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-3"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+486s",
@@ -450,7 +638,29 @@
                   ],
                   "pcbTemp": 49
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-4"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+546s",
@@ -489,7 +699,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-5"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+606s",
@@ -528,7 +760,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-6"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+666s",
@@ -567,7 +821,29 @@
                   ],
                   "pcbTemp": 51
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-7"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+726s",
@@ -606,7 +882,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-8"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+786s",
@@ -645,7 +943,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-9"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+846s",
@@ -684,7 +1004,29 @@
                   ],
                   "pcbTemp": 53
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-10"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+906s",
@@ -723,7 +1065,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-11"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+966s",
@@ -762,7 +1126,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-12"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1026s",
@@ -801,7 +1187,29 @@
                   ],
                   "pcbTemp": 49
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-13"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1086s",
@@ -840,7 +1248,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-14"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1146s",
@@ -879,7 +1309,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-15"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1206s",
@@ -918,7 +1370,29 @@
                   ],
                   "pcbTemp": 51
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-16"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1266s",
@@ -957,7 +1431,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-17"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1326s",
@@ -996,7 +1492,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-18"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1386s",
@@ -1035,7 +1553,29 @@
                   ],
                   "pcbTemp": 53
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-19"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1446s",
@@ -1074,7 +1614,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-20"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1506s",
@@ -1113,7 +1675,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-21"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1566s",
@@ -1152,7 +1736,29 @@
                   ],
                   "pcbTemp": 49
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-22"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1626s",
@@ -1191,7 +1797,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-23"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1686s",
@@ -1230,7 +1858,29 @@
                   ],
                   "pcbTemp": 50
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-24"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1746s",
@@ -1269,7 +1919,29 @@
                   ],
                   "pcbTemp": 51
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-25"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1806s",
@@ -1308,7 +1980,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-26"
+              ],
+              "rollingHashrate": "193 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1866s",
@@ -1347,7 +2041,29 @@
                   ],
                   "pcbTemp": 52
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-27"
+              ],
+              "rollingHashrate": "194 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1926s",
@@ -1386,7 +2102,29 @@
                   ],
                   "pcbTemp": 53
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-28"
+              ],
+              "rollingHashrate": "195 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+1986s",
@@ -1425,7 +2163,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-29"
+              ],
+              "rollingHashrate": "196 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             },
             {
               "t": "+2046s",
@@ -1464,7 +2224,29 @@
                   ],
                   "pcbTemp": 48
                 }
-              ]
+              ],
+              "faults": [],
+              "firmwareVersion": "vnish-synthetic-1.2.3",
+              "isMining": true,
+              "messages": [],
+              "observedIdentity": {
+                "model": "S21-synthetic",
+                "macAddress": "synthetic-mac-000",
+                "serialNumber": "synthetic-serial-000",
+                "controllerId": "synthetic-controller-000"
+              },
+              "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
+              "profileVersion": "profile-synthetic-1",
+              "rawObservationRefs": [
+                "synthetic-observation-s21-30"
+              ],
+              "rollingHashrate": "197 TH/s",
+              "settings": {
+                "ignoreBrokenSensors": false
+              },
+              "sharesRejected": 0,
+              "theoreticalHashrate": "200 TH/s",
+              "workerName": "synthetic-worker-01"
             }
           ],
           "shareCount": 253,
@@ -1506,12 +2288,12 @@
         "payload": {
           "boardCount": 3,
           "chipCount": 324,
-        "averageHashrate": "195.0 TH/s",
-        "averagePower": "3453.7 W",
-        "maximumTemperature": "60 C",
-        "finalHashrate": "197 TH/s",
-        "finalPower": "3452 W",
-        "finalTemperature": "55 C",
+          "averageHashrate": "195.0 TH/s",
+          "averagePower": "3453.7 W",
+          "maximumTemperature": "60 C",
+          "finalHashrate": "197 TH/s",
+          "finalPower": "3452 W",
+          "finalTemperature": "55 C",
           "firmwareVersion": "vnish-synthetic-1.2.3",
           "hashrate": "0 TH/s",
           "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",

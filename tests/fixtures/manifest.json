@@ -274,7 +274,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "7f478f2038477a19943dea10addb371fe561bed4201bf089cb2cab61ea71f636",
+      "sourceHash": "81ff11963ed5725cc70be825c6abf58074d2bf8ece39a31cc8ca5dd3110970e7",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -316,7 +316,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "e5c87e0ab1a2785bf435f786e052560e17ddd2d66fbd7ccda5fa706648f0f59e",
+      "sourceHash": "e93990320251c8b4837c6f7f15d18a81dabacf7c2f2a31b58c7f1e5071e8e31e",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -352,7 +352,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "a19baf1fac0967e08883b49bb74abf34a344ac5d2f2a4fcba436632fc88a5b15",
+      "sourceHash": "7d8436c58cb366a3370972455f64aa5b8cbe745b2b41fa1d0b2effad3fee2b7d",
       "redacted": false,
       "expectedResult": "PASS"
     }

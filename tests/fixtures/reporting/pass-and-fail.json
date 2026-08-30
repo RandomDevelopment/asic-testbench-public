@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "e5c87e0ab1a2785bf435f786e052560e17ddd2d66fbd7ccda5fa706648f0f59e",
+  "sourceHash": "e93990320251c8b4837c6f7f15d18a81dabacf7c2f2a31b58c7f1e5071e8e31e",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -54,7 +54,13 @@
     "vendorCode": "string",
     "normalizedFaults": "array",
     "rawEvidenceRefs": "array",
-    "expectedReport": "object"
+    "expectedReport": "object",
+    "embeddedSummary": "array",
+    "pages": "integer",
+    "pdf": "object",
+    "t": "string",
+    "text": "array",
+    "title": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "stabilized test run to deterministic report",

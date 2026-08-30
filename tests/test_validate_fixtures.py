@@ -557,6 +557,54 @@ class TestReportOracle(unittest.TestCase):
 
 
 class TestMiningSampleTelemetry(unittest.TestCase):
+    def test_healthy_pass_preflight_binds_identity_to_exclusive_lease(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        identity = events["identity-verified"]["payload"]
+        expected_fields = {"model", "macAddress", "serialNumber", "controllerId"}
+        expected = identity["expectedIdentityManifest"]
+        observed = identity["observedIdentity"]
+        self.assertEqual(set(expected), expected_fields)
+        self.assertEqual(observed, expected)
+        self.assertEqual(set(identity["matchingFields"]), expected_fields)
+
+        lease = events["preflight-lease-verified"]["payload"]
+        for field in expected_fields:
+            self.assertEqual(lease[field], expected[field])
+        self.assertIs(lease["exclusive"], True)
+        self.assertIs(lease["identityLeaseVerified"], True)
+        self.assertTrue(lease["leaseId"].startswith("synthetic-lease-"))
+        self.assertTrue(lease["slotId"].startswith("synthetic-slot-"))
+        for mutation in ("pool-applied", "settings-applied", "resume"):
+            self.assertLess(
+                fixture["eventOrder"].index("preflight-lease-verified"),
+                fixture["eventOrder"].index(mutation),
+            )
+
+    def test_healthy_pass_pool_write_has_independent_complete_readback(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        applied = events["pool-applied"]["payload"]
+        readback = events["pool-readback-verified"]["payload"]
+        self.assertNotIn("appliedAndVerified", applied)
+        self.assertEqual(applied["replacementMode"], "complete")
+        self.assertIs(applied["writeAcknowledged"], True)
+        self.assertEqual(readback["expectedPools"], applied["expectedPools"])
+        self.assertEqual(readback["observedPools"], applied["expectedPools"])
+        self.assertIs(readback["poolConfigurationVerified"], True)
+        self.assertEqual(
+            set(applied["expectedPools"][0]),
+            {"priority", "poolUrl", "workerName", "credentialRef", "enabled"},
+        )
+        self.assertLess(
+            fixture["eventOrder"].index("pool-applied"),
+            fixture["eventOrder"].index("pool-readback-verified"),
+        )
+        self.assertLess(
+            fixture["eventOrder"].index("pool-readback-verified"),
+            fixture["eventOrder"].index("settings-applied"),
+        )
+
     def test_healthy_pass_settings_and_stabilization_are_verified(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
         events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
@@ -598,9 +646,33 @@ class TestMiningSampleTelemetry(unittest.TestCase):
         fixture = json.loads((FIXTURES_DIR / "s21" / "healthy-pass.json").read_text())
         events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
         samples = events["mining-samples"]["payload"]["samples"]
+        identity = events["identity-verified"]["payload"]["expectedIdentityManifest"]
+        pool = events["pool-readback-verified"]["payload"]["observedPools"][0]
+        required_runtime_fields = {
+            "faults", "firmwareVersion", "isMining", "messages",
+            "observedIdentity", "poolUrl", "profileVersion",
+            "rawObservationRefs", "rollingHashrate", "settings",
+            "sharesRejected", "theoreticalHashrate", "workerName",
+        }
         self.assertGreater(len(samples), 0)
         total_chips = 0
+        raw_observation_refs = []
         for sample in samples:
+            self.assertFalse(required_runtime_fields - set(sample), sample)
+            self.assertEqual(sample["observedIdentity"], identity)
+            self.assertIs(sample["isMining"], True)
+            self.assertEqual(sample["rollingHashrate"], sample["hashrate"])
+            self.assertEqual(sample["theoreticalHashrate"], "200 TH/s")
+            self.assertEqual(sample["poolUrl"], pool["poolUrl"])
+            self.assertEqual(sample["workerName"], pool["workerName"])
+            self.assertEqual(sample["firmwareVersion"], "vnish-synthetic-1.2.3")
+            self.assertEqual(sample["profileVersion"], "profile-synthetic-1")
+            self.assertEqual(sample["settings"], {"ignoreBrokenSensors": False})
+            self.assertEqual(sample["sharesRejected"], 0)
+            self.assertEqual(sample["faults"], [])
+            self.assertEqual(sample["messages"], [])
+            self.assertEqual(len(sample["rawObservationRefs"]), 1)
+            raw_observation_refs.extend(sample["rawObservationRefs"])
             boards = sample.get("boards")
             self.assertIsInstance(
                 boards, list, f"sample {sample['t']} lacks per-board observations"
@@ -616,6 +688,7 @@ class TestMiningSampleTelemetry(unittest.TestCase):
                 total_chips += board["chipCount"]
         # Per-sample chip counts must agree with the recorded aggregate.
         self.assertEqual(total_chips / len(samples), events["mining-samples"]["payload"]["chipCount"])
+        self.assertEqual(len(raw_observation_refs), len(set(raw_observation_refs)))
 
 
 class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
@@ -744,6 +817,34 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(
                 any("previousStickerRating declares null but contains str" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_rejects_undeclared_nested_payload_fields(self):
+        """Nested evidence cannot evade type checks by omitting its declaration."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            events["mining-samples"]["payload"]["samples"][0]["sharesAccepted"] = "seven"
+            del fixture["dataTypes"]["sharesAccepted"]
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "s21/healthy-pass"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("sharesAccepted is absent from dataTypes" in error for error in errors),
                 errors,
             )
 
