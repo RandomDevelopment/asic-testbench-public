@@ -945,6 +945,11 @@ def validate_stopped_state_raw_evidence(
         "safetyAttentionRequired": False,
     }
     normalized = fixture.get("normalizedResults") or {}
+    event_payloads = {
+        event.get("event"): event.get("payload") or {}
+        for event in events
+        if isinstance(event, dict)
+    }
     event_names = {
         event.get("event") or ""
         for event in events
@@ -998,6 +1003,72 @@ def validate_stopped_state_raw_evidence(
                     f"{rel_path}: stopped-state-verified {field} must equal "
                     f"{expected!r}"
                 )
+        completion = event_payloads.get("timed-test-completed")
+        if completion is not None:
+            historical_fields = (
+                "averageHashrate",
+                "averagePower",
+                "finalHashrate",
+                "finalPower",
+                "finalTemperature",
+                "maximumTemperature",
+                "shareCount",
+            )
+            for field in historical_fields:
+                completion_value = completion.get(field)
+                if (
+                    payload.get(field) != completion_value
+                    or (
+                        field in normalized
+                        and normalized.get(field) != completion_value
+                    )
+                ):
+                    errors.append(
+                        f"{rel_path}: stopped-state historical summary {field} "
+                        "must match timed-test-completed and normalized "
+                        "evaluation"
+                    )
+            evaluation_rules = completion.get("evaluationRules") or {}
+            hardware_fields = (
+                ("boardCount", "requiredBoardCount"),
+                ("chipCount", "requiredChipCount"),
+            )
+            for field, rule_field in hardware_fields:
+                if payload.get(field) != evaluation_rules.get(rule_field):
+                    errors.append(
+                        f"{rel_path}: stopped-state hardware summary {field} "
+                        f"must match timed-test-completed {rule_field}"
+                    )
+            firmware_readback = event_payloads.get("firmware-readback") or {}
+            firmware_version = firmware_readback.get(
+                "observedFirmwareVersion"
+            )
+            if (
+                payload.get("firmwareVersion") != firmware_version
+                or fixture.get("firmwareVersion") != firmware_version
+            ):
+                errors.append(
+                    f"{rel_path}: stopped-state firmware summary must match "
+                    "the validated firmware readback"
+                )
+            pool_readback = event_payloads.get("pool-readback-verified") or {}
+            observed_pools = pool_readback.get("observedPools")
+            if not isinstance(observed_pools, list) or len(observed_pools) != 1:
+                errors.append(
+                    f"{rel_path}: stopped-state pool summary requires one "
+                    "validated observed pool"
+                )
+            else:
+                observed_pool = observed_pools[0]
+                for field in ("poolUrl", "workerName"):
+                    if (
+                        not isinstance(observed_pool, dict)
+                        or payload.get(field) != observed_pool.get(field)
+                    ):
+                        errors.append(
+                            f"{rel_path}: stopped-state pool summary {field} "
+                            "must match the validated pool readback"
+                        )
         if "stoppedStateVerified" in (fixture.get("dataTypes") or {}):
             derived_stopped_state = (
                 status.get("observedIdentity")
@@ -2462,6 +2533,40 @@ def validate_firmware_readback_raw_evidence(
             errors.append(
                 f"{rel_path}: firmware raw {label} does not match "
                 "the normalized readback"
+            )
+    projection_groups = (
+        (
+            raw_build,
+            ("observedBuildName", "buildName"),
+            "build",
+        ),
+        (
+            firmware.get("family"),
+            ("observedFirmwareFamily", "firmwareFamily"),
+            "family",
+        ),
+        (
+            firmware.get("version"),
+            ("observedFirmwareVersion", "firmwareVersion"),
+            "version",
+        ),
+    )
+    for raw_value, fields, label in projection_groups:
+        for field in fields:
+            if field in event and event.get(field) != raw_value:
+                errors.append(
+                    f"{rel_path}: firmware readback {field} does not match "
+                    f"raw {label}"
+                )
+    fixture_projections = (
+        (firmware.get("family"), "firmwareFamily", "family"),
+        (firmware.get("version"), "firmwareVersion", "version"),
+    )
+    for raw_value, field, label in fixture_projections:
+        if field in fixture and fixture.get(field) != raw_value:
+            errors.append(
+                f"{rel_path}: fixture {field} does not match raw firmware "
+                f"{label}"
             )
     optional = (
         ("apiReady", "observedApiReady", "API readiness"),
@@ -4632,6 +4737,14 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
             and raw_matching == payload.get("matchingFields")
         )
         identity_capture_valid[name] = capture_valid
+        if (
+            name == "rediscovery"
+            and payload.get("reachable") is not capture_valid
+        ):
+            errors.append(
+                f"{rel_path}: rediscovery reachable must derive from the "
+                "validated raw identity capture"
+            )
         if (
             "captured" in payload
             and payload.get("captured") is not capture_valid
