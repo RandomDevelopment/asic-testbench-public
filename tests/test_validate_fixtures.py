@@ -103,6 +103,18 @@ class TestReplayInputs(unittest.TestCase):
                 sorted(stamps),
                 f"{path}: replay timestamps are not monotonic: {stamps}",
             )
+            for index, event in enumerate(fixture["replayInputs"]["events"]):
+                samples = event["payload"].get("samples")
+                if not isinstance(samples, list):
+                    continue
+                nested = []
+                for sample in samples:
+                    match = re.fullmatch(r"\+(\d+)s", sample.get("t", ""))
+                    self.assertIsNotNone(match, f"{path}: malformed nested sample time")
+                    nested.append(int(match.group(1)))
+                self.assertEqual(nested, sorted(nested), f"{path}: nested times unordered")
+                self.assertGreaterEqual(nested[0], stamps[index - 1], str(path))
+                self.assertLessEqual(nested[-1], stamps[index], str(path))
 
 
 class TestAggregateConsistency(unittest.TestCase):
@@ -129,6 +141,23 @@ class TestAggregateConsistency(unittest.TestCase):
                 )
         self.assertEqual(events["timed-test-started"]["payload"]["shareCount"], 0)
         self.assertEqual(healthy["dataTypes"]["shareCount"], "integer")
+
+        samples = events["mining-samples"]["payload"]["samples"]
+        expected_hashrate = (
+            f"{sum(float(sample['hashrate'].split()[0]) for sample in samples) / len(samples):.1f} TH/s"
+        )
+        expected_power = (
+            f"{sum(float(sample['power'].split()[0]) for sample in samples) / len(samples):.1f} W"
+        )
+        expected_temperature = f"{max(sample['temperature'] for sample in samples)} C"
+        for oracle in (
+            healthy["normalizedResults"],
+            events["timed-test-completed"]["payload"],
+            events["stopped-state-verified"]["payload"],
+        ):
+            self.assertEqual(oracle["finalHashrate"], expected_hashrate)
+            self.assertEqual(oracle["finalPower"], expected_power)
+            self.assertEqual(oracle["finalTemperature"], expected_temperature)
 
 
 class TestSchemaTypeEnforcement(unittest.TestCase):
@@ -293,7 +322,14 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertIs(fixture["normalizedResults"]["safetyAttentionRequired"], False)
         self.assertNotIn("safety-attention-required", events)
         self.assertEqual(events["resume-blocked"]["payload"]["classification"], "BLOCKED")
-        self.assertIs(events["final-pause"]["payload"]["verified"], True)
+        self.assertIs(events["final-pause"]["payload"]["pauseCommanded"], True)
+        stopped = events["stopped-state-verified"]["payload"]
+        self.assertIs(stopped["freshEvidence"], True)
+        self.assertIs(stopped["verified"], True)
+        self.assertIs(stopped["isPaused"], True)
+        self.assertEqual(stopped["hashrate"], "0 TH/s")
+        self.assertEqual(stopped["power"], "0 W")
+        self.assertIs(stopped["safetyAttentionRequired"], False)
 
     def test_terminal_startup_failures_end_with_verified_pause_evidence(self):
         """Every terminal startup failure must attempt and freshly verify
@@ -519,6 +555,36 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(any("monotonic" in e.lower() or "nondecreasing" in e.lower() for e in errors),
                             f"out-of-order timestamps not rejected: {errors}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            samples = events["samples-collected"]["payload"]["samples"]
+            samples[0]["t"] = "+400s"
+            samples[1]["t"] = "+350s"
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("nested sample timestamps are not monotonic" in error for error in errors),
+                errors,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            events["samples-collected"]["payload"]["samples"][0]["t"] = "+0s"
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("nested samples must stay within" in error for error in errors),
+                errors,
+            )
 
     def test_validator_rejects_non_object_fixture_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:

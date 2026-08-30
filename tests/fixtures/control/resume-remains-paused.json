@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/resume-remains-paused",
-  "sourceHash": "6777565ad3ea97d0e829601d6bb420850bde3bcd3a2b000013d78e763802383d",
+  "sourceHash": "5edc3a0f28c584dec9c058fe65fa10e8c34c0d0973503757f218e45fab8617cb",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -16,13 +16,15 @@
     "no-rise-in-hashrate",
     "no-rise-in-power",
     "resume-blocked",
-    "final-pause"
+    "final-pause",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
     "classification": "string",
     "command": "string",
     "fanState": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "hashrateDidNotIncrease": "boolean",
     "identity": "string",
@@ -32,10 +34,12 @@
     "postResumePower": "string",
     "power": "string",
     "powerNonZero": "boolean",
+    "pauseCommanded": "boolean",
     "reachable": "boolean",
     "readbacks": "integer",
     "reason": "string",
     "resumeAcknowledged": "boolean",
+    "safetyAttentionRequired": "boolean",
     "sent": "boolean",
     "temperature": "integer",
     "timestamp": "string",
@@ -49,7 +53,8 @@
     "result": "BLOCKED",
     "resumeAcknowledged": true,
     "hashrateDidNotIncrease": true,
-    "safetyAttentionRequired": false
+    "safetyAttentionRequired": false,
+    "finalPauseVerified": true
   },
   "provenance": {
     "origin": "synthetic",
@@ -154,9 +159,21 @@
       {
         "event": "final-pause",
         "payload": {
-          "isPaused": true,
+          "pauseCommanded": true,
           "source": "synthetic-workflow",
-          "timestamp": "+45s",
+          "timestamp": "+45s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+50s",
           "verified": true
         }
       }

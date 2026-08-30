@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "dee6c77b1b8d562a1f783a259bce7c532de936b39093aef66ba6ad3f4cb643b6",
+  "sourceHash": "c09ba3301b0a168009096e60e3a091314f302afa0464d172fb99175c05e3eb86",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -66,9 +66,9 @@
   ],
   "normalizedResults": {
     "pass": true,
-    "finalHashrate": "average of samples",
-    "finalPower": "average across 30 minutes",
-    "finalTemperature": "maximum observed",
+    "finalHashrate": "195.0 TH/s",
+    "finalPower": "3453.7 W",
+    "finalTemperature": "60 C",
     "status": "miner stopped after pause"
   },
   "provenance": {
@@ -1350,6 +1350,10 @@
         "payload": {
           "completed": true,
           "continuousHealthyMinutes": 30,
+          "finalHashrate": "195.0 TH/s",
+          "finalPower": "3453.7 W",
+          "finalTemperature": "60 C",
+          "shareCount": 253,
           "source": "synthetic-workflow",
           "timestamp": "+2110s"
         }
@@ -1370,9 +1374,9 @@
         "payload": {
           "boardCount": 3,
           "chipCount": 324,
-          "finalHashrate": "average of samples (synthetic)",
-          "finalPower": "average across 30 minutes (synthetic)",
-          "finalTemperature": "maximum observed (synthetic)",
+        "finalHashrate": "195.0 TH/s",
+        "finalPower": "3453.7 W",
+        "finalTemperature": "60 C",
           "firmwareVersion": "vnish-synthetic-1.2.3",
           "hashrate": "0 TH/s",
           "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",

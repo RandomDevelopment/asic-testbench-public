@@ -230,6 +230,47 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
             )
             break
 
+    # Nested telemetry samples use the same fixture-relative clock. They must
+    # be ordered and remain inside the interval bounded by the preceding event
+    # (sampling start) and the enclosing collection event.
+    for index, event in enumerate(events):
+        payload = event.get("payload") or {}
+        samples = payload.get("samples")
+        if not isinstance(samples, list):
+            continue
+        sample_stamps = []
+        for sample_index, sample in enumerate(samples):
+            sample_time = sample.get("t") if isinstance(sample, dict) else None
+            match = RELATIVE_TIMESTAMP_RE.fullmatch(sample_time or "")
+            if not match:
+                errors.append(
+                    f"{rel_path}: event '{event.get('event')}' sample "
+                    f"{sample_index} timestamp must be relative (+s), got {sample_time!r}"
+                )
+                continue
+            sample_stamps.append(int(match.group(1)))
+        if sample_stamps != sorted(sample_stamps):
+            errors.append(
+                f"{rel_path}: event '{event.get('event')}' nested sample timestamps "
+                f"are not monotonic: {sample_stamps}"
+            )
+        enclosing_match = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("timestamp") or "")
+        previous_match = None
+        if index > 0:
+            previous_payload = events[index - 1].get("payload") or {}
+            previous_match = RELATIVE_TIMESTAMP_RE.fullmatch(
+                previous_payload.get("timestamp") or ""
+            )
+        if sample_stamps and enclosing_match and previous_match:
+            lower_bound = int(previous_match.group(1))
+            upper_bound = int(enclosing_match.group(1))
+            if sample_stamps[0] < lower_bound or sample_stamps[-1] > upper_bound:
+                errors.append(
+                    f"{rel_path}: event '{event.get('event')}' nested samples must "
+                    f"stay within +{lower_bound}s..+{upper_bound}s, got "
+                    f"+{sample_stamps[0]}s..+{sample_stamps[-1]}s"
+                )
+
     # Cross-check top-level payload keys and validate every declared value,
     # including declared keys nested in samples, boards, and report objects.
     data_types = fixture.get("dataTypes") or {}
