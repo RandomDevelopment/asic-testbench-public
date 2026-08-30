@@ -5827,6 +5827,8 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "target-firmware-readback",
     "mining-evidence",
     "mining-samples",
+    "no-rise-in-power",
+    "non-zero-power",
     "original-run-started",
     "run-started",
     "stabilization-started",

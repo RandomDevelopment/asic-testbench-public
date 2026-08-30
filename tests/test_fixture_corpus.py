@@ -8514,6 +8514,24 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_allows_read_only_power_observations(self):
+        module = load_validator()
+        fixture = {
+            "replayInputs": {
+                "events": [
+                    {"event": "non-zero-power", "payload": {}},
+                    {"event": "no-rise-in-power", "payload": {}},
+                ]
+            }
+        }
+        self.assertEqual(
+            module.validate_mutation_classification(
+                fixture,
+                "power-observation-case",
+            ),
+            [],
+        )
+
     def test_validator_rejects_private_key_fields_and_material(self):
         module = load_validator()
         cases = (
