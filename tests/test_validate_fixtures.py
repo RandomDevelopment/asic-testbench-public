@@ -3510,6 +3510,121 @@ class TestLeaseLifecycle(unittest.TestCase):
                         errors,
                     )
 
+    def test_validator_derives_identity_conflict_safety_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "post-reboot-identity-mismatch.json"
+            )
+            fixture = json.loads(victim.read_text())
+            fixture["expectedResult"] = "PASS"
+            fixture["normalizedResults"]["result"] = "PASS"
+            fixture["normalizedResults"]["pass"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_identity_conflict_result_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "identity-conflict replay evidence must produce "
+                    "SAFETY_ATTENTION_REQUIRED" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_checks_healthy_resume_raw_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-resume-readback-setup-001"
+            )
+            raw_artifact["payload"]["identity"]["controllerId"] = (
+                "synthetic-controller-conflict"
+            )
+            status = raw_artifact["payload"]["minerStatus"]
+            status["hashrate_ths"] = 0
+            status["power_w"] = 0
+            status["temperature_c"] = 99
+            status["isMining"] = False
+            status["isPaused"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_resume_readback_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "healthy resume raw readback does not match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_completed_manual_processing_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "printing" / "manual-after-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-print-session-102"
+            )
+            raw_artifact["payload"]["responses"][1]["completed"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_completed_manual_processing_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "manual-print processing response must remain incomplete"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"

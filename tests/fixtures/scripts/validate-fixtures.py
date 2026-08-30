@@ -1657,6 +1657,50 @@ def validate_healthy_setup_raw_evidence(
                 f"{rel_path}: healthy setup raw {event_name} response does "
                 "not match the normalized event"
             )
+
+    resume = events.get("resume") or {}
+    resume_readback, resume_raw = resolve(
+        "resume-readback-verified", "rawObservationRefs"
+    )
+    resume_status = resume_raw.get("minerStatus")
+    raw_hashrate = (
+        f"{resume_status.get('hashrate_ths'):g} TH/s"
+        if isinstance(resume_status, dict)
+        and isinstance(resume_status.get("hashrate_ths"), (int, float))
+        and not isinstance(resume_status.get("hashrate_ths"), bool)
+        else None
+    )
+    raw_power = (
+        f"{resume_status.get('power_w'):g} W"
+        if isinstance(resume_status, dict)
+        and isinstance(resume_status.get("power_w"), (int, float))
+        and not isinstance(resume_status.get("power_w"), bool)
+        else None
+    )
+    if (
+        not isinstance(resume_status, dict)
+        or resume_raw.get("identity")
+        != resume_readback.get("observedIdentity")
+        or resume_readback.get("observedIdentity")
+        != resume_readback.get("expectedIdentityManifest")
+        or resume_readback.get("expectedIdentityManifest")
+        != resume.get("expectedIdentityManifest")
+        or resume_readback.get("minerLeaseId") != resume.get("minerLeaseId")
+        or resume_readback.get("slotLeaseId") != resume.get("slotLeaseId")
+        or raw_hashrate != resume_readback.get("hashrate")
+        or raw_power != resume_readback.get("power")
+        or resume_status.get("temperature_c")
+        != resume_readback.get("temperature")
+        or resume_status.get("isMining")
+        != resume_readback.get("isMining")
+        or resume_status.get("isPaused")
+        != resume_readback.get("isPaused")
+        or resume_readback.get("resumeVerified") is not True
+    ):
+        errors.append(
+            f"{rel_path}: healthy resume raw readback does not match "
+            "the verified normalized gate"
+        )
     return errors
 
 
@@ -2428,6 +2472,15 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: print raw completion does not match normalized event"
             )
     if mode == "manual":
+        raw_processing = responses[1] if len(responses) > 1 else {}
+        if (
+            raw_processing.get("state") != "processing"
+            or raw_processing.get("completed") is not False
+        ):
+            errors.append(
+                f"{rel_path}: manual-print processing response must remain "
+                "incomplete before timeout"
+            )
         attempt = events.get("manual-print-attempt") or {}
         confirmation = events.get("manual-confirmation-attributed") or {}
         if (
@@ -2789,6 +2842,87 @@ def validate_versioned_correction_evidence(
         errors.append(
             f"{rel_path}: raw-backed correction contract must produce "
             f"{derived_result}"
+        )
+    return errors
+
+
+def validate_identity_conflict_result(
+    fixture: dict, rel_path: str
+) -> list:
+    """Derive exact-target safety failure from preserved identity conflict."""
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in fixture.get("replayInputs", {}).get("events") or []
+    }
+    required_events = {
+        "identity-conflict",
+        "blocked-before-mutation",
+        "final-pause-blocked",
+        "safety-attention-required",
+    }
+    if not required_events.issubset(events):
+        return []
+
+    errors = []
+    conflict = events["identity-conflict"]
+    expected = conflict.get("expectedIdentityManifest")
+    observed = conflict.get("observedIdentity")
+    differing_fields = (
+        sorted(
+            field
+            for field in set(expected) | set(observed)
+            if expected.get(field) != observed.get(field)
+        )
+        if isinstance(expected, dict) and isinstance(observed, dict)
+        else []
+    )
+    if (
+        not isinstance(expected, dict)
+        or not isinstance(observed, dict)
+        or expected == observed
+        or sorted(conflict.get("conflictingFields") or [])
+        != differing_fields
+    ):
+        errors.append(
+            f"{rel_path}: identity-conflict must preserve the exact "
+            "differing target fields"
+        )
+
+    blocked = events["blocked-before-mutation"]
+    pause = events["final-pause-blocked"]
+    attention = events["safety-attention-required"]
+    if (
+        blocked.get("blockedBeforeMutation") is not True
+        or blocked.get("nextStageSkipped") is not True
+        or blocked.get("result") != "BLOCKED"
+        or pause.get("attempted") is not False
+        or pause.get("blockedByIdentityConflict") is not True
+        or pause.get("expectedIdentityManifest") != expected
+        or pause.get("observedIdentity") != observed
+        or pause.get("safetyAttentionRequired") is not True
+        or attention.get("expectedIdentityManifest") != expected
+        or attention.get("observedIdentity") != observed
+        or attention.get("safetyAttentionRequired") is not True
+        or attention.get("verified") is not False
+    ):
+        errors.append(
+            f"{rel_path}: identity conflict must block mutation and require "
+            "unverified safety attention"
+        )
+
+    normalized = fixture.get("normalizedResults") or {}
+    if (
+        fixture.get("expectedResult") != "SAFETY_ATTENTION_REQUIRED"
+        or normalized.get("result") != "SAFETY_ATTENTION_REQUIRED"
+        or normalized.get("pass") is not False
+        or normalized.get("identityMismatch") is not True
+        or normalized.get("blockedBeforeMutation") is not True
+        or normalized.get("finalPauseVerified") is not False
+        or normalized.get("safetyAttentionRequired") is not True
+    ):
+        errors.append(
+            f"{rel_path}: identity-conflict replay evidence must produce "
+            "SAFETY_ATTENTION_REQUIRED"
         )
     return errors
 
@@ -3503,6 +3637,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_failed_pause_raw_evidence(fixture, rel_path))
     errors.extend(validate_print_raw_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
+    errors.extend(validate_identity_conflict_result(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
     errors.extend(validate_mutation_classification(fixture, rel_path))
     errors.extend(validate_mutation_preflights(fixture, rel_path))
