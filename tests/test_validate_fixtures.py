@@ -3855,6 +3855,61 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_cross_checks_failed_firmware_diagnostics(self):
+        cases = (
+            (
+                "stock-to-vnish-failure.json",
+                {
+                    "failureReason": "arbitrary",
+                    "recoveryEvidenceAvailable": False,
+                    "retryable": False,
+                },
+                "HashCore",
+            ),
+            (
+                "braiins-restore-failure.json",
+                {
+                    "failureReason": "arbitrary",
+                    "postRebootFirmwareMismatch": False,
+                    "recoveryEvidenceSaved": False,
+                },
+                "Braiins",
+            ),
+        )
+        for filename, updates, mode in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / "firmware" / filename
+                    fixture = json.loads(victim.read_text())
+                    fixture["normalizedResults"].update(updates)
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_failed_firmware_diagnostics_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    for field in updates:
+                        self.assertTrue(
+                            any(
+                                f"normalized failed {mode} diagnostic"
+                                in error
+                                and repr(field) in error
+                                for error in errors
+                            ),
+                            errors,
+                        )
+
     def test_validator_requires_pinned_successful_firmware_tools(self):
         cases = (
             (
@@ -4614,6 +4669,41 @@ class TestLeaseLifecycle(unittest.TestCase):
                 any(
                     "timeout print state flags must be derived" in error
                     and "accepted-processing-timeout" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_completed_external_job_id_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "completed.json"
+            fixture = json.loads(victim.read_text())
+            accepted = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "job-accepted"
+            )
+            accepted["externalJobIdCaptured"] = False
+            fixture["normalizedResults"]["externalJobIdCaptured"] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_completed_job_id_capture_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "completed print external job ID capture flags"
+                    in error
+                    and "raw accepted response" in error
                     for error in errors
                 ),
                 errors,

@@ -1736,13 +1736,19 @@ def validate_failed_firmware_tool_evidence(
         return [f"{rel_path}: failed firmware workflow mode is ambiguous"]
     if hashcore_marker:
         mode = "hashcore"
-        required_events = {"command-executed", "failure-output"}
+        required_events = {
+            "command-executed",
+            "failure-output",
+            "recovery-evidence",
+        }
     elif braiins_marker:
         mode = "braiins"
         required_events = {
             "tool-executed",
             "failure-output",
             "unsupported-version",
+            "post-reboot-firmware-mismatch",
+            "recovery-evidence",
         }
     else:
         return []
@@ -1793,6 +1799,29 @@ def validate_failed_firmware_tool_evidence(
                 errors.append(
                     f"{rel_path}: failed HashCore output must record ambiguousExit"
                 )
+        recovery = events.get("recovery-evidence") or {}
+        recovery_available = (
+            recovery.get("recoveryEvidenceAvailable") is True
+            and isinstance(recovery.get("recoveryEvidence"), str)
+            and bool(recovery.get("recoveryEvidence"))
+        )
+        retryable = (
+            isinstance(result, dict)
+            and result.get("timedOut") is True
+            and failure.get("ambiguousExit") is True
+            and recovery.get("manualReviewRequired") is True
+            and recovery_available
+        )
+        derived_diagnostics = {
+            "failureReason": "hashcore failure or ambiguous interruption",
+            "recoveryEvidenceAvailable": recovery_available,
+            "retryable": retryable,
+        }
+        if not recovery_available or not retryable:
+            errors.append(
+                f"{rel_path}: failed HashCore workflow must preserve "
+                "reviewable recovery evidence"
+            )
     else:
         execution = events.get("tool-executed") or {}
         unsupported = events.get("unsupported-version") or {}
@@ -1818,7 +1847,55 @@ def validate_failed_firmware_tool_evidence(
                     f"{rel_path}: failed Braiins raw reportedVersion does not "
                     "match normalized failure output"
                 )
+        mismatch = events.get("post-reboot-firmware-mismatch") or {}
+        mismatch_refs = mismatch.get("rawObservationRefs")
+        mismatch_raw = (
+            raw_by_ref.get(mismatch_refs[0])
+            if isinstance(mismatch_refs, list) and len(mismatch_refs) == 1
+            else None
+        )
+        status = (
+            mismatch_raw.get("minerStatus")
+            if isinstance(mismatch_raw, dict)
+            else None
+        )
+        firmware = (
+            status.get("firmware") if isinstance(status, dict) else None
+        )
+        post_reboot_mismatch = (
+            isinstance(firmware, dict)
+            and firmware.get("build") == mismatch.get("buildName")
+            and firmware.get("build") != mismatch.get("expectedFirmware")
+            and mismatch.get("postRebootMismatch") is True
+        )
+        recovery = events.get("recovery-evidence") or {}
+        recovery_saved = (
+            recovery.get("recoveryEvidenceSaved") is True
+            and isinstance(recovery.get("failureReason"), str)
+            and recovery.get("failureReason").startswith(
+                "unsupported version or tool failure"
+            )
+            and recovery.get("manualRecoveryRequired") is True
+            and recovery.get("recoveryEvidenceAvailable") is False
+            and recovery.get("retryable") is False
+        )
+        derived_diagnostics = {
+            "failureReason": "unsupported version or tool failure",
+            "postRebootFirmwareMismatch": post_reboot_mismatch,
+            "recoveryEvidenceSaved": recovery_saved,
+        }
+        if not post_reboot_mismatch or not recovery_saved:
+            errors.append(
+                f"{rel_path}: failed Braiins workflow must preserve the "
+                "raw post-reboot mismatch and recovery evidence"
+            )
     normalized = fixture.get("normalizedResults") or {}
+    for field, expected in derived_diagnostics.items():
+        if normalized.get(field) != expected:
+            errors.append(
+                f"{rel_path}: normalized failed {mode_label} diagnostic "
+                f"{field!r} does not match preserved evidence"
+            )
     if (
         fixture.get("expectedResult") != "BLOCKED"
         or normalized.get("result") != "BLOCKED"
@@ -3212,6 +3289,24 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
         errors.append(
             f"{rel_path}: print raw accepted response does not match normalized job"
         )
+    if mode == "completed":
+        external_job_id_captured = (
+            isinstance(first.get("externalJobId"), str)
+            and bool(first.get("externalJobId"))
+            and first.get("externalJobId") == accepted.get("externalJobId")
+        )
+        if (
+            accepted.get("externalJobIdCaptured")
+            is not external_job_id_captured
+            or (fixture.get("normalizedResults") or {}).get(
+                "externalJobIdCaptured"
+            ) is not external_job_id_captured
+            or not external_job_id_captured
+        ):
+            errors.append(
+                f"{rel_path}: completed print external job ID capture flags "
+                "must be derived from the raw accepted response"
+            )
     if "processing" in contract:
         processing = events.get(contract["processing"]) or {}
         raw_processing = responses[1] if len(responses) > 1 else {}
