@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/healthy-pass",
-  "sourceHash": "f5c916cd41248da933f6a4206d139a27c3207f6a86e6b6bf5e4e49b139c59b95",
+  "sourceHash": "9e69a0865d6818cc3be782de52cece7133a6b593a77d7474765c75649422b5ae",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -97,7 +97,10 @@
     "slotId": "string",
     "t": "string",
     "theoreticalHashrate": "string",
-    "writeAcknowledged": "boolean"
+    "writeAcknowledged": "boolean",
+    "freshEvidence": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup through 5-minute stabilization and 30-minute timed test",
@@ -2275,10 +2278,15 @@
       {
         "event": "final-pause",
         "payload": {
-          "hashrate": "0 TH/s",
-          "isPaused": true,
+          "expectedIdentityManifest": {
+            "model": "S21-synthetic",
+            "macAddress": "synthetic-mac-000",
+            "serialNumber": "synthetic-serial-000",
+            "controllerId": "synthetic-controller-000"
+          },
+          "leaseId": "synthetic-lease-001",
           "pauseCommanded": true,
-          "power": "0 W",
+          "slotId": "synthetic-slot-01",
           "source": "synthetic-api",
           "timestamp": "+2115s"
         }
@@ -2299,12 +2307,22 @@
           "poolUrl": "stratum+tcp://synthetic-pool.invalid:3333",
           "power": "0 W",
           "shareCount": 253,
-          "source": "synthetic-api",
+          "source": "synthetic-telemetry",
           "status": "miner stopped after pause (synthetic)",
           "stoppedStateVerified": true,
           "temperature": 61,
           "timestamp": "+2125s",
-          "workerName": "synthetic-worker-01"
+          "workerName": "synthetic-worker-01",
+          "freshEvidence": true,
+          "isPaused": true,
+          "observedIdentity": {
+            "model": "S21-synthetic",
+            "macAddress": "synthetic-mac-000",
+            "serialNumber": "synthetic-serial-000",
+            "controllerId": "synthetic-controller-000"
+          },
+          "safetyAttentionRequired": false,
+          "verified": true
         }
       }
     ]

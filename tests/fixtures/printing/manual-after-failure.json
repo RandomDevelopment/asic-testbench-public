@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "printing/manual-after-failure",
-  "sourceHash": "3f507606d9354181544ebdb1e1692408005adfd9ea93fc8bedf0de16d551561e",
+  "sourceHash": "5315acee02d66a22cfa3699acc183d145dd9b7b781164916dd9158af2561d694",
   "redacted": false,
   "expectedResult": "MANUALLY_PRINTED",
   "eventOrder": [
@@ -15,7 +15,11 @@
     "manual-print-attempt",
     "manual-confirmation-attributed",
     "MANUALLY_PRINTED",
-    "final-pause"
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "accepted": "boolean",
@@ -41,7 +45,27 @@
     "timeoutAfterSeconds": "integer",
     "timeoutOccurred": "boolean",
     "timestamp": "string",
-    "verified": "boolean"
+    "verified": "boolean",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "identity": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "failed automated attempt through manual print confirmation",
@@ -152,11 +176,91 @@
         }
       },
       {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "identity": "synthetic-miner-011",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+1003s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-011",
+          "exclusive": true,
+          "identity": "synthetic-miner-011",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-011",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+1003s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-011",
+          "exclusive": true,
+          "identity": "synthetic-miner-011",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-011",
+          "slotId": "synthetic-slot-011",
+          "slotLeaseId": "synthetic-slot-lease-011",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+1003s"
+        }
+      },
+      {
         "event": "final-pause",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "minerLeaseId": "synthetic-miner-lease-011",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-slot-lease-011",
+          "source": "synthetic-api",
+          "timestamp": "+1005s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
           "isPaused": true,
-          "source": "synthetic-workflow",
-          "timestamp": "+1005s",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+1010s",
           "verified": true
         }
       }

@@ -483,7 +483,7 @@ def validate_inventory(manifest: dict) -> list:
 
 
 def validate_manifest(manifest_path=None) -> list:
-    """Validate the manifest schema declaration and its fixture references."""
+    """Validate manifest instance metadata, its schema, and fixture references."""
     errors = []
     manifest_path = manifest_path or MANIFEST_PATH
 
@@ -501,6 +501,20 @@ def validate_manifest(manifest_path=None) -> list:
 
     properties = manifest.get("properties", {})
 
+    # manifest.json is both the corpus manifest and the checked-in schema for
+    # fixture records. Validate its actual metadata values against the same
+    # root property declarations instead of only inspecting those declarations.
+    metadata_schema = {
+        "type": "object",
+        "required": ["schemaVersion", "sourceClass", "fixtureInventory"],
+        "properties": {
+            key: properties.get(key, {})
+            for key in ("schemaVersion", "sourceClass", "fixtureInventory")
+        },
+        "additionalProperties": True,
+    }
+    errors.extend(validate_schema_value(manifest, metadata_schema, "manifest.json"))
+
     sv = properties.get("schemaVersion", {})
     if sv.get("enum") != ["1.0.0"]:
         errors.append("manifest.json schemaVersion enum must be ['1.0.0']")
@@ -508,6 +522,20 @@ def validate_manifest(manifest_path=None) -> list:
     sc = properties.get("sourceClass", {})
     if sc.get("enum") != ["sanitized-capture", "synthetic"]:
         errors.append("manifest.json sourceClass enum must be ['sanitized-capture', 'synthetic']")
+
+    corpus_source_classes = set()
+    for fixture_path in discover_fixture_files():
+        fixture, fixture_error = validate_json_parses(fixture_path)
+        if fixture_error is None and isinstance(fixture, dict):
+            corpus_source_classes.add(fixture.get("sourceClass"))
+    if len(corpus_source_classes) == 1:
+        corpus_source_class = next(iter(corpus_source_classes))
+        if manifest.get("sourceClass") != corpus_source_class:
+            errors.append(
+                "manifest.json sourceClass "
+                f"{manifest.get('sourceClass')!r} disagrees with corpus "
+                f"sourceClass {corpus_source_class!r}"
+            )
 
     fixtures_schema = properties.get("fixtures", {})
     if fixtures_schema.get("type") != "array":

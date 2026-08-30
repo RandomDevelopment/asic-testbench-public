@@ -3,6 +3,7 @@
   "title": "ASIC Testbench Replay Fixture Manifest",
   "type": "object",
   "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
   "required": [
     "schemaVersion",
     "sourceClass",
@@ -250,19 +251,19 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "57464da2618e2d42a9e4f5eb73ed3273308ef81b110c4439b980ba4eec012d50",
+      "sourceHash": "5ef1803438a3ac3b2a716255a1cd78be735b4fbc837a8601dec6c42a5988ec60",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "control/pause-verification-failure",
-      "sourceHash": "740a698063098400bbe416a88bb599e6fb317f6a90d5521967ca79c3bedbc973",
+      "sourceHash": "abd26cacb216ef72b3f703bfe64359dbffa4de31f2a33e3b44a49d37b4d225cf",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "5edc3a0f28c584dec9c058fe65fa10e8c34c0d0973503757f218e45fab8617cb",
+      "sourceHash": "ac31ba5d11396fd7e5a73faa4febad27e4c25d6f7f7fddac1236d7c87cbad719",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -298,7 +299,7 @@
     },
     {
       "name": "printing/accepted-never-completes",
-      "sourceHash": "2da14abf4b1c5fdcd6b902f5d568aa491c89550af1d890944c73ef4764c234e2",
+      "sourceHash": "b9552c465e5d9c416c9580407d3f9d7390e7891182546cbd4b168fa8521701f6",
       "redacted": false,
       "expectedResult": "UNKNOWN"
     },
@@ -310,19 +311,19 @@
     },
     {
       "name": "printing/manual-after-failure",
-      "sourceHash": "3f507606d9354181544ebdb1e1692408005adfd9ea93fc8bedf0de16d551561e",
+      "sourceHash": "5315acee02d66a22cfa3699acc183d145dd9b7b781164916dd9158af2561d694",
       "redacted": false,
       "expectedResult": "MANUALLY_PRINTED"
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "2ff98d41803f1080fede3b2d7b551d196abc7ee64f1df469168cc981c7689f60",
+      "sourceHash": "38deab0ab72e40bcee88e2e7f3014b31215e01d77e5c26bd047764735a022f3b",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "0f866425edbc04bd82eb215c0d745e7092204ba2cd4326ac350dcc6f83a740af",
+      "sourceHash": "702ef0559cf19d333e94829e892d0da194b1fa7aa63218057c394d9e2279cb79",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -352,7 +353,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "f5c916cd41248da933f6a4206d139a27c3207f6a86e6b6bf5e4e49b139c59b95",
+      "sourceHash": "9e69a0865d6818cc3be782de52cece7133a6b593a77d7474765c75649422b5ae",
       "redacted": false,
       "expectedResult": "PASS"
     }

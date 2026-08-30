@@ -219,6 +219,31 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
             self.assertIn(result, fixture_results)
             self.assertIn(result, inventory_results)
 
+    def test_manifest_instance_metadata_is_validated_against_the_corpus(self):
+        for field, bad_value, expected_text in (
+            ("schemaVersion", 1, "schema type must be string"),
+            ("sourceClass", "sanitized-capture", "disagrees with corpus"),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                tmp_fixtures = Path(tmp) / "fixtures"
+                shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                manifest_path = tmp_fixtures / "manifest.json"
+                manifest = json.loads(manifest_path.read_text())
+                manifest[field] = bad_value
+                manifest_path.write_text(json.dumps(manifest, indent=2))
+                spec = importlib.util.spec_from_file_location(
+                    f"vf_manifest_{field}", VALIDATOR_PATH
+                )
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                module.FIXTURES_DIR = tmp_fixtures
+                module.MANIFEST_PATH = manifest_path
+                errors = module.validate_manifest()
+                self.assertTrue(
+                    any(expected_text in error for error in errors),
+                    errors,
+                )
+
 
 class TestManifestInventory(unittest.TestCase):
     def test_manifest_inventory_matches_disk_bidirectionally(self):
@@ -318,6 +343,41 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertEqual(fixture["expectedResult"], "PASS")
         self.assertIs(fixture["normalizedResults"]["pass"], True)
         self.assertEqual(fixture["normalizedResults"]["result"], "PASS")
+
+    def test_control_mutations_have_exact_target_preflight_and_both_leases(self):
+        mutation_events = {
+            "already-paused.json": "resume-command",
+            "resume-remains-paused.json": "resume-command-sent",
+            "pause-verification-failure.json": "pause-command",
+        }
+        required_fields = {"model", "macAddress", "serialNumber", "controllerId"}
+        for fixture_name, mutation_name in mutation_events.items():
+            fixture = json.loads((FIXTURES_DIR / "control" / fixture_name).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            identity = events["identity-verified"]["payload"]
+            expected = identity["expectedIdentityManifest"]
+            self.assertEqual(set(expected), required_fields, fixture_name)
+            self.assertEqual(identity["observedIdentity"], expected, fixture_name)
+            preflight = events["preflight-exact-target"]["payload"]
+            self.assertEqual(preflight["expectedIdentityManifest"], expected, fixture_name)
+            self.assertEqual(preflight["observedIdentity"], expected, fixture_name)
+            self.assertIs(preflight["passed"], True, fixture_name)
+            miner_lease = events["miner-lease-acquired"]["payload"]
+            slot_lease = events["slot-lease-acquired"]["payload"]
+            self.assertIs(miner_lease["exclusive"], True, fixture_name)
+            self.assertIs(miner_lease["leaseVerified"], True, fixture_name)
+            self.assertIs(slot_lease["exclusive"], True, fixture_name)
+            self.assertIs(slot_lease["leaseVerified"], True, fixture_name)
+            self.assertEqual(slot_lease["minerLeaseId"], miner_lease["minerLeaseId"])
+            mutation = events[mutation_name]["payload"]
+            self.assertEqual(mutation["expectedIdentityManifest"], expected, fixture_name)
+            self.assertEqual(mutation["minerLeaseId"], miner_lease["minerLeaseId"])
+            self.assertEqual(mutation["slotLeaseId"], slot_lease["slotLeaseId"])
+            order = fixture["eventOrder"]
+            for prerequisite in (
+                "preflight-exact-target", "miner-lease-acquired", "slot-lease-acquired"
+            ):
+                self.assertLess(order.index(prerequisite), order.index(mutation_name), fixture_name)
 
     def test_conclusive_dead_chip_workflow_is_fail(self):
         fixture = json.loads((FIXTURES_DIR / "s21" / "dead-chip.json").read_text())
@@ -634,6 +694,53 @@ class TestReportOracle(unittest.TestCase):
         ):
             self.assertIn(expected_line, failure_lines)
             self.assertIn(expected_line, failure_summary)
+
+
+class TestFinalPauseEvidence(unittest.TestCase):
+    def test_success_paths_command_pause_then_verify_fresh_stopped_state(self):
+        fixture_paths = (
+            FIXTURES_DIR / "control" / "already-paused.json",
+            FIXTURES_DIR / "printing" / "accepted-never-completes.json",
+            FIXTURES_DIR / "printing" / "manual-after-failure.json",
+            FIXTURES_DIR / "reporting" / "pass-and-fail.json",
+            FIXTURES_DIR / "reporting" / "versioned-correction.json",
+            FIXTURES_DIR / "s21" / "healthy-pass.json",
+        )
+        for path in fixture_paths:
+            fixture = json.loads(path.read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            command = events["final-pause"]["payload"]
+            stopped = events["stopped-state-verified"]["payload"]
+            self.assertIs(command["pauseCommanded"], True, str(path))
+            self.assertEqual(command["source"], "synthetic-api", str(path))
+            self.assertEqual(
+                stopped["observedIdentity"], command["expectedIdentityManifest"], str(path)
+            )
+            self.assertIs(stopped["freshEvidence"], True, str(path))
+            self.assertIs(stopped["isPaused"], True, str(path))
+            self.assertEqual(stopped["hashrate"], "0 TH/s", str(path))
+            self.assertEqual(stopped["power"], "0 W", str(path))
+            self.assertIs(stopped["verified"], True, str(path))
+            self.assertIs(stopped["safetyAttentionRequired"], False, str(path))
+            self.assertEqual(stopped["source"], "synthetic-telemetry", str(path))
+            self.assertLess(
+                fixture["eventOrder"].index("final-pause"),
+                fixture["eventOrder"].index("stopped-state-verified"),
+                str(path),
+            )
+            if "final-pause-preflight" in events:
+                preflight = events["final-pause-preflight"]["payload"]
+                self.assertEqual(
+                    preflight["expectedIdentityManifest"], command["expectedIdentityManifest"]
+                )
+                self.assertEqual(
+                    preflight["observedIdentity"], command["expectedIdentityManifest"]
+                )
+                self.assertLess(
+                    fixture["eventOrder"].index("final-pause-slot-lease-acquired"),
+                    fixture["eventOrder"].index("final-pause"),
+                    str(path),
+                )
 
 
 class TestMiningSampleTelemetry(unittest.TestCase):
