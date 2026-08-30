@@ -264,16 +264,19 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
 
         normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
         if (
-            any(
-                token in normalized_field
-                for token in (
-                    "password",
-                    "passwd",
-                    "token",
-                    "apikey",
-                    "authorization",
-                    "secret",
-                    "credential",
+            (
+                normalized_field in {"pw", "pwd"}
+                or any(
+                    token in normalized_field
+                    for token in (
+                        "password",
+                        "passwd",
+                        "token",
+                        "apikey",
+                        "authorization",
+                        "secret",
+                        "credential",
+                    )
                 )
             )
             and value
@@ -281,9 +284,12 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         ):
             report(value_path, "credential field")
         if (
-            any(
-                token in normalized_field
-                for token in ("workername", "poolworker", "username")
+            (
+                normalized_field in {"user", "worker"}
+                or any(
+                    token in normalized_field
+                    for token in ("workername", "poolworker", "username")
+                )
             )
             and value
             and not placeholder
@@ -3066,6 +3072,52 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
     else:
         passed = min(raw_counts) >= minimum
         expected_result = "PASS" if passed else "FAIL"
+        mismatch = events.get("chip-mismatch-identified") or {}
+        below = events.get("one-chain-below-expected") or {}
+        marginal = events.get("marginal-chip-indicator") or {}
+        below_expected = [
+            chain for chain in ordered
+            if chain["chipCount"] < expected
+        ]
+        affected_chain = (
+            below_expected[0]["chainId"]
+            if len(below_expected) == 1
+            else None
+        )
+        if (
+            mismatch.get("actualChipCount") != sum(raw_counts)
+            or mismatch.get("chipCount") != sum(raw_counts)
+            or mismatch.get("boardCount") != len(raw_counts)
+            or mismatch.get("expectedChipCount")
+            != expected * len(raw_counts)
+        ):
+            errors.append(
+                f"{rel_path}: chip-mismatch projection contradicts "
+                "the ordered raw chain counts"
+            )
+        if (
+            len(below_expected) != 1
+            or below.get("actualChipCount") != min(raw_counts)
+            or below.get("affectedChain") != affected_chain
+            or below.get("expectedChipCount") != expected
+        ):
+            errors.append(
+                f"{rel_path}: one-chain-below-expected projection "
+                "contradicts the ordered raw chain counts"
+            )
+        indicator_prefix = (
+            "within-profile-tolerance" if passed else "below-threshold"
+        )
+        if (
+            marginal.get("chipStatus") != "marginal"
+            or marginal.get("thresholdIsProfileData") is not True
+            or not isinstance(marginal.get("indicator"), str)
+            or not marginal.get("indicator").startswith(indicator_prefix)
+        ):
+            errors.append(
+                f"{rel_path}: marginal-chip indicator metadata "
+                "contradicts the raw/profile-derived outcome"
+            )
         derived_fields = {
             "actualChipCount": min(raw_counts),
             "allowedMissingChipsPerChain": allowed,
@@ -4743,6 +4795,22 @@ def validate_mutation_preflights(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: mutation '{name}' expected identity manifest must "
                 "match its preceding preflight"
+            )
+        mutation_observed = mutation_payload.get("observedIdentity")
+        mutation_matching = mutation_payload.get("matchingFields")
+        if (
+            (
+                "observedIdentity" in mutation_payload
+                and mutation_observed != observed_manifest
+            )
+            or (
+                "matchingFields" in mutation_payload
+                and mutation_matching != preflight.get("matchingFields")
+            )
+        ):
+            errors.append(
+                f"{rel_path}: mutation '{name}' observed identity and "
+                "matching fields must match its preceding preflight"
             )
 
         lease_candidates = [

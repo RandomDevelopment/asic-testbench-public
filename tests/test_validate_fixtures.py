@@ -7157,6 +7157,128 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_rejects_short_credential_and_worker_aliases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["sourceClass"] = "sanitized-capture"
+            fixture["provenance"]["origin"] = "sanitized-capture"
+            fixture["provenance"]["captureHash"] = "b" * 64
+            fixture["redacted"] = True
+            raw_artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            raw_artifact["payload"]["pw"] = "RealPoolPassword123"
+            raw_artifact["payload"]["user"] = "account123"
+            raw_artifact["payload"]["worker"] = "account123.rig456"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(".pw contains prohibited credential field" in error
+                    for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    ".user contains prohibited pool worker or username"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    ".worker contains prohibited pool worker or username"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_mutation_identity_fields_to_preflight(self):
+        cases = (
+            ("control", "already-paused.json", "resume-command"),
+            (
+                "firmware",
+                "stock-to-vnish-success.json",
+                "command-plan-executed",
+            ),
+        )
+        for directory, filename, event_name in cases:
+            with self.subTest(fixture=filename, event=event_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / directory / filename
+                    fixture = json.loads(victim.read_text())
+                    mutation = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    mutation["observedIdentity"]["controllerId"] = (
+                        "synthetic-unrelated-controller"
+                    )
+                    mutation["matchingFields"] = ["model"]
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "observed identity and matching fields must match"
+                            in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_intermediate_chip_count_projections(self):
+        for filename in ("dead-chip.json", "dead-chip-tolerated.json"):
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    events = {
+                        event["event"]: event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                    }
+                    mismatch = events["chip-mismatch-identified"]
+                    mismatch["actualChipCount"] = 0
+                    mismatch["chipCount"] = 0
+                    mismatch["boardCount"] = 0
+                    mismatch["expectedChipCount"] = 0
+                    below = events["one-chain-below-expected"]
+                    below["actualChipCount"] = 0
+                    below["affectedChain"] = 0
+                    below["expectedChipCount"] = 0
+                    marginal = events["marginal-chip-indicator"]
+                    marginal["chipStatus"] = "healthy"
+                    marginal["indicator"] = "unrelated"
+                    marginal["thresholdIsProfileData"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    for diagnostic in (
+                        "chip-mismatch projection contradicts",
+                        "one-chain-below-expected projection contradicts",
+                        "marginal-chip indicator metadata contradicts",
+                    ):
+                        self.assertTrue(
+                            any(diagnostic in error for error in errors),
+                            errors,
+                        )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
