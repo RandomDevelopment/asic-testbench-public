@@ -180,7 +180,7 @@
         "payload": {
           "expectedChainCount": 3,
           "failedChain": 1,
-          "failureReason": "ASIC chain detection failure (synthetic)",
+          "failureReason": "ASIC chain detection failure",
           "parserVersion": "parser-synthetic-1.0.0",
           "rawObservationRefs": [
             "evidence/run-synthetic-013/vendor-status.json"
@@ -465,7 +465,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "e6a3300e0fd9a6cf2838c4c37f25af312dceea578c3e21676a86794ae090a999",
+  "sourceHash": "e11946a378dcfe2aa26d6ee81587875ed284b62e3d39e08e061134a6259fb02f",
   "vendorCodes": [
     "1005"
   ]

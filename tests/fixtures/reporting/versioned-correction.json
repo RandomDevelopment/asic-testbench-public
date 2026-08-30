@@ -239,7 +239,8 @@
           "rawObservationRefs": [
             "raw-report-version-corrected-301"
           ],
-          "parserVersion": "parser-synthetic-1.0.0"
+          "parserVersion": "parser-synthetic-1.0.0",
+          "deterministic": true
         }
       },
       {
@@ -489,6 +490,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "6bab68adf5ac6fa6918546b3babecedcdca3fca2536834532bf90a7368419bd3",
+  "sourceHash": "7bf4223a6cd4fc820454fd3c6dc7cbbbd3c0180819cea2e5f245e7afbcc7f808",
   "vendorCodes": []
 }

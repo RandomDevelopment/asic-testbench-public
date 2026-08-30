@@ -1263,6 +1263,21 @@ def validate_vendor_fault_raw_evidence(
                 "the normalized chain fault"
             )
     if terminal_fault:
+        fault_event_name = {
+            "fan": "vendor-message",
+            "board": "missing-board-identified",
+            "chain": "chain-failure-detected",
+        }[mode]
+        fault_event = events.get(fault_event_name) or {}
+        if (
+            "failureReason" in fault_event
+            and fault_event.get("failureReason")
+            != derived_diagnostics.get("failureReason")
+        ):
+            errors.append(
+                f"{rel_path}: startup {mode} parser failureReason must "
+                "match the raw-derived diagnostic"
+            )
         immediate = events.get("immediate-fail") or {}
         if (
             immediate.get("pass") is not False
@@ -3433,6 +3448,11 @@ def validate_failed_pause_raw_evidence(
             "pause command acceptance",
         ),
         (
+            command_raw.get("accepted"),
+            command.get("passed"),
+            "pause command passed state",
+        ),
+        (
             acknowledged.get("acknowledged"),
             (events.get("pause-acknowledged") or {}).get("acknowledged"),
             "pause acknowledgement",
@@ -4223,6 +4243,14 @@ def validate_versioned_correction_evidence(
             ("original", original_event, original, original_refs[0]),
             ("corrected", corrected_event, corrected, corrected_refs[0]),
         ):
+            if (
+                event.get("deterministic") is not True
+                or event.get("result") != snapshot.get("result")
+            ):
+                errors.append(
+                    f"{rel_path}: {label} report generation metadata must "
+                    "match its deterministic raw-backed snapshot"
+                )
             raw = raw_by_ref.get(ref)
             if not isinstance(raw, dict):
                 errors.append(

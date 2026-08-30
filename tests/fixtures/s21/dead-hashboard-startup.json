@@ -181,7 +181,7 @@
       {
         "event": "missing-board-identified",
         "payload": {
-          "failureReason": "missing or inactive hashboard (synthetic)",
+          "failureReason": "missing or inactive hashboard",
           "missingBoard": true,
           "missingBoardIndex": 1,
           "parserVersion": "parser-synthetic-1.0.0",
@@ -449,7 +449,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "4e36f1d3278d72984896dd1b3276950753b822ed8a18d5922724d0c2ed06ade3",
+  "sourceHash": "f886545086dccc2deb2b436daf8df65f5b6df474aef2d47c26c931336f0e0ffa",
   "vendorCodes": [
     "BOARD_MISSING"
   ]

@@ -396,7 +396,7 @@
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "6bab68adf5ac6fa6918546b3babecedcdca3fca2536834532bf90a7368419bd3",
+      "sourceHash": "7bf4223a6cd4fc820454fd3c6dc7cbbbd3c0180819cea2e5f245e7afbcc7f808",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -539,7 +539,7 @@
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "4e36f1d3278d72984896dd1b3276950753b822ed8a18d5922724d0c2ed06ade3",
+      "sourceHash": "f886545086dccc2deb2b436daf8df65f5b6df474aef2d47c26c931336f0e0ffa",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -573,7 +573,7 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "e6a3300e0fd9a6cf2838c4c37f25af312dceea578c3e21676a86794ae090a999",
+      "sourceHash": "e11946a378dcfe2aa26d6ee81587875ed284b62e3d39e08e061134a6259fb02f",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",

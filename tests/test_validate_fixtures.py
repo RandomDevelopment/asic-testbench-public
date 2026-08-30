@@ -6925,6 +6925,97 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_derives_failed_pause_command_passed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "control"
+                / "pause-verification-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            command = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "pause-command"
+            )
+            command["passed"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "pause command passed state" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_versioned_report_generation_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "reporting"
+                / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            for name in (
+                "original-report-generated",
+                "new-immutable-report-generated",
+            ):
+                events[name]["deterministic"] = False
+                events[name]["result"] = "UNKNOWN"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "report generation metadata must match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_startup_parser_failure_reasons(self):
+        cases = (
+            ("dead-hashboard-startup.json", "missing-board-identified"),
+            ("failed-asic-chain.json", "chain-failure-detected"),
+        )
+        for filename, event_name in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    parser_event = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    parser_event["failureReason"] = (
+                        "unrelated startup diagnosis"
+                    )
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "parser failureReason must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
