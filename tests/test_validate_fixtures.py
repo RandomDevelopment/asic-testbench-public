@@ -2362,6 +2362,152 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_cross_checks_dead_chip_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-s21-chip-count-001"
+            )
+            for chain in raw_artifact["payload"]["minerStatus"]["chains"]:
+                chain["chipCount"] = 108
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_dead_chip_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "dead-chip raw per-chain counts do not match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_successful_control_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-control-session-001"
+            )
+            responses = {
+                response["event"]: response["body"]
+                for response in raw_artifact["payload"]["responses"]
+            }
+            responses["resume-command"]["accepted"] = False
+            responses["resume-success"]["resumeAcknowledged"] = False
+            responses["mining-evidence"].update(
+                {"hashrate": "0 TH/s", "isPaused": True, "power": "0 W"}
+            )
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_successful_control_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "control raw resume command acceptance does not match"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "successful resume raw state does not support" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_versioned_correction_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "reporting" / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-report-version-corrected-301"
+            )
+            report = raw_artifact["payload"]["report"]
+            report["owner"] = "synthetic-other-owner"
+            report["content"][3] = "Owner: synthetic-other-owner"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_correction_snapshot_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "corrected raw report does not match the normalized snapshot"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

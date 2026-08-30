@@ -870,6 +870,225 @@ def validate_failed_firmware_tool_evidence(
     return errors
 
 
+def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
+    """Dead-chip results must decode from the per-chain raw status."""
+    if fixture.get("name") not in {"s21/dead-chip", "s21/dead-chip-tolerated"}:
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    readback = events.get("chip-count-readback") or {}
+    refs = readback.get("rawObservationRefs")
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    status = raw.get("minerStatus") if isinstance(raw, dict) else None
+    chains = status.get("chains") if isinstance(status, dict) else None
+    if not isinstance(chains, list) or not chains:
+        return [f"{rel_path}: dead-chip raw chain status is required"]
+    if any(
+        not isinstance(chain, dict)
+        or not isinstance(chain.get("chainId"), int)
+        or isinstance(chain.get("chainId"), bool)
+        or not isinstance(chain.get("chipCount"), int)
+        or isinstance(chain.get("chipCount"), bool)
+        for chain in chains
+    ):
+        return [f"{rel_path}: dead-chip raw chain fields must be integers"]
+
+    ordered = sorted(chains, key=lambda chain: chain["chainId"])
+    raw_counts = [chain["chipCount"] for chain in ordered]
+    errors = []
+    if [chain["chainId"] for chain in ordered] != list(range(len(ordered))):
+        errors.append(f"{rel_path}: dead-chip raw chain IDs must be contiguous")
+    if raw_counts != readback.get("perChainChips"):
+        errors.append(
+            f"{rel_path}: dead-chip raw per-chain counts do not match "
+            "the normalized readback"
+        )
+    normalized = fixture.get("normalizedResults") or {}
+    if len(raw_counts) != normalized.get("boardCount"):
+        errors.append(
+            f"{rel_path}: dead-chip raw chain count does not match "
+            "normalizedResults.boardCount"
+        )
+    if min(raw_counts) != normalized.get("actualChipCount"):
+        errors.append(
+            f"{rel_path}: dead-chip raw minimum count does not match "
+            "normalizedResults.actualChipCount"
+        )
+    expected = normalized.get("expectedChipCount")
+    allowed = normalized.get("allowedMissingChipsPerChain")
+    minimum = normalized.get("minimumPassingChipsPerChain")
+    if (
+        not isinstance(expected, int)
+        or isinstance(expected, bool)
+        or not isinstance(allowed, int)
+        or isinstance(allowed, bool)
+        or minimum != expected - allowed
+    ):
+        errors.append(
+            f"{rel_path}: dead-chip normalized threshold is inconsistent"
+        )
+    return errors
+
+
+def validate_control_session_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Successful and blocked resume outcomes must decode from raw responses."""
+    name = fixture.get("name")
+    contracts = {
+        "control/already-paused": {
+            "refEvent": "resume-command",
+            "commandEvent": "resume-command",
+            "ackEvent": "resume-success",
+            "rawAckEvent": "resume-success",
+        },
+        "control/resume-remains-paused": {
+            "refEvent": "resume-command-sent",
+            "commandEvent": "resume-command-sent",
+            "ackEvent": "resume-acknowledged",
+            "rawAckEvent": "resume-acknowledged",
+        },
+    }
+    contract = contracts.get(name)
+    if contract is None:
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    command = events.get(contract["refEvent"]) or {}
+    refs = command.get("rawCommandRefs")
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    responses = raw.get("responses") if isinstance(raw, dict) else None
+    if not isinstance(responses, list):
+        return [f"{rel_path}: control raw responses are required"]
+    response_by_event = {
+        response.get("event"): response.get("body") or {}
+        for response in responses if isinstance(response, dict)
+    }
+    errors = []
+
+    def compare(raw_value, normalized_value, label):
+        if raw_value != normalized_value:
+            errors.append(
+                f"{rel_path}: control raw {label} does not match "
+                "the normalized event"
+            )
+
+    initial_raw = response_by_event.get("paused-state-readback") or {}
+    initial = events.get("paused-state-readback") or {}
+    for field in ("hashrate", "isPaused", "power"):
+        compare(initial_raw.get(field), initial.get(field), f"initial {field}")
+
+    command_raw = response_by_event.get(contract["commandEvent"]) or {}
+    compare(command_raw.get("command"), command.get("command"), "resume command")
+    compare(
+        command_raw.get("accepted"),
+        command.get("sent"),
+        "resume command acceptance",
+    )
+    ack_raw = response_by_event.get(contract["rawAckEvent"]) or {}
+    ack = events.get(contract["ackEvent"]) or {}
+    compare(
+        ack_raw.get("resumeAcknowledged"),
+        ack.get("resumeAcknowledged"),
+        "resume acknowledgement",
+    )
+    final_raw = response_by_event.get("final-pause") or {}
+    final_event = events.get("final-pause") or {}
+    compare(final_raw.get("command"), "pause", "final pause command")
+    compare(
+        final_raw.get("accepted"),
+        final_event.get("pauseCommanded"),
+        "final pause acceptance",
+    )
+
+    normalized = fixture.get("normalizedResults") or {}
+    if name == "control/already-paused":
+        mining_raw = response_by_event.get("mining-evidence") or {}
+        mining = events.get("mining-evidence") or {}
+        compare(
+            mining_raw.get("hashrate"),
+            mining.get("postResumeHashrate"),
+            "post-resume hashrate",
+        )
+        compare(
+            mining_raw.get("power"),
+            mining.get("postResumePower"),
+            "post-resume power",
+        )
+        if (
+            mining_raw.get("isPaused") is not False
+            or ack_raw.get("resumeAcknowledged") is not True
+            or normalized.get("resumeSuccessful") is not True
+            or normalized.get("minerSubsequentlyMined") is not True
+        ):
+            errors.append(
+                f"{rel_path}: successful resume raw state does not support "
+                "the normalized PASS outcome"
+            )
+    else:
+        repeated_raw = response_by_event.get("repeated-pause-readback") or {}
+        repeated = events.get("repeated-pause-readback") or {}
+        compare(
+            repeated_raw.get("isPaused"),
+            repeated.get("isPaused"),
+            "repeated pause state",
+        )
+        compare(
+            repeated_raw.get("readbacks"),
+            repeated.get("readbacks"),
+            "repeated pause count",
+        )
+        telemetry = response_by_event.get("no-rise-telemetry") or {}
+        no_hashrate = events.get("no-rise-in-hashrate") or {}
+        no_power = events.get("no-rise-in-power") or {}
+        compare(
+            telemetry.get("hashrate"),
+            no_hashrate.get("postResumeHashrate"),
+            "no-rise hashrate",
+        )
+        compare(
+            telemetry.get("power"),
+            no_power.get("postResumePower"),
+            "no-rise power",
+        )
+        if (
+            repeated_raw.get("isPaused") is not True
+            or no_hashrate.get("hashrateDidNotIncrease") is not True
+            or no_power.get("powerNonZero") is not False
+            or normalized.get("resumeAcknowledged") is not True
+            or normalized.get("hashrateDidNotIncrease") is not True
+        ):
+            errors.append(
+                f"{rel_path}: blocked resume raw state does not support "
+                "the normalized BLOCKED outcome"
+            )
+    return errors
+
+
 def validate_failed_pause_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -1279,9 +1498,15 @@ def validate_versioned_correction_evidence(
     """The correction oracle must preserve immutable linked report versions."""
     if fixture.get("name") != "reporting/versioned-correction":
         return []
+    inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
-        for event in fixture.get("replayInputs", {}).get("events") or []
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
     original_event = events.get("original-report-generated") or {}
     corrected_event = events.get("new-immutable-report-generated") or {}
@@ -1323,6 +1548,27 @@ def validate_versioned_correction_evidence(
         errors.append(
             f"{rel_path}: report version events must preserve both raw snapshots"
         )
+    else:
+        for label, event, snapshot, ref in (
+            ("original", original_event, original, original_refs[0]),
+            ("corrected", corrected_event, corrected, corrected_refs[0]),
+        ):
+            raw = raw_by_ref.get(ref)
+            if not isinstance(raw, dict):
+                errors.append(
+                    f"{rel_path}: {label} raw report artifact is required"
+                )
+                continue
+            if raw.get("report") != snapshot:
+                errors.append(
+                    f"{rel_path}: {label} raw report does not match "
+                    "the normalized snapshot"
+                )
+            if raw.get("renderedAt") != event.get("timestamp"):
+                errors.append(
+                    f"{rel_path}: {label} raw render time does not match "
+                    "the normalized event"
+                )
     normalized = fixture.get("normalizedResults") or {}
     comparisons = {
         "originalReportId": original.get("reportId"),
@@ -1939,6 +2185,8 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_healthy_sample_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_failed_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_dead_chip_raw_evidence(fixture, rel_path))
+    errors.extend(validate_control_session_raw_evidence(fixture, rel_path))
     errors.extend(validate_failed_pause_raw_evidence(fixture, rel_path))
     errors.extend(validate_print_raw_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
