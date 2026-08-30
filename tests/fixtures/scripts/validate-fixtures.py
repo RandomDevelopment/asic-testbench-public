@@ -126,6 +126,10 @@ DOCUMENTATION_NETWORKS = (
 IPV4_LITERAL_RE = re.compile(
     r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])"
 )
+IPV6_CANDIDATE_RE = re.compile(
+    r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:]*:[0-9A-Fa-f:]+"
+    r"(?![0-9A-Fa-f:])"
+)
 MAC_LITERAL_RE = re.compile(
     r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
     r"(?![0-9A-Fa-f])"
@@ -197,6 +201,17 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                 continue
             if not documentation_address(literal):
                 report(value_path, "operational IP address")
+
+        for match in IPV6_CANDIDATE_RE.finditer(value):
+            literal = match.group(0)
+            if literal.count(":") < 2:
+                continue
+            try:
+                address = ipaddress.ip_address(literal)
+            except ValueError:
+                continue
+            if address.version == 6 and not documentation_address(literal):
+                report(value_path, "operational IPv6 address")
 
         for url in URL_LITERAL_RE.findall(value):
             try:
@@ -3226,6 +3241,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: job-completed must preserve the raw exactly-once "
                 "terminal outcome"
             )
+    normalized = fixture.get("normalizedResults") or {}
     if mode == "manual":
         raw_processing = responses[1] if len(responses) > 1 else {}
         if (
@@ -3249,7 +3265,27 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: MANUALLY_PRINTED requires an attributed "
                 "manual confirmation"
             )
-    normalized = fixture.get("normalizedResults") or {}
+        timeout = events.get("automated-failure-timeout") or {}
+        history = events.get("failed-automated-attempt-recorded") or {}
+        terminal = events.get("MANUALLY_PRINTED") or {}
+        if (
+            timeout.get("automatedFailed") is not True
+            or timeout.get("automatedFailureOccurred") is not True
+            or not isinstance(history.get("attemptStatus"), str)
+            or not history.get("attemptStatus").startswith("failed")
+            or history.get("historyPreserved") is not True
+            or history.get("automatedHistoryPreserved") is not True
+            or terminal.get("result") != "MANUALLY_PRINTED"
+            or terminal.get("pass") is not False
+            or terminal.get("automatedHistoryPreserved") is not True
+            or normalized.get("automatedFailureOccurred") is not True
+            or normalized.get("automatedHistoryPreserved") is not True
+            or normalized.get("manualPrintAttributed") is not True
+        ):
+            errors.append(
+                f"{rel_path}: MANUALLY_PRINTED history and terminal events "
+                "must preserve the raw automated timeout and manual outcome"
+            )
     if mode == "timeout":
         duplicate_guard = events.get("duplicate-submission-prevented") or {}
         if (

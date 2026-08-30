@@ -567,6 +567,36 @@ class TestProvenanceRules(unittest.TestCase):
             self.assertNotIn("private-password", "\n".join(errors))
             self.assertNotIn("private-token", "\n".join(errors))
 
+    def test_validator_rejects_private_ipv6_in_free_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["relativeTiming"] += (
+                "; private endpoint fd12:3456:789a::88"
+            )
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_private_ipv6_content_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "operational IPv6 address" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertNotIn("fd12:3456:789a::88", "\n".join(errors))
+
     def test_sanitized_capture_requires_redaction_and_capture_hash(self):
         """A capture cannot pass validation without explicit sanitization
         state and a verifiable reference to its private source artifact."""
@@ -4441,6 +4471,50 @@ class TestLeaseLifecycle(unittest.TestCase):
             self.assertTrue(
                 any(
                     "failed-pause safety flags must be derived from raw telemetry"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_manual_print_history_and_terminal_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "printing" / "manual-after-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            history = events["failed-automated-attempt-recorded"]
+            history["attemptStatus"] = "succeeded"
+            history["automatedHistoryPreserved"] = False
+            history["historyPreserved"] = False
+            terminal = events["MANUALLY_PRINTED"]
+            terminal["automatedHistoryPreserved"] = False
+            terminal["result"] = "COMPLETED"
+            terminal["pass"] = True
+            fixture["normalizedResults"][
+                "automatedHistoryPreserved"
+            ] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_manual_print_history_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "MANUALLY_PRINTED history and terminal events must preserve"
                     in error
                     for error in errors
                 ),
