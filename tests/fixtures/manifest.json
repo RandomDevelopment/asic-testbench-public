@@ -577,7 +577,7 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "00c9192435beff44c105b71b7bbeb234631cccfc8741e2fb8e7f84070e286b22",
+      "sourceHash": "2c517fb55dd6bd64e61957cbecebea84d9d542a33122014c282be1d861eb287e",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",

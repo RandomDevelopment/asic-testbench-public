@@ -764,6 +764,7 @@ RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "automated-failure-timeout": {"synthetic-print-server-v1"},
     "board-detection": {"synthetic-vnish-status-v1"},
     "bounded-timeout": {"synthetic-print-server-v1"},
+    "chain-detection": {"synthetic-vnish-startup-v1"},
     "chain-failure-detected": {"synthetic-vnish-startup-v1"},
     "chip-count-readback": {"synthetic-vnish-status-v1"},
     "command-plan-executed": {"synthetic-hashcore-runner-v1"},
@@ -887,12 +888,30 @@ def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
                     ("targetCount", "targetCount"),
                     ("observedAt", "timestamp"),
                 )
+                comparisons_match = all(
+                    raw.get(raw_field) == payload.get(normalized_field)
+                    for raw_field, normalized_field in comparisons
+                )
                 for raw_field, normalized_field in comparisons:
                     if raw.get(raw_field) != payload.get(normalized_field):
                         errors.append(
                             f"{rel_path}: preflight '{name}' raw {raw_field} "
                             f"does not match normalized {normalized_field}"
                         )
+                derived_pass = (
+                    comparisons_match
+                    and raw.get("targetCount") == 1
+                    and isinstance(raw.get("identity"), dict)
+                    and raw.get("identity")
+                    == raw.get("expectedIdentityManifest")
+                    and isinstance(raw.get("matchingFields"), list)
+                    and bool(raw.get("matchingFields"))
+                )
+                if payload.get("passed") is not derived_pass:
+                    errors.append(
+                        f"{rel_path}: preflight '{name}' passed must derive "
+                        "from the raw single exact-target comparison"
+                    )
         if payload.get("parserVersion") != PINNED_PARSER_VERSION:
             errors.append(
                 f"{rel_path}: preflight '{name}' must pin "
@@ -1330,6 +1349,7 @@ def validate_vendor_fault_raw_evidence(
                 "the normalized missing-board fault"
             )
     elif isinstance(chain_event, dict) and "failedChain" in chain_event:
+        topology, topology_raw = raw_for("chain-detection")
         detected, raw = raw_for("chain-failure-detected")
         coded, _ = raw_for("vendor-code-1005")
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
@@ -1347,6 +1367,16 @@ def validate_vendor_fault_raw_evidence(
         )
         failed_chain = detected.get("failedChain")
         failed = raw_failed_chain == failed_chain
+        healthy_chain_ids = (
+            [
+                chain.get("chain")
+                for chain in chains
+                if isinstance(chain, dict)
+                and chain.get("status") == "healthy"
+            ]
+            if isinstance(chains, list)
+            else None
+        )
         healthy_count = (
             sum(
                 1 for chain in chains
@@ -1364,8 +1394,22 @@ def validate_vendor_fault_raw_evidence(
                 for message in messages
             )
         )
+        topology_valid = (
+            topology_raw == raw
+            and topology.get("chainCount") == healthy_count
+            and topology.get("detectedChains") == healthy_chain_ids
+            and topology.get("expectedChainCount")
+            == (len(chains) if isinstance(chains, list) else None)
+            and topology.get("failedChain") == raw_failed_chain
+        )
+        if not topology_valid:
+            errors.append(
+                f"{rel_path}: chain-detection must match the shared raw "
+                "chain topology and failed chain"
+            )
         terminal_fault = (
-            failed
+            topology_valid
+            and failed
             and healthy_count == detected.get("reportedChainCount")
             and coded.get("codePresent") is True
             and code_present
