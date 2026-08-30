@@ -87,7 +87,8 @@
     "pass": false,
     "reportedChainCount": 2,
     "result": "FAIL",
-    "safetyAttentionRequired": false
+    "safetyAttentionRequired": false,
+    "reportSaved": true
   },
   "provenance": {
     "captureHash": "",
@@ -464,7 +465,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "721bd030cf700beb2d212b6d2e9c76c7cd9467b011dc5d31afa705acee5b585f",
+  "sourceHash": "8ccca7e52b4ca02ab3a1d7fa80f78d5b48789aad205a0a1acb7baefc0959c86b",
   "vendorCodes": [
     "1005"
   ]

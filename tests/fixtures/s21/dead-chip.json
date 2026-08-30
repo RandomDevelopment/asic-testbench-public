@@ -240,7 +240,8 @@
           "immediateReportIssued": true,
           "pass": false,
           "source": "synthetic-workflow",
-          "timestamp": "+13s"
+          "timestamp": "+13s",
+          "profileVersion": "profile-synthetic-1"
         }
       },
       {
@@ -468,7 +469,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "69dc236e077b504b5cee3e26c9a357a6130a79fe518191de0fd28358275979dd",
+  "sourceHash": "1256cebb85a8e2efc36daac708d6bfa0c559921e520bf99c58c2426f6c0be1ad",
   "vendorCodes": [
     "107"
   ]

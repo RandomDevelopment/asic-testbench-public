@@ -1270,6 +1270,37 @@ def validate_vendor_fault_raw_evidence(
             errors.append(
                 f"{rel_path}: terminal raw hardware fault must produce FAIL"
             )
+        fault_event_name = {
+            "fan": "vendor-message",
+            "board": "missing-board-identified",
+            "chain": "chain-failure-detected",
+        }[mode]
+        fault_refs = (events.get(fault_event_name) or {}).get(
+            "rawObservationRefs"
+        )
+        report = events.get("report-evidence") or {}
+        report_refs = report.get("rawEvidenceRefs")
+        report_raw = (
+            raw_by_ref.get(report_refs[0])
+            if isinstance(report_refs, list) and len(report_refs) == 1
+            else None
+        )
+        report_diagnostics_match = (
+            mode != "board"
+            or report.get("namedMissingBoard") == missing_index
+        )
+        if (
+            report.get("reportSaved") is not True
+            or report.get("rawMessagePreserved") is not True
+            or report_refs != fault_refs
+            or report_raw != raw
+            or not report_diagnostics_match
+            or normalized.get("reportSaved") is not True
+        ):
+            errors.append(
+                f"{rel_path}: startup {mode} report evidence must preserve "
+                "the raw fault artifact and saved-report state"
+            )
     return errors
 
 
@@ -2772,6 +2803,38 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: dead-chip threshold does not support "
                 "the normalized result"
             )
+        terminal_name = (
+            "tolerance-accepted" if passed else "immediate-report"
+        )
+        opposite_name = (
+            "immediate-report" if passed else "tolerance-accepted"
+        )
+        terminal = events.get(terminal_name) or {}
+        terminal_valid = terminal.get("pass") is passed
+        if passed:
+            terminal_valid = (
+                terminal_valid
+                and terminal.get("profileVersion") == profile_version
+                and isinstance(terminal.get("policyOutcome"), str)
+                and terminal.get("policyOutcome") == threshold.get(
+                    "policyOutcome"
+                )
+                and terminal.get("policyOutcome").startswith(expected_result)
+            )
+        else:
+            terminal_valid = (
+                terminal_valid
+                and terminal.get("immediateReportIssued") is True
+                and terminal.get("profileVersion") == profile_version
+                and isinstance(terminal.get("failureReason"), str)
+                and terminal.get("failureReason")
+                == threshold.get("failureReason")
+            )
+        if opposite_name in events or not terminal_valid:
+            errors.append(
+                f"{rel_path}: dead-chip {terminal_name} contradicts "
+                "the raw/profile-derived terminal outcome"
+            )
     return errors
 
 
@@ -3382,7 +3445,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             or confirmation.get("manualConfirmation") is not True
             or confirmation.get("manualPrintAttributed") is not True
             or not isinstance(confirmation.get("attributedTo"), str)
-            or not confirmation.get("attributedTo")
+            or not confirmation.get("attributedTo").strip()
         ):
             errors.append(
                 f"{rel_path}: MANUALLY_PRINTED requires an attributed "

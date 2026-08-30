@@ -436,7 +436,7 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "69dc236e077b504b5cee3e26c9a357a6130a79fe518191de0fd28358275979dd",
+      "sourceHash": "1256cebb85a8e2efc36daac708d6bfa0c559921e520bf99c58c2426f6c0be1ad",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -472,7 +472,7 @@
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "0bd54306121ec785f6efe030b3e7ead3fcb860038a2f69b2e76e96d977f2fb37",
+      "sourceHash": "42e74c5e80f5b59ac38804f65df2bb4682685ee2351498276fba236bc8693d70",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -539,7 +539,7 @@
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "f611bc67d682e504f709af82d9662ca216b46c54a4ebdf9ed86a61cc87674988",
+      "sourceHash": "f3c68e797d94b0a42222ece405b8d81d1131aa1a9c30e8b109b743c9cec97b1b",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -572,7 +572,7 @@
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "721bd030cf700beb2d212b6d2e9c76c7cd9467b011dc5d31afa705acee5b585f",
+      "sourceHash": "8ccca7e52b4ca02ab3a1d7fa80f78d5b48789aad205a0a1acb7baefc0959c86b",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",

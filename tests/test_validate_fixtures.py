@@ -6166,6 +6166,112 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_requires_startup_reports_to_preserve_raw_faults(self):
+        cases = (
+            ("dead-fan-startup.json", None),
+            ("dead-hashboard-startup.json", 7),
+            ("failed-asic-chain.json", None),
+        )
+        for filename, wrong_board in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    events = {
+                        event["event"]: event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                    }
+                    report = events["report-evidence"]
+                    report["reportSaved"] = False
+                    report["rawMessagePreserved"] = False
+                    report["rawEvidenceRefs"] = ["raw-final-stopped-state-001"]
+                    if wrong_board is not None:
+                        report["namedMissingBoard"] = wrong_board
+                    fixture["normalizedResults"]["reportSaved"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "report evidence must preserve" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_cross_checks_selected_dead_chip_terminal_event(self):
+        cases = (
+            (
+                "dead-chip.json",
+                "immediate-report",
+                {
+                    "pass": True,
+                    "immediateReportIssued": False,
+                    "failureReason": "unrelated failure",
+                },
+            ),
+            (
+                "dead-chip-tolerated.json",
+                "tolerance-accepted",
+                {
+                    "pass": False,
+                    "profileVersion": "unrelated-profile",
+                    "policyOutcome": "FAIL under unrelated policy",
+                },
+            ),
+        )
+        for filename, terminal_name, mutations in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    terminal = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == terminal_name
+                    )
+                    terminal.update(mutations)
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            f"dead-chip {terminal_name} contradicts" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_rejects_whitespace_only_manual_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "manual-after-failure.json"
+            fixture = json.loads(victim.read_text())
+            confirmation = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "manual-confirmation-attributed"
+            )
+            confirmation["attributedTo"] = "   \t"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "MANUALLY_PRINTED requires an attributed "
+                    "manual confirmation" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

@@ -55,7 +55,9 @@
     "leaseState": "string",
     "minerLeaseExpiresAt": "string",
     "recoveryPolicy": "string",
-    "slotLeaseExpiresAt": "string"
+    "slotLeaseExpiresAt": "string",
+    "rawEvidenceRefs": "array",
+    "rawMessagePreserved": "boolean"
   },
   "eventOrder": [
     "discovery",
@@ -84,7 +86,8 @@
     "pass": false,
     "reportedBoardCount": 2,
     "result": "FAIL",
-    "safetyAttentionRequired": false
+    "safetyAttentionRequired": false,
+    "reportSaved": true
   },
   "provenance": {
     "captureHash": "",
@@ -207,7 +210,12 @@
           "namedMissingBoard": 1,
           "reportSaved": true,
           "source": "synthetic-evidence",
-          "timestamp": "+10s"
+          "timestamp": "+10s",
+          "rawEvidenceRefs": [
+            "raw-s21-hashboard-status-001"
+          ],
+          "rawMessagePreserved": true,
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -441,7 +449,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "f611bc67d682e504f709af82d9662ca216b46c54a4ebdf9ed86a61cc87674988",
+  "sourceHash": "f3c68e797d94b0a42222ece405b8d81d1131aa1a9c30e8b109b743c9cec97b1b",
   "vendorCodes": [
     "BOARD_MISSING"
   ]

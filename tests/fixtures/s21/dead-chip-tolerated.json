@@ -235,7 +235,7 @@
         "event": "tolerance-accepted",
         "payload": {
           "pass": true,
-          "policyOutcome": "PASS: one missing chip is within profile tolerance",
+          "policyOutcome": "PASS under tolerant profile (data-driven)",
           "profileVersion": "profile-synthetic-tolerates-one-missing-chip",
           "source": "synthetic-workflow",
           "timestamp": "+13s"
@@ -466,7 +466,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "0bd54306121ec785f6efe030b3e7ead3fcb860038a2f69b2e76e96d977f2fb37",
+  "sourceHash": "42e74c5e80f5b59ac38804f65df2bb4682685ee2351498276fba236bc8693d70",
   "vendorCodes": [
     "107"
   ]
