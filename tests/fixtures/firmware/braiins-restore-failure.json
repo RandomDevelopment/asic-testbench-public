@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "firmware/braiins-restore-failure",
-  "sourceHash": "88baae67a4c8a41db1b567433d2bc5c154e73330921ce556a3cd55c82cdf6962",
+  "sourceHash": "65d87e3a222c949bc1ac1de03a9cbb48a885c939c8e6725ae6345129a15ee7c0",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -239,7 +239,10 @@
           "failureReason": "unsupported firmware version (synthetic)",
           "source": "synthetic-tool-output",
           "timestamp": "+6s",
-          "unsupportedVersion": true
+          "unsupportedVersion": true,
+          "rawObservationRefs": [
+            "raw-braiins-restore-failure-001"
+          ]
         }
       },
       {
@@ -260,7 +263,7 @@
           "source": "synthetic-readback",
           "timestamp": "+600s",
           "rawObservationRefs": [
-            "raw-braiins-restore-failure-001"
+            "raw-braiins-post-reboot-readback-001"
           ]
         }
       },
@@ -386,6 +389,20 @@
             "exitCode": 3,
             "status": "unsupported-version",
             "reportedVersion": "braiins-synthetic-unknown"
+          }
+        }
+      },
+      {
+        "ref": "raw-braiins-post-reboot-readback-001",
+        "sha256": "f1c31088e7cf26f7fe1dae8cb3bc7b1563b5fbf497f5788f8318011c7fdf2754",
+        "payload": {
+          "apiVersion": "synthetic-braiins-firmware-readback-v1",
+          "minerStatus": {
+            "firmware": {
+              "family": "Braiins",
+              "build": "braiins-synthetic-unknown",
+              "version": "braiins-synthetic-unknown"
+            }
           }
         }
       }

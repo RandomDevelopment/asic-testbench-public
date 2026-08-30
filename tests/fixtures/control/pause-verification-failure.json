@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/pause-verification-failure",
-  "sourceHash": "753261cbd407cf0375c7f73ae7537e24a62dfacb37cd08a491b29ce496906ea4",
+  "sourceHash": "4d4f4815e0b1a1d43bb918ac4bd299dff9df8487de05b6c8ca2d640d3c3981ef",
   "redacted": false,
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "eventOrder": [
@@ -192,7 +192,21 @@
             "serialNumber": "synthetic-serial-002"
           },
           "minerLeaseId": "synthetic-miner-lease-002",
-          "slotLeaseId": "synthetic-slot-lease-002"
+          "slotLeaseId": "synthetic-slot-lease-002",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-002",
+            "macAddress": "synthetic-mac-002",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-002"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1
         }
       },
       {

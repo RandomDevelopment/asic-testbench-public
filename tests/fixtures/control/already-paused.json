@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/already-paused",
-  "sourceHash": "43a40edac25d401659d36d20ef4cce3ae360e3a14b5807d85bb76d4227ceed32",
+  "sourceHash": "3ee574283b5480848b77687a5b37b6efa5ac3c33e0859b186b0d3b52c89b277f",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -195,7 +195,21 @@
             "serialNumber": "synthetic-serial-001"
           },
           "minerLeaseId": "synthetic-miner-lease-001",
-          "slotLeaseId": "synthetic-slot-lease-001"
+          "slotLeaseId": "synthetic-slot-lease-001",
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-001",
+            "macAddress": "synthetic-mac-001",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-001"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "passed": true,
+          "targetCount": 1
         }
       },
       {
