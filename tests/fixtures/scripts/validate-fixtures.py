@@ -290,9 +290,13 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         ):
             report(value_path, "pool worker or username")
         if (
-            any(
-                token in normalized_field
-                for token in ("serialnumber", "macaddress")
+            (
+                normalized_field
+                in {"serial", "serialno", "serialnum", "mac", "macaddr"}
+                or any(
+                    token in normalized_field
+                    for token in ("serialnumber", "macaddress")
+                )
             )
             and value
             and not placeholder
@@ -2906,6 +2910,17 @@ def validate_report_source_raw_evidence(
         errors.append(
             f"{rel_path}: PASS and FAIL reports must preserve frozen "
             "deterministic inputs through rendering"
+        )
+    report_stage_results_valid = (
+        frozen.get("result") == "PASS"
+        and pass_report.get("result") == "PASS"
+        and fail_frozen.get("result") == "FAIL"
+        and fail_report.get("result") == "FAIL"
+    )
+    if not report_stage_results_valid:
+        errors.append(
+            f"{rel_path}: report stage results must preserve their "
+            "raw-derived PASS and FAIL verdicts"
         )
     report_evidence_valid = not errors
     normalized = fixture.get("normalizedResults") or {}

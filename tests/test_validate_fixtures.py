@@ -7092,6 +7092,71 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_binds_report_stage_results_to_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            events["samples-collected"]["result"] = "FAIL"
+            events["pass-report-rendered"]["result"] = "FAIL"
+            events["fail-run-frozen"]["result"] = "PASS"
+            events["fail-report-rendered"]["result"] = "PASS"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "report stage results must preserve" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_short_device_identifier_aliases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["sourceClass"] = "sanitized-capture"
+            fixture["provenance"]["origin"] = "sanitized-capture"
+            fixture["provenance"]["captureHash"] = "a" * 64
+            fixture["redacted"] = True
+            raw_artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            raw_artifact["payload"]["serial"] = "SN-REAL-ABC123"
+            raw_artifact["payload"]["mac"] = "MAC-REAL-ABC123"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            identifier_errors = [
+                error for error in errors
+                if "device identifier" in error
+            ]
+            self.assertGreaterEqual(len(identifier_errors), 2, errors)
+            self.assertTrue(
+                any(
+                    ".serial contains prohibited" in error
+                    for error in identifier_errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    ".mac contains prohibited" in error
+                    for error in identifier_errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
