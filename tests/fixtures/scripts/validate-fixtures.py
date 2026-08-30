@@ -373,7 +373,10 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     "sourceHash",
                 }:
                     continue
-                if key == "captureHash":
+                if (
+                    key == "captureHash"
+                    and value_path == "$.provenance"
+                ):
                     continue
                 walk(child, f"{value_path}.{key}", key)
         elif isinstance(value, list):

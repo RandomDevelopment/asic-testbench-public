@@ -45,9 +45,12 @@ Dockerfile = (ROOT / "Dockerfile.ci").read_text()
 assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
 assert "COPY scripts/ci/test-contract.py" in Dockerfile
+assert "COPY tests /workspace/tests" in Dockerfile
 
 validator = (ROOT / "scripts/ci/check-repository.py").read_text()
 assert "scripts/ci/test-contract.py" in validator
+assert "tests/scripts/validate-fixtures.py" in validator
+assert '"unittest"' in validator and '"discover"' in validator
 assert "subprocess.run" in validator
 for unsafe in [
     "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
@@ -60,6 +63,7 @@ dockerignore = (ROOT / ".dockerignore").read_text()
 assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by default"
 assert "previous-work" not in dockerignore, "Archived content must remain denied by the default rule"
 assert "!scripts/ci/**" in dockerignore
+assert "!tests/**" in dockerignore
 assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
 assert "!FEATURES.md" in dockerignore
 

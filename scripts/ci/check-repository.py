@@ -18,6 +18,11 @@ REQUIRED = [
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
     "scripts/ci/test-contract.py",
+    "tests/scripts/validate-fixtures.py",
+    "tests/fixtures/scripts/validate-fixtures.py",
+    "tests/fixtures/schema.json",
+    "tests/fixtures/manifest.json",
+    "tests/test_validate_fixtures.py",
     "compose.ci.yaml", ".dockerignore",
     "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]
@@ -66,7 +71,13 @@ except (OSError, json.JSONDecodeError) as exc:
 dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
 if not dockerignore or dockerignore[0].strip() != "*":
     errors.append(".dockerignore must deny the build context by default")
-for required in ["!scripts/ci/**", "!docs/**", "!FEATURES.md", "!.github/workflows/ci-fleet-experimental.yml"]:
+for required in [
+    "!scripts/ci/**",
+    "!tests/**",
+    "!docs/**",
+    "!FEATURES.md",
+    "!.github/workflows/ci-fleet-experimental.yml",
+]:
     if required not in dockerignore:
         errors.append(f".dockerignore missing: {required}")
 
@@ -99,7 +110,15 @@ for forbidden in [
         errors.append(f"compose contains forbidden text: {forbidden}")
 
 Dockerfile = (ROOT / "Dockerfile.ci").read_text()
-for required in ["@sha256:", "COPY .dockerignore /workspace/.dockerignore", "COPY docs /workspace/docs", "COPY .github/workflows/ci-fleet-experimental.yml", "COPY scripts/ci/test-contract.py", "USER 65534:65534"]:
+for required in [
+    "@sha256:",
+    "COPY .dockerignore /workspace/.dockerignore",
+    "COPY docs /workspace/docs",
+    "COPY tests /workspace/tests",
+    "COPY .github/workflows/ci-fleet-experimental.yml",
+    "COPY scripts/ci/test-contract.py",
+    "USER 65534:65534",
+]:
     if required not in Dockerfile:
         errors.append(f"Dockerfile missing: {required}")
 
@@ -129,4 +148,38 @@ if regression.returncode != 0:
     sys.stderr.write(regression.stderr)
     raise SystemExit(regression.returncode)
 sys.stdout.write(regression.stdout)
+
+fixture_commands = (
+    (
+        [sys.executable, str(ROOT / "tests/scripts/validate-fixtures.py")],
+        "fixture-validator",
+    ),
+    (
+        [
+            sys.executable,
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            str(ROOT / "tests"),
+            "-v",
+        ],
+        "fixture-regression-suite",
+    ),
+)
+for command, label in fixture_commands:
+    completed = subprocess.run(
+        command,
+        cwd=ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    sys.stdout.write(completed.stdout)
+    sys.stderr.write(completed.stderr)
+    if completed.returncode != 0:
+        print(f"{label}: failed", file=sys.stderr)
+        raise SystemExit(completed.returncode)
+    print(f"{label}: passed")
+
 print("repository-contract: all validations passed")

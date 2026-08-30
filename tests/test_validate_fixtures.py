@@ -8147,6 +8147,28 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+
+    def test_validator_scans_nested_capture_hash_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            raw = fixture["replayInputs"]["rawArtifacts"][0]
+            raw["payload"]["captureHash"] = (
+                "https://admin:secret@production.poolcompany.com/private"
+            )
+            raw["sha256"] = module.canonical_json_hash(raw["payload"])
+            fixture["dataTypes"]["captureHash"] = "string"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any("URL credentials" in error for error in errors),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
