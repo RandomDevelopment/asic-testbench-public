@@ -2004,6 +2004,163 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_cross_checks_vendor_fault_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-fan-startup.json"
+            fixture = json.loads(victim.read_text())
+            vendor_event = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "vendor-message"
+            )
+            raw_ref = vendor_event["payload"]["rawObservationRefs"][0]
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == raw_ref
+            )
+            status = raw_artifact["payload"]["minerStatus"]
+            status["messages"][0]["code"] = "9999"
+            status["fans"][0]["rpm"] = 5000
+            status["fans"][0]["status"] = "healthy"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_vendor_fault_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "does not reproduce the normalized missing-fan vendor fault"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_successful_firmware_raw_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "stock-to-vnish-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            execution = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "command-plan-executed"
+            )
+            raw_ref = execution["payload"]["rawCommandRefs"][0]
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == raw_ref
+            )
+            result = raw_artifact["payload"]["commandResult"]
+            result["exitCode"] = 1
+            result["state"] = "failed (synthetic)"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_firmware_output_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "hashcore raw commandResult.exitCode does not match"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_cross_checks_identity_readback_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "stock-to-vnish-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            identity_event = next(
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] == "post-identity-evidence"
+            )
+            raw_ref = identity_event["payload"]["rawObservationRefs"][0]
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == raw_ref
+            )
+            raw_artifact["payload"]["identity"][
+                "controllerId"
+            ] = "synthetic-controller-999"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_wrong_identity_readback_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "raw identity does not match normalized observedIdentity"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

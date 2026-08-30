@@ -162,7 +162,7 @@
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "365586e132c7253961358815ff97db596fce5294fa21f69b88a881d4940b38d8",
+      "sourceHash": "6f41a9c167521fd5922adfd6ee9eada4fa9603ef8cd96c77226c3ee372ea29de",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED",
       "firmwareFamily": "UNKNOWN",
@@ -605,7 +605,7 @@
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "eb5d57664af987e6bc700cce36a1e3934c548753a0867faaadbc7415b36f1963",
+      "sourceHash": "97eccde7d6010f2b362df7993ac73090934b729fd9a4d7cf35bdf40376ade150",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",

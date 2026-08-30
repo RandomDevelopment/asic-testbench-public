@@ -538,6 +538,140 @@ def validate_stopped_state_raw_evidence(
     return errors
 
 
+def validate_vendor_fault_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Known vendor fault artifacts must reproduce normalized parser events."""
+    errors = []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+
+    def raw_for(event_name):
+        payload = events.get(event_name) or {}
+        refs = payload.get("rawObservationRefs")
+        if not isinstance(refs, list) or len(refs) != 1:
+            return payload, None
+        return payload, raw_by_ref.get(refs[0])
+
+    name = fixture.get("name")
+    if name == "s21/dead-fan-startup":
+        payload, raw = raw_for("vendor-message")
+        status = raw.get("minerStatus") if isinstance(raw, dict) else None
+        fans = status.get("fans") if isinstance(status, dict) else None
+        messages = status.get("messages") if isinstance(status, dict) else None
+        code_present = (
+            isinstance(messages, list)
+            and any(
+                isinstance(message, dict)
+                and message.get("code") == payload.get("fanCode")
+                for message in messages
+            )
+        )
+        missing_required_fan = (
+            isinstance(fans, list)
+            and any(
+                isinstance(fan, dict)
+                and fan.get("required") is True
+                and fan.get("rpm") == 0
+                and fan.get("status") == "missing"
+                for fan in fans
+            )
+        )
+        if not code_present or not missing_required_fan:
+            errors.append(
+                f"{rel_path}: dead-fan raw artifact does not reproduce the "
+                "normalized missing-fan vendor fault"
+            )
+        if isinstance(raw, dict) and raw.get("observedAt") != payload.get("timestamp"):
+            errors.append(
+                f"{rel_path}: dead-fan raw observedAt does not match vendor-message"
+            )
+    elif name == "s21/dead-hashboard-startup":
+        payload, raw = raw_for("missing-board-identified")
+        status = raw.get("minerStatus") if isinstance(raw, dict) else None
+        boards = status.get("boards") if isinstance(status, dict) else None
+        missing_index = payload.get("missingBoardIndex")
+        missing_board = (
+            isinstance(boards, list)
+            and any(
+                isinstance(board, dict)
+                and board.get("boardId") == missing_index
+                and board.get("active") is False
+                for board in boards
+            )
+        )
+        active_count = (
+            sum(
+                1 for board in boards
+                if isinstance(board, dict) and board.get("active") is True
+            )
+            if isinstance(boards, list)
+            else None
+        )
+        if (
+            payload.get("missingBoard") is not True
+            or not missing_board
+            or active_count != payload.get("reportedBoardCount")
+        ):
+            errors.append(
+                f"{rel_path}: dead-hashboard raw artifact does not reproduce "
+                "the normalized missing-board fault"
+            )
+    elif name == "s21/failed-asic-chain":
+        detected, raw = raw_for("chain-failure-detected")
+        coded, _ = raw_for("vendor-code-1005")
+        status = raw.get("minerStatus") if isinstance(raw, dict) else None
+        chains = status.get("chains") if isinstance(status, dict) else None
+        messages = status.get("messages") if isinstance(status, dict) else None
+        failed_chain = detected.get("failedChain")
+        failed = (
+            isinstance(chains, list)
+            and any(
+                isinstance(chain, dict)
+                and chain.get("chain") == failed_chain
+                and chain.get("status") == "failed"
+                and chain.get("asicCount") == 0
+                for chain in chains
+            )
+        )
+        healthy_count = (
+            sum(
+                1 for chain in chains
+                if isinstance(chain, dict) and chain.get("status") == "healthy"
+            )
+            if isinstance(chains, list)
+            else None
+        )
+        code_present = (
+            isinstance(messages, list)
+            and any(
+                isinstance(message, dict)
+                and message.get("code") == coded.get("chainCode")
+                and message.get("chain") == failed_chain
+                for message in messages
+            )
+        )
+        if (
+            not failed
+            or healthy_count != detected.get("reportedChainCount")
+            or coded.get("codePresent") is not True
+            or not code_present
+        ):
+            errors.append(
+                f"{rel_path}: failed-chain raw artifact does not reproduce "
+                "the normalized chain fault"
+            )
+    return errors
+
+
 def validate_successful_firmware_tool_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -553,9 +687,15 @@ def validate_successful_firmware_tool_evidence(
     contract = contracts.get(fixture.get("name"))
     if not contract:
         return []
+    inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
-        for event in fixture.get("replayInputs", {}).get("events") or []
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
     execution_name, result_name = contract
     execution = events.get(execution_name) or {}
@@ -572,19 +712,77 @@ def validate_successful_firmware_tool_evidence(
             f"{rel_path}: successful firmware tool execution/result must "
             "share exactly one raw output artifact"
         )
+        raw = None
+    else:
+        raw = raw_by_ref.get(command_refs[0])
     for name, payload in ((execution_name, execution), (result_name, result)):
         if payload.get("parserVersion") != PINNED_PARSER_VERSION:
             errors.append(
                 f"{rel_path}: firmware tool event '{name}' must pin "
                 f"{PINNED_PARSER_VERSION!r}"
             )
+    if not isinstance(raw, dict):
+        errors.append(
+            f"{rel_path}: successful firmware tool output must resolve to an object"
+        )
+        return errors
+
+    if fixture.get("name") == "firmware/stock-to-vnish-success":
+        command_result = raw.get("commandResult")
+        if not isinstance(command_result, dict):
+            errors.append(f"{rel_path}: hashcore raw commandResult is required")
+        else:
+            comparisons = (
+                ("exitCode", execution.get("commandExitCode")),
+                ("allStepsRecorded", execution.get("allStepsRecorded")),
+                ("planSteps", execution.get("planSteps")),
+                ("exitCode", result.get("commandExitCode")),
+                ("state", result.get("state")),
+            )
+            for raw_field, expected in comparisons:
+                if command_result.get(raw_field) != expected:
+                    errors.append(
+                        f"{rel_path}: hashcore raw commandResult.{raw_field} "
+                        "does not match normalized firmware output"
+                    )
+            if raw.get("observedAt") != result.get("timestamp"):
+                errors.append(
+                    f"{rel_path}: hashcore raw observedAt does not match "
+                    "the recorded result timestamp"
+                )
+    else:
+        tool_result = raw.get("toolResult")
+        if not isinstance(tool_result, dict):
+            errors.append(f"{rel_path}: Braiins raw toolResult is required")
+        else:
+            if tool_result.get("exitCode") != execution.get("exitCode"):
+                errors.append(
+                    f"{rel_path}: Braiins raw toolResult.exitCode does not "
+                    "match normalized firmware output"
+                )
+            if tool_result.get("outputRecord") != result.get("outputRecord"):
+                errors.append(
+                    f"{rel_path}: Braiins raw toolResult.outputRecord does not "
+                    "match normalized firmware output"
+                )
+            if raw.get("observedAt") != result.get("timestamp"):
+                errors.append(
+                    f"{rel_path}: Braiins raw observedAt does not match "
+                    "the recorded result timestamp"
+                )
     return errors
 
 
 def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
     """Identity decisions and rediscovery comparisons must replay raw reads."""
     errors = []
-    events = fixture.get("replayInputs", {}).get("events") or []
+    inputs = fixture.get("replayInputs", {})
+    events = inputs.get("events") or []
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
     for event in events:
         name = event.get("event") or ""
         payload = event.get("payload") or {}
@@ -599,10 +797,55 @@ def validate_identity_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: identity event '{name}' must reference exactly "
                 "one raw identity observation"
             )
+            raw = None
+        else:
+            raw = raw_by_ref.get(refs[0])
         if payload.get("parserVersion") != PINNED_PARSER_VERSION:
             errors.append(
                 f"{rel_path}: identity event '{name}' must pin "
                 f"{PINNED_PARSER_VERSION!r}"
+            )
+        if not isinstance(raw, dict):
+            errors.append(
+                f"{rel_path}: identity event '{name}' raw artifact must resolve "
+                "to an object"
+            )
+            continue
+        if isinstance(raw.get("discovery"), dict):
+            raw_record = raw["discovery"]
+            raw_identity = raw_record.get("identity")
+            observed_at = raw.get("observedAt", raw_record.get("observedAt"))
+            raw_expected = raw.get(
+                "expectedIdentityManifest",
+                raw_record.get("expectedIdentityManifest"),
+            )
+            raw_matching = raw.get(
+                "matchingFields", raw_record.get("matchingFields")
+            )
+        else:
+            raw_identity = raw.get("identity")
+            observed_at = raw.get("observedAt")
+            raw_expected = raw.get("expectedIdentityManifest")
+            raw_matching = raw.get("matchingFields")
+        if raw_identity != payload.get("observedIdentity"):
+            errors.append(
+                f"{rel_path}: identity event '{name}' raw identity does not "
+                "match normalized observedIdentity"
+            )
+        if observed_at != payload.get("timestamp"):
+            errors.append(
+                f"{rel_path}: identity event '{name}' raw observation time "
+                "does not match normalized timestamp"
+            )
+        if raw_expected != payload.get("expectedIdentityManifest"):
+            errors.append(
+                f"{rel_path}: identity event '{name}' raw expected manifest "
+                "does not match normalized expectedIdentityManifest"
+            )
+        if raw_matching != payload.get("matchingFields"):
+            errors.append(
+                f"{rel_path}: identity event '{name}' raw matchingFields "
+                "does not match normalized matchingFields"
             )
     return errors
 
@@ -1269,6 +1512,7 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_replay_inputs(fixture, rel_path))
     errors.extend(validate_preflight_raw_evidence(fixture, rel_path))
     errors.extend(validate_stopped_state_raw_evidence(fixture, rel_path))
+    errors.extend(validate_vendor_fault_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))

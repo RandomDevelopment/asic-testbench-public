@@ -466,10 +466,11 @@
               "serialNumber": "synthetic-serial-099"
             },
             "reachable": true
-          }
+          },
+          "observedAt": "+305s"
         },
         "ref": "raw-post-reboot-discovery-001",
-        "sha256": "ce6a9cb2b63a2db8d266c8f53b4fc5621fe635cec3ee6d616b46396192675c53"
+        "sha256": "d5817f646c8c7fc5d0e07534c5e3df4103e9fa1f6a8439a99795bc54743c62f4"
       },
       {
         "payload": {
@@ -580,6 +581,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "365586e132c7253961358815ff97db596fce5294fa21f69b88a881d4940b38d8",
+  "sourceHash": "6f41a9c167521fd5922adfd6ee9eada4fa9603ef8cd96c77226c3ee372ea29de",
   "vendorCodes": []
 }
