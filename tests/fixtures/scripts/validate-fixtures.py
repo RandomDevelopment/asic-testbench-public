@@ -3911,6 +3911,7 @@ def validate_successful_firmware_tool_evidence(
         "pinned-tool-metadata",
         "tool-executed",
         "output-recorded",
+        "reboot-observed",
     }
     tool_execution = events.get("tool-executed") or {}
     successful_braiins_marker = (
@@ -3988,6 +3989,24 @@ def validate_successful_firmware_tool_evidence(
             errors.append(
                 f"{rel_path}: successful Braiins workflow requires pinned "
                 "tool metadata"
+            )
+        reboot = events.get("reboot-observed") or {}
+        downtime_seconds = reboot.get("downtimeSeconds")
+        reboot_observed = (
+            reboot.get("rebootObserved") is True
+            and isinstance(downtime_seconds, int)
+            and not isinstance(downtime_seconds, bool)
+            and downtime_seconds > 0
+        )
+        if (
+            not reboot_observed
+            or (fixture.get("normalizedResults") or {}).get(
+                "rebootObserved"
+            ) is not reboot_observed
+        ):
+            errors.append(
+                f"{rel_path}: successful Braiins workflow requires an "
+                "observed positive-duration reboot transition"
             )
     if (
         not isinstance(command_refs, list)
@@ -4246,6 +4265,11 @@ def validate_versioned_correction_evidence(
             if (
                 event.get("deterministic") is not True
                 or event.get("result") != snapshot.get("result")
+                or (
+                    label == "corrected"
+                    and event.get("immutable")
+                    != snapshot.get("immutable")
+                )
             ):
                 errors.append(
                     f"{rel_path}: {label} report generation metadata must "
@@ -4330,6 +4354,7 @@ def validate_versioned_correction_evidence(
     )
     new_immutable = (
         corrected.get("immutable") is True
+        and corrected_event.get("immutable") is True
         and snapshot_changed
     )
     original_linked = (

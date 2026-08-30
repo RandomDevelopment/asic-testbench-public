@@ -7016,6 +7016,82 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_requires_successful_braiins_reboot_observation(self):
+        cases = ("missing-event", "contradictory-flags")
+        for case in cases:
+            with self.subTest(case=case):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures
+                        / "firmware"
+                        / "braiins-to-stock-success.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    if case == "missing-event":
+                        fixture["replayInputs"]["events"] = [
+                            event
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] != "reboot-observed"
+                        ]
+                        fixture["eventOrder"].remove("reboot-observed")
+                        diagnostic = (
+                            "incomplete successful Braiins tool contract; "
+                            "missing events: reboot-observed"
+                        )
+                    else:
+                        reboot = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "reboot-observed"
+                        )
+                        reboot["rebootObserved"] = False
+                        fixture["normalizedResults"][
+                            "rebootObserved"
+                        ] = False
+                        diagnostic = (
+                            "requires an observed positive-duration reboot "
+                            "transition"
+                        )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(diagnostic in error for error in errors),
+                        errors,
+                    )
+
+    def test_validator_derives_corrected_report_event_immutability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "reporting"
+                / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            corrected = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "new-immutable-report-generated"
+            )
+            corrected["immutable"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "correction event flag newImmutable contradicts" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

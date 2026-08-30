@@ -128,7 +128,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "c9b8e8abba12c3515e20b5f84b07339782c74f168a2ec9e72da91a4dcd8938a9",
+      "sourceHash": "e042fd45176139bc5346023cbf3dffc72a79254459b322dc7a79f7c00600136e",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "stock",
@@ -142,7 +142,8 @@
         "restorationSuccessful": true,
         "toolUsed": "Braiins Toolbox",
         "versionVerified": true,
-        "result": "PASS"
+        "result": "PASS",
+        "rebootObserved": true
       },
       "redactionChecklist": [
         "credentials",
