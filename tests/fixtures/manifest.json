@@ -1,21 +1,22 @@
 {
   "$schema": "schema.json",
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
   "fixtureInventory": [
     {
-      "name": "control/already-paused",
-      "sourceHash": "82779003ce8e73cae799416d6ea4133a13fd114b579b403732c985c0da38c16f",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "minerSubsequentlyMined": true,
         "pass": true,
         "result": "PASS",
         "resumeSuccessful": true
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "control/already-paused",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -26,19 +27,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "82779003ce8e73cae799416d6ea4133a13fd114b579b403732c985c0da38c16f",
       "sourceHashReferences": []
     },
     {
-      "name": "control/pause-verification-failure",
-      "sourceHash": "6a2851b6273d43c8d753f9b1af5aa44859024ff098c14df89384be22a2f00446",
-      "redacted": false,
-      "expectedResult": "SAFETY_ATTENTION_REQUIRED",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "hashrateNonZero": true,
         "pass": false,
@@ -47,6 +39,15 @@
         "result": "SAFETY_ATTENTION_REQUIRED",
         "safetyAttentionRequired": true
       },
+      "expectedResult": "SAFETY_ATTENTION_REQUIRED",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "control/pause-verification-failure",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -57,19 +58,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "6a2851b6273d43c8d753f9b1af5aa44859024ff098c14df89384be22a2f00446",
       "sourceHashReferences": []
     },
     {
-      "name": "control/resume-remains-paused",
-      "sourceHash": "ae7b25eb4abc7e7bff23c843e286f564d72042409d88ac7fcbfff903c9d40d61",
-      "redacted": false,
-      "expectedResult": "BLOCKED",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "finalPauseVerified": true,
         "hashrateDidNotIncrease": true,
@@ -78,6 +70,15 @@
         "resumeAcknowledged": true,
         "safetyAttentionRequired": false
       },
+      "expectedResult": "BLOCKED",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "control/resume-remains-paused",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -88,28 +89,28 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "ae7b25eb4abc7e7bff23c843e286f564d72042409d88ac7fcbfff903c9d40d61",
       "sourceHashReferences": []
     },
     {
-      "name": "firmware/braiins-restore-failure",
-      "sourceHash": "8265f8380617c44371b927063f7d1edf2cbb141d7aa9ec217b20f7b8235f413a",
-      "redacted": false,
-      "expectedResult": "BLOCKED",
-      "firmwareFamily": "Braiins",
-      "firmwareVersion": "braiins-synthetic-unknown",
       "expectedParserOutput": {
         "failureReason": "unsupported version or tool failure",
         "finalPauseVerified": true,
         "pass": false,
+        "postOperationFirmwareMismatch": true,
         "recoveryEvidenceSaved": true,
         "result": "BLOCKED",
-        "safetyAttentionRequired": false,
-        "postOperationFirmwareMismatch": true
+        "safetyAttentionRequired": false
       },
+      "expectedResult": "BLOCKED",
+      "firmwareFamily": "Braiins",
+      "firmwareVersion": "braiins-synthetic-unknown",
+      "name": "firmware/braiins-restore-failure",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -120,31 +121,31 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "8265f8380617c44371b927063f7d1edf2cbb141d7aa9ec217b20f7b8235f413a",
       "sourceHashReferences": []
     },
     {
-      "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "a8f8969c68ea29ec8f406e1dca5ea96cd3f7db9403de686591ac17798102dcaf",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "stock",
-      "firmwareVersion": "stock-synthetic-2026.01",
       "expectedParserOutput": {
         "buildVerified": true,
         "firmwareFamilyVerified": true,
         "firmwareVerified": true,
         "identityConfirmed": true,
         "pass": true,
+        "rebootObserved": true,
         "restorationSuccessful": true,
-        "toolUsed": "Braiins Toolbox",
-        "versionVerified": true,
         "result": "PASS",
-        "rebootObserved": true
+        "toolUsed": "Braiins Toolbox",
+        "versionVerified": true
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "stock",
+      "firmwareVersion": "stock-synthetic-2026.01",
+      "name": "firmware/braiins-to-stock-success",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -155,19 +156,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "a8f8969c68ea29ec8f406e1dca5ea96cd3f7db9403de686591ac17798102dcaf",
       "sourceHashReferences": []
     },
     {
-      "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "6a63de4e08208c3bcdca8708fd11ebf1ea35e4a71f1bf70e626ada7d7ded0644",
-      "redacted": false,
-      "expectedResult": "SAFETY_ATTENTION_REQUIRED",
-      "firmwareFamily": "UNKNOWN",
-      "firmwareVersion": "synthetic-post-reboot-unknown",
       "expectedParserOutput": {
         "blockedBeforeMutation": true,
         "finalPauseVerified": false,
@@ -177,6 +169,15 @@
         "safetyAttentionRequired": true,
         "syntheticFixtureNeeded": true
       },
+      "expectedResult": "SAFETY_ATTENTION_REQUIRED",
+      "firmwareFamily": "UNKNOWN",
+      "firmwareVersion": "synthetic-post-reboot-unknown",
+      "name": "firmware/post-reboot-identity-mismatch",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -187,19 +188,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "6a63de4e08208c3bcdca8708fd11ebf1ea35e4a71f1bf70e626ada7d7ded0644",
       "sourceHashReferences": []
     },
     {
-      "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "c48b7f4dfd38f74f8b83e325bfa91b06bb6ebd6f6ac1f1f1426bbc344a8e3d6a",
-      "redacted": false,
-      "expectedResult": "BLOCKED",
-      "firmwareFamily": "UNKNOWN",
-      "firmwareVersion": "synthetic-transition-ambiguous",
       "expectedParserOutput": {
         "failureReason": "hashcore failure or ambiguous interruption",
         "finalPauseVerified": true,
@@ -209,6 +201,15 @@
         "retryable": true,
         "safetyAttentionRequired": false
       },
+      "expectedResult": "BLOCKED",
+      "firmwareFamily": "UNKNOWN",
+      "firmwareVersion": "synthetic-transition-ambiguous",
+      "name": "firmware/stock-to-vnish-failure",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -219,19 +220,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "c48b7f4dfd38f74f8b83e325bfa91b06bb6ebd6f6ac1f1f1426bbc344a8e3d6a",
       "sourceHashReferences": []
     },
     {
-      "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "f32dc8d1f5d233c4e45a8643c3e8a4b9658f8d552a1e633bf30070661c042872",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-1.2.3",
       "expectedParserOutput": {
         "apiReady": true,
         "buildVerified": true,
@@ -240,11 +232,20 @@
         "firmwareVerified": true,
         "identityConfirmed": true,
         "pass": true,
-        "transitionSuccessful": true,
-        "versionVerified": true,
+        "rebootObserved": true,
         "result": "PASS",
-        "rebootObserved": true
+        "transitionSuccessful": true,
+        "versionVerified": true
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-1.2.3",
+      "name": "firmware/stock-to-vnish-success",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -255,19 +256,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "f32dc8d1f5d233c4e45a8643c3e8a4b9658f8d552a1e633bf30070661c042872",
       "sourceHashReferences": []
     },
     {
-      "name": "printing/accepted-never-completes",
-      "sourceHash": "d64a9235373f37c1fbf41f030131d67e483789db5b65fc9a0ce0e646351cc936",
-      "redacted": false,
-      "expectedResult": "UNKNOWN",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "duplicateSubmissionPrevented": true,
         "jobAccepted": true,
@@ -276,6 +268,15 @@
         "result": "UNKNOWN",
         "timeoutAfterAccept": true
       },
+      "expectedResult": "UNKNOWN",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "printing/accepted-never-completes",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -288,19 +289,10 @@
         "report identifiers",
         "print job identifiers"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "d64a9235373f37c1fbf41f030131d67e483789db5b65fc9a0ce0e646351cc936",
       "sourceHashReferences": []
     },
     {
-      "name": "printing/completed",
-      "sourceHash": "d274a174f9c07eb3c4d765cfd84efe8216207bea7a1aece1a1070067cc133657",
-      "redacted": false,
-      "expectedResult": "COMPLETED",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "duplicatePrevention": true,
         "externalJobIdCaptured": true,
@@ -308,6 +300,15 @@
         "printCompletedExactlyOnce": true,
         "result": "COMPLETED"
       },
+      "expectedResult": "COMPLETED",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "printing/completed",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -320,19 +321,10 @@
         "report identifiers",
         "print job identifiers"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "d274a174f9c07eb3c4d765cfd84efe8216207bea7a1aece1a1070067cc133657",
       "sourceHashReferences": []
     },
     {
-      "name": "printing/manual-after-failure",
-      "sourceHash": "941ddb78c279e8660a3621b107f8910718ccda3d3b3fd8d3a5296b19d63fd16d",
-      "redacted": false,
-      "expectedResult": "MANUALLY_PRINTED",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "automatedFailureOccurred": true,
         "automatedHistoryPreserved": true,
@@ -340,6 +332,15 @@
         "pass": false,
         "result": "MANUALLY_PRINTED"
       },
+      "expectedResult": "MANUALLY_PRINTED",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "printing/manual-after-failure",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -352,19 +353,10 @@
         "report identifiers",
         "print job identifiers"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "941ddb78c279e8660a3621b107f8910718ccda3d3b3fd8d3a5296b19d63fd16d",
       "sourceHashReferences": []
     },
     {
-      "name": "reporting/pass-and-fail",
-      "sourceHash": "42aa280dbb6e00636a3485beab7606d97be32276d2f311b2078c41691bc2e127",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "averageHashrate": "192.833 TH/s",
         "averagePower": "3404.6 W",
@@ -378,6 +370,15 @@
         "reportDeterministic": true,
         "result": "PASS"
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "reporting/pass-and-fail",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -389,37 +390,37 @@
         "operational addresses",
         "report identifiers"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "42aa280dbb6e00636a3485beab7606d97be32276d2f311b2078c41691bc2e127",
       "sourceHashReferences": []
     },
     {
-      "name": "reporting/versioned-correction",
-      "sourceHash": "68c13a640dcc154ce3dda4e2350185b863727c9b1111d2921941566d2746506b",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
-        "correctionAttributed": true,
-        "newImmutable": true,
-        "originalLinked": true,
-        "pass": true,
-        "result": "PASS",
-        "stickerRatingUpdated": true,
         "contentChanged": true,
         "correctedOwner": "synthetic-owner",
         "correctedSnapshotHash": "0dbc9f8936435115f802c77ffc7e3c7cab93e76c5604b4b96abe7b1edc6af32a",
         "correctedStickerRating": "195 TH/s (amended, synthetic)",
+        "correctionAttributed": true,
+        "newImmutable": true,
         "newReportId": "report-synthetic-301-b",
+        "originalLinked": true,
         "originalReportId": "report-synthetic-301-a",
         "originalSnapshotHash": "9f62a3038f566d13a964385f7f03d577d3afc252d1bf75feafbb84c3e0af977f",
-        "supersedesReportId": "report-synthetic-301-a",
+        "pass": true,
+        "profileVersion": "profile-synthetic-1",
+        "result": "PASS",
         "runId": "run-synthetic-301",
-        "profileVersion": "profile-synthetic-1"
+        "stickerRatingUpdated": true,
+        "supersedesReportId": "report-synthetic-301-a"
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "reporting/versioned-correction",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -431,19 +432,10 @@
         "operational addresses",
         "report identifiers"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "68c13a640dcc154ce3dda4e2350185b863727c9b1111d2921941566d2746506b",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/dead-chip",
-      "sourceHash": "5e105bed0088dd12d2898e830e80cd58b7f3c93ba3a7da8312cb82712bde81fa",
-      "redacted": false,
-      "expectedResult": "FAIL",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "actualChipCount": 107,
         "allowedMissingChipsPerChain": 0,
@@ -457,6 +449,15 @@
         "result": "FAIL",
         "safetyAttentionRequired": false
       },
+      "expectedResult": "FAIL",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "s21/dead-chip",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -467,19 +468,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "5e105bed0088dd12d2898e830e80cd58b7f3c93ba3a7da8312cb82712bde81fa",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/dead-chip-tolerated",
-      "sourceHash": "a26819a4c0d349bcb6be3a148451e2401329b81251d1d98a9efbe105889163c6",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "actualChipCount": 107,
         "allowedMissingChipsPerChain": 1,
@@ -492,6 +484,15 @@
         "result": "PASS",
         "safetyAttentionRequired": false
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "s21/dead-chip-tolerated",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -502,19 +503,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "a26819a4c0d349bcb6be3a148451e2401329b81251d1d98a9efbe105889163c6",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/dead-fan-startup",
-      "sourceHash": "fece6b7571a9ca9a2f153b9221cefafbbbf2c509e79918b727824b950b6ec0b2",
-      "redacted": false,
-      "expectedResult": "FAIL",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "failureReason": "missing or stopped required fan",
         "fanCode": "2004",
@@ -524,6 +516,15 @@
         "result": "FAIL",
         "safetyAttentionRequired": false
       },
+      "expectedResult": "FAIL",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "s21/dead-fan-startup",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -534,30 +535,30 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "fece6b7571a9ca9a2f153b9221cefafbbbf2c509e79918b727824b950b6ec0b2",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/dead-hashboard-startup",
-      "sourceHash": "ace60f02ff1ba4d25767d79aeab6f84590b4416bc3cd81b69e42936afcf4e9a0",
-      "redacted": false,
-      "expectedResult": "FAIL",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "expectedBoardCount": 3,
         "failureReason": "missing or inactive hashboard",
         "finalPauseVerified": true,
         "missingBoard": true,
         "pass": false,
+        "reportSaved": true,
         "reportedBoardCount": 2,
         "result": "FAIL",
-        "safetyAttentionRequired": false,
-        "reportSaved": true
+        "safetyAttentionRequired": false
       },
+      "expectedResult": "FAIL",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "s21/dead-hashboard-startup",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -568,30 +569,30 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "ace60f02ff1ba4d25767d79aeab6f84590b4416bc3cd81b69e42936afcf4e9a0",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/failed-asic-chain",
-      "sourceHash": "2c517fb55dd6bd64e61957cbecebea84d9d542a33122014c282be1d861eb287e",
-      "redacted": false,
-      "expectedResult": "FAIL",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-fixture-v1",
       "expectedParserOutput": {
         "expectedChainCount": 3,
         "failedChain": 1,
         "failureReason": "ASIC chain detection failure",
         "finalPauseVerified": true,
         "pass": false,
+        "reportSaved": true,
         "reportedChainCount": 2,
         "result": "FAIL",
-        "safetyAttentionRequired": false,
-        "reportSaved": true
+        "safetyAttentionRequired": false
       },
+      "expectedResult": "FAIL",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-fixture-v1",
+      "name": "s21/failed-asic-chain",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -602,19 +603,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "2c517fb55dd6bd64e61957cbecebea84d9d542a33122014c282be1d861eb287e",
       "sourceHashReferences": []
     },
     {
-      "name": "s21/healthy-pass",
-      "sourceHash": "bda9d17c22d6f3355bfcf0948e0c36110af783cb07a6c9c1b8057f5f90f0b560",
-      "redacted": false,
-      "expectedResult": "PASS",
-      "firmwareFamily": "VNish",
-      "firmwareVersion": "vnish-synthetic-1.2.3",
       "expectedParserOutput": {
         "averageHashrate": "195.0 TH/s",
         "averagePower": "3453.7 W",
@@ -638,10 +630,19 @@
         "passReason": "PASS: 30/30 minutes met the profile-synthetic-1 hashrate, temperature, board, chip, fan, share, firmware, pool, and identity rules.",
         "powerVariabilityPercent": 0.2,
         "profileVersion": "profile-synthetic-1",
+        "result": "PASS",
         "status": "miner stopped after pause",
-        "temperatureRangeC": 6,
-        "result": "PASS"
+        "temperatureRangeC": 6
       },
+      "expectedResult": "PASS",
+      "firmwareFamily": "VNish",
+      "firmwareVersion": "vnish-synthetic-1.2.3",
+      "name": "s21/healthy-pass",
+      "provenance": {
+        "captureHash": "",
+        "origin": "synthetic"
+      },
+      "redacted": false,
       "redactionChecklist": [
         "credentials",
         "pool workers",
@@ -652,11 +653,10 @@
         "customer data",
         "operational addresses"
       ],
-      "provenance": {
-        "captureHash": "",
-        "origin": "synthetic"
-      },
+      "sourceHash": "0f84770ff17174f46b3f209b3d4222d276fff32dc7e0897707f12f68eb0a659c",
       "sourceHashReferences": []
     }
-  ]
+  ],
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic"
 }

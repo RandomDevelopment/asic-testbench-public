@@ -8643,6 +8643,86 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_binds_healthy_profile_rules_to_versioned_snapshot(self):
+        for rewrite_snapshot in (False, True):
+            with self.subTest(rewrite_snapshot=rewrite_snapshot):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / "healthy-pass.json"
+                    fixture = json.loads(victim.read_text())
+                    completion = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "timed-test-completed"
+                    )
+                    completion["evaluationRules"][
+                        "maximumAllowedTemperatureC"
+                    ] = 76
+                    if rewrite_snapshot:
+                        profile = next(
+                            artifact
+                            for artifact in fixture["replayInputs"][
+                                "rawArtifacts"
+                            ]
+                            if artifact["ref"]
+                            == "raw-profile-synthetic-1"
+                        )
+                        profile["payload"]["evaluationRules"][
+                            "maximumAllowedTemperatureC"
+                        ] = 76
+                        profile["sha256"] = module.canonical_json_hash(
+                            profile["payload"]
+                        )
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    expected = (
+                        "pinned profile version"
+                        if rewrite_snapshot
+                        else "versioned profile snapshot"
+                    )
+                    self.assertTrue(
+                        any(expected in error for error in errors),
+                        errors,
+                    )
+
+    def test_validator_binds_healthy_setup_readbacks_to_leases(self):
+        cases = (
+            ("pool-readback-verified", "minerLeaseId"),
+            ("pool-readback-verified", "slotLeaseId"),
+            ("settings-readback-verified", "minerLeaseId"),
+            ("settings-readback-verified", "slotLeaseId"),
+        )
+        for event_name, field in cases:
+            with self.subTest(event=event_name, field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / "healthy-pass.json"
+                    fixture = json.loads(victim.read_text())
+                    readback = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == event_name
+                    )
+                    readback[field] = "synthetic-unrelated-lease"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "readback lease IDs must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

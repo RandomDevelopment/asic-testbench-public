@@ -828,6 +828,25 @@ PINNED_BRAIINS_TOOL_VERSION = "toolbox-synthetic-1.0"
 APPROVED_HASHCORE_ARTIFACT_HASHES = {
     "sha256:000000000000000000000000000000000000000000000000000000000000abc0",
 }
+PINNED_HEALTHY_PROFILE_RULES = {
+    "profile-synthetic-1": {
+        "allowedRejectedShares": 0,
+        "maximumAllowedTemperatureC": 75,
+        "maximumHashrateVariabilityPercent": 5,
+        "maximumPowerWatts": 3600,
+        "maximumSampleHashrateThs": 205,
+        "minimumAverageHashrateThs": 190,
+        "minimumFanRpm": 3800,
+        "minimumPowerWatts": 3300,
+        "minimumSampleHashrateThs": 188,
+        "minimumTemperatureC": 40,
+        "requiredBoardCount": 3,
+        "requiredChipCount": 324,
+        "requiredContinuousHealthyMinutes": 30,
+        "requiredMinutesWithinHashrateThreshold": 30,
+        "requiredMinutesWithinRequiredThresholds": 30,
+    },
+}
 RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "automated-failure-timeout": {"synthetic-print-server-v1"},
     "board-detection": {"synthetic-vnish-status-v1"},
@@ -915,6 +934,7 @@ RAW_ADAPTER_VERSIONS_BY_EVENT = {
     "stock-firmware-readback": {"synthetic-stock-firmware-v1"},
     "stopped-state-verified": {"synthetic-miner-status-v1"},
     "target-firmware-readback": {"synthetic-vnish-firmware-v1"},
+    "timed-test-completed": {"synthetic-profile-v1"},
     "tool-executed": {"synthetic-braiins-toolbox-v1"},
     "vendor-code-1005": {"synthetic-vnish-startup-v1"},
     "vendor-message": {"synthetic-vnish-startup-v1"},
@@ -1822,6 +1842,7 @@ def validate_healthy_evaluation_result(
 
     sample_event = events["mining-samples"]
     evaluation = events["timed-test-completed"]
+    errors = []
     if "evaluationRules" not in evaluation:
         return [
             f"{rel_path}: incomplete healthy evaluation contract; missing "
@@ -1864,7 +1885,47 @@ def validate_healthy_evaluation_result(
     if not all(isinstance(sample, dict) for sample in samples):
         return [f"{rel_path}: healthy evaluation samples must be objects"]
 
-    errors = []
+    profile_version = evaluation.get("profileVersion")
+    profile_refs = evaluation.get("rawEvidenceRefs")
+    raw_by_ref = {
+        artifact.get("ref"): artifact
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    profile_record = (
+        raw_by_ref.get(profile_refs[0])
+        if isinstance(profile_refs, list) and len(profile_refs) == 1
+        else None
+    )
+    profile_snapshot = (
+        profile_record.get("payload")
+        if isinstance(profile_record, dict)
+        else None
+    )
+    if (
+        not isinstance(profile_snapshot, dict)
+        or profile_snapshot.get("apiVersion") != "synthetic-profile-v1"
+        or profile_snapshot.get("observedAt") != evaluation.get("timestamp")
+        or profile_snapshot.get("profileVersion") != profile_version
+        or profile_snapshot.get("evaluationRules") != rules
+    ):
+        errors.append(
+            f"{rel_path}: healthy evaluation rules and profileVersion must "
+            "match one canonical versioned profile snapshot"
+        )
+    pinned_rules = PINNED_HEALTHY_PROFILE_RULES.get(profile_version)
+    if pinned_rules is None or rules != pinned_rules:
+        errors.append(
+            f"{rel_path}: healthy evaluation rules must match the pinned "
+            "profile version"
+        )
+    for event_name in ("settings-applied", "settings-readback-verified"):
+        if events[event_name].get("profileVersion") != profile_version:
+            errors.append(
+                f"{rel_path}: healthy evaluation profileVersion must match "
+                f"{event_name}"
+            )
+
     stabilization = events.get("stabilization-samples") or {}
     stabilization_samples = stabilization.get("samples")
     completion = events.get("stabilization-completed") or {}
@@ -2816,8 +2877,12 @@ def validate_healthy_setup_raw_evidence(
         for event in inputs.get("events") or []
     }
     required_events = {
+        "pool-miner-lease-acquired",
+        "pool-slot-lease-acquired",
         "pool-applied",
         "pool-readback-verified",
+        "settings-miner-lease-acquired",
+        "settings-slot-lease-acquired",
         "settings-applied",
         "settings-readback-verified",
         "resume",
@@ -2898,6 +2963,22 @@ def validate_healthy_setup_raw_evidence(
             f"{rel_path}: healthy setup raw pool readback does not match "
             "the normalized verification"
         )
+    pool_miner_acquired = events["pool-miner-lease-acquired"]
+    pool_slot_acquired = events["pool-slot-lease-acquired"]
+    if (
+        pool_read.get("minerLeaseId") != pool_write.get("minerLeaseId")
+        or pool_read.get("minerLeaseId")
+        != pool_miner_acquired.get("minerLeaseId")
+        or pool_read.get("minerLeaseId")
+        != pool_slot_acquired.get("minerLeaseId")
+        or pool_read.get("slotLeaseId") != pool_write.get("slotLeaseId")
+        or pool_read.get("slotLeaseId")
+        != pool_slot_acquired.get("slotLeaseId")
+    ):
+        errors.append(
+            f"{rel_path}: healthy setup pool readback lease IDs must match "
+            "the authorizing mutation and acquired leases"
+        )
 
     settings_write, settings_write_raw = resolve(
         "settings-applied", "rawCommandRefs"
@@ -2937,6 +3018,24 @@ def validate_healthy_setup_raw_evidence(
         errors.append(
             f"{rel_path}: healthy setup raw settings readback does not match "
             "the normalized verification"
+        )
+    settings_miner_acquired = events["settings-miner-lease-acquired"]
+    settings_slot_acquired = events["settings-slot-lease-acquired"]
+    if (
+        settings_read.get("minerLeaseId")
+        != settings_write.get("minerLeaseId")
+        or settings_read.get("minerLeaseId")
+        != settings_miner_acquired.get("minerLeaseId")
+        or settings_read.get("minerLeaseId")
+        != settings_slot_acquired.get("minerLeaseId")
+        or settings_read.get("slotLeaseId")
+        != settings_write.get("slotLeaseId")
+        or settings_read.get("slotLeaseId")
+        != settings_slot_acquired.get("slotLeaseId")
+    ):
+        errors.append(
+            f"{rel_path}: healthy setup settings readback lease IDs must "
+            "match the authorizing mutation and acquired leases"
         )
 
     for event_name, command, result_field in (

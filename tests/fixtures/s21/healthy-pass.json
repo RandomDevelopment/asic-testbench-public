@@ -103,6 +103,7 @@
     "priority": "integer",
     "profileVersion": "string",
     "rawCommandRefs": "array",
+    "rawEvidenceRefs": "array",
     "rawObservationRefs": "array",
     "reachable": "boolean",
     "readinessSatisfied": "boolean",
@@ -2951,6 +2952,9 @@
           "passReason": "PASS: 30/30 minutes met the profile-synthetic-1 hashrate, temperature, board, chip, fan, share, firmware, pool, and identity rules.",
           "powerVariabilityPercent": 0.2,
           "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "raw-profile-synthetic-1"
+          ],
           "shareCount": 253,
           "source": "synthetic-workflow",
           "temperatureRangeC": 6,
@@ -5313,8 +5317,8 @@
             },
             "power": "0 W",
             "safetyAttentionRequired": false,
-            "verified": true,
-            "temperature": 61
+            "temperature": 61,
+            "verified": true
           },
           "observedAt": "+2125s"
         },
@@ -6016,11 +6020,37 @@
         },
         "ref": "raw-final-pause-command-001",
         "sha256": "3e50019ada588e701ef26e0382122b5545d169dbf29e8de8c70597170a397cff"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-profile-v1",
+          "evaluationRules": {
+            "allowedRejectedShares": 0,
+            "maximumAllowedTemperatureC": 75,
+            "maximumHashrateVariabilityPercent": 5,
+            "maximumPowerWatts": 3600,
+            "maximumSampleHashrateThs": 205,
+            "minimumAverageHashrateThs": 190,
+            "minimumFanRpm": 3800,
+            "minimumPowerWatts": 3300,
+            "minimumSampleHashrateThs": 188,
+            "minimumTemperatureC": 40,
+            "requiredBoardCount": 3,
+            "requiredChipCount": 324,
+            "requiredContinuousHealthyMinutes": 30,
+            "requiredMinutesWithinHashrateThreshold": 30,
+            "requiredMinutesWithinRequiredThresholds": 30
+          },
+          "observedAt": "+2110s",
+          "profileVersion": "profile-synthetic-1"
+        },
+        "ref": "raw-profile-synthetic-1",
+        "sha256": "e56950be10e5eab126e5c60c33c8261dd39a098a77cb3ceac731bc20d30fdeee"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "bda9d17c22d6f3355bfcf0948e0c36110af783cb07a6c9c1b8057f5f90f0b560",
+  "sourceHash": "0f84770ff17174f46b3f209b3d4222d276fff32dc7e0897707f12f68eb0a659c",
   "vendorCodes": []
 }
