@@ -2081,13 +2081,20 @@ def validate_report_source_raw_evidence(
         errors.append(
             f"{rel_path}: FAIL rendered report does not match raw-derived fields"
         )
+    report_evidence_valid = not errors
     normalized = fixture.get("normalizedResults") or {}
-    derived_pass = (
-        not errors
-        and normalized.get("passReportCovered") is True
-        and normalized.get("failReportCovered") is True
-        and normalized.get("reportDeterministic") is True
-    )
+    derived_report_flags = {
+        "passReportCovered": report_evidence_valid,
+        "failReportCovered": report_evidence_valid,
+        "reportDeterministic": report_evidence_valid,
+    }
+    for field, expected in derived_report_flags.items():
+        if normalized.get(field) is not expected:
+            errors.append(
+                f"{rel_path}: normalizedResults.{field} contradicts "
+                "the validated report artifacts"
+            )
+    derived_pass = report_evidence_valid
     derived_result = "PASS" if derived_pass else "FAIL"
     if (
         fixture.get("expectedResult") != derived_result
@@ -3090,6 +3097,21 @@ def validate_versioned_correction_evidence(
                 f"{rel_path}: corrected snapshot {label} does not match "
                 "the correction event"
             )
+    attributed_to = attribution_event.get("attributedTo")
+    correction_reason = attribution_event.get("reason")
+    attribution_valid = (
+        isinstance(attributed_to, str)
+        and bool(attributed_to.strip())
+        and isinstance(correction_reason, str)
+        and bool(correction_reason.strip())
+        and corrected.get("correctionAttributedTo") == attributed_to
+        and corrected.get("correctionReason") == correction_reason
+    )
+    if not attribution_valid:
+        errors.append(
+            f"{rel_path}: correction attribution requires non-empty "
+            "attributedTo and reason values"
+        )
     expected_owner_line = f"Owner: {corrected.get('owner')}"
     expected_sticker_line = f"Sticker rating: {corrected.get('stickerRating')}"
     if (
@@ -3101,6 +3123,40 @@ def validate_versioned_correction_evidence(
             "the correction inputs"
         )
 
+    snapshot_changed = (
+        original != corrected
+        and original.get("content") != corrected.get("content")
+    )
+    new_immutable = (
+        corrected.get("immutable") is True
+        and snapshot_changed
+    )
+    original_linked = (
+        corrected.get("supersedesReportId") == original.get("reportId")
+        and link_event.get("supersededReportId") == original.get("reportId")
+        and link_event.get("newReportId") == corrected.get("reportId")
+        and isinstance(original_refs, list)
+        and isinstance(corrected_refs, list)
+        and link_refs == original_refs + corrected_refs
+    )
+    sticker_rating_updated = (
+        corrected.get("stickerRating") == sticker_event.get("stickerRating")
+        and corrected.get("stickerRating") != original.get("stickerRating")
+    )
+    derived_flags = {
+        "correctionAttributed": attribution_valid,
+        "newImmutable": new_immutable,
+        "originalLinked": original_linked,
+        "stickerRatingUpdated": sticker_rating_updated,
+    }
+    event_flag_values = {
+        "correctionAttributed": attribution_event.get("correctionAttributed"),
+        "newImmutable": corrected_event.get("newImmutable"),
+        "originalLinked": link_event.get("originalLinked"),
+        "stickerRatingUpdated": sticker_event.get("stickerRatingUpdated"),
+    }
+    correction_evidence_valid = not errors and all(derived_flags.values())
+
     normalized = fixture.get("normalizedResults") or {}
     comparisons = {
         "originalReportId": original.get("reportId"),
@@ -3110,7 +3166,7 @@ def validate_versioned_correction_evidence(
         "correctedSnapshotHash": canonical_json_hash(corrected),
         "correctedOwner": corrected.get("owner"),
         "correctedStickerRating": corrected.get("stickerRating"),
-        "contentChanged": True,
+        "contentChanged": snapshot_changed,
     }
     for field, expected in comparisons.items():
         if normalized.get(field) != expected:
@@ -3118,13 +3174,18 @@ def validate_versioned_correction_evidence(
                 f"{rel_path}: normalizedResults.{field} must equal "
                 f"{expected!r}"
             )
-    derived_pass = (
-        not errors
-        and normalized.get("correctionAttributed") is True
-        and normalized.get("newImmutable") is True
-        and normalized.get("originalLinked") is True
-        and normalized.get("stickerRatingUpdated") is True
-    )
+    for field, expected in derived_flags.items():
+        if event_flag_values[field] is not expected:
+            errors.append(
+                f"{rel_path}: correction event flag {field} contradicts "
+                "the validated correction evidence"
+            )
+        if normalized.get(field) is not expected:
+            errors.append(
+                f"{rel_path}: normalizedResults.{field} contradicts "
+                "the validated correction evidence"
+            )
+    derived_pass = correction_evidence_valid
     derived_result = "PASS" if derived_pass else "FAIL"
     if (
         fixture.get("expectedResult") != derived_result

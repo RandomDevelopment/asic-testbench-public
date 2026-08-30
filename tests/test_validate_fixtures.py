@@ -3555,6 +3555,15 @@ class TestLeaseLifecycle(unittest.TestCase):
                         final["result"] = "FAIL"
                         final[success_flag] = False
                         fixture["normalizedResults"][success_flag] = False
+                    if relative_path == "reporting/pass-and-fail.json":
+                        fixture["normalizedResults"]["passReportCovered"] = False
+                        fixture["normalizedResults"]["failReportCovered"] = False
+                        fixture["normalizedResults"]["reportDeterministic"] = False
+                    if relative_path == "reporting/versioned-correction.json":
+                        fixture["normalizedResults"]["correctionAttributed"] = False
+                        fixture["normalizedResults"]["newImmutable"] = False
+                        fixture["normalizedResults"]["originalLinked"] = False
+                        fixture["normalizedResults"]["stickerRatingUpdated"] = False
 
                     spec = importlib.util.spec_from_file_location(
                         "vf_shape_dispatched_contract_case",
@@ -3784,6 +3793,61 @@ class TestLeaseLifecycle(unittest.TestCase):
                 any(
                     "successful HashCore evidence must record a zero-exit "
                     "completed execution with all steps" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_nonempty_correction_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "reporting" / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            attribution = events["correction-attributed"]
+            attribution["attributedTo"] = ""
+            attribution["reason"] = ""
+            corrected_event = events["new-immutable-report-generated"]
+            corrected = corrected_event["reportSnapshot"]
+            corrected["correctionAttributedTo"] = ""
+            corrected["correctionReason"] = ""
+            corrected_ref = corrected_event["rawObservationRefs"][0]
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == corrected_ref
+            )
+            raw_report = raw_artifact["payload"]["report"]
+            raw_report["correctionAttributedTo"] = ""
+            raw_report["correctionReason"] = ""
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_empty_correction_attribution_case",
+                VALIDATOR_PATH,
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["normalizedResults"]["correctedSnapshotHash"] = (
+                module.canonical_json_hash(corrected)
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "correction attribution requires non-empty" in error
                     for error in errors
                 ),
                 errors,
