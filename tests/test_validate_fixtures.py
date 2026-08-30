@@ -2355,7 +2355,7 @@ class TestLeaseLifecycle(unittest.TestCase):
             errors, _ = module.validate_corpus()
             self.assertTrue(
                 any(
-                    "print raw response states do not match" in error
+                    "incomplete print workflow for completed" in error
                     for error in errors
                 ),
                 errors,
@@ -3723,6 +3723,71 @@ class TestLeaseLifecycle(unittest.TestCase):
                 ),
                 errors,
             )
+
+    def test_validator_rejects_incomplete_distinctive_workflows(self):
+        cases = (
+            (
+                ("control", "pause-verification-failure.json"),
+                "loss-of-reachability",
+                "incomplete failed-pause contract",
+            ),
+            (
+                ("firmware", "post-reboot-identity-mismatch.json"),
+                "safety-attention-required",
+                "incomplete identity-conflict contract",
+            ),
+            (
+                ("firmware", "stock-to-vnish-success.json"),
+                "exit-state-recorded",
+                "incomplete successful HashCore tool contract",
+            ),
+            (
+                ("reporting", "versioned-correction.json"),
+                "correction-attributed",
+                "incomplete versioned-correction contract",
+            ),
+        )
+        for path_parts, removed_event, diagnostic in cases:
+            with self.subTest(fixture="/".join(path_parts)):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures.joinpath(*path_parts)
+                    fixture = json.loads(victim.read_text())
+                    fixture["replayInputs"]["events"] = [
+                        event
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] != removed_event
+                    ]
+                    fixture["eventOrder"] = [
+                        event["event"]
+                        for event in fixture["replayInputs"]["events"]
+                    ]
+                    fixture["expectedResult"] = "PASS"
+                    fixture["normalizedResults"]["result"] = "PASS"
+                    fixture["normalizedResults"]["pass"] = True
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_incomplete_distinctive_workflow_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            diagnostic in error and removed_event in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
 
     def test_validator_rejects_missing_healthy_mining_samples(self):
         with tempfile.TemporaryDirectory() as tmp:

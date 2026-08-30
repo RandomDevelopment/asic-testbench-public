@@ -2295,8 +2295,14 @@ def validate_failed_pause_raw_evidence(
         "non-zero-power",
         "loss-of-reachability",
     }
-    if not required_events.issubset(events):
+    if not required_events.intersection(events):
         return []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete failed-pause contract; missing events: "
+            f"{', '.join(missing_events)}"
+        ]
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2617,10 +2623,36 @@ def validate_successful_firmware_tool_evidence(
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    if {"command-plan-executed", "exit-state-recorded"}.issubset(events):
+    hashcore_events = {"command-plan-executed", "exit-state-recorded"}
+    braiins_events = {"tool-executed", "output-recorded"}
+    tool_execution = events.get("tool-executed") or {}
+    successful_braiins_marker = (
+        "output-recorded" in events
+        or (
+            "tool-executed" in events
+            and (
+                "rawCommandRefs" in tool_execution
+                or "parserVersion" in tool_execution
+                or "outputRecord" in tool_execution
+            )
+        )
+    )
+    if hashcore_events.intersection(events):
+        missing_events = sorted(hashcore_events - set(events))
+        if missing_events:
+            return [
+                f"{rel_path}: incomplete successful HashCore tool contract; "
+                f"missing events: {', '.join(missing_events)}"
+            ]
         mode = "hashcore"
         contract = ("command-plan-executed", "exit-state-recorded")
-    elif {"tool-executed", "output-recorded"}.issubset(events):
+    elif successful_braiins_marker:
+        missing_events = sorted(braiins_events - set(events))
+        if missing_events:
+            return [
+                f"{rel_path}: incomplete successful Braiins tool contract; "
+                f"missing events: {', '.join(missing_events)}"
+            ]
         mode = "braiins"
         contract = ("tool-executed", "output-recorded")
     else:
@@ -2832,8 +2864,14 @@ def validate_versioned_correction_evidence(
         "new-immutable-report-generated",
         "original-linked-superseded",
     }
-    if not required_events.issubset(events):
+    if not required_events.intersection(events):
         return []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete versioned-correction contract; missing "
+            f"events: {', '.join(missing_events)}"
+        ]
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2993,8 +3031,15 @@ def validate_identity_conflict_result(
         "final-pause-blocked",
         "safety-attention-required",
     }
-    if not required_events.issubset(events):
+    identity_markers = required_events - {"safety-attention-required"}
+    if not identity_markers.intersection(events):
         return []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete identity-conflict contract; missing "
+            f"events: {', '.join(missing_events)}"
+        ]
 
     errors = []
     conflict = events["identity-conflict"]
