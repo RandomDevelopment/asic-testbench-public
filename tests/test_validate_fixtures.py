@@ -3368,6 +3368,148 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_healthy_event_only_evaluation_fields_are_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            self.assertNotIn(
+                "continuousHealthyMinutes", fixture["normalizedResults"]
+            )
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_event_only_healthy_metric_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            self.assertEqual(module.validate_fixture(victim), [])
+
+    def test_validator_rejects_duplicate_singleton_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            events = fixture["replayInputs"]["events"]
+            readback_index = next(
+                index for index, event in enumerate(events)
+                if event["event"] == "firmware-readback"
+            )
+            duplicate = json.loads(json.dumps(events[readback_index]))
+            duplicate["payload"]["observedFirmwareFamily"] = "stock"
+            duplicate["payload"]["observedFirmwareVersion"] = (
+                "stock-synthetic-conflict"
+            )
+            events.insert(readback_index, duplicate)
+            fixture["eventOrder"] = [event["event"] for event in events]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_duplicate_event_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "duplicate singleton event names: firmware-readback"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_dispatches_remaining_contracts_by_shape(self):
+        cases = (
+            (
+                "firmware/stock-to-vnish-failure.json",
+                "firmware/renamed-hashcore-failure",
+                "PASS",
+                True,
+                "failed firmware raw evidence must produce BLOCKED",
+            ),
+            (
+                "firmware/braiins-restore-failure.json",
+                "firmware/renamed-braiins-failure",
+                "PASS",
+                True,
+                "failed firmware raw evidence must produce BLOCKED",
+            ),
+            (
+                "firmware/stock-to-vnish-success.json",
+                "firmware/renamed-vnish-success",
+                "FAIL",
+                False,
+                "firmware readback and final verification must produce PASS",
+            ),
+            (
+                "firmware/braiins-to-stock-success.json",
+                "firmware/renamed-stock-success",
+                "FAIL",
+                False,
+                "firmware readback and final verification must produce PASS",
+            ),
+            (
+                "printing/completed.json",
+                "printing/renamed-completed",
+                "FAIL",
+                False,
+                "print raw terminal state must produce COMPLETED",
+            ),
+            (
+                "reporting/pass-and-fail.json",
+                "reporting/renamed-pass-and-fail",
+                "FAIL",
+                False,
+                "raw-backed report contracts must produce PASS",
+            ),
+            (
+                "reporting/versioned-correction.json",
+                "reporting/renamed-correction",
+                "FAIL",
+                False,
+                "raw-backed correction contract must produce PASS",
+            ),
+        )
+        for relative_path, name, result, passed, expected_error in cases:
+            with self.subTest(fixture=relative_path):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / relative_path
+                    fixture = json.loads(victim.read_text())
+                    fixture["name"] = name
+                    fixture["expectedResult"] = result
+                    fixture["normalizedResults"]["result"] = result
+                    fixture["normalizedResults"]["pass"] = passed
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_shape_dispatched_contract_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(expected_error in error for error in errors),
+                        errors,
+                    )
+
     def test_validator_requires_attributed_manual_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"

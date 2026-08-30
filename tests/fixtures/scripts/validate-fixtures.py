@@ -248,6 +248,15 @@ def validate_replay_inputs(fixture: dict, rel_path: str) -> list:
             f"{rel_path}: replayInputs.events must cover eventOrder exactly, got {names}"
         )
         return errors
+    duplicate_names = sorted(
+        name for name in set(names) if names.count(name) > 1
+    )
+    if duplicate_names:
+        errors.append(
+            f"{rel_path}: replayInputs.events contains duplicate singleton "
+            f"event names: {', '.join(duplicate_names)}"
+        )
+        return errors
 
     for event in events:
         name = event.get("event", "<unnamed>")
@@ -1193,7 +1202,11 @@ def validate_healthy_evaluation_result(
 
     normalized = fixture.get("normalizedResults") or {}
     for field in set(derived_fields) | {"profileVersion", "passReason"}:
-        if field in evaluation and normalized.get(field) != evaluation.get(field):
+        if (
+            field in normalized
+            and field in evaluation
+            and normalized.get(field) != evaluation.get(field)
+        ):
             errors.append(
                 f"{rel_path}: normalized healthy {field} does not match "
                 "timed-test-completed"
@@ -1226,18 +1239,22 @@ def validate_failed_firmware_tool_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Failed firmware tools must preserve raw results matching the failure."""
-    name = fixture.get("name")
-    if name not in (
-        "firmware/stock-to-vnish-failure",
-        "firmware/braiins-restore-failure",
-    ):
-        return []
-    errors = []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    if {"command-executed", "failure-output"}.issubset(events):
+        mode = "hashcore"
+    elif {
+        "tool-executed",
+        "failure-output",
+        "unsupported-version",
+    }.issubset(events):
+        mode = "braiins"
+    else:
+        return []
+    errors = []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1252,7 +1269,7 @@ def validate_failed_firmware_tool_evidence(
     )
     if not isinstance(raw, dict):
         return [f"{rel_path}: failed firmware output must resolve to an object"]
-    if name == "firmware/stock-to-vnish-failure":
+    if mode == "hashcore":
         execution = events.get("command-executed") or {}
         result = raw.get("commandResult")
         if not isinstance(result, dict):
@@ -1345,20 +1362,28 @@ def validate_firmware_readback_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Firmware transition/readiness claims must decode from raw readbacks."""
-    contracts = {
-        "s21/healthy-pass": "firmware-readback",
-        "firmware/stock-to-vnish-success": "target-firmware-readback",
-        "firmware/braiins-to-stock-success": "stock-firmware-readback",
-        "firmware/braiins-restore-failure": "post-reboot-firmware-mismatch",
-    }
-    event_name = contracts.get(fixture.get("name"))
-    if event_name is None:
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    contracts = (
+        ("post-reboot-firmware-mismatch", "mismatch"),
+        ("target-firmware-readback", "target"),
+        ("stock-firmware-readback", "stock"),
+        ("firmware-readback", "readiness"),
+    )
+    selected = next(
+        (
+            (event_name, mode)
+            for event_name, mode in contracts
+            if event_name in events
+        ),
+        None,
+    )
+    if selected is None:
+        return []
+    event_name, mode = selected
     event = events.get(event_name) or {}
     refs = event.get("rawObservationRefs")
     raw_by_ref = {
@@ -1435,7 +1460,7 @@ def validate_firmware_readback_raw_evidence(
                 f"{rel_path}: firmware normalized {observed_field} does not "
                 f"match {expected_field}"
             )
-    if fixture.get("name") == "firmware/braiins-restore-failure":
+    if mode == "mismatch":
         mismatch = (
             raw_build != event.get("expectedFirmware")
             and firmware.get("family") != event.get("expectedFirmware")
@@ -1445,6 +1470,44 @@ def validate_firmware_readback_raw_evidence(
             errors.append(
                 f"{rel_path}: firmware raw readback does not support "
                 "the normalized post-reboot mismatch"
+            )
+    if mode in {"target", "stock"}:
+        final = events.get("final-verification") or {}
+        required_final_flags = {
+            "buildVerified",
+            "firmwareFamilyVerified",
+            "firmwareVerified",
+            "identityConfirmed",
+            "versionVerified",
+        }
+        if mode == "target":
+            required_final_flags |= {
+                "apiReady",
+                "controlBoardCompatible",
+                "transitionSuccessful",
+            }
+        else:
+            required_final_flags.add("restorationSuccessful")
+        readback_matches = all(
+            event.get(observed_field) == event.get(expected_field)
+            for observed_field, expected_field in expected_pairs
+            if expected_field in event
+        )
+        derived_pass = (
+            readback_matches
+            and all(final.get(field) is True for field in required_final_flags)
+            and final.get("result") == "PASS"
+        )
+        derived_result = "PASS" if derived_pass else "FAIL"
+        normalized = fixture.get("normalizedResults") or {}
+        if (
+            fixture.get("expectedResult") != derived_result
+            or normalized.get("result") != derived_result
+            or normalized.get("pass") is not derived_pass
+        ):
+            errors.append(
+                f"{rel_path}: firmware readback and final verification "
+                f"must produce {derived_result}"
             )
     return errors
 
@@ -1601,13 +1664,19 @@ def validate_report_source_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Pass/fail reports must be reproducible from their frozen raw evidence."""
-    if fixture.get("name") != "reporting/pass-and-fail":
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    required_events = {
+        "samples-collected",
+        "pass-report-rendered",
+        "fail-run-frozen",
+        "fail-report-rendered",
+    }
+    if not required_events.issubset(events):
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1818,6 +1887,23 @@ def validate_report_source_raw_evidence(
     ):
         errors.append(
             f"{rel_path}: FAIL rendered report does not match raw-derived fields"
+        )
+    normalized = fixture.get("normalizedResults") or {}
+    derived_pass = (
+        not errors
+        and normalized.get("passReportCovered") is True
+        and normalized.get("failReportCovered") is True
+        and normalized.get("reportDeterministic") is True
+    )
+    derived_result = "PASS" if derived_pass else "FAIL"
+    if (
+        fixture.get("expectedResult") != derived_result
+        or normalized.get("result") != derived_result
+        or normalized.get("pass") is not derived_pass
+    ):
+        errors.append(
+            f"{rel_path}: raw-backed report contracts must produce "
+            f"{derived_result}"
         )
     return errors
 
@@ -2202,18 +2288,33 @@ def validate_failed_pause_raw_evidence(
 
 def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
     """Print workflow state must match the saved request/response session."""
-    name = fixture.get("name")
-    contracts = {
-        "printing/accepted-never-completes": {
-            "submitted": "print-job-submitted",
-            "processing": "processing-poll",
-            "timeout": "bounded-timeout",
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    if {
+        "print-job-submitted-automated",
+        "automated-failure-timeout",
+        "manual-print-attempt",
+        "manual-confirmation-attributed",
+    }.issubset(events):
+        mode = "manual"
+        contract = {
+            "submitted": "print-job-submitted-automated",
+            "timeout": "automated-failure-timeout",
             "expectedStates": ["accepted", "processing", "timeout"],
             "completionCount": 0,
-            "result": "UNKNOWN",
+            "result": "MANUALLY_PRINTED",
             "pass": False,
-        },
-        "printing/completed": {
+        }
+    elif {
+        "print-job-submitted",
+        "processing",
+        "completion-polled",
+    }.issubset(events):
+        mode = "completed"
+        contract = {
             "submitted": "print-job-submitted",
             "processing": "processing",
             "completion": "completion-polled",
@@ -2221,24 +2322,24 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "completionCount": 1,
             "result": "COMPLETED",
             "pass": True,
-        },
-        "printing/manual-after-failure": {
-            "submitted": "print-job-submitted-automated",
-            "timeout": "automated-failure-timeout",
+        }
+    elif {
+        "print-job-submitted",
+        "processing-poll",
+        "bounded-timeout",
+    }.issubset(events):
+        mode = "timeout"
+        contract = {
+            "submitted": "print-job-submitted",
+            "processing": "processing-poll",
+            "timeout": "bounded-timeout",
             "expectedStates": ["accepted", "processing", "timeout"],
             "completionCount": 0,
-            "result": "MANUALLY_PRINTED",
+            "result": "UNKNOWN",
             "pass": False,
-        },
-    }
-    contract = contracts.get(name)
-    if contract is None:
+        }
+    else:
         return []
-    inputs = fixture.get("replayInputs", {})
-    events = {
-        event.get("event"): event.get("payload") or {}
-        for event in inputs.get("events") or []
-    }
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2326,7 +2427,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: print raw completion does not match normalized event"
             )
-    if name == "printing/manual-after-failure":
+    if mode == "manual":
         attempt = events.get("manual-print-attempt") or {}
         confirmation = events.get("manual-confirmation-attributed") or {}
         if (
@@ -2357,22 +2458,19 @@ def validate_successful_firmware_tool_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """Successful firmware tools must preserve one shared raw result record."""
-    contracts = {
-        "firmware/stock-to-vnish-success": (
-            "command-plan-executed", "exit-state-recorded"
-        ),
-        "firmware/braiins-to-stock-success": (
-            "tool-executed", "output-recorded"
-        ),
-    }
-    contract = contracts.get(fixture.get("name"))
-    if not contract:
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    if {"command-plan-executed", "exit-state-recorded"}.issubset(events):
+        mode = "hashcore"
+        contract = ("command-plan-executed", "exit-state-recorded")
+    elif {"tool-executed", "output-recorded"}.issubset(events):
+        mode = "braiins"
+        contract = ("tool-executed", "output-recorded")
+    else:
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2408,7 +2506,7 @@ def validate_successful_firmware_tool_evidence(
         )
         return errors
 
-    if fixture.get("name") == "firmware/stock-to-vnish-success":
+    if mode == "hashcore":
         command_result = raw.get("commandResult")
         if not isinstance(command_result, dict):
             errors.append(f"{rel_path}: hashcore raw commandResult is required")
@@ -2535,13 +2633,21 @@ def validate_versioned_correction_evidence(
     fixture: dict, rel_path: str
 ) -> list:
     """The correction oracle must preserve immutable linked report versions."""
-    if fixture.get("name") != "reporting/versioned-correction":
-        return []
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
+    required_events = {
+        "original-report-generated",
+        "correction-attributed",
+        "sticker-rating-update",
+        "owner-correction",
+        "new-immutable-report-generated",
+        "original-linked-superseded",
+    }
+    if not required_events.issubset(events):
+        return []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2667,6 +2773,23 @@ def validate_versioned_correction_evidence(
                 f"{rel_path}: normalizedResults.{field} must equal "
                 f"{expected!r}"
             )
+    derived_pass = (
+        not errors
+        and normalized.get("correctionAttributed") is True
+        and normalized.get("newImmutable") is True
+        and normalized.get("originalLinked") is True
+        and normalized.get("stickerRatingUpdated") is True
+    )
+    derived_result = "PASS" if derived_pass else "FAIL"
+    if (
+        fixture.get("expectedResult") != derived_result
+        or normalized.get("result") != derived_result
+        or normalized.get("pass") is not derived_pass
+    ):
+        errors.append(
+            f"{rel_path}: raw-backed correction contract must produce "
+            f"{derived_result}"
+        )
     return errors
 
 
