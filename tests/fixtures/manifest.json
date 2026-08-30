@@ -33,12 +33,40 @@
       "items": {
         "type": "object",
         "required": [
+          "schemaVersion",
+          "sourceClass",
+          "firmwareFamily",
           "name",
           "sourceHash",
           "redacted",
-          "expectedResult"
+          "expectedResult",
+          "eventOrder",
+          "dataTypes",
+          "missingVersusFalse",
+          "relativeTiming",
+          "vendorCodes",
+          "normalizedResults",
+          "provenance",
+          "redactionChecklist",
+          "replayInputs"
         ],
         "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "1.0.0"
+            ]
+          },
+          "sourceClass": {
+            "type": "string",
+            "enum": [
+              "sanitized-capture",
+              "synthetic"
+            ]
+          },
+          "firmwareFamily": {
+            "type": "string"
+          },
           "name": {
             "type": "string",
             "description": "Fixture identifier matching the replay fixture plan"
@@ -46,6 +74,7 @@
           "sourceHash": {
             "type": "string",
             "format": "sha256",
+            "pattern": "^[0-9a-f]{64}$",
             "description": "SHA-256 hash of the fixture file for reproducibility verification"
           },
           "redacted": {
@@ -75,7 +104,16 @@
           "dataTypes": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "string",
+                "integer",
+                "number",
+                "boolean",
+                "array",
+                "object",
+                "null"
+              ]
             },
             "description": "Expected data types for key fields (e.g., hashrate: string, count: integer)"
           },
@@ -96,9 +134,7 @@
           },
           "normalizedResults": {
             "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
+            "additionalProperties": true,
             "description": "Expected normalized outcomes after parsing"
           },
           "provenance": {
@@ -106,23 +142,29 @@
             "properties": {
               "origin": {
                 "type": "string",
+                "enum": [
+                  "sanitized-capture",
+                  "synthetic"
+                ],
                 "description": "Source reference (e.g., private-archive-20260822, synthetic)"
               },
               "captureHash": {
                 "type": "string",
-                "format": "sha256",
+                "pattern": "^(|[0-9a-f]{64})$",
                 "description": "Hash of the original capture if derived from one"
               }
             },
             "required": [
               "origin"
-            ]
+            ],
+            "additionalProperties": false
           },
           "replayInputs": {
             "type": "object",
             "properties": {
               "events": {
                 "type": "array",
+                "minItems": 1,
                 "items": {
                   "type": "object",
                   "required": [
@@ -137,13 +179,15 @@
                       "type": "object",
                       "description": "Deterministic synthetic evidence replayed for this event; timestamp is relative to fixture start"
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
             "required": [
               "events"
-            ]
+            ],
+            "additionalProperties": false
           },
           "redactionChecklist": {
             "type": "array",
@@ -152,7 +196,8 @@
             },
             "description": "List of categories that were redacted (credentials, serials, MACs, etc.)"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "fixtureInventory": {
@@ -172,15 +217,26 @@
           },
           "sourceHash": {
             "type": "string",
-            "format": "sha256"
+            "format": "sha256",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "redacted": {
             "type": "boolean"
           },
           "expectedResult": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "BLOCKED",
+              "SAFETY_ATTENTION_REQUIRED",
+              "COMPLETED",
+              "UNKNOWN",
+              "MANUALLY_PRINTED"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -188,9 +244,9 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "d092a0cb7adf797bf22a48cd01c80f108e43a075461af8ee23e3c424dcd92910",
+      "sourceHash": "57464da2618e2d42a9e4f5eb73ed3273308ef81b110c4439b980ba4eec012d50",
       "redacted": false,
-      "expectedResult": "BLOCKED"
+      "expectedResult": "PASS"
     },
     {
       "name": "control/pause-verification-failure",
@@ -260,15 +316,15 @@
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "fd29a1d67150fdbdfad8d8cce9c4e667a1e851ddde259682f7c38344d1fec8d8",
+      "sourceHash": "0f866425edbc04bd82eb215c0d745e7092204ba2cd4326ac350dcc6f83a740af",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "a7b778fe7e992d935b84e1931979c50dd8c1c03d314f440ee2108ae2d5c0815a",
+      "sourceHash": "88655539b3b092afdf273392a813e36c4185c37e4d597e349737bc880af0e1e9",
       "redacted": false,
-      "expectedResult": "BLOCKED"
+      "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-fan-startup",
