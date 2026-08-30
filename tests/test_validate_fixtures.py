@@ -7456,6 +7456,80 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_binds_preflight_matching_fields_to_raw_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "completed.json"
+            fixture = json.loads(victim.read_text())
+            preflight = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "final-pause-preflight"
+            )
+            preflight["matchingFields"] = []
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "raw matchingFields does not match normalized "
+                    "matchingFields" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_pass_fail_reports_to_started_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            started = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "run-started"
+            )
+            started["runId"] = "run-synthetic-unrelated"
+            started["profileVersion"] = "profile-synthetic-unrelated"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "PASS report must retain the started runId" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_manual_confirmation_on_completed_print(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "completed.json"
+            fixture = json.loads(victim.read_text())
+            manual = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "manual-confirmation"
+            )
+            manual["manualConfirmation"] = True
+            manual["notRequired"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "completed automated print must preserve manual "
+                    "confirmation as false and not required" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

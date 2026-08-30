@@ -845,6 +845,7 @@ def validate_preflight_raw_evidence(fixture: dict, rel_path: str) -> list:
                 comparisons = (
                     ("identity", "observedIdentity"),
                     ("expectedIdentityManifest", "expectedIdentityManifest"),
+                    ("matchingFields", "matchingFields"),
                     ("targetCount", "targetCount"),
                     ("observedAt", "timestamp"),
                 )
@@ -2686,6 +2687,7 @@ def validate_report_source_raw_evidence(
         for event in inputs.get("events") or []
     }
     required_events = {
+        "run-started",
         "timed-test-sampling",
         "samples-collected",
         "report-generation",
@@ -2707,8 +2709,10 @@ def validate_report_source_raw_evidence(
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
     errors = []
+    run_started = events.get("run-started") or {}
     sampling = events.get("timed-test-sampling") or {}
     frozen = events.get("samples-collected") or {}
+    generation = events.get("report-generation") or {}
     samples = frozen.get("samples")
     sampling_start = RELATIVE_TIMESTAMP_RE.fullmatch(
         sampling.get("timestamp") or ""
@@ -2747,6 +2751,22 @@ def validate_report_source_raw_evidence(
             "observations covering the full 30-minute timed test"
         )
     pass_report = events.get("pass-report-rendered") or {}
+    originating_run_id = run_started.get("runId")
+    originating_profile = run_started.get("profileVersion")
+    if (
+        not isinstance(originating_run_id, str)
+        or not originating_run_id.strip()
+        or not isinstance(originating_profile, str)
+        or not originating_profile.strip()
+        or pass_report.get("runId") != originating_run_id
+        or pass_report.get("profileVersion") != originating_profile
+        or frozen.get("profileVersion") != originating_profile
+        or generation.get("profileVersion") != originating_profile
+    ):
+        errors.append(
+            f"{rel_path}: PASS report must retain the started runId "
+            "and profileVersion"
+        )
     pass_refs = pass_report.get("rawEvidenceRefs")
     pass_raw = (
         raw_by_ref.get(pass_refs[0])
@@ -2788,6 +2808,7 @@ def validate_report_source_raw_evidence(
             )
         if (
             pass_raw.get("runId") != pass_report.get("runId")
+            or pass_raw.get("runId") != originating_run_id
             or pass_raw.get("observedAt") != frozen.get("timestamp")
         ):
             errors.append(
@@ -2918,6 +2939,10 @@ def validate_report_source_raw_evidence(
         not isinstance(failed_chain, dict)
         or failed_chain.get("status") != "failed"
         or failed_chain.get("asicCount") != 0
+        or fail_frozen.get("runId") != fail_report.get("runId")
+        or fail_frozen.get("profileVersion")
+        != fail_report.get("profileVersion")
+        or fail_report.get("profileVersion") != originating_profile
         or chain_raw.get("runId") != fail_report.get("runId")
         or log_raw.get("runId") != fail_report.get("runId")
         or chain_raw.get("observedAt") != fail_frozen.get("timestamp")
@@ -3747,6 +3772,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "processing",
             "completion-polled",
             "job-completed",
+            "manual-confirmation",
         }
     elif states == ["accepted", "processing", "timeout"]:
         mode = "timeout"
@@ -3987,14 +4013,24 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: timeout print state flags must be derived "
                 "from the accepted-processing-timeout raw session"
             )
-    if mode == "completed" and (
-        normalized.get("duplicatePrevention") is not True
-        or normalized.get("printCompletedExactlyOnce") is not True
-    ):
-        errors.append(
-            f"{rel_path}: completed print normalized result must preserve "
-            "duplicate prevention and exactly-once completion"
-        )
+    if mode == "completed":
+        manual_confirmation = events.get("manual-confirmation") or {}
+        if (
+            manual_confirmation.get("manualConfirmation") is not False
+            or manual_confirmation.get("notRequired") is not True
+        ):
+            errors.append(
+                f"{rel_path}: completed automated print must preserve "
+                "manual confirmation as false and not required"
+            )
+        if (
+            normalized.get("duplicatePrevention") is not True
+            or normalized.get("printCompletedExactlyOnce") is not True
+        ):
+            errors.append(
+                f"{rel_path}: completed print normalized result must preserve "
+                "duplicate prevention and exactly-once completion"
+            )
     if (
         fixture.get("expectedResult") != contract["result"]
         or normalized.get("result") != contract["result"]
