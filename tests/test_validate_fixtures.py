@@ -7187,16 +7187,16 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
             self.assertTrue(
                 any(
-                    ".user contains prohibited pool worker or username"
-                    in error
+                    ".user contains prohibited unredacted pool worker or "
+                    "username" in error
                     for error in errors
                 ),
                 errors,
             )
             self.assertTrue(
                 any(
-                    ".worker contains prohibited pool worker or username"
-                    in error
+                    ".worker contains prohibited unredacted pool worker or "
+                    "username" in error
                     for error in errors
                 ),
                 errors,
@@ -7425,6 +7425,35 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         ),
                         errors,
                     )
+
+
+    def test_validator_binds_versioned_reports_to_originating_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "reporting"
+                / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            run = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "original-run-started"
+            )
+            run["runId"] = "run-synthetic-unrelated"
+            run["profileVersion"] = "profile-synthetic-unrelated"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "report snapshots must retain the originating" in error
+                    for error in errors
+                ),
+                errors,
+            )
 
 
 class TestValidatorBehavior(unittest.TestCase):

@@ -398,7 +398,7 @@
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "7bf4223a6cd4fc820454fd3c6dc7cbbbd3c0180819cea2e5f245e7afbcc7f808",
+      "sourceHash": "9c67b5debf0f5d18aed8cdb66cbb5e3eb98db82d5e34af8373cbeb762d70ef1f",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
@@ -412,12 +412,14 @@
         "stickerRatingUpdated": true,
         "contentChanged": true,
         "correctedOwner": "synthetic-owner",
-        "correctedSnapshotHash": "40c36ccf9221eab4023c831a3af808d2f3b1354c52eaff77d3de4ced9893e7ca",
+        "correctedSnapshotHash": "0dbc9f8936435115f802c77ffc7e3c7cab93e76c5604b4b96abe7b1edc6af32a",
         "correctedStickerRating": "195 TH/s (amended, synthetic)",
         "newReportId": "report-synthetic-301-b",
         "originalReportId": "report-synthetic-301-a",
-        "originalSnapshotHash": "6e77dddb3a822f49ab61c53a07daa455d83c2a7ae87a1834d30af4ab0ee1cb3e",
-        "supersedesReportId": "report-synthetic-301-a"
+        "originalSnapshotHash": "9f62a3038f566d13a964385f7f03d577d3afc252d1bf75feafbb84c3e0af977f",
+        "supersedesReportId": "report-synthetic-301-a",
+        "runId": "run-synthetic-301",
+        "profileVersion": "profile-synthetic-1"
       },
       "redactionChecklist": [
         "credentials",

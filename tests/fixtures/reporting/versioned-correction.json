@@ -103,12 +103,14 @@
     "stickerRatingUpdated": true,
     "contentChanged": true,
     "correctedOwner": "synthetic-owner",
-    "correctedSnapshotHash": "40c36ccf9221eab4023c831a3af808d2f3b1354c52eaff77d3de4ced9893e7ca",
+    "correctedSnapshotHash": "0dbc9f8936435115f802c77ffc7e3c7cab93e76c5604b4b96abe7b1edc6af32a",
     "correctedStickerRating": "195 TH/s (amended, synthetic)",
     "newReportId": "report-synthetic-301-b",
     "originalReportId": "report-synthetic-301-a",
-    "originalSnapshotHash": "6e77dddb3a822f49ab61c53a07daa455d83c2a7ae87a1834d30af4ab0ee1cb3e",
-    "supersedesReportId": "report-synthetic-301-a"
+    "originalSnapshotHash": "9f62a3038f566d13a964385f7f03d577d3afc252d1bf75feafbb84c3e0af977f",
+    "supersedesReportId": "report-synthetic-301-a",
+    "runId": "run-synthetic-301",
+    "profileVersion": "profile-synthetic-1"
   },
   "provenance": {
     "captureHash": "",
@@ -155,6 +157,7 @@
             "content": [
               "ASIC Testbench Report",
               "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
               "Result: PASS",
               "Owner: (unassigned)",
               "Sticker rating: (not set)"
@@ -168,7 +171,8 @@
             "runId": "run-synthetic-301",
             "stickerRating": "",
             "supersedesReportId": "",
-            "version": 1
+            "version": 1,
+            "profileVersion": "profile-synthetic-1"
           },
           "rawObservationRefs": [
             "raw-report-version-original-301"
@@ -220,6 +224,7 @@
             "content": [
               "ASIC Testbench Report",
               "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
               "Result: PASS",
               "Owner: synthetic-owner",
               "Sticker rating: 195 TH/s (amended, synthetic)"
@@ -233,7 +238,8 @@
             "runId": "run-synthetic-301",
             "stickerRating": "195 TH/s (amended, synthetic)",
             "supersedesReportId": "report-synthetic-301-a",
-            "version": 2
+            "version": 2,
+            "profileVersion": "profile-synthetic-1"
           },
           "supersedesReportId": "report-synthetic-301-a",
           "rawObservationRefs": [
@@ -440,6 +446,7 @@
             "content": [
               "ASIC Testbench Report",
               "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
               "Result: PASS",
               "Owner: (unassigned)",
               "Sticker rating: (not set)"
@@ -453,11 +460,12 @@
             "runId": "run-synthetic-301",
             "stickerRating": "",
             "supersedesReportId": "",
-            "version": 1
+            "version": 1,
+            "profileVersion": "profile-synthetic-1"
           }
         },
         "ref": "raw-report-version-original-301",
-        "sha256": "0cdbb700d733c5220331ad3467cf5db6a2c32ff42e5640b1a848b833b75e5d0a"
+        "sha256": "4b861b8efd21e71b0b7d4e289abbc2f36472a7c8338d80e7401e73dd6083db38"
       },
       {
         "payload": {
@@ -467,6 +475,7 @@
             "content": [
               "ASIC Testbench Report",
               "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
               "Result: PASS",
               "Owner: synthetic-owner",
               "Sticker rating: 195 TH/s (amended, synthetic)"
@@ -480,16 +489,17 @@
             "runId": "run-synthetic-301",
             "stickerRating": "195 TH/s (amended, synthetic)",
             "supersedesReportId": "report-synthetic-301-a",
-            "version": 2
+            "version": 2,
+            "profileVersion": "profile-synthetic-1"
           }
         },
         "ref": "raw-report-version-corrected-301",
-        "sha256": "2c44bcc8995cd575488aabfba9fb7eef5fa8a91f50d1b83c93da13303bb48255"
+        "sha256": "95b3caa0f531f38a8d5317ecd367e757d64fa200bd1e20c9867ccff36bce50ad"
       }
     ]
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "7bf4223a6cd4fc820454fd3c6dc7cbbbd3c0180819cea2e5f245e7afbcc7f808",
+  "sourceHash": "9c67b5debf0f5d18aed8cdb66cbb5e3eb98db82d5e34af8373cbeb762d70ef1f",
   "vendorCodes": []
 }

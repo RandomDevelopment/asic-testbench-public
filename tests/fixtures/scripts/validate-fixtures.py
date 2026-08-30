@@ -4337,6 +4337,7 @@ def validate_versioned_correction_evidence(
         for event in inputs.get("events") or []
     }
     required_events = {
+        "original-run-started",
         "original-report-generated",
         "correction-attributed",
         "sticker-rating-update",
@@ -4357,6 +4358,7 @@ def validate_versioned_correction_evidence(
         for artifact in (inputs.get("rawArtifacts") or [])
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
+    run_event = events.get("original-run-started") or {}
     original_event = events.get("original-report-generated") or {}
     corrected_event = events.get("new-immutable-report-generated") or {}
     link_event = events.get("original-linked-superseded") or {}
@@ -4376,6 +4378,22 @@ def validate_versioned_correction_evidence(
         errors.append(f"{rel_path}: both report snapshots must be immutable")
     if original.get("runId") != corrected.get("runId"):
         errors.append(f"{rel_path}: corrected report must retain the original runId")
+    originating_run_id = run_event.get("runId")
+    originating_profile = run_event.get("profileVersion")
+    if (
+        not isinstance(originating_run_id, str)
+        or not originating_run_id.strip()
+        or not isinstance(originating_profile, str)
+        or not originating_profile.strip()
+        or original.get("runId") != originating_run_id
+        or corrected.get("runId") != originating_run_id
+        or original.get("profileVersion") != originating_profile
+        or corrected.get("profileVersion") != originating_profile
+    ):
+        errors.append(
+            f"{rel_path}: report snapshots must retain the originating "
+            "runId and profileVersion"
+        )
     if corrected.get("supersedesReportId") != original.get("reportId"):
         errors.append(
             f"{rel_path}: corrected report must identify the superseded report"
@@ -4479,9 +4497,12 @@ def validate_versioned_correction_evidence(
         )
     expected_owner_line = f"Owner: {corrected.get('owner')}"
     expected_sticker_line = f"Sticker rating: {corrected.get('stickerRating')}"
+    expected_profile_line = f"Profile: {originating_profile}"
     if (
         expected_owner_line not in (corrected.get("content") or [])
         or expected_sticker_line not in (corrected.get("content") or [])
+        or expected_profile_line not in (original.get("content") or [])
+        or expected_profile_line not in (corrected.get("content") or [])
     ):
         errors.append(
             f"{rel_path}: corrected snapshot content does not render "
@@ -4528,6 +4549,8 @@ def validate_versioned_correction_evidence(
         "originalReportId": original.get("reportId"),
         "newReportId": corrected.get("reportId"),
         "supersedesReportId": original.get("reportId"),
+        "runId": originating_run_id,
+        "profileVersion": originating_profile,
         "originalSnapshotHash": canonical_json_hash(original),
         "correctedSnapshotHash": canonical_json_hash(corrected),
         "correctedOwner": corrected.get("owner"),
