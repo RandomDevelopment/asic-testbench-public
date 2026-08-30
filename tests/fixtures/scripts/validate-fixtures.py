@@ -226,6 +226,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
     def inspect_string(value, value_path, field_name):
         lowered = value.lower()
         placeholder = safe_placeholder(value)
+        normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
 
         for match in IPV4_LITERAL_RE.finditer(value):
             literal = match.group(0)
@@ -290,6 +291,22 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
 
         if "://" not in lowered and not placeholder:
             for hostname in HOSTNAME_LITERAL_RE.findall(value):
+                basename = value.rsplit("/", 1)[-1]
+                artifact_filename = (
+                    (
+                        normalized_field == "ref"
+                        or (
+                            normalized_field.startswith("raw")
+                            and normalized_field.endswith("refs")
+                        )
+                    )
+                    and "/" in value
+                    and hostname == basename
+                    and basename.rsplit(".", 1)[-1].lower()
+                    in {"json", "log", "txt", "csv"}
+                )
+                if artifact_filename:
+                    continue
                 safe_host = (
                     hostname.lower().endswith(".invalid")
                     or hostname.lower().endswith(".example")
@@ -316,7 +333,6 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if email and not email.group(0).lower().endswith(".invalid"):
             report(value_path, "customer email address")
 
-        normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
         if (
             normalized_field in {"mac", "macaddr", "mackey"}
             and DELIMITER_FREE_MAC_RE.fullmatch(value)

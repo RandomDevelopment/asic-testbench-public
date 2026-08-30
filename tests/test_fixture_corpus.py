@@ -8483,6 +8483,33 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         errors,
                     )
 
+    def test_validator_distinguishes_artifact_filenames_from_hosts(self):
+        module = load_validator()
+        safe = {
+            "ref": (
+                "evidence/run-synthetic-201/"
+                "samples-collected.json"
+            )
+        }
+        self.assertEqual(
+            module.validate_redacted_content(safe, "safe-artifact"),
+            [],
+        )
+        leaked_host = {
+            "ref": (
+                "evidence/prod-example-mining.com/"
+                "samples-collected.json"
+            )
+        }
+        errors = module.validate_redacted_content(
+            leaked_host,
+            "leaked-host",
+        )
+        self.assertTrue(
+            any("operational hostname" in error for error in errors),
+            errors,
+        )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
