@@ -936,6 +936,25 @@ def validate_stopped_state_raw_evidence(
                     f"{rel_path}: stopped-state-verified {field} must equal "
                     f"{expected!r}"
                 )
+        if "stoppedStateVerified" in (fixture.get("dataTypes") or {}):
+            derived_stopped_state = (
+                status.get("observedIdentity")
+                == payload.get("observedIdentity")
+                and all(
+                    status.get(field) == expected
+                    and payload.get(field) == expected
+                    for field, expected in required_stopped_state.items()
+                )
+            )
+            if (
+                payload.get("stoppedStateVerified")
+                is not derived_stopped_state
+            ):
+                errors.append(
+                    f"{rel_path}: stopped-state-verified "
+                    "stoppedStateVerified must match raw-backed safety "
+                    "predicates"
+                )
         if propagate_safety and (
             normalized.get("finalPauseVerified") is not True
             or normalized.get("safetyAttentionRequired") is not False
@@ -1913,6 +1932,7 @@ def validate_failed_firmware_tool_evidence(
     elif braiins_marker:
         mode = "braiins"
         required_events = {
+            "braiins-input",
             "pinned-tool-metadata",
             "tool-executed",
             "failure-output",
@@ -1974,6 +1994,33 @@ def validate_failed_firmware_tool_evidence(
             errors.append(
                 f"{rel_path}: failed Braiins workflow requires pinned "
                 "tool metadata through execution"
+            )
+        target_input = events.get("braiins-input") or {}
+        initial_preflight = events.get("preflight-exact-target") or {}
+        input_record = target_input.get("inputRecord")
+        preflight_identity = initial_preflight.get("identity")
+        input_manifest = (
+            input_record.get("expectedIdentityManifest")
+            if isinstance(input_record, dict)
+            else None
+        )
+        if (
+            target_input.get("targetCount") != 1
+            or not isinstance(input_record, dict)
+            or input_record.get("identity") != preflight_identity
+            or (
+                input_manifest is not None
+                and input_manifest
+                != initial_preflight.get("expectedIdentityManifest")
+            )
+            or not isinstance(preflight_identity, str)
+            or not preflight_identity
+            or initial_preflight.get("passed") is not True
+            or initial_preflight.get("targetCount") != 1
+        ):
+            errors.append(
+                f"{rel_path}: failed Braiins workflow requires one input "
+                "record bound to its validated preflight identity"
             )
         prerequisites = ("pinned-tool-metadata",)
     execution_index = event_sequence.index(execution_name)
@@ -4062,10 +4109,13 @@ def validate_successful_firmware_tool_evidence(
         exact_input = events.get("exact-braiins-input") or {}
         initial_preflight = events.get("preflight-exact-target") or {}
         preflight_identity = initial_preflight.get("identity")
+        input_record = exact_input.get("inputRecord")
         if (
             exact_input.get("targetCount") != 1
-            or exact_input.get("inputRecord")
-            != {"identity": preflight_identity}
+            or not isinstance(input_record, dict)
+            or input_record.get("identity") != preflight_identity
+            or input_record.get("expectedIdentityManifest")
+            != initial_preflight.get("expectedIdentityManifest")
             or not isinstance(preflight_identity, str)
             or not preflight_identity
             or initial_preflight.get("passed") is not True

@@ -7178,8 +7178,11 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             victim.write_text(json.dumps(fixture, indent=2))
             errors = module.validate_fixture(victim)
             self.assertTrue(
-                any(".pw contains prohibited credential field" in error
-                    for error in errors),
+                any(
+                    ".pw contains prohibited unredacted credential field"
+                    in error
+                    for error in errors
+                ),
                 errors,
             )
             self.assertTrue(
@@ -7358,6 +7361,70 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                 ),
                 errors,
             )
+
+
+    def test_validator_binds_failed_braiins_input_to_preflight(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "braiins-restore-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            target_input = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "braiins-input"
+            )
+            target_input["targetCount"] = 2
+            target_input["inputRecord"]["identity"] = (
+                "synthetic-unrelated-miner"
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "failed Braiins workflow requires one input record "
+                    "bound to its validated preflight identity" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_stopped_state_verified_verdict(self):
+        cases = (
+            ("s21", "healthy-pass.json"),
+            ("reporting", "pass-and-fail.json"),
+        )
+        for directory, filename in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / directory / filename
+                    fixture = json.loads(victim.read_text())
+                    stopped = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "stopped-state-verified"
+                    )
+                    stopped["stoppedStateVerified"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "stoppedStateVerified must match raw-backed"
+                            in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
 
 
 class TestValidatorBehavior(unittest.TestCase):
