@@ -159,17 +159,46 @@ def parse_portable_json_int(value: str) -> int:
     return parsed
 
 
+def reject_non_scalar_unicode(value, value_path="$"):
+    """Reject decoded strings that retain an unpaired UTF-16 surrogate."""
+    if isinstance(value, str):
+        if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+            raise ValueError(
+                f"non-scalar Unicode surrogate in JSON string at {value_path}"
+            )
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            reject_non_scalar_unicode(
+                key,
+                f"{value_path}.<member-name>",
+            )
+            reject_non_scalar_unicode(
+                child,
+                f"{value_path}.{key}",
+            )
+        return
+    if isinstance(value, list):
+        for index, child in enumerate(value):
+            reject_non_scalar_unicode(
+                child,
+                f"{value_path}[{index}]",
+            )
+
+
 def validate_json_parses(path: Path):
     """Return (decoded JSON value or None, error string or None)."""
     try:
         with open(path) as f:
-            return json.load(
+            decoded = json.load(
                 f,
                 object_pairs_hook=reject_duplicate_object_members,
                 parse_constant=reject_nonstandard_json_constant,
                 parse_float=parse_finite_json_float,
                 parse_int=parse_portable_json_int,
-            ), None
+            )
+        reject_non_scalar_unicode(decoded)
+        return decoded, None
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, str(exc)
 
@@ -1311,6 +1340,21 @@ def validate_stopped_state_raw_evidence(
                 errors.append(
                     f"{rel_path}: stopped-state firmware summary must match "
                     "the validated firmware readback"
+                )
+            derived_terminal_status = (
+                "miner stopped after pause"
+                if (
+                    status.get("isPaused") is True
+                    and status.get("hashrate") == "0 TH/s"
+                    and status.get("power") == "0 W"
+                    and status.get("verified") is True
+                )
+                else "miner stop not verified after pause"
+            )
+            if normalized.get("status") != derived_terminal_status:
+                errors.append(
+                    f"{rel_path}: normalized terminal status must derive "
+                    "from raw-backed stopped-state evidence"
                 )
             pool_readback = event_payloads.get("pool-readback-verified") or {}
             observed_pools = pool_readback.get("observedPools")

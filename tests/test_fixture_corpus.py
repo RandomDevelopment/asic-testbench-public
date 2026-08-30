@@ -8514,6 +8514,44 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_binds_healthy_terminal_status_to_stopped_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["status"] = "miner still hashing"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "normalized terminal status must derive" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_rejects_lone_unicode_surrogates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            source = victim.read_text().replace(
+                '"relativeTiming": "',
+                '"relativeTiming": "\\ud800',
+                1,
+            )
+            victim.write_text(source)
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "non-scalar Unicode surrogate" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_binds_normalized_braiins_tool_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = self._copy_corpus(tmp)
