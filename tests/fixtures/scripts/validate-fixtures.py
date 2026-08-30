@@ -3986,6 +3986,26 @@ def validate_control_session_raw_evidence(
 
     normalized = fixture.get("normalizedResults") or {}
     if mode == "success":
+        miner_acquired = events.get("miner-lease-acquired") or {}
+        slot_acquired = events.get("slot-lease-acquired") or {}
+        for evidence_name in ("resume-success", "mining-evidence"):
+            evidence = events.get(evidence_name) or {}
+            if (
+                evidence.get("minerLeaseId")
+                != command.get("minerLeaseId")
+                or evidence.get("minerLeaseId")
+                != miner_acquired.get("minerLeaseId")
+                or evidence.get("minerLeaseId")
+                != slot_acquired.get("minerLeaseId")
+                or evidence.get("slotLeaseId")
+                != command.get("slotLeaseId")
+                or evidence.get("slotLeaseId")
+                != slot_acquired.get("slotLeaseId")
+            ):
+                errors.append(
+                    f"{rel_path}: successful resume {evidence_name} lease "
+                    "IDs must match the authorizing command and acquisitions"
+                )
         mining_raw = response_by_event.get("mining-evidence") or {}
         mining = events.get("mining-evidence") or {}
         compare(
@@ -5179,6 +5199,31 @@ def validate_versioned_correction_evidence(
             f"{rel_path}: report snapshots must retain the originating "
             "runId and profileVersion"
         )
+    originating_owner = run_event.get("owner")
+    originating_sticker = run_event.get("stickerRating")
+    expected_original_owner_line = (
+        f"Owner: {originating_owner}"
+        if originating_owner
+        else "Owner: (unassigned)"
+    )
+    expected_original_sticker_line = (
+        f"Sticker rating: {originating_sticker}"
+        if originating_sticker
+        else "Sticker rating: (not set)"
+    )
+    original_content = original.get("content")
+    if not isinstance(original_content, list):
+        original_content = []
+    if (
+        original.get("owner") != originating_owner
+        or original.get("stickerRating") != originating_sticker
+        or expected_original_owner_line not in original_content
+        or expected_original_sticker_line not in original_content
+    ):
+        errors.append(
+            f"{rel_path}: original report owner and sticker rating must "
+            "match the started run facts and rendered content"
+        )
     if corrected.get("supersedesReportId") != original.get("reportId"):
         errors.append(
             f"{rel_path}: corrected report must identify the superseded report"
@@ -5568,11 +5613,15 @@ MUTATION_ACTION_TOKENS = {
     "apply",
     "applied",
     "applies",
+    "applying",
     "change",
     "changed",
     "changes",
     "changing",
     "command",
+    "commanded",
+    "commands",
+    "commanding",
     "configure",
     "configured",
     "configures",
@@ -5580,29 +5629,59 @@ MUTATION_ACTION_TOKENS = {
     "delete",
     "deleted",
     "deletes",
+    "deleting",
+    "execute",
     "executed",
+    "executes",
+    "executing",
     "flash",
+    "flashed",
+    "flashes",
+    "flashing",
     "install",
+    "installed",
+    "installs",
+    "installing",
     "modify",
     "modified",
     "modifies",
     "modifying",
     "pause",
+    "paused",
+    "pauses",
+    "pausing",
     "reboot",
+    "rebooted",
+    "reboots",
+    "rebooting",
     "remove",
     "removed",
     "removes",
+    "removing",
     "restore",
+    "restored",
+    "restores",
+    "restoring",
     "resume",
+    "resumed",
+    "resumes",
+    "resuming",
     "set",
     "sets",
+    "setting",
     "update",
     "updated",
     "updates",
+    "updating",
     "upgrade",
+    "upgraded",
+    "upgrades",
+    "upgrading",
     "write",
     "writes",
+    "writing",
     "written",
+    "wrote",
 }
 KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "final-pause-blocked",
@@ -5611,6 +5690,7 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "final-pause-preflight",
     "final-pause-slot-lease-acquired",
     "pause-acknowledged",
+    "paused-state-readback",
     "post-pause-readback",
     "post-operation-firmware-readback",
     "reboot-observed",
