@@ -672,6 +672,429 @@ def validate_vendor_fault_raw_evidence(
     return errors
 
 
+def validate_healthy_sample_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Healthy stabilization and mining samples must decode from raw status."""
+    if fixture.get("name") != "s21/healthy-pass":
+        return []
+    errors = []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+
+    def check_sample(sample, group_name):
+        refs = sample.get("rawObservationRefs")
+        raw = (
+            raw_by_ref.get(refs[0])
+            if isinstance(refs, list) and len(refs) == 1
+            else None
+        )
+        status = raw.get("minerStatus") if isinstance(raw, dict) else None
+        if not isinstance(status, dict):
+            errors.append(
+                f"{rel_path}: {group_name} sample must resolve one raw "
+                "minerStatus object"
+            )
+            return
+        boards = status.get("boards") or []
+        pool_config = status.get("poolConfiguration")
+        pool = status.get("pool") or {}
+        profile = status.get("profile") or {}
+        firmware = status.get("firmware") or {}
+        hashrate = status.get("hashrate") or {}
+        shares = status.get("shares") or {}
+        common = {
+            "observedIdentity": raw.get("identity"),
+            "hashrate": f"{hashrate.get('instant_ths')} TH/s",
+            "power": f"{status.get('power_w')} W",
+            "temperature": status.get("temperature_c"),
+            "isMining": status.get("mining"),
+            "faults": status.get("faults"),
+            "settings": profile.get("settings"),
+            "profileVersion": profile.get("version"),
+            "t": raw.get("observedAt"),
+        }
+        if group_name == "stabilization-samples":
+            first_pool = (
+                pool_config[0]
+                if isinstance(pool_config, list) and pool_config
+                else {}
+            )
+            common.update({
+                "boardCount": len(boards),
+                "chipCount": sum(
+                    board.get("asic_count", 0)
+                    for board in boards if isinstance(board, dict)
+                ),
+                "fanRpm": [
+                    rpm
+                    for board in boards if isinstance(board, dict)
+                    for rpm in (board.get("fan_rpm") or [])
+                ],
+                "firmwareApproved": firmware.get("approved"),
+                "firmwareVersion": firmware.get("version"),
+                "observedPools": pool_config,
+                "poolUrl": first_pool.get("poolUrl"),
+                "workerName": first_pool.get("workerName"),
+                "shareCount": shares.get("accepted"),
+            })
+        else:
+            common.update({
+                "boards": [
+                    {
+                        "boardId": board.get("chain"),
+                        "chipCount": board.get("asic_count"),
+                        "chipTemp": board.get("chip_temp_c"),
+                        "fanRpm": board.get("fan_rpm"),
+                        "pcbTemp": board.get("pcb_temp_c"),
+                    }
+                    for board in boards if isinstance(board, dict)
+                ],
+                "firmwareVersion": profile.get("firmware"),
+                "messages": status.get("messages"),
+                "poolUrl": pool.get("url"),
+                "workerName": pool.get("worker"),
+                "rollingHashrate": f"{hashrate.get('rolling_ths')} TH/s",
+                "theoreticalHashrate": (
+                    f"{hashrate.get('theoretical_ths')} TH/s"
+                ),
+                "sharesAccepted": shares.get("accepted"),
+                "sharesRejected": shares.get("rejected"),
+            })
+        for field, expected in common.items():
+            if sample.get(field) != expected:
+                errors.append(
+                    f"{rel_path}: {group_name} sample {field} does not match "
+                    "its raw status artifact"
+                )
+
+    for group_name in ("stabilization-samples", "mining-samples"):
+        samples = (events.get(group_name) or {}).get("samples")
+        if not isinstance(samples, list) or not samples:
+            errors.append(f"{rel_path}: {group_name} must contain samples")
+            continue
+        for sample in samples:
+            if isinstance(sample, dict):
+                check_sample(sample, group_name)
+    return errors
+
+
+def validate_failed_firmware_tool_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Failed firmware tools must preserve raw results matching the failure."""
+    name = fixture.get("name")
+    if name not in (
+        "firmware/stock-to-vnish-failure",
+        "firmware/braiins-restore-failure",
+    ):
+        return []
+    errors = []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    failure = events.get("failure-output") or {}
+    refs = failure.get("rawObservationRefs")
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    if not isinstance(raw, dict):
+        return [f"{rel_path}: failed firmware output must resolve to an object"]
+    if name == "firmware/stock-to-vnish-failure":
+        execution = events.get("command-executed") or {}
+        result = raw.get("commandResult")
+        if not isinstance(result, dict):
+            errors.append(f"{rel_path}: failed HashCore commandResult is required")
+        else:
+            comparisons = (
+                ("exitCode", execution.get("commandExitCode")),
+                ("timedOut", execution.get("timedOut")),
+                ("stderr", failure.get("failureReason")),
+            )
+            for raw_field, expected in comparisons:
+                if result.get(raw_field) != expected:
+                    errors.append(
+                        f"{rel_path}: failed HashCore raw {raw_field} does not "
+                        "match normalized failure output"
+                    )
+            if result.get("state") in ("completed", "success", "passed"):
+                errors.append(
+                    f"{rel_path}: failed HashCore raw state cannot indicate success"
+                )
+            if failure.get("ambiguousExit") is not True:
+                errors.append(
+                    f"{rel_path}: failed HashCore output must record ambiguousExit"
+                )
+    else:
+        execution = events.get("tool-executed") or {}
+        unsupported = events.get("unsupported-version") or {}
+        result = raw.get("restoreResult")
+        if not isinstance(result, dict):
+            errors.append(f"{rel_path}: failed Braiins restoreResult is required")
+        else:
+            if result.get("exitCode") != execution.get("exitCode"):
+                errors.append(
+                    f"{rel_path}: failed Braiins raw exitCode does not match "
+                    "normalized failure output"
+                )
+            if (
+                result.get("status") != "unsupported-version"
+                or failure.get("unsupportedVersion") is not True
+            ):
+                errors.append(
+                    f"{rel_path}: failed Braiins raw status must reproduce "
+                    "the unsupported-version failure"
+                )
+            if result.get("reportedVersion") != unsupported.get("reportedVersion"):
+                errors.append(
+                    f"{rel_path}: failed Braiins raw reportedVersion does not "
+                    "match normalized failure output"
+                )
+    return errors
+
+
+def validate_failed_pause_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """The failed-pause safety result must decode from its raw control session."""
+    if fixture.get("name") != "control/pause-verification-failure":
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    command = events.get("pause-command") or {}
+    refs = command.get("rawCommandRefs")
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    responses = raw.get("responses") if isinstance(raw, dict) else None
+    if not isinstance(responses, list):
+        return [f"{rel_path}: failed-pause raw responses are required"]
+    response_by_event = {
+        response.get("event"): response.get("body") or {}
+        for response in responses if isinstance(response, dict)
+    }
+    errors = []
+    command_raw = response_by_event.get("pause-command") or {}
+    acknowledged = response_by_event.get("pause-acknowledged") or {}
+    readback = response_by_event.get("post-pause-readback") or {}
+    telemetry = response_by_event.get("non-zero-telemetry") or {}
+    network = response_by_event.get("loss-of-reachability") or {}
+    checks = (
+        (
+            command_raw.get("accepted"),
+            command.get("sent"),
+            "pause command acceptance",
+        ),
+        (
+            acknowledged.get("acknowledged"),
+            (events.get("pause-acknowledged") or {}).get("acknowledged"),
+            "pause acknowledgement",
+        ),
+        (
+            acknowledged.get("isPaused"),
+            (events.get("pause-acknowledged") or {}).get("isPaused"),
+            "acknowledged pause state",
+        ),
+        (
+            readback.get("isPaused"),
+            (events.get("post-pause-readback") or {}).get("isPaused"),
+            "pause readback state",
+        ),
+        (
+            readback.get("reachable"),
+            (events.get("post-pause-readback") or {}).get("reachable"),
+            "pause readback reachability",
+        ),
+        (
+            telemetry.get("hashrate"),
+            (events.get("non-zero-hashrate") or {}).get("postPauseHashrate"),
+            "post-pause hashrate",
+        ),
+        (
+            telemetry.get("power"),
+            (events.get("non-zero-power") or {}).get("postPausePower"),
+            "post-pause power",
+        ),
+        (
+            network.get("reachable"),
+            (events.get("loss-of-reachability") or {}).get("reachable"),
+            "loss-of-reachability state",
+        ),
+        (
+            network.get("error"),
+            (events.get("loss-of-reachability") or {}).get("vendorMessage"),
+            "loss-of-reachability error",
+        ),
+    )
+    for raw_value, normalized_value, label in checks:
+        if raw_value != normalized_value:
+            errors.append(
+                f"{rel_path}: failed-pause raw {label} does not match "
+                "the normalized event"
+            )
+    if (
+        (events.get("non-zero-hashrate") or {}).get("hashrateNonZero") is not True
+        or (events.get("non-zero-power") or {}).get("powerNonZero") is not True
+        or (events.get("loss-of-reachability") or {}).get(
+            "reachabilityLost"
+        ) is not True
+    ):
+        errors.append(
+            f"{rel_path}: failed-pause normalized safety flags are incomplete"
+        )
+    return errors
+
+
+def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
+    """Print workflow state must match the saved request/response session."""
+    name = fixture.get("name")
+    contracts = {
+        "printing/accepted-never-completes": {
+            "submitted": "print-job-submitted",
+            "processing": "processing-poll",
+            "timeout": "bounded-timeout",
+            "expectedStates": ["accepted", "processing", "timeout"],
+            "completionCount": 0,
+        },
+        "printing/completed": {
+            "submitted": "print-job-submitted",
+            "processing": "processing",
+            "completion": "completion-polled",
+            "expectedStates": ["accepted", "processing", "completed"],
+            "completionCount": 1,
+        },
+        "printing/manual-after-failure": {
+            "submitted": "print-job-submitted-automated",
+            "timeout": "automated-failure-timeout",
+            "expectedStates": ["accepted", "processing", "timeout"],
+            "completionCount": 0,
+        },
+    }
+    contract = contracts.get(name)
+    if contract is None:
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    submitted = events.get(contract["submitted"]) or {}
+    refs = submitted.get("rawCommandRefs")
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    request = raw.get("request") if isinstance(raw, dict) else None
+    responses = raw.get("responses") if isinstance(raw, dict) else None
+    if not isinstance(request, dict) or not isinstance(responses, list):
+        return [f"{rel_path}: print raw request/responses are required"]
+    errors = []
+    selected = events.get("report-version-selected") or {}
+    if (
+        request.get("printerId") != submitted.get("printerId")
+        or request.get("reportVersion") != selected.get("reportVersion")
+    ):
+        errors.append(
+            f"{rel_path}: print raw request does not match normalized submission"
+        )
+    states = [
+        response.get("state")
+        for response in responses if isinstance(response, dict)
+    ]
+    if states != contract["expectedStates"]:
+        errors.append(
+            f"{rel_path}: print raw response states do not match normalized workflow"
+        )
+    accepted = events.get("job-accepted") or {}
+    first = responses[0] if responses else {}
+    if (
+        accepted.get("accepted") is not True
+        or first.get("externalJobId") != accepted.get("externalJobId")
+    ):
+        errors.append(
+            f"{rel_path}: print raw accepted response does not match normalized job"
+        )
+    if "processing" in contract:
+        processing = events.get(contract["processing"]) or {}
+        raw_processing = responses[1] if len(responses) > 1 else {}
+        if (
+            raw_processing.get("completed") != processing.get("completed")
+            or raw_processing.get("polls") != processing.get("polls")
+            or raw_processing.get("state") != processing.get("jobState")
+        ):
+            errors.append(
+                f"{rel_path}: print raw processing response does not match "
+                "normalized polling"
+            )
+    if "timeout" in contract:
+        timeout = events.get(contract["timeout"]) or {}
+        raw_timeout = responses[-1] if responses else {}
+        if (
+            raw_timeout.get("completed") is not False
+            or raw_timeout.get("state") != "timeout"
+            or raw_timeout.get("afterSeconds")
+            != timeout.get("timeoutAfterSeconds")
+            or timeout.get("timeoutOccurred") is not True
+        ):
+            errors.append(
+                f"{rel_path}: print raw timeout response does not match "
+                "normalized timeout"
+            )
+    completion_count = sum(
+        response.get("completionCount", 0)
+        for response in responses if isinstance(response, dict)
+    )
+    if completion_count != contract["completionCount"]:
+        errors.append(
+            f"{rel_path}: print raw completion count does not match workflow"
+        )
+    if "completion" in contract:
+        completion = events.get(contract["completion"]) or {}
+        raw_completion = responses[-1] if responses else {}
+        if (
+            raw_completion.get("completed") is not True
+            or raw_completion.get("state") != completion.get("jobState")
+            or completion.get("pollConfirmsCompletion") is not True
+        ):
+            errors.append(
+                f"{rel_path}: print raw completion does not match normalized event"
+            )
+    return errors
+
+
 def validate_successful_firmware_tool_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -1513,7 +1936,11 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_preflight_raw_evidence(fixture, rel_path))
     errors.extend(validate_stopped_state_raw_evidence(fixture, rel_path))
     errors.extend(validate_vendor_fault_raw_evidence(fixture, rel_path))
+    errors.extend(validate_healthy_sample_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_failed_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_failed_pause_raw_evidence(fixture, rel_path))
+    errors.extend(validate_print_raw_evidence(fixture, rel_path))
     errors.extend(validate_identity_raw_evidence(fixture, rel_path))
     errors.extend(validate_versioned_correction_evidence(fixture, rel_path))
     errors.extend(validate_mutation_preflights(fixture, rel_path))
