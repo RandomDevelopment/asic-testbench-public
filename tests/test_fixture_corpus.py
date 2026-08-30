@@ -8514,6 +8514,32 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_canonical_number_encoding_is_cross_runtime_stable(self):
+        module = load_validator()
+        encoded = module.canonical_json_encode(
+            {
+                "small": 1e-7,
+                "negativeZero": -0.0,
+                "large": 1e20,
+                "integral": 1.0,
+            }
+        )
+        self.assertEqual(
+            encoded,
+            (
+                '{"integral":1.0,'
+                '"large":100000000000000000000.0,'
+                '"negativeZero":0.0,'
+                '"small":0.0000001}'
+            ),
+        )
+        self.assertNotRegex(encoded, r"(?<=\\d)[eE][+-]?\\d")
+        self.assertNotIn("-0.0", encoded)
+        self.assertEqual(
+            module.canonical_json_number(120.0),
+            "120.0",
+        )
+
     def test_validator_dispatches_healthy_contract_from_declared_oracle(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = self._copy_corpus(tmp)

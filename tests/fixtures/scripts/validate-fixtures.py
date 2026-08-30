@@ -25,18 +25,75 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def canonical_json_number(value: float) -> str:
+    """Encode a finite JSON float without runtime-specific exponent rules."""
+    if not math.isfinite(value):
+        if math.isnan(value):
+            return "NaN"
+        return "Infinity" if value > 0 else "-Infinity"
+    decimal_value = getattr(
+        value,
+        "canonical_decimal",
+        Decimal(str(value)),
+    )
+    if decimal_value.is_zero():
+        return "0.0"
+    encoded = format(decimal_value, "f")
+    if "." in encoded:
+        integer_part, fractional_part = encoded.split(".", 1)
+        fractional_part = fractional_part.rstrip("0")
+        encoded = (
+            f"{integer_part}.{fractional_part}"
+            if fractional_part
+            else integer_part
+        )
+    if "." not in encoded:
+        encoded += ".0"
+    return encoded
+
+
+def canonical_json_encode(value) -> str:
+    """Encode JSON with sorted keys and a portable fixed-point number form."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return canonical_json_number(value)
+    if isinstance(value, (list, tuple)):
+        return "[" + ",".join(canonical_json_encode(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if not all(isinstance(key, str) for key in value):
+            raise TypeError("canonical JSON object keys must be strings")
+        return (
+            "{"
+            + ",".join(
+                canonical_json_encode(key) + ":" + canonical_json_encode(child)
+                for key, child in sorted(value.items())
+            )
+            + "}"
+        )
+    raise TypeError(
+        f"unsupported canonical JSON value type {type(value).__name__}"
+    )
+
+
 def canonical_source_hash(fixture: dict) -> str:
-    """Canonical fixture digest: SHA-256 over the compact, key-sorted JSON
-    encoding of the fixture with the self-referential ``sourceHash`` field
-    removed. This keeps the hash verifiable without circularity."""
+    """Hash compact sorted JSON with a portable fixed-point number form."""
     body = {k: v for k, v in fixture.items() if k != "sourceHash"}
-    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    encoded = canonical_json_encode(body)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def canonical_json_hash(value) -> str:
     """Hash an arbitrary JSON value using the corpus canonical encoding."""
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    encoded = canonical_json_encode(value)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -68,16 +125,26 @@ def reject_duplicate_object_members(pairs):
     return value
 
 
+class CanonicalJsonFloat(float):
+    """Float carrying the exact accepted JSON decimal for canonical hashes."""
+
+    def __new__(cls, value: float, decimal_value: Decimal):
+        instance = super().__new__(cls, value)
+        instance.canonical_decimal = decimal_value
+        return instance
+
+
 def parse_finite_json_float(value: str) -> float:
-    """Decode only decimals whose exact value survives float canonicalization."""
+    """Decode decimals that survive parsing and retain their exact value."""
     parsed = float(value)
+    decimal_value = Decimal(value)
     if not math.isfinite(parsed):
         raise ValueError(f"non-finite JSON number {value!r}")
-    if Decimal(value) != Decimal(str(parsed)):
+    if decimal_value != Decimal(str(parsed)):
         raise ValueError(
             f"JSON decimal {value!r} cannot survive exact decimal canonicalization"
         )
-    return parsed
+    return CanonicalJsonFloat(parsed, decimal_value)
 
 
 PORTABLE_JSON_INTEGER_MAX = (2 ** 53) - 1
