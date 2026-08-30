@@ -87,6 +87,8 @@
               "PASS",
               "FAIL",
               "BLOCKED",
+              "ABORTED",
+              "CONTAMINATED",
               "SAFETY_ATTENTION_REQUIRED",
               "COMPLETED",
               "UNKNOWN",
@@ -229,6 +231,8 @@
               "PASS",
               "FAIL",
               "BLOCKED",
+              "ABORTED",
+              "CONTAMINATED",
               "SAFETY_ATTENTION_REQUIRED",
               "COMPLETED",
               "UNKNOWN",
@@ -310,7 +314,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "05a0de1711265d5fdeb17c7a32409a57dc5bc27f8ceaac86fe75bf4a1900b27d",
+      "sourceHash": "5bb60ffcc1693123fa18538f683f8063ba0a61c02dd3ee6c133b263e4890c58e",
       "redacted": false,
       "expectedResult": "PASS"
     },
@@ -322,25 +326,25 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "88655539b3b092afdf273392a813e36c4185c37e4d597e349737bc880af0e1e9",
+      "sourceHash": "8814b0738119ed62be736c2f7106113c24f544ab2f538d9b54765c5280a328bb",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "17a99dc52c1b49d392b02eafeb6c305e6633faa85295a8d86e6f3fd57ff19e7d",
+      "sourceHash": "75c31a0638878b1b62f171fd54bbb40bbdf3e73c49ddd7b8b516ef27d5e85a16",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "52e4926357b08d4cc90ea5c9c57a492d59a53c7f950547dc1b0368536442dc2f",
+      "sourceHash": "0855ea3294bc561b6ff2bc70e944cf0b7fbd8b9c51b9e3432988312452b271ba",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "391c82964ff95e039de8ea9ac481428b83ca51c0eb15c54a1f1fbd55ac2aef0a",
+      "sourceHash": "9289f6874c04933c31bedd18b550a06b9e59c39aaf1acae98c419f034ec84f85",
       "redacted": false,
       "expectedResult": "FAIL"
     },

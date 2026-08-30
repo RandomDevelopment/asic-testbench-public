@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-hashboard-startup",
-  "sourceHash": "52e4926357b08d4cc90ea5c9c57a492d59a53c7f950547dc1b0368536442dc2f",
+  "sourceHash": "0855ea3294bc561b6ff2bc70e944cf0b7fbd8b9c51b9e3432988312452b271ba",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -13,17 +13,22 @@
     "board-detection",
     "missing-board-identified",
     "immediate-fail",
-    "report-evidence"
+    "report-evidence",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
+    "attempted": "boolean",
     "boardCount": "integer",
     "detectedBoards": "array",
     "expectedBoardCount": "integer",
     "failFast": "boolean",
     "failureReason": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "identity": "string",
+    "isPaused": "boolean",
     "matchConfirmed": "boolean",
     "missingBoard": "boolean",
     "missingBoardIndex": "integer",
@@ -33,9 +38,11 @@
     "reachable": "boolean",
     "reportSaved": "boolean",
     "reportedBoardCount": "integer",
+    "safetyAttentionRequired": "boolean",
     "temperature": "integer",
     "timestamp": "string",
-    "vendorMessage": "string"
+    "vendorMessage": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of absent required hashboard",
@@ -44,10 +51,13 @@
   ],
   "normalizedResults": {
     "pass": false,
+    "result": "FAIL",
     "failureReason": "missing or inactive hashboard",
     "missingBoard": true,
     "reportedBoardCount": 2,
-    "expectedBoardCount": 3
+    "expectedBoardCount": 3,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -140,6 +150,27 @@
           "reportSaved": true,
           "source": "synthetic-evidence",
           "timestamp": "+10s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+12s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+14s",
+          "verified": true
         }
       }
     ]

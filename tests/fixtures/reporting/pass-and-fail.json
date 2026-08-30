@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "05a0de1711265d5fdeb17c7a32409a57dc5bc27f8ceaac86fe75bf4a1900b27d",
+  "sourceHash": "5bb60ffcc1693123fa18538f683f8063ba0a61c02dd3ee6c133b263e4890c58e",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -13,7 +13,9 @@
     "samples-collected",
     "stabilization-completed",
     "report-generation",
-    "report-rendered",
+    "pass-report-rendered",
+    "fail-run-frozen",
+    "fail-report-rendered",
     "final-pause",
     "stopped-state-verified"
   ],
@@ -22,6 +24,8 @@
     "boardCount": "integer",
     "chipCount": "integer",
     "finalPower": "string",
+    "failedChain": "integer",
+    "faultCode": "string",
     "formats": "array",
     "hashrate": "string",
     "healthy": "boolean",
@@ -44,20 +48,25 @@
     "testDuration": "string",
     "timestamp": "string",
     "verified": "boolean",
+    "vendorCode": "string",
     "normalizedFaults": "array",
     "rawEvidenceRefs": "array",
     "expectedReport": "object"
   },
   "missingVersusFalse": true,
   "relativeTiming": "stabilized test run to deterministic report",
-  "vendorCodes": [],
+  "vendorCodes": [
+    "1005"
+  ],
   "normalizedResults": {
     "pass": true,
     "result": "PASS",
     "averageHashrate": "mean of samples",
     "finalPower": "average across run",
     "maximumTemperature": "peak observed",
-    "reportDeterministic": true
+    "reportDeterministic": true,
+    "passReportCovered": true,
+    "failReportCovered": true
   },
   "provenance": {
     "origin": "synthetic",
@@ -323,7 +332,7 @@
         }
       },
       {
-        "event": "report-rendered",
+        "event": "pass-report-rendered",
         "payload": {
           "formats": [
             "text",
@@ -373,6 +382,80 @@
               ]
             }
           }
+        }
+      },
+      {
+        "event": "fail-run-frozen",
+        "payload": {
+          "inputsFrozen": true,
+          "normalizedFaults": [
+            {
+              "failedChain": 1,
+              "faultCode": "ASIC_CHAIN_FAILURE",
+              "vendorCode": "1005"
+            }
+          ],
+          "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-202/chain-detection.json",
+            "evidence/run-synthetic-202/vendor-code-1005.log"
+          ],
+          "result": "FAIL",
+          "runId": "run-synthetic-202",
+          "source": "synthetic-report-store",
+          "timestamp": "+1872s"
+        }
+      },
+      {
+        "event": "fail-report-rendered",
+        "payload": {
+          "expectedReport": {
+            "text": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-202",
+              "Profile: profile-synthetic-1",
+              "Result: FAIL",
+              "Fault: ASIC_CHAIN_FAILURE",
+              "Chain: 1",
+              "Vendor code: 1005",
+              "Raw evidence: 2 referenced artifacts"
+            ],
+            "pdf": {
+              "title": "ASIC Testbench Report run-synthetic-202",
+              "pages": 1,
+              "embeddedSummary": [
+                "ASIC Testbench Report",
+                "Run: run-synthetic-202",
+                "Profile: profile-synthetic-1",
+                "Result: FAIL",
+                "Fault: ASIC_CHAIN_FAILURE",
+                "Chain: 1",
+                "Vendor code: 1005",
+                "Raw evidence: 2 referenced artifacts"
+              ]
+            }
+          },
+          "formats": [
+            "text",
+            "pdf"
+          ],
+          "normalizedFaults": [
+            {
+              "failedChain": 1,
+              "faultCode": "ASIC_CHAIN_FAILURE",
+              "vendorCode": "1005"
+            }
+          ],
+          "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-202/chain-detection.json",
+            "evidence/run-synthetic-202/vendor-code-1005.log"
+          ],
+          "renderedFromFrozenInputs": true,
+          "result": "FAIL",
+          "runId": "run-synthetic-202",
+          "source": "synthetic-renderer",
+          "timestamp": "+1873s"
         }
       },
       {

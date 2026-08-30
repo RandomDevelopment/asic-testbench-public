@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-fan-startup",
-  "sourceHash": "17a99dc52c1b49d392b02eafeb6c305e6633faa85295a8d86e6f3fd57ff19e7d",
+  "sourceHash": "75c31a0638878b1b62f171fd54bbb40bbdf3e73c49ddd7b8b516ef27d5e85a16",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -13,7 +13,8 @@
     "vendor-message",
     "immediate-fail",
     "report-evidence",
-    "final-pause-attempted"
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
@@ -21,6 +22,7 @@
     "failFast": "boolean",
     "failureReason": "string",
     "fanCode": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "identity": "string",
     "isPaused": "boolean",
@@ -30,6 +32,7 @@
     "rawMessagePreserved": "boolean",
     "reachable": "boolean",
     "reportSaved": "boolean",
+    "safetyAttentionRequired": "boolean",
     "temperature": "integer",
     "timestamp": "string",
     "vendorMessage": "string",
@@ -42,9 +45,12 @@
   ],
   "normalizedResults": {
     "pass": false,
+    "result": "FAIL",
     "failureReason": "missing or stopped required fan",
     "fanCode": "2004",
-    "reportSaved": true
+    "reportSaved": true,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -124,12 +130,21 @@
         "event": "final-pause-attempted",
         "payload": {
           "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+12s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
           "power": "0 W",
-          "source": "synthetic-workflow",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
           "temperature": 58,
-          "timestamp": "+12s",
+          "timestamp": "+14s",
           "verified": true
         }
       }

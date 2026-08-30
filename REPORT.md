@@ -9,8 +9,8 @@ documenting, and safely stopping ASIC miners.
 
 This repository currently contains planning documents, a sanitized legacy
 archive, and the Phase 0 replay-fixture corpus under `tests/fixtures/`. It does
-not yet contain runnable application code: there is no Flask backend, API
-server, or test runner in this tree yet.
+not yet contain the planned Laravel/Livewire application, MariaDB-backed
+workflow engine, or internal typed adapter APIs.
 
 ### What Exists Today
 
@@ -38,8 +38,9 @@ self-referential `sourceHash` field, verified by the validator.
 
 ### Next Development Priorities
 
-1. **Backend implementation** - The planned Flask/API workflow engine has not
-   been ported into this repository yet.
+1. **Application implementation** - The planned Laravel/Livewire orchestration
+   application, MariaDB-backed state machine, and authenticated typed adapter
+   APIs have not yet been implemented.
 2. **Firmware transition adapters** - VNish, Braiins OS, LuxOS, stock firmware.
 3. **LAN miner discovery** - Subnet scanning with ASIC.rs integration.
 4. **Report persistence** - Database-backed report storage.

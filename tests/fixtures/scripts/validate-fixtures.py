@@ -74,8 +74,8 @@ def validate_redaction_checklist(fixture: dict) -> list:
 
 
 VALID_RESULTS = (
-    "PASS", "FAIL", "BLOCKED", "SAFETY_ATTENTION_REQUIRED", "COMPLETED",
-    "UNKNOWN", "MANUALLY_PRINTED",
+    "PASS", "FAIL", "BLOCKED", "ABORTED", "CONTAMINATED",
+    "SAFETY_ATTENTION_REQUIRED", "COMPLETED", "UNKNOWN", "MANUALLY_PRINTED",
 )
 VALID_SOURCE_CLASSES = ("sanitized-capture", "synthetic")
 
@@ -374,7 +374,8 @@ def validate_fixture(fixture_path: Path) -> list:
 
 def validate_inventory(manifest: dict) -> list:
     """Compare the manifest's fixtureInventory with the fixtures actually on
-    disk (names and canonical sourceHash values), bidirectionally."""
+    disk (names, canonical hashes, redaction state, and expected results),
+    bidirectionally."""
     errors = []
     inventory_entries = [
         entry for entry in (manifest.get("fixtureInventory") or [])
@@ -389,7 +390,11 @@ def validate_inventory(manifest: dict) -> list:
             errors.append(f"manifest inventory contains duplicate fixture name: {name}")
         seen_manifest.add(name)
     inventory = {
-        entry.get("name", ""): entry.get("sourceHash")
+        entry.get("name", ""): {
+            "sourceHash": entry.get("sourceHash"),
+            "redacted": entry.get("redacted"),
+            "expectedResult": entry.get("expectedResult"),
+        }
         for entry in inventory_entries
     }
     on_disk = {}
@@ -405,18 +410,23 @@ def validate_inventory(manifest: dict) -> list:
                 "each fixture must have a unique internal name"
             )
         seen_disk.add(name)
-        on_disk[name] = canonical_source_hash(parsed)
+        on_disk[name] = {
+            "sourceHash": canonical_source_hash(parsed),
+            "redacted": parsed.get("redacted"),
+            "expectedResult": parsed.get("expectedResult"),
+        }
 
     for name in sorted(set(on_disk) - set(inventory)):
         errors.append(f"manifest inventory missing fixture present on disk: {name}")
     for name in sorted(set(inventory) - set(on_disk)):
         errors.append(f"manifest inventory lists fixture absent from disk: {name}")
     for name in sorted(set(inventory) & set(on_disk)):
-        if inventory[name] != on_disk[name]:
-            errors.append(
-                f"manifest inventory sourceHash stale for {name}: manifest "
-                f"{str(inventory[name])[:16]}... vs canonical {on_disk[name][:16]}..."
-            )
+        for field in ("sourceHash", "redacted", "expectedResult"):
+            if inventory[name][field] != on_disk[name][field]:
+                errors.append(
+                    f"manifest inventory {field} stale for {name}: manifest "
+                    f"{inventory[name][field]!r} vs fixture {on_disk[name][field]!r}"
+                )
     return errors
 
 
@@ -468,6 +478,18 @@ def validate_manifest(manifest_path=None) -> list:
     if result_enum != list(VALID_RESULTS):
         errors.append(
             f"manifest.json fixtures.expectedResult.enum must match {list(VALID_RESULTS)}"
+        )
+
+    inventory_schema = properties.get("fixtureInventory")
+    if not isinstance(inventory_schema, dict):
+        errors.append("manifest.json fixtureInventory schema is missing")
+    else:
+        errors.extend(
+            validate_schema_value(
+                manifest.get("fixtureInventory"),
+                inventory_schema,
+                "manifest.json.fixtureInventory",
+            )
         )
 
     # Manifest entries must reference real files and vice versa.

@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip",
-  "sourceHash": "88655539b3b092afdf273392a813e36c4185c37e4d597e349737bc880af0e1e9",
+  "sourceHash": "8814b0738119ed62be736c2f7106113c24f544ab2f538d9b54765c5280a328bb",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -15,21 +15,26 @@
     "one-chain-below-expected",
     "marginal-chip-indicator",
     "profile-dependent-threshold",
-    "immediate-report"
+    "immediate-report",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "actualChipCount": "integer",
     "address": "string",
+    "attempted": "boolean",
     "affectedChain": "integer",
     "boardCount": "integer",
     "chipCount": "integer",
     "chipStatus": "string",
     "expectedChipCount": "integer",
     "failureReason": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "identity": "string",
     "immediateReportIssued": "boolean",
     "indicator": "string",
+    "isPaused": "boolean",
     "matchConfirmed": "boolean",
     "pass": "boolean",
     "perChainChips": "array",
@@ -37,10 +42,12 @@
     "power": "string",
     "profileVersion": "string",
     "reachable": "boolean",
+    "safetyAttentionRequired": "boolean",
     "temperature": "integer",
     "thresholdIsProfileData": "boolean",
     "timestamp": "string",
-    "vendorMessage": "string"
+    "vendorMessage": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup chip count validation",
@@ -54,7 +61,9 @@
     "failureReason": "chip count below threshold",
     "actualChipCount": 107,
     "expectedChipCount": 108,
-    "boardCount": 3
+    "boardCount": 3,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -167,6 +176,27 @@
           "pass": false,
           "source": "synthetic-workflow",
           "timestamp": "+13s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+16s",
+          "verified": true
         }
       }
     ]

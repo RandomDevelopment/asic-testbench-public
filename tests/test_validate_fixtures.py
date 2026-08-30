@@ -155,6 +155,15 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
         self.assertEqual(set(schema["required"]), set(validator.REQUIRED_FIXTURE_FIELDS))
         self.assertIs(schema["additionalProperties"], False)
         self.assertEqual(schema["properties"]["sourceHash"]["pattern"], "^[0-9a-f]{64}$")
+        fixture_results = set(schema["properties"]["expectedResult"]["enum"])
+        inventory_results = set(
+            manifest["properties"]["fixtureInventory"]["items"]["properties"]
+            ["expectedResult"]["enum"]
+        )
+        for result in ("ABORTED", "CONTAMINATED"):
+            self.assertIn(result, validator.VALID_RESULTS)
+            self.assertIn(result, fixture_results)
+            self.assertIn(result, inventory_results)
 
 
 class TestManifestInventory(unittest.TestCase):
@@ -169,6 +178,37 @@ class TestManifestInventory(unittest.TestCase):
             [],
             "manifest inventory does not match the discovered corpus",
         )
+
+    def test_manifest_inventory_rejects_stale_metadata(self):
+        """Inventory checks must cover review metadata as well as hashes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item
+                for item in manifest["fixtureInventory"]
+                if item["name"] == "control/already-paused"
+            )
+            entry["expectedResult"] = "FAIL"
+            entry["redacted"] = True
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            spec = importlib.util.spec_from_file_location("vf_inventory_case", VALIDATOR_PATH)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("expectedResult" in error and "inventory" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("redacted" in error and "inventory" in error for error in errors),
+                errors,
+            )
 
 
 class TestExpectedResultOracles(unittest.TestCase):
@@ -189,19 +229,55 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertTrue(
             events["profile-dependent-threshold"]["payload"]["policyOutcome"].startswith("FAIL")
         )
- 
- 
+
+    def test_terminal_startup_failures_end_with_verified_pause_evidence(self):
+        """Every terminal startup failure must attempt and freshly verify
+        the final pause, independent of its FAIL result."""
+        fixture_names = (
+            "dead-hashboard-startup.json",
+            "failed-asic-chain.json",
+            "dead-chip.json",
+            "dead-fan-startup.json",
+        )
+        for fixture_name in fixture_names:
+            fixture = json.loads((FIXTURES_DIR / "s21" / fixture_name).read_text())
+            self.assertEqual(fixture["expectedResult"], "FAIL", fixture_name)
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            self.assertIs(
+                events["final-pause-attempted"]["payload"]["attempted"],
+                True,
+                fixture_name,
+            )
+            stopped = events["stopped-state-verified"]["payload"]
+            self.assertIs(stopped["freshEvidence"], True, fixture_name)
+            self.assertIs(stopped["verified"], True, fixture_name)
+            self.assertIs(stopped["isPaused"], True, fixture_name)
+            self.assertEqual(stopped["hashrate"], "0 TH/s", fixture_name)
+            self.assertEqual(stopped["power"], "0 W", fixture_name)
+            self.assertIs(stopped["safetyAttentionRequired"], False, fixture_name)
+            self.assertIs(fixture["normalizedResults"]["finalPauseVerified"], True)
+
+    def test_unverified_pause_remains_safety_attention_required(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "control" / "pause-verification-failure.json").read_text()
+        )
+        self.assertEqual(fixture["expectedResult"], "SAFETY_ATTENTION_REQUIRED")
+        self.assertIs(fixture["normalizedResults"]["safetyAttentionRequired"], True)
+        events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+        self.assertIs(events["final-pause-attempted"]["payload"]["verified"], False)
+
+
 class TestReportOracle(unittest.TestCase):
-    def test_report_rendered_carries_expected_report_contents(self):
+    def test_pass_and_fail_reports_carry_expected_contents(self):
         """The reporting/pass-and-fail oracle must contain deterministic
         expected report contents (text/PDF), normalized faults, and raw
         evidence references, so a renderer dropping fields or producing
         wrong content cannot satisfy the fixture."""
         fixture = json.loads((FIXTURES_DIR / "reporting" / "pass-and-fail.json").read_text())
         events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
-        rendered = events["report-rendered"]["payload"]
+        rendered = events["pass-report-rendered"]["payload"]
         expected = rendered.get("expectedReport")
-        self.assertIsInstance(expected, dict, "report-rendered lacks expectedReport")
+        self.assertIsInstance(expected, dict, "pass-report-rendered lacks expectedReport")
         text_lines = expected.get("text")
         self.assertIsInstance(text_lines, list)
         self.assertTrue(text_lines, "expectedReport.text is empty")
@@ -221,6 +297,27 @@ class TestReportOracle(unittest.TestCase):
         # Every new payload key must still be declared in dataTypes.
         for key in ("expectedReport", "normalizedFaults", "rawEvidenceRefs"):
             self.assertIn(key, fixture["dataTypes"])
+
+        frozen_failure = events["fail-run-frozen"]["payload"]
+        failed = events["fail-report-rendered"]["payload"]
+        self.assertIs(frozen_failure["inputsFrozen"], True)
+        self.assertEqual(frozen_failure["result"], "FAIL")
+        self.assertEqual(failed["result"], "FAIL")
+        self.assertEqual(failed["runId"], "run-synthetic-202")
+        self.assertEqual(failed["normalizedFaults"], frozen_failure["normalizedFaults"])
+        self.assertEqual(failed["rawEvidenceRefs"], frozen_failure["rawEvidenceRefs"])
+        self.assertTrue(failed["normalizedFaults"])
+        self.assertTrue(failed["rawEvidenceRefs"])
+        failure_lines = failed["expectedReport"]["text"]
+        failure_summary = failed["expectedReport"]["pdf"]["embeddedSummary"]
+        for expected_line in (
+            "Run: run-synthetic-202",
+            "Result: FAIL",
+            "Fault: ASIC_CHAIN_FAILURE",
+            "Vendor code: 1005",
+        ):
+            self.assertIn(expected_line, failure_lines)
+            self.assertIn(expected_line, failure_summary)
 
 
 class TestMiningSampleTelemetry(unittest.TestCase):
@@ -395,6 +492,9 @@ class TestEntryPoints(unittest.TestCase):
     def test_reports_do_not_claim_functional_backend(self):
         report = (REPO_ROOT / "REPORT.md").read_text()
         self.assertNotIn("FUNCTIONAL", report)
+        self.assertNotIn("Flask", report)
+        self.assertIn("Laravel/Livewire", report)
+        self.assertIn("MariaDB-backed", report)
 
     def test_fixture_guide_uses_checked_in_entry_point_and_records_reviews(self):
         guide = (FIXTURES_DIR / "docs.md").read_text()

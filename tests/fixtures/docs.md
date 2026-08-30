@@ -11,7 +11,7 @@
    - `name`: The fixture identifier matching the plan (e.g., `"s21/healthy-pass"`).
    - `sourceHash`: Canonical SHA-256 of the compact, key-sorted fixture JSON with the `sourceHash` field excluded.
    - `redacted`: `true` if derived from a capture that had credentials/identifiers redacted; `false` for purely synthetic fixtures.
-   - `expectedResult`: One of `PASS`, `FAIL`, `BLOCKED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `UNKNOWN`, `MANUALLY_PRINTED`.
+   - `expectedResult`: One of `PASS`, `FAIL`, `BLOCKED`, `ABORTED`, `CONTAMINATED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `UNKNOWN`, `MANUALLY_PRINTED`.
    - `eventOrder`: Ordered list of event names that should occur when the fixture is replayed.
    - `dataTypes`: Object mapping key field names to their expected JSON Schema types.
    - `missingVersusFalse`: `true` if the fixture explicitly distinguishes missing vs false values.

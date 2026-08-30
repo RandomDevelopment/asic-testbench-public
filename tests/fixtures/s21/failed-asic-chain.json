@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/failed-asic-chain",
-  "sourceHash": "391c82964ff95e039de8ea9ac481428b83ca51c0eb15c54a1f1fbd55ac2aef0a",
+  "sourceHash": "9289f6874c04933c31bedd18b550a06b9e59c39aaf1acae98c419f034ec84f85",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -14,10 +14,13 @@
     "chain-failure-detected",
     "vendor-code-1005",
     "immediate-fail",
-    "report-evidence"
+    "report-evidence",
+    "final-pause-attempted",
+    "stopped-state-verified"
   ],
   "dataTypes": {
     "address": "string",
+    "attempted": "boolean",
     "chainCode": "string",
     "chainCount": "integer",
     "codePresent": "boolean",
@@ -26,8 +29,10 @@
     "failFast": "boolean",
     "failedChain": "integer",
     "failureReason": "string",
+    "freshEvidence": "boolean",
     "hashrate": "string",
     "identity": "string",
+    "isPaused": "boolean",
     "matchConfirmed": "boolean",
     "pass": "boolean",
     "power": "string",
@@ -35,9 +40,11 @@
     "reachable": "boolean",
     "reportSaved": "boolean",
     "reportedChainCount": "integer",
+    "safetyAttentionRequired": "boolean",
     "temperature": "integer",
     "timestamp": "string",
-    "vendorMessage": "string"
+    "vendorMessage": "string",
+    "verified": "boolean"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of failed ASIC chain",
@@ -46,10 +53,13 @@
   ],
   "normalizedResults": {
     "pass": false,
+    "result": "FAIL",
     "failureReason": "ASIC chain detection failure",
     "failedChain": 1,
     "reportedChainCount": 2,
-    "expectedChainCount": 3
+    "expectedChainCount": 3,
+    "finalPauseVerified": true,
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -152,6 +162,27 @@
           "reportSaved": true,
           "source": "synthetic-evidence",
           "timestamp": "+11s"
+        }
+      },
+      {
+        "event": "final-pause-attempted",
+        "payload": {
+          "attempted": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+12s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+14s",
+          "verified": true
         }
       }
     ]
