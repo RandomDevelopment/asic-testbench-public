@@ -4304,6 +4304,70 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_cross_checks_normalized_startup_fault_diagnostics(self):
+        cases = (
+            (
+                "dead-fan-startup.json",
+                "fan",
+                {
+                    "failureReason": "arbitrary",
+                    "fanCode": "9999",
+                },
+            ),
+            (
+                "dead-hashboard-startup.json",
+                "board",
+                {
+                    "expectedBoardCount": 99,
+                    "failureReason": "arbitrary",
+                    "missingBoard": False,
+                    "reportedBoardCount": 99,
+                },
+            ),
+            (
+                "failed-asic-chain.json",
+                "chain",
+                {
+                    "expectedChainCount": 99,
+                    "failedChain": 99,
+                    "failureReason": "arbitrary",
+                    "reportedChainCount": 99,
+                },
+            ),
+        )
+        for filename, mode, updates in cases:
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    fixture["normalizedResults"].update(updates)
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_startup_fault_diagnostics_case", VALIDATOR_PATH
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    for field in updates:
+                        self.assertTrue(
+                            any(
+                                f"normalized startup {mode} diagnostic"
+                                in error
+                                and repr(field) in error
+                                for error in errors
+                            ),
+                            errors,
+                        )
+
     def test_validator_cross_checks_board_detection_projection(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
@@ -4516,6 +4580,40 @@ class TestLeaseLifecycle(unittest.TestCase):
                 any(
                     "MANUALLY_PRINTED history and terminal events must preserve"
                     in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_all_timeout_print_state_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "printing"
+                / "accepted-never-completes.json"
+            )
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["jobAccepted"] = False
+            fixture["normalizedResults"]["jobNeverCompleted"] = False
+            fixture["normalizedResults"]["timeoutAfterAccept"] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_timeout_state_flags_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "timeout print state flags must be derived" in error
+                    and "accepted-processing-timeout" in error
                     for error in errors
                 ),
                 errors,

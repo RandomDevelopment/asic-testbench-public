@@ -1097,6 +1097,7 @@ def validate_vendor_fault_raw_evidence(
         return payload, raw_by_ref.get(refs[0])
 
     terminal_fault = False
+    derived_diagnostics = {}
     fan_event = events.get("vendor-message")
     board_event = events.get("missing-board-identified")
     chain_event = events.get("chain-failure-detected")
@@ -1105,14 +1106,16 @@ def validate_vendor_fault_raw_evidence(
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         fans = status.get("fans") if isinstance(status, dict) else None
         messages = status.get("messages") if isinstance(status, dict) else None
-        code_present = (
-            isinstance(messages, list)
-            and any(
-                isinstance(message, dict)
-                and message.get("code") == payload.get("fanCode")
-                for message in messages
-            )
+        raw_fan_code = next(
+            (
+                message.get("code")
+                for message in messages or []
+                if isinstance(message, dict)
+                and message.get("level") == "error"
+            ),
+            None,
         )
+        code_present = raw_fan_code == payload.get("fanCode")
         missing_required_fan = (
             isinstance(fans, list)
             and any(
@@ -1124,6 +1127,10 @@ def validate_vendor_fault_raw_evidence(
             )
         )
         terminal_fault = code_present and missing_required_fan
+        derived_diagnostics = {
+            "failureReason": "missing or stopped required fan",
+            "fanCode": raw_fan_code,
+        }
         if not terminal_fault:
             errors.append(
                 f"{rel_path}: dead-fan raw artifact does not reproduce the "
@@ -1182,6 +1189,13 @@ def validate_vendor_fault_raw_evidence(
             and missing_board
             and active_count == payload.get("reportedBoardCount")
         )
+        derived_diagnostics = {
+            "expectedBoardCount":
+                len(boards) if isinstance(boards, list) else None,
+            "failureReason": "missing or inactive hashboard",
+            "missingBoard": missing_board,
+            "reportedBoardCount": active_count,
+        }
         if not terminal_fault:
             errors.append(
                 f"{rel_path}: dead-hashboard raw artifact does not reproduce "
@@ -1193,17 +1207,18 @@ def validate_vendor_fault_raw_evidence(
         status = raw.get("minerStatus") if isinstance(raw, dict) else None
         chains = status.get("chains") if isinstance(status, dict) else None
         messages = status.get("messages") if isinstance(status, dict) else None
-        failed_chain = detected.get("failedChain")
-        failed = (
-            isinstance(chains, list)
-            and any(
-                isinstance(chain, dict)
-                and chain.get("chain") == failed_chain
+        raw_failed_chain = next(
+            (
+                chain.get("chain")
+                for chain in chains or []
+                if isinstance(chain, dict)
                 and chain.get("status") == "failed"
                 and chain.get("asicCount") == 0
-                for chain in chains
-            )
+            ),
+            None,
         )
+        failed_chain = detected.get("failedChain")
+        failed = raw_failed_chain == failed_chain
         healthy_count = (
             sum(
                 1 for chain in chains
@@ -1227,6 +1242,13 @@ def validate_vendor_fault_raw_evidence(
             and coded.get("codePresent") is True
             and code_present
         )
+        derived_diagnostics = {
+            "expectedChainCount":
+                len(chains) if isinstance(chains, list) else None,
+            "failedChain": raw_failed_chain,
+            "failureReason": "ASIC chain detection failure",
+            "reportedChainCount": healthy_count,
+        }
         if not terminal_fault:
             errors.append(
                 f"{rel_path}: failed-chain raw artifact does not reproduce "
@@ -1234,6 +1256,12 @@ def validate_vendor_fault_raw_evidence(
             )
     if terminal_fault:
         normalized = fixture.get("normalizedResults") or {}
+        for field, expected in derived_diagnostics.items():
+            if normalized.get(field) != expected:
+                errors.append(
+                    f"{rel_path}: normalized startup {mode} diagnostic "
+                    f"{field!r} does not match raw evidence"
+                )
         if (
             fixture.get("expectedResult") != "FAIL"
             or normalized.get("result") != "FAIL"
@@ -3288,6 +3316,28 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             )
     if mode == "timeout":
         duplicate_guard = events.get("duplicate-submission-prevented") or {}
+        raw_timeout = responses[-1] if responses else {}
+        timeout = events.get("bounded-timeout") or {}
+        job_accepted = (
+            first.get("state") == "accepted"
+            and isinstance(first.get("externalJobId"), str)
+            and bool(first.get("externalJobId"))
+        )
+        job_never_completed = (
+            completion_count == 0
+            and not any(
+                response.get("completed") is True
+                for response in responses
+                if isinstance(response, dict)
+            )
+        )
+        timeout_after_accept = (
+            job_accepted
+            and raw_timeout.get("state") == "timeout"
+            and isinstance(raw_timeout.get("afterSeconds"), int)
+            and not isinstance(raw_timeout.get("afterSeconds"), bool)
+            and raw_timeout.get("afterSeconds") > 0
+        )
         if (
             duplicate_guard.get("duplicatePrevented") is not True
             or duplicate_guard.get("duplicateSubmissionPrevented") is not True
@@ -3297,6 +3347,23 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: timeout print must preserve the persisted "
                 "duplicate-submission guard"
+            )
+        if (
+            normalized.get("jobAccepted") is not job_accepted
+            or normalized.get("jobNeverCompleted")
+            is not job_never_completed
+            or normalized.get("timeoutAfterAccept")
+            is not timeout_after_accept
+            or timeout.get("timeoutAfterAccept")
+            is not timeout_after_accept
+            or timeout.get("boundRespected") is not True
+            or not job_accepted
+            or not job_never_completed
+            or not timeout_after_accept
+        ):
+            errors.append(
+                f"{rel_path}: timeout print state flags must be derived "
+                "from the accepted-processing-timeout raw session"
             )
     if mode == "completed" and (
         normalized.get("duplicatePrevention") is not True
