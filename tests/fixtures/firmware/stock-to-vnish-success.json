@@ -605,10 +605,11 @@
               "family": "VNish",
               "version": "vnish-synthetic-1.2.3"
             }
-          }
+          },
+          "observedAt": "+721s"
         },
         "ref": "raw-vnish-firmware-readback-001",
-        "sha256": "d391d43d9b138da7ceffe32555385a3d6214937c8c11d6712279c63f492bca65"
+        "sha256": "94951bfad0bc04ddfd73bfc2142f826289b88e5a5f6bcb7ab278dec76d694953"
       },
       {
         "ref": "raw-final-stopped-state-001",
@@ -787,6 +788,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "5c60675dc48aa792f9da85a5b23768693e423dfccac1f2715d84d3798c5b5abf",
+  "sourceHash": "ea3ead2617a39714be7fbc1785035fe5e3ab704271f0cc1a77301d315c2120ae",
   "vendorCodes": []
 }

@@ -915,6 +915,15 @@ def validate_failed_firmware_tool_evidence(
                     f"{rel_path}: failed Braiins raw reportedVersion does not "
                     "match normalized failure output"
                 )
+    normalized = fixture.get("normalizedResults") or {}
+    if (
+        fixture.get("expectedResult") != "BLOCKED"
+        or normalized.get("result") != "BLOCKED"
+        or normalized.get("pass") is not False
+    ):
+        errors.append(
+            f"{rel_path}: failed firmware raw evidence must produce BLOCKED"
+        )
     return errors
 
 
@@ -1018,7 +1027,7 @@ def validate_firmware_readback_raw_evidence(
                 f"{rel_path}: firmware raw {label} does not match "
                 "the normalized readback"
             )
-    if "observedAt" in raw and raw.get("observedAt") != event.get("timestamp"):
+    if raw.get("observedAt") != event.get("timestamp"):
         errors.append(
             f"{rel_path}: firmware raw observation time does not match "
             "the normalized readback"
@@ -1418,15 +1427,15 @@ def validate_report_source_raw_evidence(
 
 
 def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
-    """Dead-chip results must decode from the per-chain raw status."""
-    if fixture.get("name") not in {"s21/dead-chip", "s21/dead-chip-tolerated"}:
-        return []
+    """Per-chain chip-count contracts are detected from their replay shape."""
     inputs = fixture.get("replayInputs", {})
     events = {
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    readback = events.get("chip-count-readback") or {}
+    readback = events.get("chip-count-readback")
+    if not isinstance(readback, dict) or "perChainChips" not in readback:
+        return []
     refs = readback.get("rawObservationRefs")
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
@@ -1750,6 +1759,17 @@ def validate_failed_pause_raw_evidence(
         errors.append(
             f"{rel_path}: failed-pause normalized safety flags are incomplete"
         )
+    normalized = fixture.get("normalizedResults") or {}
+    if (
+        fixture.get("expectedResult") != "SAFETY_ATTENTION_REQUIRED"
+        or normalized.get("result") != "SAFETY_ATTENTION_REQUIRED"
+        or normalized.get("pass") is not False
+        or normalized.get("safetyAttentionRequired") is not True
+    ):
+        errors.append(
+            f"{rel_path}: unsafe pause raw evidence must produce "
+            "SAFETY_ATTENTION_REQUIRED"
+        )
     return errors
 
 
@@ -1763,6 +1783,8 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "timeout": "bounded-timeout",
             "expectedStates": ["accepted", "processing", "timeout"],
             "completionCount": 0,
+            "result": "UNKNOWN",
+            "pass": False,
         },
         "printing/completed": {
             "submitted": "print-job-submitted",
@@ -1770,12 +1792,16 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "completion": "completion-polled",
             "expectedStates": ["accepted", "processing", "completed"],
             "completionCount": 1,
+            "result": "COMPLETED",
+            "pass": True,
         },
         "printing/manual-after-failure": {
             "submitted": "print-job-submitted-automated",
             "timeout": "automated-failure-timeout",
             "expectedStates": ["accepted", "processing", "timeout"],
             "completionCount": 0,
+            "result": "MANUALLY_PRINTED",
+            "pass": False,
         },
     }
     contract = contracts.get(name)
@@ -1873,6 +1899,16 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: print raw completion does not match normalized event"
             )
+    normalized = fixture.get("normalizedResults") or {}
+    if (
+        fixture.get("expectedResult") != contract["result"]
+        or normalized.get("result") != contract["result"]
+        or normalized.get("pass") is not contract["pass"]
+    ):
+        errors.append(
+            f"{rel_path}: print raw terminal state must produce "
+            f"{contract['result']}"
+        )
     return errors
 
 

@@ -621,10 +621,11 @@
               "family": "stock",
               "version": "stock-synthetic-2026.01"
             }
-          }
+          },
+          "observedAt": "+702s"
         },
         "ref": "raw-stock-firmware-readback-001",
-        "sha256": "63e03036166651e86fa87f30e2f79c967c10dce1b7c701a068891a6e2536630b"
+        "sha256": "1f6e5242cc4d09c6cf3cf23376d1a000f02bcff1a8ea24248190e71c042a7922"
       },
       {
         "ref": "raw-final-stopped-state-001",
@@ -817,6 +818,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "fa25416e07adc0e02af90ef4e7d6ad90266800380bec93e0d49b84ebbd9e03c2",
+  "sourceHash": "fe4ab0c8cebb0c85aef43dec62346cf6b47373cba9ee046135010fe06d88a619",
   "vendorCodes": []
 }

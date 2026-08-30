@@ -2993,6 +2993,122 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_derives_all_raw_terminal_results(self):
+        contracts = (
+            ("firmware/stock-to-vnish-failure.json", "BLOCKED"),
+            ("firmware/braiins-restore-failure.json", "BLOCKED"),
+            (
+                "control/pause-verification-failure.json",
+                "SAFETY_ATTENTION_REQUIRED",
+            ),
+            ("printing/accepted-never-completes.json", "UNKNOWN"),
+            ("printing/completed.json", "COMPLETED"),
+            ("printing/manual-after-failure.json", "MANUALLY_PRINTED"),
+        )
+        for relative_path, derived_result in contracts:
+            with self.subTest(fixture=relative_path):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures / relative_path
+                    fixture = json.loads(victim.read_text())
+                    fixture["expectedResult"] = "PASS"
+                    fixture["normalizedResults"]["result"] = "PASS"
+                    fixture["normalizedResults"]["pass"] = True
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_wrong_terminal_result_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            derived_result in error
+                            and (
+                                "raw evidence must produce" in error
+                                or "raw terminal state must produce" in error
+                            )
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_requires_firmware_readback_timestamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "firmware" / "stock-to-vnish-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-vnish-firmware-readback-001"
+            )
+            del raw_artifact["payload"]["observedAt"]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_firmware_timestamp_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "firmware raw observation time does not match" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_detects_dead_chip_contract_by_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            fixture["name"] = "s21/dead-chip-copy"
+            fixture["expectedResult"] = "PASS"
+            fixture["normalizedResults"]["result"] = "PASS"
+            fixture["normalizedResults"]["pass"] = True
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_renamed_dead_chip_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "dead-chip threshold does not support" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
         fixture = json.loads(

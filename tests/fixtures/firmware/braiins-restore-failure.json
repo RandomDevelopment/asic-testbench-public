@@ -554,10 +554,11 @@
               "family": "Braiins",
               "version": "braiins-synthetic-unknown"
             }
-          }
+          },
+          "observedAt": "+600s"
         },
         "ref": "raw-braiins-post-reboot-readback-001",
-        "sha256": "f1c31088e7cf26f7fe1dae8cb3bc7b1563b5fbf497f5788f8318011c7fdf2754"
+        "sha256": "e9c31d339a8d283e132778505a0bd2ad5a54e9acfe80e0b65c26c39ac4529536"
       },
       {
         "ref": "raw-final-stopped-state-001",
@@ -692,6 +693,6 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "0a0c55d49fb5d03681b232b3f3b934fadc689c6cde055769d8cbc2a0da6ede87",
+  "sourceHash": "1de85f015584474a3722c28a0e3e97aaa5e021d991b03d770008e67fa05f9c91",
   "vendorCodes": []
 }

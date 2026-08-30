@@ -96,7 +96,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "0a0c55d49fb5d03681b232b3f3b934fadc689c6cde055769d8cbc2a0da6ede87",
+      "sourceHash": "1de85f015584474a3722c28a0e3e97aaa5e021d991b03d770008e67fa05f9c91",
       "redacted": false,
       "expectedResult": "BLOCKED",
       "firmwareFamily": "Braiins",
@@ -128,7 +128,7 @@
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "fa25416e07adc0e02af90ef4e7d6ad90266800380bec93e0d49b84ebbd9e03c2",
+      "sourceHash": "fe4ab0c8cebb0c85aef43dec62346cf6b47373cba9ee046135010fe06d88a619",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "stock",
@@ -226,7 +226,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "5c60675dc48aa792f9da85a5b23768693e423dfccac1f2715d84d3798c5b5abf",
+      "sourceHash": "ea3ead2617a39714be7fbc1785035fe5e3ab704271f0cc1a77301d315c2120ae",
       "redacted": false,
       "expectedResult": "PASS",
       "firmwareFamily": "VNish",
