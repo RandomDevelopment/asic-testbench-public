@@ -7530,6 +7530,62 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
 
+    def test_validator_requires_persisted_identity_conflict_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "post-reboot-identity-mismatch.json"
+            )
+            fixture = json.loads(victim.read_text())
+            fixture["replayInputs"]["events"] = [
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] != "conflicting-result"
+            ]
+            fixture["eventOrder"].remove("conflicting-result")
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "incomplete identity-conflict contract" in error
+                    and "conflicting-result" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_blocked_resume_command_acknowledgement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "control"
+                / "resume-remains-paused.json"
+            )
+            fixture = json.loads(victim.read_text())
+            command = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "resume-command-sent"
+            )
+            command["resumeAcknowledged"] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "control raw resume command acknowledgement" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

@@ -3378,6 +3378,12 @@ def validate_control_session_raw_evidence(
         ack.get("resumeAcknowledged"),
         "resume acknowledgement",
     )
+    if mode == "blocked":
+        compare(
+            ack_raw.get("resumeAcknowledged"),
+            command.get("resumeAcknowledged"),
+            "resume command acknowledgement",
+        )
     final_raw = response_by_event.get("final-pause") or {}
     final_event = events.get("final-pause") or {}
     compare(final_raw.get("command"), "pause", "final pause command")
@@ -4635,6 +4641,7 @@ def validate_identity_conflict_result(
     required_events = {
         "reboot",
         "identity-conflict",
+        "conflicting-result",
         "blocked-before-mutation",
         "final-pause-blocked",
         "safety-attention-required",
@@ -4704,6 +4711,17 @@ def validate_identity_conflict_result(
         errors.append(
             f"{rel_path}: identity-conflict classification requires a "
             "successful matching reboot transition"
+        )
+
+    persisted_conflict = events["conflicting-result"]
+    if (
+        persisted_conflict.get("conflictSaved") is not True
+        or not isinstance(persisted_conflict.get("detail"), str)
+        or not persisted_conflict.get("detail").strip()
+    ):
+        errors.append(
+            f"{rel_path}: identity conflict must persist a non-empty "
+            "conflicting result"
         )
 
     blocked = events["blocked-before-mutation"]
