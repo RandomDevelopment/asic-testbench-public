@@ -8803,6 +8803,8 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             "pool-write",
             "settings-set",
             "firmware-update",
+            "pool-configured",
+            "settings-change",
         ):
             with self.subTest(event=event_name):
                 with tempfile.TemporaryDirectory() as tmp:
@@ -8870,6 +8872,38 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         ),
                         errors,
                     )
+
+
+    def test_validator_rejects_worker_suffix_identifiers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            artifact = fixture["replayInputs"]["rawArtifacts"][0]
+            artifact["payload"]["worker_suffix"] = "aabbccddeeff"
+            artifact["sha256"] = module.canonical_json_hash(
+                artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    ".worker_suffix contains prohibited unredacted "
+                    "MAC address" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    ".worker_suffix contains prohibited unredacted "
+                    "pool worker or username" in error
+                    for error in errors
+                ),
+                errors,
+            )
 
 
 class TestValidatorBehavior(unittest.TestCase):

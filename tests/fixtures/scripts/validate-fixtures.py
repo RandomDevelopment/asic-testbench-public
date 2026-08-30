@@ -166,7 +166,8 @@ HOSTNAME_LITERAL_RE = re.compile(
 )
 CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"(?i)(?:^|[\s{\[(,;])[\"']?"
-    r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|worker|"
+    r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|"
+    r"worker(?:[_-]?(?:name|suffix))?|"
     r"auth[_-]?used|token|api[_-]?key|secret|credential|authorization|bearer)"
     r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
 )
@@ -366,7 +367,8 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             report(value_path, "customer email address")
 
         if (
-            normalized_field in {"mac", "macaddr", "mackey"}
+            normalized_field
+            in {"mac", "macaddr", "mackey", "workersuffix"}
             and DELIMITER_FREE_MAC_RE.fullmatch(value)
         ):
             report(value_path, "MAC address")
@@ -401,7 +403,12 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                 normalized_field in {"user", "worker"}
                 or any(
                     token in normalized_field
-                    for token in ("workername", "poolworker", "username")
+                    for token in (
+                        "workername",
+                        "workersuffix",
+                        "poolworker",
+                        "username",
+                    )
                 )
             )
             and value
@@ -474,7 +481,12 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             normalized in {"user", "worker"}
             or any(
                 token in normalized
-                for token in ("workername", "poolworker", "username")
+                for token in (
+                    "workername",
+                    "workersuffix",
+                    "poolworker",
+                    "username",
+                )
             )
         ):
             return "pool worker or username"
@@ -5553,13 +5565,33 @@ MUTATION_PREFLIGHT_BY_NAME = {
 
 
 MUTATION_ACTION_TOKENS = {
+    "apply",
     "applied",
+    "applies",
+    "change",
+    "changed",
+    "changes",
+    "changing",
     "command",
+    "configure",
+    "configured",
+    "configures",
+    "configuring",
+    "delete",
+    "deleted",
+    "deletes",
     "executed",
     "flash",
     "install",
+    "modify",
+    "modified",
+    "modifies",
+    "modifying",
     "pause",
     "reboot",
+    "remove",
+    "removed",
+    "removes",
     "restore",
     "resume",
     "set",
