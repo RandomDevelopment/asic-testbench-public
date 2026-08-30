@@ -6272,6 +6272,60 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_manifest_projects_startup_report_saved_state(self):
+        manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text())
+        inventory = {
+            item["name"]: item
+            for item in manifest["fixtureInventory"]
+        }
+        for name in (
+            "s21/dead-hashboard-startup",
+            "s21/failed-asic-chain",
+        ):
+            with self.subTest(fixture=name):
+                fixture = json.loads(
+                    (FIXTURES_DIR / f"{name}.json").read_text()
+                )
+                self.assertIs(fixture["normalizedResults"]["reportSaved"], True)
+                self.assertIs(
+                    inventory[name]["expectedParserOutput"]["reportSaved"],
+                    True,
+                )
+
+    def test_board_report_accepts_its_raw_status_adapter(self):
+        validator = load_validator()
+        path = FIXTURES_DIR / "s21" / "dead-hashboard-startup.json"
+        errors = validator.validate_fixture(path)
+        self.assertFalse(
+            any(
+                "report-evidence" in error and "adapter version" in error
+                for error in errors
+            ),
+            errors,
+        )
+
+    def test_validator_derives_normalized_dead_chip_failure_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["failureReason"] = (
+                "unrelated chip diagnosis"
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "normalized dead-chip failureReason contradicts" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

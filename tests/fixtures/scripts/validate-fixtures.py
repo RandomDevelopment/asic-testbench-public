@@ -779,7 +779,10 @@ RAW_ADAPTER_VERSIONS_BY_EVENT = {
         "synthetic-identity-readback-v1",
     },
     "repeated-pause-readback": {"synthetic-control-adapter-v1"},
-    "report-evidence": {"synthetic-vnish-startup-v1"},
+    "report-evidence": {
+        "synthetic-vnish-startup-v1",
+        "synthetic-vnish-status-v1",
+    },
     "resume": {"synthetic-vnish-control-v1"},
     "resume-acknowledged": {"synthetic-control-adapter-v1"},
     "resume-command": {"synthetic-control-adapter-v1"},
@@ -2834,6 +2837,15 @@ def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: dead-chip {terminal_name} contradicts "
                 "the raw/profile-derived terminal outcome"
+            )
+        if (
+            not passed
+            and normalized.get("failureReason")
+            != threshold.get("failureReason")
+        ):
+            errors.append(
+                f"{rel_path}: normalized dead-chip failureReason contradicts "
+                "the raw/profile-derived terminal reason"
             )
     return errors
 

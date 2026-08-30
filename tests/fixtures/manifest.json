@@ -436,7 +436,7 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "1256cebb85a8e2efc36daac708d6bfa0c559921e520bf99c58c2426f6c0be1ad",
+      "sourceHash": "15974e3e5f726db0b0355b20bba011fc4f4d3d7358efc530ff8f3b37acab1b7b",
       "redacted": false,
       "expectedResult": "FAIL",
       "firmwareFamily": "VNish",
@@ -552,7 +552,8 @@
         "pass": false,
         "reportedBoardCount": 2,
         "result": "FAIL",
-        "safetyAttentionRequired": false
+        "safetyAttentionRequired": false,
+        "reportSaved": true
       },
       "redactionChecklist": [
         "credentials",
@@ -585,7 +586,8 @@
         "pass": false,
         "reportedChainCount": 2,
         "result": "FAIL",
-        "safetyAttentionRequired": false
+        "safetyAttentionRequired": false,
+        "reportSaved": true
       },
       "redactionChecklist": [
         "credentials",
