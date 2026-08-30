@@ -146,6 +146,16 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
                     f"{path}: dataTypes['{key}'] must be a string per manifest.json, got {value!r}",
                 )
 
+    def test_manifest_requires_the_complete_fixture_contract(self):
+        """The embedded schema must cover every required corpus field and
+        reject unreviewed top-level additions."""
+        validator = load_validator()
+        manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text())
+        schema = manifest["properties"]["fixtures"]["items"]
+        self.assertEqual(set(schema["required"]), set(validator.REQUIRED_FIXTURE_FIELDS))
+        self.assertIs(schema["additionalProperties"], False)
+        self.assertEqual(schema["properties"]["sourceHash"]["pattern"], "^[0-9a-f]{64}$")
+
 
 class TestManifestInventory(unittest.TestCase):
     def test_manifest_inventory_matches_disk_bidirectionally(self):
@@ -158,6 +168,26 @@ class TestManifestInventory(unittest.TestCase):
             inventory_errors,
             [],
             "manifest inventory does not match the discovered corpus",
+        )
+
+
+class TestExpectedResultOracles(unittest.TestCase):
+    def test_successful_already_paused_workflow_is_pass(self):
+        fixture = json.loads(
+            (FIXTURES_DIR / "control" / "already-paused.json").read_text()
+        )
+        self.assertEqual(fixture["expectedResult"], "PASS")
+        self.assertIs(fixture["normalizedResults"]["pass"], True)
+        self.assertEqual(fixture["normalizedResults"]["result"], "PASS")
+
+    def test_conclusive_dead_chip_workflow_is_fail(self):
+        fixture = json.loads((FIXTURES_DIR / "s21" / "dead-chip.json").read_text())
+        self.assertEqual(fixture["expectedResult"], "FAIL")
+        self.assertIs(fixture["normalizedResults"]["pass"], False)
+        self.assertEqual(fixture["normalizedResults"]["result"], "FAIL")
+        events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
+        self.assertTrue(
+            events["profile-dependent-threshold"]["payload"]["policyOutcome"].startswith("FAIL")
         )
  
  
@@ -278,6 +308,48 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             self.assertTrue(any("monotonic" in e.lower() or "nondecreasing" in e.lower() for e in errors),
                             f"out-of-order timestamps not rejected: {errors}")
 
+    def test_validator_rejects_non_object_fixture_without_crashing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            victim.write_text("[]\n")
+            module = self._tmp_validator(tmp_fixtures)
+            errors, checked = module.validate_corpus()
+            self.assertEqual(checked, 18)
+            self.assertTrue(
+                any("fixture root must be a JSON object" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_enforces_fixture_schema_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["redacted"] = "false"
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(".redacted: schema type must be boolean" in error for error in errors),
+                errors,
+            )
+
+    def test_validator_enforces_declared_payload_value_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            victim = tmp_fixtures / "reporting" / "versioned-correction.json"
+            fixture = json.loads(victim.read_text())
+            events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
+            events["sticker-rating-update"]["payload"]["previousStickerRating"] = "unknown"
+            victim.write_text(json.dumps(fixture, indent=2))
+            module = self._tmp_validator(tmp_fixtures)
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("previousStickerRating declares null but contains str" in error for error in errors),
+                errors,
+            )
+
 
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
@@ -323,6 +395,15 @@ class TestEntryPoints(unittest.TestCase):
     def test_reports_do_not_claim_functional_backend(self):
         report = (REPO_ROOT / "REPORT.md").read_text()
         self.assertNotIn("FUNCTIONAL", report)
+
+    def test_fixture_guide_uses_checked_in_entry_point_and_records_reviews(self):
+        guide = (FIXTURES_DIR / "docs.md").read_text()
+        self.assertNotIn("python3 scripts/validate-fixtures.py", guide)
+        self.assertGreaterEqual(
+            guide.count("python3 tests/scripts/validate-fixtures.py"),
+            2,
+        )
+        self.assertIn("| 2 | 2026-08-30 | Codex | All 18 synthetic fixtures | Yes |", guide)
 
 
 if __name__ == "__main__":
