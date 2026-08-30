@@ -1580,26 +1580,62 @@ def validate_firmware_readback_raw_evidence(
             "identityConfirmed",
             "versionVerified",
         }
+        required_expected_pairs = expected_pairs[:3]
         if mode == "target":
             required_final_flags |= {
                 "apiReady",
                 "controlBoardCompatible",
                 "transitionSuccessful",
             }
+            required_expected_pairs = expected_pairs
         else:
             required_final_flags.add("restorationSuccessful")
-        readback_matches = all(
-            event.get(observed_field) == event.get(expected_field)
-            for observed_field, expected_field in expected_pairs
-            if expected_field in event
+        raw_readback_matches = (
+            all(
+                raw_value == normalized_value
+                for raw_value, normalized_value, _ in comparisons
+            )
+            and all(
+                event_field not in event
+                or firmware.get(raw_field) == event.get(event_field)
+                for raw_field, event_field, _ in optional
+            )
+            and raw.get("observedAt") == event.get("timestamp")
         )
-        derived_pass = (
-            readback_matches
-            and all(final.get(field) is True for field in required_final_flags)
-            and final.get("result") == "PASS"
+        readback_matches = (
+            all(
+                expected_field in event
+                for _, expected_field in required_expected_pairs
+            )
+            and all(
+                event.get(observed_field) == event.get(expected_field)
+                for observed_field, expected_field in required_expected_pairs
+            )
         )
+        derived_pass = raw_readback_matches and readback_matches
         derived_result = "PASS" if derived_pass else "FAIL"
         normalized = fixture.get("normalizedResults") or {}
+        if "final-verification" not in events:
+            errors.append(
+                f"{rel_path}: successful firmware readback requires "
+                "final-verification"
+            )
+        for field in sorted(required_final_flags):
+            if final.get(field) is not derived_pass:
+                errors.append(
+                    f"{rel_path}: final-verification.{field} contradicts "
+                    "the derived firmware result"
+                )
+            if normalized.get(field) is not derived_pass:
+                errors.append(
+                    f"{rel_path}: normalizedResults.{field} contradicts "
+                    "the derived firmware result"
+                )
+        if final.get("result") != derived_result:
+            errors.append(
+                f"{rel_path}: final-verification.result contradicts "
+                f"the derived firmware result {derived_result}"
+            )
         if (
             fixture.get("expectedResult") != derived_result
             or normalized.get("result") != derived_result
@@ -2281,6 +2317,27 @@ def validate_control_session_raw_evidence(
             mining.get("postResumePower"),
             "post-resume power",
         )
+        def positive_measurement(value, suffix):
+            if not isinstance(value, str) or not value.endswith(suffix):
+                return False
+            try:
+                return float(value[:-len(suffix)]) > 0
+            except ValueError:
+                return False
+
+        positive_telemetry = (
+            positive_measurement(mining_raw.get("hashrate"), " TH/s")
+            and positive_measurement(mining_raw.get("power"), " W")
+        )
+        explicit_mining_state = (
+            mining_raw.get("isMining") is True
+            or mining_raw.get("state") == "mining"
+        )
+        if not positive_telemetry and not explicit_mining_state:
+            errors.append(
+                f"{rel_path}: successful resume requires positive raw mining "
+                "telemetry or an explicit mining state"
+            )
         if (
             mining_raw.get("isPaused") is not False
             or ack_raw.get("resumeAcknowledged") is not True
@@ -4066,24 +4123,20 @@ def validate_manifest(manifest_path=None, schema_path=None) -> list:
     for fixture_path in discover_fixture_files():
         fixture, fixture_error = validate_json_parses(fixture_path)
         if fixture_error is None and isinstance(fixture, dict):
-            corpus_source_classes.add(fixture.get("sourceClass"))
-    if len(corpus_source_classes) != 1:
-        found_classes = (
-            ", ".join(sorted(repr(value) for value in corpus_source_classes))
-            or "none"
-        )
+            source_class = fixture.get("sourceClass")
+            if source_class in VALID_SOURCE_CLASSES:
+                corpus_source_classes.add(source_class)
+    expected_manifest_source_class = (
+        next(iter(corpus_source_classes))
+        if len(corpus_source_classes) == 1
+        else "mixed"
+    )
+    if manifest.get("sourceClass") != expected_manifest_source_class:
         errors.append(
-            "corpus fixtures must use exactly one sourceClass; "
-            f"found {found_classes}"
+            "manifest.json sourceClass "
+            f"{manifest.get('sourceClass')!r} disagrees with corpus aggregate "
+            f"{expected_manifest_source_class!r}"
         )
-    else:
-        corpus_source_class = next(iter(corpus_source_classes))
-        if manifest.get("sourceClass") != corpus_source_class:
-            errors.append(
-                "manifest.json sourceClass "
-                f"{manifest.get('sourceClass')!r} disagrees with corpus "
-                f"sourceClass {corpus_source_class!r}"
-            )
     item_required = items.get("required", [])
     for field in REQUIRED_FIXTURE_FIELDS:
         if field not in item_required:

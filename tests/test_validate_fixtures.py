@@ -600,7 +600,7 @@ class TestProvenanceRules(unittest.TestCase):
             )
 
 
-    def test_mixed_source_classes_are_rejected(self):
+    def test_mixed_source_classes_are_supported(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
             shutil.copytree(FIXTURES_DIR, tmp_fixtures)
@@ -612,31 +612,32 @@ class TestProvenanceRules(unittest.TestCase):
             spec.loader.exec_module(module)
             module.FIXTURES_DIR = tmp_fixtures
             module.MANIFEST_PATH = manifest_path
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
 
             victim = tmp_fixtures / "control" / "already-paused.json"
             fixture = json.loads(victim.read_text())
+            capture_hash = "0" * 64
             fixture["sourceClass"] = "sanitized-capture"
             fixture["provenance"]["origin"] = "sanitized-capture"
             fixture["redacted"] = True
-            fixture["provenance"]["captureHash"] = "0" * 64
+            fixture["provenance"]["captureHash"] = capture_hash
             fixture["sourceHash"] = module.canonical_source_hash(fixture)
             victim.write_text(json.dumps(fixture, indent=2))
 
             manifest = json.loads(manifest_path.read_text())
+            manifest["sourceClass"] = "mixed"
             entry = next(
                 item for item in manifest["fixtureInventory"]
                 if item["name"] == fixture["name"]
             )
             entry["sourceHash"] = fixture["sourceHash"]
             entry["redacted"] = True
+            entry["provenance"] = fixture["provenance"]
+            entry["sourceHashReferences"] = [capture_hash]
             manifest_path.write_text(json.dumps(manifest, indent=2))
 
             errors, _ = module.validate_corpus()
-            self.assertTrue(
-                any("exactly one sourceClass" in error for error in errors),
-                errors,
-            )
-
+            self.assertEqual(errors, [])
 
     def test_capture_hash_is_required_even_for_synthetic_fixtures(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2404,6 +2405,54 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_requires_positive_successful_resume_telemetry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-control-session-001"
+            )
+            mining_raw = next(
+                response["body"]
+                for response in raw_artifact["payload"]["responses"]
+                if response["event"] == "mining-evidence"
+            )
+            mining_raw["hashrate"] = "0 TH/s"
+            mining_raw["power"] = "0 W"
+            mining_event = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "mining-evidence"
+            )
+            mining_event["postResumeHashrate"] = "0 TH/s"
+            mining_event["postResumePower"] = "0 W"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_zero_successful_control_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "successful resume requires positive raw mining telemetry"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_cross_checks_successful_control_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = Path(tmp) / "fixtures"
@@ -3490,6 +3539,22 @@ class TestLeaseLifecycle(unittest.TestCase):
                     fixture["expectedResult"] = result
                     fixture["normalizedResults"]["result"] = result
                     fixture["normalizedResults"]["pass"] = passed
+                    success_flags = {
+                        "firmware/stock-to-vnish-success.json":
+                            "transitionSuccessful",
+                        "firmware/braiins-to-stock-success.json":
+                            "restorationSuccessful",
+                    }
+                    if relative_path in success_flags:
+                        success_flag = success_flags[relative_path]
+                        final = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == "final-verification"
+                        )
+                        final["result"] = "FAIL"
+                        final[success_flag] = False
+                        fixture["normalizedResults"][success_flag] = False
 
                     spec = importlib.util.spec_from_file_location(
                         "vf_shape_dispatched_contract_case",

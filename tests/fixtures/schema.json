@@ -23,9 +23,11 @@
     },
     "sourceClass": {
       "type": "string",
+      "description": "Aggregate corpus source class; use mixed when fixture source classes coexist",
       "enum": [
         "sanitized-capture",
-        "synthetic"
+        "synthetic",
+        "mixed"
       ]
     },
     "fixtureInventory": {
