@@ -140,6 +140,17 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 RAW_REFERENCE_KEY_RE = re.compile(r"raw[A-Z][A-Za-z0-9]*Refs")
 
 
+def parse_numeric_measurement(value, suffix):
+    """Return a finite numeric measurement, or None for malformed evidence."""
+    if not isinstance(value, str) or not value.endswith(suffix):
+        return None
+    try:
+        parsed = float(value[:-len(suffix)])
+    except ValueError:
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
 def json_type_matches(value, declared_type: str) -> bool:
     """Match a decoded JSON value to one of the corpus type names."""
     if declared_type == "null":
@@ -1988,6 +1999,7 @@ def validate_report_source_raw_evidence(
         for event in inputs.get("events") or []
     }
     required_events = {
+        "timed-test-sampling",
         "samples-collected",
         "pass-report-rendered",
         "fail-run-frozen",
@@ -2007,7 +2019,45 @@ def validate_report_source_raw_evidence(
         if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
     }
     errors = []
+    sampling = events.get("timed-test-sampling") or {}
     frozen = events.get("samples-collected") or {}
+    samples = frozen.get("samples")
+    sampling_start = RELATIVE_TIMESTAMP_RE.fullmatch(
+        sampling.get("timestamp") or ""
+    )
+    sample_count = sampling.get("sampleCount")
+    sample_interval = sampling.get("sampleIntervalSeconds")
+    sample_seconds = []
+    if isinstance(samples, list):
+        for sample in samples:
+            match = RELATIVE_TIMESTAMP_RE.fullmatch(
+                (sample or {}).get("t") or ""
+            )
+            if match:
+                sample_seconds.append(int(match.group(1)))
+    cadence_valid = (
+        sampling_start is not None
+        and isinstance(sample_count, int)
+        and not isinstance(sample_count, bool)
+        and sample_count == 30
+        and isinstance(sample_interval, int)
+        and not isinstance(sample_interval, bool)
+        and sample_interval == 60
+        and sample_count * sample_interval == 1800
+        and isinstance(samples, list)
+        and len(samples) == sample_count
+        and sample_seconds
+        == [
+            int(sampling_start.group(1)) + sample_interval * minute
+            for minute in range(1, sample_count + 1)
+        ]
+        and frozen.get("timestamp") == f"+{sample_seconds[-1]}s"
+    )
+    if not cadence_valid:
+        errors.append(
+            f"{rel_path}: PASS report samples must contain 30 one-minute "
+            "observations covering the full 30-minute timed test"
+        )
     pass_report = events.get("pass-report-rendered") or {}
     pass_refs = pass_report.get("rawEvidenceRefs")
     pass_raw = (
@@ -2520,17 +2570,17 @@ def validate_control_session_raw_evidence(
             mining.get("postResumePower"),
             "post-resume power",
         )
-        def positive_measurement(value, suffix):
-            if not isinstance(value, str) or not value.endswith(suffix):
-                return False
-            try:
-                return float(value[:-len(suffix)]) > 0
-            except ValueError:
-                return False
-
+        raw_hashrate = parse_numeric_measurement(
+            mining_raw.get("hashrate"), " TH/s"
+        )
+        raw_power = parse_numeric_measurement(
+            mining_raw.get("power"), " W"
+        )
         positive_telemetry = (
-            positive_measurement(mining_raw.get("hashrate"), " TH/s")
-            and positive_measurement(mining_raw.get("power"), " W")
+            raw_hashrate is not None
+            and raw_hashrate > 0
+            and raw_power is not None
+            and raw_power > 0
         )
         explicit_mining_state = (
             mining_raw.get("isMining") is True
@@ -2577,12 +2627,40 @@ def validate_control_session_raw_evidence(
             no_power.get("postResumePower"),
             "no-rise power",
         )
+        initial_hashrate = parse_numeric_measurement(
+            initial_raw.get("hashrate"), " TH/s"
+        )
+        initial_power = parse_numeric_measurement(
+            initial_raw.get("power"), " W"
+        )
+        post_hashrate = parse_numeric_measurement(
+            telemetry.get("hashrate"), " TH/s"
+        )
+        post_power = parse_numeric_measurement(
+            telemetry.get("power"), " W"
+        )
+        hashrate_did_not_increase = (
+            initial_hashrate is not None
+            and initial_hashrate >= 0
+            and post_hashrate is not None
+            and post_hashrate >= 0
+            and post_hashrate <= initial_hashrate
+        )
+        power_non_zero = post_power is not None and post_power > 0
         if (
-            repeated_raw.get("isPaused") is not True
-            or no_hashrate.get("hashrateDidNotIncrease") is not True
-            or no_power.get("powerNonZero") is not False
+            initial_hashrate != 0
+            or initial_power != 0
+            or post_power is None
+            or post_power < 0
+            or repeated_raw.get("isPaused") is not True
+            or no_hashrate.get("hashrateDidNotIncrease")
+            is not hashrate_did_not_increase
+            or no_power.get("powerNonZero") is not power_non_zero
             or normalized.get("resumeAcknowledged") is not True
-            or normalized.get("hashrateDidNotIncrease") is not True
+            or normalized.get("hashrateDidNotIncrease")
+            is not hashrate_did_not_increase
+            or not hashrate_did_not_increase
+            or power_non_zero
         ):
             errors.append(
                 f"{rel_path}: blocked resume raw state does not support "
@@ -2705,17 +2783,35 @@ def validate_failed_pause_raw_evidence(
                 f"{rel_path}: failed-pause raw {label} does not match "
                 "the normalized event"
             )
+    raw_hashrate = parse_numeric_measurement(
+        telemetry.get("hashrate"), " TH/s"
+    )
+    raw_power = parse_numeric_measurement(
+        telemetry.get("power"), " W"
+    )
+    hashrate_non_zero = raw_hashrate is not None and raw_hashrate > 0
+    power_non_zero = raw_power is not None and raw_power > 0
+    reachability_lost = network.get("reachable") is False
+    normalized = fixture.get("normalizedResults") or {}
     if (
-        (events.get("non-zero-hashrate") or {}).get("hashrateNonZero") is not True
-        or (events.get("non-zero-power") or {}).get("powerNonZero") is not True
+        (events.get("non-zero-hashrate") or {}).get("hashrateNonZero")
+        is not hashrate_non_zero
+        or normalized.get("hashrateNonZero") is not hashrate_non_zero
+        or (events.get("non-zero-power") or {}).get("powerNonZero")
+        is not power_non_zero
+        or normalized.get("powerNonZero") is not power_non_zero
         or (events.get("loss-of-reachability") or {}).get(
             "reachabilityLost"
-        ) is not True
+        ) is not reachability_lost
+        or normalized.get("reachabilityLost") is not reachability_lost
+        or not hashrate_non_zero
+        or not power_non_zero
+        or not reachability_lost
     ):
         errors.append(
-            f"{rel_path}: failed-pause normalized safety flags are incomplete"
+            f"{rel_path}: failed-pause safety flags must be derived from "
+            "raw telemetry and reachability"
         )
-    normalized = fixture.get("normalizedResults") or {}
     if (
         fixture.get("expectedResult") != "SAFETY_ATTENTION_REQUIRED"
         or normalized.get("result") != "SAFETY_ATTENTION_REQUIRED"
@@ -2820,6 +2916,7 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
             "job-accepted",
             "processing-poll",
             "bounded-timeout",
+            "duplicate-submission-prevented",
         }
     else:
         return [
@@ -2939,6 +3036,18 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 "manual confirmation"
             )
     normalized = fixture.get("normalizedResults") or {}
+    if mode == "timeout":
+        duplicate_guard = events.get("duplicate-submission-prevented") or {}
+        if (
+            duplicate_guard.get("duplicatePrevented") is not True
+            or duplicate_guard.get("duplicateSubmissionPrevented") is not True
+            or duplicate_guard.get("sameExternalJobId") is not True
+            or normalized.get("duplicateSubmissionPrevented") is not True
+        ):
+            errors.append(
+                f"{rel_path}: timeout print must preserve the persisted "
+                "duplicate-submission guard"
+            )
     if mode == "completed" and (
         normalized.get("duplicatePrevention") is not True
         or normalized.get("printCompletedExactlyOnce") is not True

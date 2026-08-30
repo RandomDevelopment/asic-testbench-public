@@ -4196,11 +4196,191 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_requires_report_sample_cadence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "reporting" / "pass-and-fail.json"
+            fixture = json.loads(victim.read_text())
+            samples = next(
+                event["payload"]["samples"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "samples-collected"
+            )
+            for index, sample in enumerate(samples):
+                sample["t"] = f"+{2076 + index}s"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_report_sample_cadence_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "PASS report samples must contain 30 one-minute observations"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_blocked_resume_telemetry_predicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "control" / "resume-remains-paused.json"
+            )
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-control-session-003"
+            )
+            telemetry = next(
+                response["body"]
+                for response in raw_artifact["payload"]["responses"]
+                if response["event"] == "no-rise-telemetry"
+            )
+            telemetry["hashrate"] = "100 TH/s"
+            telemetry["power"] = "3000 W"
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            events["no-rise-in-hashrate"]["postResumeHashrate"] = "100 TH/s"
+            events["no-rise-in-power"]["postResumePower"] = "3000 W"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_blocked_resume_telemetry_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "blocked resume raw state does not support" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_derives_failed_pause_telemetry_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures / "control" / "pause-verification-failure.json"
+            )
+            fixture = json.loads(victim.read_text())
+            raw_artifact = next(
+                artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+                if artifact["ref"] == "raw-control-session-002"
+            )
+            telemetry = next(
+                response["body"]
+                for response in raw_artifact["payload"]["responses"]
+                if response["event"] == "non-zero-telemetry"
+            )
+            telemetry["hashrate"] = "0 TH/s"
+            telemetry["power"] = "0 W"
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            events["non-zero-hashrate"]["postPauseHashrate"] = "0 TH/s"
+            events["non-zero-power"]["postPausePower"] = "0 W"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_failed_pause_telemetry_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            raw_artifact["sha256"] = module.canonical_json_hash(
+                raw_artifact["payload"]
+            )
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "failed-pause safety flags must be derived from raw telemetry"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_requires_timeout_duplicate_guard_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "printing"
+                / "accepted-never-completes.json"
+            )
+            fixture = json.loads(victim.read_text())
+            duplicate_guard = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "duplicate-submission-prevented"
+            )
+            duplicate_guard["duplicatePrevented"] = False
+            duplicate_guard["duplicateSubmissionPrevented"] = False
+            duplicate_guard["sameExternalJobId"] = False
+            fixture["normalizedResults"][
+                "duplicateSubmissionPrevented"
+            ] = False
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_timeout_duplicate_guard_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "timeout print must preserve the persisted "
+                    "duplicate-submission guard" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_rejects_incomplete_print_workflow_shapes(self):
         cases = (
             ("completed.json", "completion-polled", "completed"),
             ("completed.json", "job-completed", "completed"),
             ("accepted-never-completes.json", "bounded-timeout", "timeout"),
+            (
+                "accepted-never-completes.json",
+                "duplicate-submission-prevented",
+                "timeout",
+            ),
             (
                 "manual-after-failure.json",
                 "manual-confirmation-attributed",
