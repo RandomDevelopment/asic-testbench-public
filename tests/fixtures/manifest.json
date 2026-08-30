@@ -262,7 +262,7 @@
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "7ad8e3524269a8d1be02be8b3f04368773bc08f74eace307ca9d5b6ca758eb68",
+      "sourceHash": "6777565ad3ea97d0e829601d6bb420850bde3bcd3a2b000013d78e763802383d",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -316,7 +316,7 @@
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "ed08d3d8994b15ad8e699c9dc0833303133142519a17cfbd85db0b05c2b83bab",
+      "sourceHash": "082ccf69b37299c4996b1ec4ee5112babe48dca8d4325942cbd0413429a1c277",
       "redacted": false,
       "expectedResult": "PASS"
     },

@@ -3,15 +3,15 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "reporting/pass-and-fail",
-  "sourceHash": "ed08d3d8994b15ad8e699c9dc0833303133142519a17cfbd85db0b05c2b83bab",
+  "sourceHash": "082ccf69b37299c4996b1ec4ee5112babe48dca8d4325942cbd0413429a1c277",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
     "run-started",
     "stabilization-started",
+    "stabilization-completed",
     "timed-test-sampling",
     "samples-collected",
-    "stabilization-completed",
     "report-generation",
     "pass-report-rendered",
     "fail-run-frozen",
@@ -61,9 +61,9 @@
   "normalizedResults": {
     "pass": true,
     "result": "PASS",
-    "averageHashrate": "mean of samples",
-    "finalPower": "average across run",
-    "maximumTemperature": "peak observed",
+    "averageHashrate": "192.833 TH/s",
+    "finalPower": "3404.6 W",
+    "maximumTemperature": "63 C",
     "reportDeterministic": true,
     "passReportCovered": true,
     "failReportCovered": true
@@ -106,22 +106,30 @@
         }
       },
       {
+        "event": "stabilization-completed",
+        "payload": {
+          "healthy": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+305s"
+        }
+      },
+      {
         "event": "timed-test-sampling",
         "payload": {
           "sampleCount": 30,
           "sampleIntervalSeconds": 60,
           "source": "synthetic-telemetry",
-          "timestamp": "+65s"
+          "timestamp": "+305s"
         }
       },
       {
         "event": "samples-collected",
         "payload": {
-          "averageHashrate": "mean of samples (synthetic)",
+          "averageHashrate": "192.833 TH/s",
           "boardCount": 3,
           "chipCount": 324,
-          "finalPower": "average across run (synthetic)",
-          "maximumTemperature": "peak observed (synthetic)",
+          "finalPower": "3404.6 W",
+          "maximumTemperature": "63 C",
           "profileVersion": "profile-synthetic-1",
           "reportDeterministic": true,
           "result": "PASS",
@@ -310,15 +318,7 @@
           "shareCount": 240,
           "source": "synthetic-telemetry",
           "testDuration": "30m (synthetic schedule)",
-          "timestamp": "+1860s"
-        }
-      },
-      {
-        "event": "stabilization-completed",
-        "payload": {
-          "healthy": true,
-          "source": "synthetic-workflow",
-          "timestamp": "+1865s"
+          "timestamp": "+2105s"
         }
       },
       {
@@ -328,7 +328,7 @@
           "profileVersion": "profile-synthetic-1",
           "reportDeterministic": true,
           "source": "synthetic-renderer",
-          "timestamp": "+1870s"
+          "timestamp": "+2110s"
         }
       },
       {
@@ -341,9 +341,12 @@
           "renderedFromFrozenInputs": true,
           "result": "PASS",
           "source": "synthetic-renderer",
-          "timestamp": "+1871s",
+          "timestamp": "+2111s",
           "runId": "run-synthetic-201",
           "profileVersion": "profile-synthetic-1",
+          "averageHashrate": "192.833 TH/s",
+          "finalPower": "3404.6 W",
+          "maximumTemperature": "63 C",
           "shareCount": 240,
           "normalizedFaults": [],
           "rawEvidenceRefs": [
@@ -357,9 +360,9 @@
               "Result: PASS",
               "Boards: 3",
               "Chips: 324",
-              "Average hashrate: mean of samples (synthetic)",
-              "Final power: average across run (synthetic)",
-              "Maximum temperature: peak observed (synthetic)",
+              "Average hashrate: 192.833 TH/s",
+              "Final power: 3404.6 W",
+              "Maximum temperature: 63 C",
               "Shares accepted: 240"
             ],
             "pdf": {
@@ -372,9 +375,9 @@
                 "Result: PASS",
                 "Boards: 3",
                 "Chips: 324",
-                "Average hashrate: mean of samples (synthetic)",
-                "Final power: average across run (synthetic)",
-                "Maximum temperature: peak observed (synthetic)",
+                "Average hashrate: 192.833 TH/s",
+                "Final power: 3404.6 W",
+                "Maximum temperature: 63 C",
                 "Shares accepted: 240"
               ]
             }
@@ -400,7 +403,7 @@
           "result": "FAIL",
           "runId": "run-synthetic-202",
           "source": "synthetic-report-store",
-          "timestamp": "+1872s"
+          "timestamp": "+2112s"
         }
       },
       {
@@ -452,7 +455,7 @@
           "result": "FAIL",
           "runId": "run-synthetic-202",
           "source": "synthetic-renderer",
-          "timestamp": "+1873s"
+          "timestamp": "+2113s"
         }
       },
       {
@@ -460,7 +463,7 @@
         "payload": {
           "isPaused": true,
           "source": "synthetic-workflow",
-          "timestamp": "+1875s",
+          "timestamp": "+2115s",
           "verified": true
         }
       },
@@ -475,7 +478,7 @@
           "source": "synthetic-api",
           "stoppedStateVerified": true,
           "temperature": 58,
-          "timestamp": "+1880s"
+          "timestamp": "+2120s"
         }
       }
     ]

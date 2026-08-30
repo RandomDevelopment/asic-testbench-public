@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/resume-remains-paused",
-  "sourceHash": "7ad8e3524269a8d1be02be8b3f04368773bc08f74eace307ca9d5b6ca758eb68",
+  "sourceHash": "6777565ad3ea97d0e829601d6bb420850bde3bcd3a2b000013d78e763802383d",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -15,7 +15,7 @@
     "repeated-pause-readback",
     "no-rise-in-hashrate",
     "no-rise-in-power",
-    "safety-attention-required",
+    "resume-blocked",
     "final-pause"
   ],
   "dataTypes": {
@@ -49,7 +49,7 @@
     "result": "BLOCKED",
     "resumeAcknowledged": true,
     "hashrateDidNotIncrease": true,
-    "safetyAttentionRequired": true
+    "safetyAttentionRequired": false
   },
   "provenance": {
     "origin": "synthetic",
@@ -143,7 +143,7 @@
         }
       },
       {
-        "event": "safety-attention-required",
+        "event": "resume-blocked",
         "payload": {
           "classification": "BLOCKED",
           "reason": "resume did not take effect (synthetic)",

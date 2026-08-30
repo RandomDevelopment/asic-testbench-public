@@ -290,6 +290,10 @@ class TestExpectedResultOracles(unittest.TestCase):
         self.assertIs(events["repeated-pause-readback"]["payload"]["isPaused"], True)
         self.assertEqual(events["no-rise-in-hashrate"]["payload"]["postResumeHashrate"], "0 TH/s")
         self.assertEqual(events["no-rise-in-power"]["payload"]["postResumePower"], "0 W")
+        self.assertIs(fixture["normalizedResults"]["safetyAttentionRequired"], False)
+        self.assertNotIn("safety-attention-required", events)
+        self.assertEqual(events["resume-blocked"]["payload"]["classification"], "BLOCKED")
+        self.assertIs(events["final-pause"]["payload"]["verified"], True)
 
     def test_terminal_startup_failures_end_with_verified_pause_evidence(self):
         """Every terminal startup failure must attempt and freshly verify
@@ -336,6 +340,30 @@ class TestReportOracle(unittest.TestCase):
         wrong content cannot satisfy the fixture."""
         fixture = json.loads((FIXTURES_DIR / "reporting" / "pass-and-fail.json").read_text())
         events = {e["event"]: e for e in fixture["replayInputs"]["events"]}
+        self.assertLess(
+            fixture["eventOrder"].index("stabilization-completed"),
+            fixture["eventOrder"].index("timed-test-sampling"),
+        )
+        collected = events["samples-collected"]["payload"]
+        samples = collected["samples"]
+        expected_average_hashrate = (
+            f"{sum(float(sample['hashrate'].split()[0]) for sample in samples) / len(samples):.3f} TH/s"
+        )
+        expected_final_power = (
+            f"{sum(float(sample['power'].split()[0]) for sample in samples) / len(samples):.1f} W"
+        )
+        expected_maximum_temperature = f"{max(sample['temperature'] for sample in samples)} C"
+        self.assertEqual(collected["averageHashrate"], expected_average_hashrate)
+        self.assertEqual(collected["finalPower"], expected_final_power)
+        self.assertEqual(collected["maximumTemperature"], expected_maximum_temperature)
+        self.assertEqual(
+            fixture["normalizedResults"]["averageHashrate"], expected_average_hashrate
+        )
+        self.assertEqual(fixture["normalizedResults"]["finalPower"], expected_final_power)
+        self.assertEqual(
+            fixture["normalizedResults"]["maximumTemperature"],
+            expected_maximum_temperature,
+        )
         rendered = events["pass-report-rendered"]["payload"]
         expected = rendered.get("expectedReport")
         self.assertIsInstance(expected, dict, "pass-report-rendered lacks expectedReport")
@@ -371,6 +399,16 @@ class TestReportOracle(unittest.TestCase):
         self.assertEqual(rendered.get("runId"), "run-synthetic-201")
         self.assertEqual(rendered.get("profileVersion"), "profile-synthetic-1")
         self.assertEqual(rendered.get("shareCount"), 240)
+        self.assertEqual(rendered.get("averageHashrate"), expected_average_hashrate)
+        self.assertEqual(rendered.get("finalPower"), expected_final_power)
+        self.assertEqual(rendered.get("maximumTemperature"), expected_maximum_temperature)
+        for expected_line in (
+            f"Average hashrate: {expected_average_hashrate}",
+            f"Final power: {expected_final_power}",
+            f"Maximum temperature: {expected_maximum_temperature}",
+        ):
+            self.assertIn(expected_line, text_lines)
+            self.assertIn(expected_line, pdf["embeddedSummary"])
         # Every new payload key must still be declared in dataTypes.
         for key in ("expectedReport", "normalizedFaults", "rawEvidenceRefs"):
             self.assertIn(key, fixture["dataTypes"])
