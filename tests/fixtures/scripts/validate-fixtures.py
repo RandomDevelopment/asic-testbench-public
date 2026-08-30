@@ -37,7 +37,7 @@ def canonical_json_number(value: float) -> str:
         Decimal(str(value)),
     )
     if decimal_value.is_zero():
-        return "0.0"
+        return "0"
     encoded = format(decimal_value, "f")
     if "." in encoded:
         integer_part, fractional_part = encoded.split(".", 1)
@@ -47,8 +47,6 @@ def canonical_json_number(value: float) -> str:
             if fractional_part
             else integer_part
         )
-    if "." not in encoded:
-        encoded += ".0"
     return encoded
 
 
@@ -4311,6 +4309,8 @@ def validate_failed_pause_raw_evidence(
         for event in inputs.get("events") or []
     }
     required_events = {
+        "miner-lease-acquired",
+        "slot-lease-acquired",
         "pause-command",
         "pause-acknowledged",
         "post-pause-readback",
@@ -4354,6 +4354,33 @@ def validate_failed_pause_raw_evidence(
         for response in responses if isinstance(response, dict)
     }
     errors = []
+    miner_acquired = events.get("miner-lease-acquired") or {}
+    slot_acquired = events.get("slot-lease-acquired") or {}
+    miner_lease_id = command.get("minerLeaseId")
+    slot_lease_id = command.get("slotLeaseId")
+    lease_evidence_names = (
+        "pause-acknowledged",
+        "post-pause-readback",
+        "non-zero-hashrate",
+        "non-zero-power",
+        "loss-of-reachability",
+    )
+    if (
+        miner_acquired.get("minerLeaseId") != miner_lease_id
+        or slot_acquired.get("minerLeaseId") != miner_lease_id
+        or slot_acquired.get("slotLeaseId") != slot_lease_id
+        or any(
+            (events.get(name) or {}).get("minerLeaseId")
+            != miner_lease_id
+            or (events.get(name) or {}).get("slotLeaseId")
+            != slot_lease_id
+            for name in lease_evidence_names
+        )
+    ):
+        errors.append(
+            f"{rel_path}: failed-pause acknowledgement and safety evidence "
+            "lease IDs must match the pause command and acquisitions"
+        )
     command_raw = response_by_event.get("pause-command") or {}
     acknowledged = response_by_event.get("pause-acknowledged") or {}
     readback = response_by_event.get("post-pause-readback") or {}
@@ -5053,6 +5080,27 @@ def validate_successful_firmware_tool_evidence(
             f"{rel_path}: successful firmware raw tool identity must "
             "match the pinned name, version, and build metadata"
         )
+    if mode == "braiins":
+        normalized_tool = (fixture.get("normalizedResults") or {}).get(
+            "toolUsed"
+        )
+        pinned_tool = pinned.get("toolUsed")
+        raw_tool_name = (
+            raw_tool.get("name") if isinstance(raw_tool, dict) else None
+        )
+        normalized_pinned_tool = (
+            pinned_tool.removesuffix(" (synthetic)")
+            if isinstance(pinned_tool, str)
+            else None
+        )
+        if (
+            raw_tool_name != pinned_tool
+            or normalized_tool != normalized_pinned_tool
+        ):
+            errors.append(
+                f"{rel_path}: normalized successful Braiins toolUsed must "
+                "derive from the pinned and raw tool identity"
+            )
 
     if mode == "hashcore":
         command_result = raw.get("commandResult")

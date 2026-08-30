@@ -8514,6 +8514,70 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_binds_normalized_braiins_tool_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures
+                / "firmware"
+                / "braiins-to-stock-success.json"
+            )
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["toolUsed"] = "HashCore Toolkit"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "normalized successful Braiins toolUsed must "
+                    "derive"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_failed_pause_evidence_leases(self):
+        evidence_names = (
+            "pause-acknowledged",
+            "post-pause-readback",
+            "non-zero-hashrate",
+            "non-zero-power",
+            "loss-of-reachability",
+        )
+        for event_name in evidence_names:
+            for field in ("minerLeaseId", "slotLeaseId"):
+                with self.subTest(event=event_name, field=field):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        tmp_fixtures = self._copy_corpus(tmp)
+                        module = self._tmp_validator(tmp_fixtures)
+                        victim = (
+                            tmp_fixtures
+                            / "control"
+                            / "pause-verification-failure.json"
+                        )
+                        fixture = json.loads(victim.read_text())
+                        evidence = next(
+                            event["payload"]
+                            for event in fixture["replayInputs"]["events"]
+                            if event["event"] == event_name
+                        )
+                        evidence[field] = "synthetic-unrelated-lease"
+                        fixture["sourceHash"] = (
+                            module.canonical_source_hash(fixture)
+                        )
+                        victim.write_text(json.dumps(fixture, indent=2))
+                        errors = module.validate_fixture(victim)
+                        self.assertTrue(
+                            any(
+                                "failed-pause acknowledgement and safety "
+                                "evidence lease IDs must match" in error
+                                for error in errors
+                            ),
+                            errors,
+                        )
+
     def test_canonical_number_encoding_is_cross_runtime_stable(self):
         module = load_validator()
         encoded = module.canonical_json_encode(
@@ -8527,9 +8591,9 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
         self.assertEqual(
             encoded,
             (
-                '{"integral":1.0,'
-                '"large":100000000000000000000.0,'
-                '"negativeZero":0.0,'
+                '{"integral":1,'
+                '"large":100000000000000000000,'
+                '"negativeZero":0,'
                 '"small":0.0000001}'
             ),
         )
@@ -8537,7 +8601,7 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
         self.assertNotIn("-0.0", encoded)
         self.assertEqual(
             module.canonical_json_number(120.0),
-            "120.0",
+            "120",
         )
 
     def test_validator_dispatches_healthy_contract_from_declared_oracle(self):
