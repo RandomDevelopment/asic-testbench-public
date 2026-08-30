@@ -1,0 +1,15 @@
+name: "${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}"
+
+services:
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile.ci
+    environment:
+      CI: "true"
+    networks:
+      - ci
+
+networks:
+  ci:
+    internal: true

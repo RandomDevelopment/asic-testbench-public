@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github/workflows/ci-fleet-experimental.yml"
+PIN = "d0398a831126594bd305a2cce39f1ce99841a84d"
+CHECKOUT = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+
+workflow = WORKFLOW.read_text()
+assert f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}" in workflow
+assert f"actions/checkout@{CHECKOUT}" in workflow
+assert "runs-on: ubuntu-latest" in workflow
+assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
+assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" in workflow
+assert "docker-ci" not in workflow
+assert "nickfost/ci-fleet-plan-action" not in workflow
+assert "upload-artifact" not in workflow
+assert "download-artifact" not in workflow
+assert "pull_request:" not in workflow and "push:" not in workflow
+
+plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
+assert plan["target_wall_clock_minutes"] == 5
+assert plan["max_job_minutes"] == 5
+assert plan["shard_target_minutes"] <= 4
+assert plan["tasks"] == [{
+    "id": "repository-contract",
+    "groups": ["fast", "full"],
+    "shards": 1,
+    "estimated_minutes_per_shard": 2,
+}]
+
+schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
+assert schema["additionalProperties"] is False
+assert schema["properties"]["target_wall_clock_minutes"] == {"const": 5}
+assert schema["properties"]["max_job_minutes"] == {"const": 5}
+assert schema["properties"]["shard_target_minutes"]["maximum"] == 4
+assert schema["properties"]["tasks"]["items"]["additionalProperties"] is False
+
+Dockerfile = (ROOT / "Dockerfile.ci").read_text()
+assert "COPY docs /workspace/docs" in Dockerfile
+assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
+assert "COPY scripts/ci/test-contract.py" in Dockerfile
+
+validator = (ROOT / "scripts/ci/check-repository.py").read_text()
+assert "scripts/ci/test-contract.py" in validator
+assert "subprocess.run" in validator
+for unsafe in [
+    "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "privileged:", "devices:", "cap_add:", "/var/run/docker.sock", "pid: host", "ipc: host",
+]:
+    assert unsafe in validator, f"validator must reject {unsafe}"
+assert "@sha256:" in Dockerfile
+
+dockerignore = (ROOT / ".dockerignore").read_text()
+assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by default"
+assert "previous-work" not in dockerignore, "Archived content must remain denied by the default rule"
+assert "!scripts/ci/**" in dockerignore
+assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
+assert "!FEATURES.md" in dockerignore
+
+readme = (ROOT / "README.md").read_text()
+assert "git revert <merge-commit-for-this-pr>" in readme
+assert "git rm .dockerignore" not in readme
+
+runner = (ROOT / "scripts/ci/run.sh").read_text()
+assert "python3" not in runner, "run.sh must not require a host project runtime"
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmpdir = Path(tmp)
+    fake = tmpdir / "docker"
+    log = tmpdir / "docker.log"
+    fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
+    fake.chmod(0o755)
+    env = os.environ.copy()
+    env.update({
+        "PATH": f"{tmpdir}:{env['PATH']}",
+        "CI_FAKE_DOCKER_LOG": str(log),
+        "GITHUB_REPOSITORY": "RandomDevelopment/asic-testbench",
+        "GITHUB_RUN_ID": "123456789012345678901234567890",
+        "GITHUB_RUN_ATTEMPT": "12",
+    })
+    for args in (
+        ["fast"],
+        ["full"],
+        ["repository-contract", "--shard", "1/1"],
+    ):
+        subprocess.run(
+            [str(ROOT / "scripts/ci/run.sh"), *args],
+            cwd=ROOT,
+            env=env,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    names = [line for line in log.read_text().splitlines() if line]
+    assert names
+    assert len(set(names)) == 1
+    name = names[0]
+    assert len(name) <= 63
+    assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name), name
+
+print("asic-ci-contract-regression-test: all assertions passed")
