@@ -1,11 +1,54 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "reporting/versioned-correction",
-  "sourceHash": "702ef0559cf19d333e94829e892d0da194b1fa7aa63218057c394d9e2279cb79",
-  "redacted": false,
-  "expectedResult": "PASS",
+  "dataTypes": {
+    "attributedTo": "string",
+    "boardCount": "integer",
+    "chipCount": "integer",
+    "controllerId": "string",
+    "correctionAttributed": "boolean",
+    "correctionText": "string",
+    "deterministic": "boolean",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "immutable": "boolean",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "linkPreserved": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "newImmutable": "boolean",
+    "newReportId": "string",
+    "observedIdentity": "object",
+    "originalLinked": "boolean",
+    "originalReportId": "string",
+    "owner": "string",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "previousStickerRating": "null",
+    "profileVersion": "string",
+    "reason": "string",
+    "result": "string",
+    "runId": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "stickerRating": "string",
+    "stickerRatingUpdated": "boolean",
+    "supersededReportId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean",
+    "rawObservationRefs": "array",
+    "parserVersion": "string",
+    "pass": "boolean"
+  },
   "eventOrder": [
     "original-run-started",
     "original-report-generated",
@@ -20,68 +63,23 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "attributedTo": "string",
-    "boardCount": "integer",
-    "chipCount": "integer",
-    "correctionAttributed": "boolean",
-    "correctionText": "string",
-    "deterministic": "boolean",
-    "hashrate": "string",
-    "immutable": "boolean",
-    "isPaused": "boolean",
-    "linkPreserved": "boolean",
-    "newImmutable": "boolean",
-    "newReportId": "string",
-    "originalLinked": "boolean",
-    "originalReportId": "string",
-    "owner": "string",
-    "power": "string",
-    "previousStickerRating": "null",
-    "profileVersion": "string",
-    "reason": "string",
-    "result": "string",
-    "runId": "string",
-    "stickerRating": "string",
-    "stickerRatingUpdated": "boolean",
-    "supersededReportId": "string",
-    "temperature": "integer",
-    "timestamp": "string",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "freshEvidence": "boolean",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "safetyAttentionRequired": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "identity": "string"
-  },
+  "expectedResult": "PASS",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "original run through versioned correction",
-  "vendorCodes": [],
+  "name": "reporting/versioned-correction",
   "normalizedResults": {
+    "correctionAttributed": true,
+    "newImmutable": true,
+    "originalLinked": true,
     "pass": true,
     "result": "PASS",
-    "correctionAttributed": true,
-    "originalLinked": true,
-    "newImmutable": true,
     "stickerRatingUpdated": true
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -93,6 +91,7 @@
     "operational addresses",
     "report identifiers"
   ],
+  "relativeTiming": "original run through versioned correction",
   "replayInputs": {
     "events": [
       {
@@ -257,9 +256,40 @@
           "safetyAttentionRequired": false,
           "source": "synthetic-telemetry",
           "timestamp": "+2015s",
-          "verified": true
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "b2d039f741bf207f9ed1f46ced8d5efbd505c91f4a9501ebcc8e56a5e5e168e6",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-013",
+              "macAddress": "synthetic-mac-013",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-013"
+            }
+          }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "dc273333f6a18258e16291a9151598fa5bb171d89cb106651b077d3712a0944a",
+  "vendorCodes": []
 }

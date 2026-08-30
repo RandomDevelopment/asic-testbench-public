@@ -349,6 +349,45 @@ class TestSchemaTypeEnforcement(unittest.TestCase):
                 )
 
 
+class TestNormalizedResultTypes(unittest.TestCase):
+    def test_validator_rejects_mistyped_normalized_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            spec = importlib.util.spec_from_file_location(
+                "vf_normalized_type_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            fixture["normalizedResults"]["averageHashrate"] = 193
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "normalizedResults.averageHashrate declares string" in error
+                    and "contains int" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestManifestInventory(unittest.TestCase):
     def test_manifest_inventory_matches_disk_bidirectionally(self):
         """The manifest must carry an actual fixture inventory that matches
@@ -1331,22 +1370,87 @@ class TestAdapterReplayEvidence(unittest.TestCase):
                     relative_path,
                 )
 
-    def test_every_synthetic_parser_event_is_versioned(self):
-        versioned = 0
+    def test_every_raw_backed_observation_and_parser_event_is_versioned(self):
+        def assert_raw_backed_versioned(value, label):
+            if isinstance(value, list):
+                contains_raw = False
+                for index, child in enumerate(value):
+                    if assert_raw_backed_versioned(child, f"{label}[{index}]"):
+                        contains_raw = True
+                return contains_raw
+            if not isinstance(value, dict):
+                return False
+            contains_raw = any(
+                key.startswith("raw") and key.endswith("Refs")
+                for key in value
+            )
+            for key, child in value.items():
+                if assert_raw_backed_versioned(child, f"{label}.{key}"):
+                    contains_raw = True
+            if contains_raw:
+                self.assertEqual(
+                    value.get("parserVersion"),
+                    "parser-synthetic-1.0.0",
+                    label,
+                )
+            return contains_raw
+
+        parser_events = 0
+        raw_backed_events = 0
         for path in load_validator().discover_fixture_files():
             fixture = json.loads(path.read_text())
             for event in fixture["replayInputs"]["events"]:
+                label = f"{fixture['name']}:{event['event']}"
                 if event["payload"].get("source") == "synthetic-parser":
                     self.assertEqual(
                         event["payload"]["parserVersion"],
                         "parser-synthetic-1.0.0",
-                        f"{fixture['name']}:{event['event']}",
+                        label,
                     )
-                    versioned += 1
-        self.assertEqual(versioned, 10)
+                    parser_events += 1
+                if assert_raw_backed_versioned(event["payload"], label):
+                    raw_backed_events += 1
+        self.assertEqual(parser_events, 10)
+        self.assertGreater(raw_backed_events, 10)
 
 
 class TestFinalPauseEvidence(unittest.TestCase):
+    def test_every_stopped_state_has_canonical_raw_readback(self):
+        validator = load_validator()
+        checked = 0
+        for path in validator.discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            events = {
+                event["event"]: event for event in fixture["replayInputs"]["events"]
+            }
+            if "stopped-state-verified" not in events:
+                continue
+            stopped = events["stopped-state-verified"]["payload"]
+            refs = stopped["rawObservationRefs"]
+            self.assertEqual(len(refs), 1, fixture["name"])
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            artifact = raw_by_ref[refs[0]]
+            self.assertEqual(
+                artifact["payload"]["apiVersion"],
+                "synthetic-miner-status-v1",
+                fixture["name"],
+            )
+            status = artifact["payload"]["minerStatus"]
+            for field in ("isPaused", "hashrate", "power", "verified"):
+                if field in stopped:
+                    self.assertEqual(status[field], stopped[field], fixture["name"])
+            self.assertEqual(
+                artifact["sha256"],
+                validator.canonical_json_hash(artifact["payload"]),
+                fixture["name"],
+            )
+            checked += 1
+        self.assertEqual(checked, 17)
+
+
     def test_known_target_paths_command_pause_then_verify_fresh_stopped_state(self):
         fixture_paths = (
             FIXTURES_DIR / "control" / "already-paused.json",

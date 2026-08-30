@@ -1,11 +1,50 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "s21/dead-hashboard-startup",
-  "sourceHash": "c3c3b5eba6fd20ee19ae21aa4d5c83db3f616e3be34719b9ce6ec9f0a15541c4",
-  "redacted": false,
-  "expectedResult": "FAIL",
+  "dataTypes": {
+    "address": "string",
+    "attempted": "boolean",
+    "boardCount": "integer",
+    "controllerId": "string",
+    "detectedBoards": "array",
+    "exclusive": "boolean",
+    "expectedBoardCount": "integer",
+    "expectedIdentityManifest": "object",
+    "failFast": "boolean",
+    "failureReason": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "missingBoard": "boolean",
+    "missingBoardIndex": "integer",
+    "model": "string",
+    "namedMissingBoard": "integer",
+    "observedIdentity": "object",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "reportedBoardCount": "integer",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "vendorMessage": "string",
+    "verified": "boolean",
+    "finalPauseVerified": "boolean",
+    "result": "string"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -20,69 +59,25 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "address": "string",
-    "attempted": "boolean",
-    "boardCount": "integer",
-    "detectedBoards": "array",
-    "expectedBoardCount": "integer",
-    "failFast": "boolean",
-    "failureReason": "string",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "identity": "string",
-    "isPaused": "boolean",
-    "matchConfirmed": "boolean",
-    "missingBoard": "boolean",
-    "missingBoardIndex": "integer",
-    "namedMissingBoard": "integer",
-    "pass": "boolean",
-    "power": "string",
-    "reachable": "boolean",
-    "reportSaved": "boolean",
-    "reportedBoardCount": "integer",
-    "safetyAttentionRequired": "boolean",
-    "temperature": "integer",
-    "timestamp": "string",
-    "vendorMessage": "string",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "rawObservationRefs": "array",
-    "parserVersion": "string"
-  },
+  "expectedResult": "FAIL",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "startup detection of absent required hashboard",
-  "vendorCodes": [
-    "1005"
-  ],
+  "name": "s21/dead-hashboard-startup",
   "normalizedResults": {
-    "pass": false,
-    "result": "FAIL",
-    "failureReason": "missing or inactive hashboard",
-    "missingBoard": true,
-    "reportedBoardCount": 2,
     "expectedBoardCount": 3,
+    "failureReason": "missing or inactive hashboard",
     "finalPauseVerified": true,
+    "missingBoard": true,
+    "pass": false,
+    "reportedBoardCount": 2,
+    "result": "FAIL",
     "safetyAttentionRequired": false
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -93,6 +88,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "startup detection of absent required hashboard",
   "replayInputs": {
     "events": [
       {
@@ -154,11 +150,12 @@
           ],
           "expectedBoardCount": 3,
           "missingBoard": true,
-          "source": "synthetic-api",
-          "timestamp": "+7s",
           "rawObservationRefs": [
             "raw-s21-hashboard-status-001"
-          ]
+          ],
+          "source": "synthetic-api",
+          "timestamp": "+7s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -167,14 +164,14 @@
           "failureReason": "missing or inactive hashboard (synthetic)",
           "missingBoard": true,
           "missingBoardIndex": 1,
-          "reportedBoardCount": 2,
-          "source": "synthetic-parser",
-          "timestamp": "+8s",
-          "vendorMessage": "hashboard 1 absent (synthetic message shape)",
+          "parserVersion": "parser-synthetic-1.0.0",
           "rawObservationRefs": [
             "raw-s21-hashboard-status-001"
           ],
-          "parserVersion": "parser-synthetic-1.0.0"
+          "reportedBoardCount": 2,
+          "source": "synthetic-parser",
+          "timestamp": "+8s",
+          "vendorMessage": "hashboard 1 absent (synthetic message shape)"
         }
       },
       {
@@ -272,39 +269,41 @@
           "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
-          "power": "0 W",
-          "safetyAttentionRequired": false,
-          "source": "synthetic-telemetry",
-          "timestamp": "+14s",
-          "verified": true,
           "observedIdentity": {
             "controllerId": "synthetic-controller-012",
             "macAddress": "synthetic-mac-012",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-012"
-          }
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+14s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-s21-hashboard-status-001",
-        "sha256": "4a75023dfa2014080ae2eb69203c50d17996c1b0b1f14020c5238726a5acce5b",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "minerStatus": {
             "boards": [
               {
-                "boardId": 0,
-                "active": true
+                "active": true,
+                "boardId": 0
               },
               {
-                "boardId": 1,
-                "active": false
+                "active": false,
+                "boardId": 1
               },
               {
-                "boardId": 2,
-                "active": true
+                "active": true,
+                "boardId": 2
               }
             ],
             "messages": [
@@ -314,8 +313,37 @@
               }
             ]
           }
+        },
+        "ref": "raw-s21-hashboard-status-001",
+        "sha256": "4a75023dfa2014080ae2eb69203c50d17996c1b0b1f14020c5238726a5acce5b"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "69f590060bf8e1b6f1a899d8d1070a6bf0bc935ae5f42e6ef948364b4aca4939",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-012",
+              "macAddress": "synthetic-mac-012",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-012"
+            }
+          }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "8f93de5e3e1578ac6201e0c5fd9a76d25ea97cdd3cfb8ced073d4908835c3d90",
+  "vendorCodes": [
+    "1005"
+  ]
 }

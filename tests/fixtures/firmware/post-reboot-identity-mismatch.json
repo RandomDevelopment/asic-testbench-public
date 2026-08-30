@@ -1,11 +1,52 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "firmware/post-reboot-identity-mismatch",
-  "sourceHash": "a5672d618798e9176112adb158152d4b9789b38d13043c953e7b562b9c6d8848",
-  "redacted": false,
-  "expectedResult": "SAFETY_ATTENTION_REQUIRED",
+  "dataTypes": {
+    "address": "string",
+    "attempted": "boolean",
+    "blocked": "boolean",
+    "blockedBeforeMutation": "boolean",
+    "blockedByIdentityConflict": "boolean",
+    "conflictSaved": "boolean",
+    "conflictingFields": "array",
+    "controllerId": "string",
+    "detail": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "firmwareVersion": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "identityMismatch": "boolean",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "nextStageSkipped": "boolean",
+    "note": "string",
+    "observed": "boolean",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "power": "string",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "reason": "string",
+    "requested": "boolean",
+    "result": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "syntheticFixtureNeeded": "boolean",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean",
+    "parserVersion": "string",
+    "finalPauseVerified": "boolean",
+    "pass": "boolean"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -21,67 +62,24 @@
     "final-pause-blocked",
     "safety-attention-required"
   ],
-  "dataTypes": {
-    "address": "string",
-    "attempted": "boolean",
-    "blocked": "boolean",
-    "blockedBeforeMutation": "boolean",
-    "conflictSaved": "boolean",
-    "conflictingFields": "array",
-    "controllerId": "string",
-    "detail": "string",
-    "expectedIdentityManifest": "object",
-    "firmwareVersion": "string",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "identity": "string",
-    "identityMismatch": "boolean",
-    "isPaused": "boolean",
-    "macAddress": "string",
-    "matchConfirmed": "boolean",
-    "nextStageSkipped": "boolean",
-    "note": "string",
-    "observed": "boolean",
-    "observedIdentity": "object",
-    "power": "string",
-    "reachable": "boolean",
-    "requested": "boolean",
-    "result": "string",
-    "safetyAttentionRequired": "boolean",
-    "serialNumber": "string",
-    "syntheticFixtureNeeded": "boolean",
-    "temperature": "integer",
-    "timestamp": "string",
-    "verified": "boolean",
-    "model": "string",
-    "blockedByIdentityConflict": "boolean",
-    "exclusive": "boolean",
-    "leaseVerified": "boolean",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "passed": "boolean",
-    "reason": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "rawObservationRefs": "array"
-  },
+  "expectedResult": "SAFETY_ATTENTION_REQUIRED",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "reboot through identity conflict blocking",
-  "vendorCodes": [],
+  "name": "firmware/post-reboot-identity-mismatch",
   "normalizedResults": {
+    "blockedBeforeMutation": true,
+    "finalPauseVerified": false,
+    "identityMismatch": true,
     "pass": false,
     "result": "SAFETY_ATTENTION_REQUIRED",
-    "identityMismatch": true,
-    "blockedBeforeMutation": true,
-    "syntheticFixtureNeeded": true,
-    "finalPauseVerified": false,
-    "safetyAttentionRequired": true
+    "safetyAttentionRequired": true,
+    "syntheticFixtureNeeded": true
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -92,6 +90,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "reboot through identity conflict blocking",
   "replayInputs": {
     "events": [
       {
@@ -186,19 +185,7 @@
       {
         "event": "reboot",
         "payload": {
-          "observed": true,
-          "requested": true,
-          "source": "synthetic-monitor",
-          "timestamp": "+5s",
           "expectedIdentityManifest": {
-            "controllerId": "synthetic-controller-006",
-            "macAddress": "synthetic-mac-006",
-            "model": "S21-synthetic",
-            "serialNumber": "synthetic-serial-006"
-          },
-          "minerLeaseId": "synthetic-miner-lease-006",
-          "slotLeaseId": "synthetic-slot-lease-006",
-          "observedIdentity": {
             "controllerId": "synthetic-controller-006",
             "macAddress": "synthetic-mac-006",
             "model": "S21-synthetic",
@@ -210,8 +197,20 @@
             "serialNumber",
             "controllerId"
           ],
+          "minerLeaseId": "synthetic-miner-lease-006",
+          "observed": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-006",
+            "macAddress": "synthetic-mac-006",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-006"
+          },
           "passed": true,
-          "targetCount": 1
+          "requested": true,
+          "slotLeaseId": "synthetic-slot-lease-006",
+          "source": "synthetic-monitor",
+          "targetCount": 1,
+          "timestamp": "+5s"
         }
       },
       {
@@ -224,12 +223,13 @@
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-099"
           },
+          "rawObservationRefs": [
+            "raw-post-reboot-discovery-001"
+          ],
           "reachable": true,
           "source": "synthetic-discovery",
           "timestamp": "+305s",
-          "rawObservationRefs": [
-            "raw-post-reboot-discovery-001"
-          ]
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -331,22 +331,26 @@
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-post-reboot-discovery-001",
-        "sha256": "ce6a9cb2b63a2db8d266c8f53b4fc5621fe635cec3ee6d616b46396192675c53",
         "payload": {
           "apiVersion": "synthetic-discovery-v1",
           "discovery": {
             "address": "192.0.2.31",
-            "reachable": true,
             "identity": {
               "controllerId": "synthetic-controller-099",
               "macAddress": "synthetic-mac-099",
               "model": "S21-synthetic",
               "serialNumber": "synthetic-serial-099"
-            }
+            },
+            "reachable": true
           }
-        }
+        },
+        "ref": "raw-post-reboot-discovery-001",
+        "sha256": "ce6a9cb2b63a2db8d266c8f53b4fc5621fe635cec3ee6d616b46396192675c53"
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "257a808b4faf4844bc0b60a480c14bde632a691afd206bf0c07ce3afa7f63185",
+  "vendorCodes": []
 }

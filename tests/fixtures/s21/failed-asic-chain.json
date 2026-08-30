@@ -1,11 +1,52 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "s21/failed-asic-chain",
-  "sourceHash": "d35ee8ab0b2950734ef3a1c52eb0254949d42981b8ce803bf166fe1962c713d7",
-  "redacted": false,
-  "expectedResult": "FAIL",
+  "dataTypes": {
+    "address": "string",
+    "attempted": "boolean",
+    "chainCode": "string",
+    "chainCount": "integer",
+    "codePresent": "boolean",
+    "controllerId": "string",
+    "detectedChains": "array",
+    "exclusive": "boolean",
+    "expectedChainCount": "integer",
+    "expectedIdentityManifest": "object",
+    "failFast": "boolean",
+    "failedChain": "integer",
+    "failureReason": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "rawEvidenceRefs": "array",
+    "rawMessagePreserved": "boolean",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "reportedChainCount": "integer",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "vendorMessage": "string",
+    "verified": "boolean",
+    "finalPauseVerified": "boolean",
+    "result": "string"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -21,71 +62,25 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "address": "string",
-    "attempted": "boolean",
-    "chainCode": "string",
-    "chainCount": "integer",
-    "codePresent": "boolean",
-    "detectedChains": "array",
-    "expectedChainCount": "integer",
-    "failFast": "boolean",
-    "failedChain": "integer",
-    "failureReason": "string",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "identity": "string",
-    "isPaused": "boolean",
-    "matchConfirmed": "boolean",
-    "pass": "boolean",
-    "power": "string",
-    "rawMessagePreserved": "boolean",
-    "rawEvidenceRefs": "array",
-    "rawObservationRefs": "array",
-    "reachable": "boolean",
-    "reportSaved": "boolean",
-    "reportedChainCount": "integer",
-    "safetyAttentionRequired": "boolean",
-    "temperature": "integer",
-    "timestamp": "string",
-    "vendorMessage": "string",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "parserVersion": "string"
-  },
+  "expectedResult": "FAIL",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "startup detection of failed ASIC chain",
-  "vendorCodes": [
-    "1005"
-  ],
+  "name": "s21/failed-asic-chain",
   "normalizedResults": {
-    "pass": false,
-    "result": "FAIL",
-    "failureReason": "ASIC chain detection failure",
-    "failedChain": 1,
-    "reportedChainCount": 2,
     "expectedChainCount": 3,
+    "failedChain": 1,
+    "failureReason": "ASIC chain detection failure",
     "finalPauseVerified": true,
+    "pass": false,
+    "reportedChainCount": 2,
+    "result": "FAIL",
     "safetyAttentionRequired": false
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -96,6 +91,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "startup detection of failed ASIC chain",
   "replayInputs": {
     "events": [
       {
@@ -167,14 +163,14 @@
           "expectedChainCount": 3,
           "failedChain": 1,
           "failureReason": "ASIC chain detection failure (synthetic)",
-          "reportedChainCount": 2,
+          "parserVersion": "parser-synthetic-1.0.0",
           "rawObservationRefs": [
             "evidence/run-synthetic-013/vendor-status.json"
           ],
+          "reportedChainCount": 2,
           "source": "synthetic-parser",
           "timestamp": "+8s",
-          "vendorMessage": "ASIC chain detection failed on chain 1 (synthetic message shape)",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "vendorMessage": "ASIC chain detection failed on chain 1 (synthetic message shape)"
         }
       },
       {
@@ -182,13 +178,13 @@
         "payload": {
           "chainCode": "1005",
           "codePresent": true,
+          "parserVersion": "parser-synthetic-1.0.0",
           "rawObservationRefs": [
             "evidence/run-synthetic-013/vendor-status.json"
           ],
           "source": "synthetic-parser",
           "timestamp": "+9s",
-          "vendorMessage": "ASIC chain detection failure code 1005 (synthetic message shape)",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "vendorMessage": "ASIC chain detection failure code 1005 (synthetic message shape)"
         }
       },
       {
@@ -210,7 +206,8 @@
           "rawMessagePreserved": true,
           "reportSaved": true,
           "source": "synthetic-evidence",
-          "timestamp": "+11s"
+          "timestamp": "+11s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -289,27 +286,28 @@
           "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
-          "power": "0 W",
-          "safetyAttentionRequired": false,
-          "source": "synthetic-telemetry",
-          "timestamp": "+14s",
-          "verified": true,
           "observedIdentity": {
             "controllerId": "synthetic-controller-013",
             "macAddress": "synthetic-mac-013",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-013"
-          }
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+14s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "evidence/run-synthetic-013/vendor-status.json",
-        "sha256": "1dbe9ce36be39a4f5cf14f45d688ac2a69f7505f24dcfbb5ec092d599f1308e9",
         "payload": {
           "apiVersion": "synthetic-vnish-startup-v1",
-          "observedAt": "+7s",
           "minerStatus": {
             "chains": [
               {
@@ -336,9 +334,39 @@
                 "text": "ASIC chain detection failure (synthetic vendor shape)"
               }
             ]
+          },
+          "observedAt": "+7s"
+        },
+        "ref": "evidence/run-synthetic-013/vendor-status.json",
+        "sha256": "1dbe9ce36be39a4f5cf14f45d688ac2a69f7505f24dcfbb5ec092d599f1308e9"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "b2d039f741bf207f9ed1f46ced8d5efbd505c91f4a9501ebcc8e56a5e5e168e6",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-013",
+              "macAddress": "synthetic-mac-013",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-013"
+            }
           }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "4b8bd44ec04bf8ce699063498ed204488e9144ec8f18d89a6b3345deeae3fd49",
+  "vendorCodes": [
+    "1005"
+  ]
 }

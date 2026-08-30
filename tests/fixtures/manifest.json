@@ -5,115 +5,115 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "5acf292664e09a97a33324837d820d7ebb7e10eea53dce6a2c8fa182473c11c1",
+      "sourceHash": "f31be83398fe1f69d8307d2e6dc18d0eb09a124db714ffb752dd282532bb947b",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "control/pause-verification-failure",
-      "sourceHash": "828a7c45f2aa50952552e5801b53d5c1db55f1aee1fcd751cfb7890c89d7da83",
+      "sourceHash": "a8f118a06014c10a9d07c4a75e9314c1f77b822c611195ade2c8e8040c9d52d8",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "da1346cb15479856f9c770ffdf9219191379c949221563841602d3e85bee2309",
+      "sourceHash": "8f9d54d07cf5c85c5377d32f84c8e3ccd206003395261f1f0c41a6f45a98398a",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "65d87e3a222c949bc1ac1de03a9cbb48a885c939c8e6725ae6345129a15ee7c0",
+      "sourceHash": "128727e80970af805b0fc369f235127295ca0e1ab8eb4ebc606f2147fef64950",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/braiins-to-stock-success",
-      "sourceHash": "aacfbb360f9b01efda50d64d932745b43cae201c197ba50e56e1efd32a564ebc",
+      "sourceHash": "c9d8bdf5d3a579499b248f93c084edd66075761ee4728dc03bc14573d979190a",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "firmware/post-reboot-identity-mismatch",
-      "sourceHash": "a5672d618798e9176112adb158152d4b9789b38d13043c953e7b562b9c6d8848",
+      "sourceHash": "257a808b4faf4844bc0b60a480c14bde632a691afd206bf0c07ce3afa7f63185",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "b94035bae8e2c98769ac134aa3a6c2aac537fa2f81d52f13fffc4051cb408924",
+      "sourceHash": "493b7076351a876e36858556b565cb74c951f01ca5446bf7998422aa9146ce67",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
     {
       "name": "firmware/stock-to-vnish-success",
-      "sourceHash": "f37170eed1aed25dc20c1b51691d1ad671d9da2072e79e7dd6e1ab8cb5d5aca9",
+      "sourceHash": "69275efa35f6c8b0b02e449d30fa73563b69af0e4a4c1045984ea1f0b669c34e",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "printing/accepted-never-completes",
-      "sourceHash": "1b69a8a5cb5444e7788a724e014ed31aa6ac92f11053131b69248acfdde914f5",
+      "sourceHash": "1d3398cec01412d894103460a9987a9a0f30b6d57f6dd5da2ccf88033726796f",
       "redacted": false,
       "expectedResult": "UNKNOWN"
     },
     {
       "name": "printing/completed",
-      "sourceHash": "d7e709bae45a852e91eb80c8d0e9399912de52533d7bd0947cf4c07414263fee",
+      "sourceHash": "0da05cac03d50925af199812f25bcac7cab8e73503c1fda3b736e583eea6e237",
       "redacted": false,
       "expectedResult": "COMPLETED"
     },
     {
       "name": "printing/manual-after-failure",
-      "sourceHash": "1c2db3b7daad2d503395d802567d05fd05a39257a282e7c1eb9986168bfe6f51",
+      "sourceHash": "2e401180e291cba13f9ef2a858aeb8d76d5897e4ae22bd1057208e937afba294",
       "redacted": false,
       "expectedResult": "MANUALLY_PRINTED"
     },
     {
       "name": "reporting/pass-and-fail",
-      "sourceHash": "357e2ac6c515f81d0d62cb3bb9d8cf2ddfad0a975f4e517ac69efb28cdab4c09",
+      "sourceHash": "6dfe04eb5ed1f51590a5ff46179bb19c0c7102c679e8a7c7d12d68a34763b595",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "reporting/versioned-correction",
-      "sourceHash": "702ef0559cf19d333e94829e892d0da194b1fa7aa63218057c394d9e2279cb79",
+      "sourceHash": "dc273333f6a18258e16291a9151598fa5bb171d89cb106651b077d3712a0944a",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "4c1ffbb7619525751b78ac33f3ea0237d31233ccbcaff6dcd08b5ad5d3a1d2bf",
+      "sourceHash": "a2c6511f6970e0201534859b91c77c884ad1e63f5b787c4e7d4208733b0bf79b",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "b5fcbaf4c6d9cbe05178ed6be4656aa9e334fc057a786aced8fd1a99b33a201f",
+      "sourceHash": "fd49b68d08f01dd98a479eb32e40be87e122d51f7215f837cc6f4513fc8597e3",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "63a54014a67dda75c3ce221a63a4721b870aa14e17fa899867214d3ee15fc1f0",
+      "sourceHash": "43b33505940cc8dd7e83bbe113d7e70dfe6568076cd65fb8a091edbb345712d3",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "c3c3b5eba6fd20ee19ae21aa4d5c83db3f616e3be34719b9ce6ec9f0a15541c4",
+      "sourceHash": "8f93de5e3e1578ac6201e0c5fd9a76d25ea97cdd3cfb8ced073d4908835c3d90",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "d35ee8ab0b2950734ef3a1c52eb0254949d42981b8ce803bf166fe1962c713d7",
+      "sourceHash": "4b8bd44ec04bf8ce699063498ed204488e9144ec8f18d89a6b3345deeae3fd49",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/healthy-pass",
-      "sourceHash": "138200d32d3c63922f3a024218c03186124955bcf2de1f97346aef7b504a75e8",
+      "sourceHash": "f2339f55f38bee81180fb13702118db1ccf000e63bc1379cc28cc3106bf2ba44",
       "redacted": false,
       "expectedResult": "PASS"
     }

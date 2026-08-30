@@ -1,11 +1,61 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "firmware/braiins-to-stock-success",
-  "sourceHash": "aacfbb360f9b01efda50d64d932745b43cae201c197ba50e56e1efd32a564ebc",
-  "redacted": false,
-  "expectedResult": "PASS",
+  "dataTypes": {
+    "address": "string",
+    "buildName": "string",
+    "buildVerified": "boolean",
+    "controllerId": "string",
+    "downtimeSeconds": "integer",
+    "exclusive": "boolean",
+    "exitCode": "integer",
+    "expectedBuildName": "string",
+    "expectedFirmwareFamily": "string",
+    "expectedFirmwareVersion": "string",
+    "expectedIdentityManifest": "object",
+    "firmwareFamilyVerified": "boolean",
+    "firmwareVerified": "boolean",
+    "firmwareVersion": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "identityConfirmed": "boolean",
+    "inputRecord": "object",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "log": "string",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedBuildName": "string",
+    "observedFirmwareFamily": "string",
+    "observedFirmwareVersion": "string",
+    "observedIdentity": "object",
+    "outputRecord": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "pinned": "boolean",
+    "power": "string",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "rebootObserved": "boolean",
+    "restorationSuccessful": "boolean",
+    "result": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "status": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "toolUsed": "string",
+    "toolVersion": "string",
+    "verified": "boolean",
+    "versionVerified": "boolean",
+    "parserVersion": "string",
+    "pass": "boolean"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -27,78 +77,25 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "address": "string",
-    "buildName": "string",
-    "controllerId": "string",
-    "downtimeSeconds": "integer",
-    "exitCode": "integer",
-    "firmwareVerified": "boolean",
-    "firmwareVersion": "string",
-    "expectedIdentityManifest": "object",
-    "hashrate": "string",
-    "identity": "string",
-    "identityConfirmed": "boolean",
-    "log": "string",
-    "macAddress": "string",
-    "inputRecord": "object",
-    "matchConfirmed": "boolean",
-    "matchingFields": "array",
-    "model": "string",
-    "observedIdentity": "object",
-    "outputRecord": "object",
-    "pinned": "boolean",
-    "power": "string",
-    "reachable": "boolean",
-    "rebootObserved": "boolean",
-    "restorationSuccessful": "boolean",
-    "result": "string",
-    "serialNumber": "string",
-    "status": "string",
-    "targetCount": "integer",
-    "temperature": "integer",
-    "timestamp": "string",
-    "toolUsed": "string",
-    "toolVersion": "string",
-    "exclusive": "boolean",
-    "leaseVerified": "boolean",
-    "minerLeaseId": "string",
-    "passed": "boolean",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "freshEvidence": "boolean",
-    "isPaused": "boolean",
-    "pauseCommanded": "boolean",
-    "safetyAttentionRequired": "boolean",
-    "verified": "boolean",
-    "buildVerified": "boolean",
-    "expectedBuildName": "string",
-    "expectedFirmwareFamily": "string",
-    "expectedFirmwareVersion": "string",
-    "firmwareFamilyVerified": "boolean",
-    "observedBuildName": "string",
-    "observedFirmwareFamily": "string",
-    "observedFirmwareVersion": "string",
-    "versionVerified": "boolean",
-    "rawObservationRefs": "array"
-  },
+  "expectedResult": "PASS",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "exact-target Braiins through verified stock restoration",
-  "vendorCodes": [],
+  "name": "firmware/braiins-to-stock-success",
   "normalizedResults": {
-    "pass": true,
-    "restorationSuccessful": true,
-    "firmwareVerified": true,
-    "identityConfirmed": true,
-    "toolUsed": "Braiins Toolbox",
     "buildVerified": true,
     "firmwareFamilyVerified": true,
+    "firmwareVerified": true,
+    "identityConfirmed": true,
+    "pass": true,
+    "restorationSuccessful": true,
+    "toolUsed": "Braiins Toolbox",
     "versionVerified": true
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -109,6 +106,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "exact-target Braiins through verified stock restoration",
   "replayInputs": {
     "events": [
       {
@@ -131,20 +129,20 @@
           },
           "identity": "synthetic-miner-005",
           "matchConfirmed": true,
-          "source": "synthetic-identity",
-          "timestamp": "+1s",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
           "observedIdentity": {
             "controllerId": "synthetic-controller-005",
             "macAddress": "synthetic-mac-005",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-005"
           },
-          "matchingFields": [
-            "model",
-            "macAddress",
-            "serialNumber",
-            "controllerId"
-          ]
+          "source": "synthetic-identity",
+          "timestamp": "+1s"
         }
       },
       {
@@ -232,18 +230,7 @@
         "event": "tool-executed",
         "payload": {
           "exitCode": 0,
-          "outputRecord": {
-            "status": "restore issued (synthetic)"
-          },
-          "source": "synthetic-runner",
-          "timestamp": "+10s",
           "expectedIdentityManifest": {
-            "controllerId": "synthetic-controller-005",
-            "macAddress": "synthetic-mac-005",
-            "model": "S21-synthetic",
-            "serialNumber": "synthetic-serial-005"
-          },
-          "observedIdentity": {
             "controllerId": "synthetic-controller-005",
             "macAddress": "synthetic-mac-005",
             "model": "S21-synthetic",
@@ -255,10 +242,21 @@
             "serialNumber",
             "controllerId"
           ],
-          "passed": true,
-          "targetCount": 1,
           "minerLeaseId": "synthetic-miner-lease-005",
-          "slotLeaseId": "synthetic-slot-lease-005"
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-005",
+            "macAddress": "synthetic-mac-005",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-005"
+          },
+          "outputRecord": {
+            "status": "restore issued (synthetic)"
+          },
+          "passed": true,
+          "slotLeaseId": "synthetic-slot-lease-005",
+          "source": "synthetic-runner",
+          "targetCount": 1,
+          "timestamp": "+10s"
         }
       },
       {
@@ -324,23 +322,26 @@
         "event": "stock-firmware-readback",
         "payload": {
           "buildName": "stock-synthetic",
-          "firmwareVersion": "stock-synthetic-2026.01",
-          "source": "synthetic-readback",
-          "timestamp": "+702s",
           "expectedBuildName": "stock-synthetic",
           "expectedFirmwareFamily": "stock",
           "expectedFirmwareVersion": "stock-synthetic-2026.01",
+          "firmwareVersion": "stock-synthetic-2026.01",
           "observedBuildName": "stock-synthetic",
           "observedFirmwareFamily": "stock",
           "observedFirmwareVersion": "stock-synthetic-2026.01",
           "rawObservationRefs": [
             "raw-stock-firmware-readback-001"
-          ]
+          ],
+          "source": "synthetic-readback",
+          "timestamp": "+702s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
         "event": "final-verification",
         "payload": {
+          "buildVerified": true,
+          "firmwareFamilyVerified": true,
           "firmwareVerified": true,
           "identityConfirmed": true,
           "restorationSuccessful": true,
@@ -348,8 +349,6 @@
           "source": "synthetic-workflow",
           "timestamp": "+703s",
           "toolUsed": "Braiins Toolbox (synthetic)",
-          "buildVerified": true,
-          "firmwareFamilyVerified": true,
           "versionVerified": true
         }
       },
@@ -439,25 +438,54 @@
           "safetyAttentionRequired": false,
           "source": "synthetic-telemetry",
           "timestamp": "+710s",
-          "verified": true
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-stock-firmware-readback-001",
-        "sha256": "63e03036166651e86fa87f30e2f79c967c10dce1b7c701a068891a6e2536630b",
         "payload": {
           "apiVersion": "synthetic-stock-firmware-v1",
           "minerStatus": {
             "firmware": {
-              "family": "stock",
               "build": "stock-synthetic",
+              "family": "stock",
               "version": "stock-synthetic-2026.01"
+            }
+          }
+        },
+        "ref": "raw-stock-firmware-readback-001",
+        "sha256": "63e03036166651e86fa87f30e2f79c967c10dce1b7c701a068891a6e2536630b"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "726e3ffce5049f4f1daa52cc78c1b774582e52617c0e273baed53ba8a5287a8c",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-005",
+              "macAddress": "synthetic-mac-005",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-005"
             }
           }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "c9d8bdf5d3a579499b248f93c084edd66075761ee4728dc03bc14573d979190a",
+  "vendorCodes": []
 }

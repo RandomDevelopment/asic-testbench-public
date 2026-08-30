@@ -1,11 +1,54 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "firmware/stock-to-vnish-failure",
-  "sourceHash": "b94035bae8e2c98769ac134aa3a6c2aac537fa2f81d52f13fffc4051cb408924",
-  "redacted": false,
-  "expectedResult": "BLOCKED",
+  "dataTypes": {
+    "address": "string",
+    "ambiguousExit": "boolean",
+    "attempted": "boolean",
+    "buildName": "string",
+    "captured": "boolean",
+    "classification": "string",
+    "commandExitCode": "integer",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "failureReason": "string",
+    "firmwareVersion": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "manualReviewRequired": "boolean",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "pinned": "boolean",
+    "power": "string",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "recoveryEvidence": "string",
+    "recoveryEvidenceAvailable": "boolean",
+    "retryable": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timedOut": "boolean",
+    "timestamp": "string",
+    "toolVersion": "string",
+    "unchanged": "boolean",
+    "verified": "boolean",
+    "parserVersion": "string",
+    "finalPauseVerified": "boolean",
+    "pass": "boolean",
+    "result": "string"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -25,68 +68,24 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "address": "string",
-    "ambiguousExit": "boolean",
-    "attempted": "boolean",
-    "buildName": "string",
-    "captured": "boolean",
-    "classification": "string",
-    "commandExitCode": "integer",
-    "failureReason": "string",
-    "freshEvidence": "boolean",
-    "firmwareVersion": "string",
-    "hashrate": "string",
-    "identity": "string",
-    "isPaused": "boolean",
-    "manualReviewRequired": "boolean",
-    "matchConfirmed": "boolean",
-    "passed": "boolean",
-    "pinned": "boolean",
-    "power": "string",
-    "reachable": "boolean",
-    "recoveryEvidence": "string",
-    "recoveryEvidenceAvailable": "boolean",
-    "retryable": "boolean",
-    "safetyAttentionRequired": "boolean",
-    "targetCount": "integer",
-    "temperature": "integer",
-    "timedOut": "boolean",
-    "timestamp": "string",
-    "toolVersion": "string",
-    "unchanged": "boolean",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "pauseCommanded": "boolean",
-    "rawObservationRefs": "array"
-  },
+  "expectedResult": "BLOCKED",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "preflight through retryable failure classification",
-  "vendorCodes": [],
+  "name": "firmware/stock-to-vnish-failure",
   "normalizedResults": {
-    "pass": false,
-    "result": "BLOCKED",
     "failureReason": "hashcore failure or ambiguous interruption",
-    "retryable": true,
-    "recoveryEvidenceAvailable": true,
     "finalPauseVerified": true,
+    "pass": false,
+    "recoveryEvidenceAvailable": true,
+    "result": "BLOCKED",
+    "retryable": true,
     "safetyAttentionRequired": false
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -97,6 +96,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "preflight through retryable failure classification",
   "replayInputs": {
     "events": [
       {
@@ -227,16 +227,7 @@
         "event": "command-executed",
         "payload": {
           "commandExitCode": -1,
-          "source": "synthetic-runner",
-          "timedOut": true,
-          "timestamp": "+60s",
           "expectedIdentityManifest": {
-            "controllerId": "synthetic-controller-007",
-            "macAddress": "synthetic-mac-007",
-            "model": "S21-synthetic",
-            "serialNumber": "synthetic-serial-007"
-          },
-          "observedIdentity": {
             "controllerId": "synthetic-controller-007",
             "macAddress": "synthetic-mac-007",
             "model": "S21-synthetic",
@@ -248,10 +239,19 @@
             "serialNumber",
             "controllerId"
           ],
-          "passed": true,
-          "targetCount": 1,
           "minerLeaseId": "synthetic-miner-lease-007",
-          "slotLeaseId": "synthetic-slot-lease-007"
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-007",
+            "macAddress": "synthetic-mac-007",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-007"
+          },
+          "passed": true,
+          "slotLeaseId": "synthetic-slot-lease-007",
+          "source": "synthetic-runner",
+          "targetCount": 1,
+          "timedOut": true,
+          "timestamp": "+60s"
         }
       },
       {
@@ -259,11 +259,12 @@
         "payload": {
           "ambiguousExit": true,
           "failureReason": "ambiguous interruption (synthetic)",
-          "source": "synthetic-tool-output",
-          "timestamp": "+61s",
           "rawObservationRefs": [
             "raw-hashcore-command-failure-001"
-          ]
+          ],
+          "source": "synthetic-tool-output",
+          "timestamp": "+61s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -389,33 +390,62 @@
           "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
-          "power": "0 W",
-          "safetyAttentionRequired": false,
-          "source": "synthetic-telemetry",
-          "timestamp": "+365s",
-          "verified": true,
           "observedIdentity": {
             "controllerId": "synthetic-controller-007",
             "macAddress": "synthetic-mac-007",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-007"
-          }
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+365s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-hashcore-command-failure-001",
-        "sha256": "e07afb90cc7fde0456cd97057cb5283fdfbb5cbcd59b25609ee286153a2ed031",
         "payload": {
           "apiVersion": "synthetic-hashcore-runner-v1",
           "commandResult": {
             "exitCode": -1,
-            "timedOut": true,
-            "stderr": "ambiguous interruption (synthetic)"
+            "stderr": "ambiguous interruption (synthetic)",
+            "timedOut": true
+          }
+        },
+        "ref": "raw-hashcore-command-failure-001",
+        "sha256": "e07afb90cc7fde0456cd97057cb5283fdfbb5cbcd59b25609ee286153a2ed031"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "7e6f341aff8eb5fdd8b242124d35527ccc82371a93f95a39b65ad244940b1be4",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-007",
+              "macAddress": "synthetic-mac-007",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-007"
+            }
           }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "493b7076351a876e36858556b565cb74c951f01ca5446bf7998422aa9146ce67",
+  "vendorCodes": []
 }

@@ -1,11 +1,46 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "s21/dead-fan-startup",
-  "sourceHash": "63a54014a67dda75c3ce221a63a4721b870aa14e17fa899867214d3ee15fc1f0",
-  "redacted": false,
-  "expectedResult": "FAIL",
+  "dataTypes": {
+    "address": "string",
+    "attempted": "boolean",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "failFast": "boolean",
+    "failureReason": "string",
+    "fanCode": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "rawEvidenceRefs": "array",
+    "rawMessagePreserved": "boolean",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "reportSaved": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "vendorMessage": "string",
+    "verified": "boolean",
+    "finalPauseVerified": "boolean",
+    "result": "string"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -19,64 +54,24 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "address": "string",
-    "attempted": "boolean",
-    "failFast": "boolean",
-    "failureReason": "string",
-    "fanCode": "string",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "identity": "string",
-    "isPaused": "boolean",
-    "matchConfirmed": "boolean",
-    "pass": "boolean",
-    "power": "string",
-    "rawMessagePreserved": "boolean",
-    "rawEvidenceRefs": "array",
-    "rawObservationRefs": "array",
-    "reachable": "boolean",
-    "reportSaved": "boolean",
-    "safetyAttentionRequired": "boolean",
-    "temperature": "integer",
-    "timestamp": "string",
-    "vendorMessage": "string",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "parserVersion": "string"
-  },
+  "expectedResult": "FAIL",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "startup detection of missing stopped fan",
-  "vendorCodes": [
-    "2004"
-  ],
+  "name": "s21/dead-fan-startup",
   "normalizedResults": {
-    "pass": false,
-    "result": "FAIL",
     "failureReason": "missing or stopped required fan",
     "fanCode": "2004",
-    "reportSaved": true,
     "finalPauseVerified": true,
+    "pass": false,
+    "reportSaved": true,
+    "result": "FAIL",
     "safetyAttentionRequired": false
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -87,6 +82,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "startup detection of missing stopped fan",
   "replayInputs": {
     "events": [
       {
@@ -140,13 +136,13 @@
         "event": "vendor-message",
         "payload": {
           "fanCode": "2004",
+          "parserVersion": "parser-synthetic-1.0.0",
           "rawObservationRefs": [
             "evidence/run-synthetic-011/vendor-status.json"
           ],
           "source": "synthetic-parser",
           "timestamp": "+7s",
-          "vendorMessage": "required fan missing or stopped (synthetic message shape)",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "vendorMessage": "required fan missing or stopped (synthetic message shape)"
         }
       },
       {
@@ -168,7 +164,8 @@
           "rawMessagePreserved": true,
           "reportSaved": true,
           "source": "synthetic-evidence",
-          "timestamp": "+9s"
+          "timestamp": "+9s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -247,28 +244,29 @@
           "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-011",
+            "macAddress": "synthetic-mac-011",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-011"
+          },
           "power": "0 W",
           "safetyAttentionRequired": false,
           "source": "synthetic-telemetry",
           "temperature": 58,
           "timestamp": "+14s",
           "verified": true,
-          "observedIdentity": {
-            "controllerId": "synthetic-controller-011",
-            "macAddress": "synthetic-mac-011",
-            "model": "S21-synthetic",
-            "serialNumber": "synthetic-serial-011"
-          }
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "evidence/run-synthetic-011/vendor-status.json",
-        "sha256": "899c706058877ee01f53f277b3a2679ac0ea357848b976617c0163fc30d95e60",
         "payload": {
           "apiVersion": "synthetic-vnish-startup-v1",
-          "observedAt": "+7s",
           "minerStatus": {
             "fans": [
               {
@@ -285,9 +283,39 @@
                 "text": "required fan missing or stopped (synthetic vendor shape)"
               }
             ]
+          },
+          "observedAt": "+7s"
+        },
+        "ref": "evidence/run-synthetic-011/vendor-status.json",
+        "sha256": "899c706058877ee01f53f277b3a2679ac0ea357848b976617c0163fc30d95e60"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "867a70702822bce5f62697386307563183c38a0987f4e64d09b70637381a2016",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-011",
+              "macAddress": "synthetic-mac-011",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-011"
+            }
           }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "43b33505940cc8dd7e83bbe113d7e70dfe6568076cd65fb8a091edbb345712d3",
+  "vendorCodes": [
+    "2004"
+  ]
 }

@@ -1,11 +1,55 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "s21/dead-chip",
-  "sourceHash": "4c1ffbb7619525751b78ac33f3ea0237d31233ccbcaff6dcd08b5ad5d3a1d2bf",
-  "redacted": false,
-  "expectedResult": "FAIL",
+  "dataTypes": {
+    "actualChipCount": "integer",
+    "address": "string",
+    "affectedChain": "integer",
+    "allowedMissingChipsPerChain": "integer",
+    "attempted": "boolean",
+    "boardCount": "integer",
+    "chipCount": "integer",
+    "chipStatus": "string",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedChipCount": "integer",
+    "expectedIdentityManifest": "object",
+    "failureReason": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "immediateReportIssued": "boolean",
+    "indicator": "string",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchConfirmed": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "minimumPassingChipsPerChain": "integer",
+    "model": "string",
+    "observedIdentity": "object",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "perChainChips": "array",
+    "policyOutcome": "string",
+    "power": "string",
+    "profileVersion": "string",
+    "rawObservationRefs": "array",
+    "reachable": "boolean",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "thresholdIsProfileData": "boolean",
+    "timestamp": "string",
+    "vendorMessage": "string",
+    "verified": "boolean",
+    "finalPauseVerified": "boolean",
+    "result": "string"
+  },
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -22,78 +66,28 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "actualChipCount": "integer",
-    "address": "string",
-    "attempted": "boolean",
-    "affectedChain": "integer",
-    "boardCount": "integer",
-    "chipCount": "integer",
-    "chipStatus": "string",
-    "expectedChipCount": "integer",
-    "failureReason": "string",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "identity": "string",
-    "immediateReportIssued": "boolean",
-    "indicator": "string",
-    "isPaused": "boolean",
-    "matchConfirmed": "boolean",
-    "pass": "boolean",
-    "perChainChips": "array",
-    "policyOutcome": "string",
-    "power": "string",
-    "profileVersion": "string",
-    "reachable": "boolean",
-    "safetyAttentionRequired": "boolean",
-    "temperature": "integer",
-    "thresholdIsProfileData": "boolean",
-    "timestamp": "string",
-    "vendorMessage": "string",
-    "verified": "boolean",
-    "allowedMissingChipsPerChain": "integer",
-    "minimumPassingChipsPerChain": "integer",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "rawObservationRefs": "array",
-    "parserVersion": "string"
-  },
+  "expectedResult": "FAIL",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "startup chip count validation",
-  "vendorCodes": [
-    "107",
-    "1005"
-  ],
+  "name": "s21/dead-chip",
   "normalizedResults": {
-    "pass": false,
-    "result": "FAIL",
-    "failureReason": "chip count below threshold",
     "actualChipCount": 107,
-    "expectedChipCount": 108,
-    "boardCount": 3,
-    "finalPauseVerified": true,
-    "safetyAttentionRequired": false,
     "allowedMissingChipsPerChain": 0,
+    "boardCount": 3,
+    "expectedChipCount": 108,
+    "failureReason": "chip count below threshold",
+    "finalPauseVerified": true,
     "minimumPassingChipsPerChain": 108,
-    "profileVersion": "profile-synthetic-1"
+    "pass": false,
+    "profileVersion": "profile-synthetic-1",
+    "result": "FAIL",
+    "safetyAttentionRequired": false
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -104,6 +98,7 @@
     "customer data",
     "operational addresses"
   ],
+  "relativeTiming": "startup chip count validation",
   "replayInputs": {
     "events": [
       {
@@ -161,11 +156,12 @@
             107,
             108
           ],
-          "source": "synthetic-api",
-          "timestamp": "+8s",
           "rawObservationRefs": [
             "raw-s21-chip-count-001"
-          ]
+          ],
+          "source": "synthetic-api",
+          "timestamp": "+8s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -176,10 +172,10 @@
           "chipCount": 323,
           "chipStatus": "one chain below expected (synthetic)",
           "expectedChipCount": 324,
+          "parserVersion": "parser-synthetic-1.0.0",
           "source": "synthetic-parser",
           "timestamp": "+9s",
-          "vendorMessage": "chain 1 chip count 107 of 108 (synthetic message shape)",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "vendorMessage": "chain 1 chip count 107 of 108 (synthetic message shape)"
         }
       },
       {
@@ -188,9 +184,9 @@
           "actualChipCount": 107,
           "affectedChain": 1,
           "expectedChipCount": 108,
+          "parserVersion": "parser-synthetic-1.0.0",
           "source": "synthetic-parser",
-          "timestamp": "+10s",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "timestamp": "+10s"
         }
       },
       {
@@ -198,26 +194,26 @@
         "payload": {
           "chipStatus": "marginal",
           "indicator": "below-threshold (synthetic)",
+          "parserVersion": "parser-synthetic-1.0.0",
           "source": "synthetic-parser",
           "thresholdIsProfileData": true,
           "timestamp": "+11s",
-          "vendorMessage": "marginal chip indicator (synthetic message shape)",
-          "parserVersion": "parser-synthetic-1.0.0"
+          "vendorMessage": "marginal chip indicator (synthetic message shape)"
         }
       },
       {
         "event": "profile-dependent-threshold",
         "payload": {
+          "actualChipCount": 107,
+          "allowedMissingChipsPerChain": 0,
+          "expectedChipCount": 108,
           "failureReason": "chip count below threshold (synthetic)",
+          "minimumPassingChipsPerChain": 108,
           "pass": false,
           "policyOutcome": "FAIL under this profile (data-driven)",
           "profileVersion": "profile-synthetic-1",
           "source": "synthetic-workflow",
-          "timestamp": "+12s",
-          "actualChipCount": 107,
-          "allowedMissingChipsPerChain": 0,
-          "expectedChipCount": 108,
-          "minimumPassingChipsPerChain": 108
+          "timestamp": "+12s"
         }
       },
       {
@@ -306,24 +302,26 @@
           "freshEvidence": true,
           "hashrate": "0 TH/s",
           "isPaused": true,
-          "power": "0 W",
-          "safetyAttentionRequired": false,
-          "source": "synthetic-telemetry",
-          "timestamp": "+16s",
-          "verified": true,
           "observedIdentity": {
             "controllerId": "synthetic-controller-010",
             "macAddress": "synthetic-mac-010",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-010"
-          }
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+16s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-s21-chip-count-001",
-        "sha256": "8aaab66875debec28010f16900681eba6b9b355d70909afd957700402f6157c7",
         "payload": {
           "apiVersion": "synthetic-vnish-status-v1",
           "minerStatus": {
@@ -342,8 +340,38 @@
               }
             ]
           }
+        },
+        "ref": "raw-s21-chip-count-001",
+        "sha256": "8aaab66875debec28010f16900681eba6b9b355d70909afd957700402f6157c7"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "094760c36c222dcf41f7b09516b9d1de2d4959405dda95fd26cab8cfe3d0fac4",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-010",
+              "macAddress": "synthetic-mac-010",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-010"
+            }
+          }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "a2c6511f6970e0201534859b91c77c884ad1e63f5b787c4e7d4208733b0bf79b",
+  "vendorCodes": [
+    "107",
+    "1005"
+  ]
 }

@@ -1,11 +1,52 @@
 {
-  "schemaVersion": "1.0.0",
-  "sourceClass": "synthetic",
-  "firmwareFamily": "S21",
-  "name": "printing/accepted-never-completes",
-  "sourceHash": "1b69a8a5cb5444e7788a724e014ed31aa6ac92f11053131b69248acfdde914f5",
-  "redacted": false,
-  "expectedResult": "UNKNOWN",
+  "dataTypes": {
+    "accepted": "boolean",
+    "boundRespected": "boolean",
+    "completed": "boolean",
+    "controllerId": "string",
+    "duplicatePrevented": "boolean",
+    "duplicateSubmissionPrevented": "boolean",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "externalJobId": "string",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "jobNeverCompleted": "boolean",
+    "jobState": "string",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "neverFalseCompleted": "boolean",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "polls": "integer",
+    "power": "string",
+    "printerId": "string",
+    "rawCommandRefs": "array",
+    "rawObservationRefs": "array",
+    "reportVersion": "string",
+    "result": "string",
+    "safetyAttentionRequired": "boolean",
+    "sameExternalJobId": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "submitted": "boolean",
+    "targetCount": "integer",
+    "timeoutAfterAccept": "boolean",
+    "timeoutAfterSeconds": "integer",
+    "timeoutOccurred": "boolean",
+    "timestamp": "string",
+    "verified": "boolean",
+    "parserVersion": "string",
+    "jobAccepted": "boolean",
+    "pass": "boolean"
+  },
   "eventOrder": [
     "report-version-selected",
     "print-job-submitted",
@@ -20,66 +61,23 @@
     "final-pause",
     "stopped-state-verified"
   ],
-  "dataTypes": {
-    "accepted": "boolean",
-    "boundRespected": "boolean",
-    "completed": "boolean",
-    "duplicatePrevented": "boolean",
-    "duplicateSubmissionPrevented": "boolean",
-    "externalJobId": "string",
-    "isPaused": "boolean",
-    "jobNeverCompleted": "boolean",
-    "jobState": "string",
-    "neverFalseCompleted": "boolean",
-    "polls": "integer",
-    "printerId": "string",
-    "reportVersion": "string",
-    "result": "string",
-    "sameExternalJobId": "boolean",
-    "submitted": "boolean",
-    "timeoutAfterAccept": "boolean",
-    "timeoutAfterSeconds": "integer",
-    "timeoutOccurred": "boolean",
-    "timestamp": "string",
-    "verified": "boolean",
-    "controllerId": "string",
-    "exclusive": "boolean",
-    "expectedIdentityManifest": "object",
-    "freshEvidence": "boolean",
-    "hashrate": "string",
-    "leaseVerified": "boolean",
-    "macAddress": "string",
-    "matchingFields": "array",
-    "minerLeaseId": "string",
-    "model": "string",
-    "observedIdentity": "object",
-    "passed": "boolean",
-    "pauseCommanded": "boolean",
-    "power": "string",
-    "safetyAttentionRequired": "boolean",
-    "serialNumber": "string",
-    "slotId": "string",
-    "slotLeaseId": "string",
-    "targetCount": "integer",
-    "identity": "string",
-    "rawCommandRefs": "array",
-    "rawObservationRefs": "array"
-  },
+  "expectedResult": "UNKNOWN",
+  "firmwareFamily": "S21",
   "missingVersusFalse": true,
-  "relativeTiming": "report submission through bounded timeout",
-  "vendorCodes": [],
+  "name": "printing/accepted-never-completes",
   "normalizedResults": {
-    "pass": false,
-    "result": "UNKNOWN",
+    "duplicateSubmissionPrevented": true,
     "jobAccepted": true,
     "jobNeverCompleted": true,
-    "duplicateSubmissionPrevented": true,
+    "pass": false,
+    "result": "UNKNOWN",
     "timeoutAfterAccept": true
   },
   "provenance": {
-    "origin": "synthetic",
-    "captureHash": ""
+    "captureHash": "",
+    "origin": "synthetic"
   },
+  "redacted": false,
   "redactionChecklist": [
     "credentials",
     "pool workers",
@@ -92,6 +90,7 @@
     "report identifiers",
     "print job identifiers"
   ],
+  "relativeTiming": "report submission through bounded timeout",
   "replayInputs": {
     "events": [
       {
@@ -107,12 +106,13 @@
         "payload": {
           "externalJobId": "",
           "printerId": "printer-synthetic-1",
+          "rawCommandRefs": [
+            "raw-print-session-100"
+          ],
           "source": "synthetic-print-client",
           "submitted": true,
           "timestamp": "+1s",
-          "rawCommandRefs": [
-            "raw-print-session-100"
-          ]
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -120,11 +120,12 @@
         "payload": {
           "accepted": true,
           "externalJobId": "job-synthetic-100",
-          "source": "synthetic-print-server",
-          "timestamp": "+2s",
           "rawObservationRefs": [
             "raw-print-session-100"
-          ]
+          ],
+          "source": "synthetic-print-server",
+          "timestamp": "+2s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -133,25 +134,27 @@
           "completed": false,
           "jobState": "processing",
           "polls": 12,
-          "source": "synthetic-print-server",
-          "timestamp": "+60s",
           "rawObservationRefs": [
             "raw-print-session-100"
-          ]
+          ],
+          "source": "synthetic-print-server",
+          "timestamp": "+60s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
         "event": "bounded-timeout",
         "payload": {
           "boundRespected": true,
+          "rawObservationRefs": [
+            "raw-print-session-100"
+          ],
           "source": "synthetic-print-client",
           "timeoutAfterAccept": true,
           "timeoutAfterSeconds": 900,
           "timeoutOccurred": true,
           "timestamp": "+900s",
-          "rawObservationRefs": [
-            "raw-print-session-100"
-          ]
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -260,14 +263,16 @@
           "safetyAttentionRequired": false,
           "source": "synthetic-telemetry",
           "timestamp": "+910s",
-          "verified": true
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       }
     ],
     "rawArtifacts": [
       {
-        "ref": "raw-print-session-100",
-        "sha256": "f64375de6351be0f47caa19724c8dfb0a8e3698e68629d66c52bc1b875e90205",
         "payload": {
           "apiVersion": "synthetic-print-server-v1",
           "request": {
@@ -276,22 +281,49 @@
           },
           "responses": [
             {
-              "state": "accepted",
-              "externalJobId": "job-synthetic-100"
+              "externalJobId": "job-synthetic-100",
+              "state": "accepted"
             },
             {
-              "state": "processing",
+              "completed": false,
               "polls": 12,
-              "completed": false
+              "state": "processing"
             },
             {
-              "state": "timeout",
               "afterSeconds": 900,
-              "completed": false
+              "completed": false,
+              "state": "timeout"
             }
           ]
+        },
+        "ref": "raw-print-session-100",
+        "sha256": "f64375de6351be0f47caa19724c8dfb0a8e3698e68629d66c52bc1b875e90205"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "094760c36c222dcf41f7b09516b9d1de2d4959405dda95fd26cab8cfe3d0fac4",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-010",
+              "macAddress": "synthetic-mac-010",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-010"
+            }
+          }
         }
       }
     ]
-  }
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "1d3398cec01412d894103460a9987a9a0f30b6d57f6dd5da2ccf88033726796f",
+  "vendorCodes": []
 }

@@ -519,16 +519,40 @@ def validate_fixture(fixture_path: Path) -> list:
     # 6. Concrete replay inputs
     errors.extend(validate_replay_inputs(fixture, rel_path))
 
-    # 7. Declared schema types: schema.json requires dataTypes values to be strings.
-    for key, value in (fixture.get("dataTypes") or {}).items():
+    # 7. Declared schema types apply to both replay inputs and normalized
+    # evaluator outputs.
+    data_types = fixture.get("dataTypes") or {}
+    for key, value in data_types.items():
         if not isinstance(value, str):
             errors.append(
                 f"{rel_path}: dataTypes['{key}'] must be a string per "
                 f"schema.json, got {value!r}"
             )
 
-    # 8. Result oracles must agree with normalized workflow outcomes.
     normalized = fixture.get("normalizedResults") or {}
+
+    def validate_normalized_values(value, value_path):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                child_path = f"{value_path}.{key}"
+                declared = data_types.get(key)
+                if declared is None:
+                    errors.append(
+                        f"{rel_path}: {child_path} is absent from dataTypes"
+                    )
+                elif not json_type_matches(child, declared):
+                    errors.append(
+                        f"{rel_path}: {child_path} declares {declared} "
+                        f"but contains {type(child).__name__}"
+                    )
+                validate_normalized_values(child, child_path)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                validate_normalized_values(child, f"{value_path}[{index}]")
+
+    validate_normalized_values(normalized, "normalizedResults")
+
+    # 8. Result oracles must agree with normalized workflow outcomes.
     expected_result = fixture.get("expectedResult")
     normalized_result = normalized.get("result")
     if normalized_result is not None and normalized_result != expected_result:
