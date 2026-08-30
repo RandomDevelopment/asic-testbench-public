@@ -975,6 +975,11 @@ def validate_stopped_state_raw_evidence(
             ),
             None,
         )
+        if pause.get("pauseCommanded") is not True:
+            errors.append(
+                f"{rel_path}: final-pause must record an issued and "
+                "acknowledged pause command"
+            )
         if verification is None:
             errors.append(
                 f"{rel_path}: final-pause must be followed by fresh "
@@ -1258,6 +1263,17 @@ def validate_vendor_fault_raw_evidence(
                 "the normalized chain fault"
             )
     if terminal_fault:
+        immediate = events.get("immediate-fail") or {}
+        if (
+            immediate.get("pass") is not False
+            or immediate.get("failFast") is not True
+            or immediate.get("failureReason")
+            != derived_diagnostics.get("failureReason")
+        ):
+            errors.append(
+                f"{rel_path}: startup {mode} immediate-fail must match "
+                "the raw-derived terminal fault"
+            )
         normalized = fixture.get("normalizedResults") or {}
         for field, expected in derived_diagnostics.items():
             if normalized.get(field) != expected:
@@ -1519,7 +1535,91 @@ def validate_healthy_evaluation_result(
         return [f"{rel_path}: healthy evaluation samples must be objects"]
 
     errors = []
+    stabilization = events.get("stabilization-samples") or {}
+    stabilization_samples = stabilization.get("samples")
+    completion = events.get("stabilization-completed") or {}
     timed_start = events.get("timed-test-started") or {}
+    ready_states = []
+    if isinstance(stabilization_samples, list):
+        for sample in stabilization_samples:
+            fan_rpm = sample.get("fanRpm") if isinstance(sample, dict) else None
+            sample_ready = (
+                isinstance(sample, dict)
+                and sample.get("firmwareApproved") is True
+                and sample.get("poolConfigurationVerified") is True
+                and sample.get("isMining") is True
+                and sample.get("faults") == []
+                and isinstance(sample.get("boardCount"), int)
+                and not isinstance(sample.get("boardCount"), bool)
+                and sample.get("boardCount") > 0
+                and isinstance(sample.get("chipCount"), int)
+                and not isinstance(sample.get("chipCount"), bool)
+                and sample.get("chipCount") > 0
+                and isinstance(fan_rpm, list)
+                and bool(fan_rpm)
+                and all(
+                    isinstance(rpm, (int, float))
+                    and not isinstance(rpm, bool)
+                    and rpm > 0
+                    for rpm in fan_rpm
+                )
+            )
+            ready_states.append(sample_ready)
+            if isinstance(sample, dict) and sample.get("complete") is not sample_ready:
+                errors.append(
+                    f"{rel_path}: stabilization sample complete flag must "
+                    "match its raw-backed readiness state"
+                )
+    consecutive_ready = 0
+    for sample_ready in reversed(ready_states):
+        if not sample_ready:
+            break
+        consecutive_ready += 1
+    stabilization_ready = (
+        isinstance(stabilization_samples, list)
+        and len(stabilization_samples) == 5
+        and len(ready_states) == 5
+        and all(ready_states)
+    )
+    final_stabilization = (
+        stabilization_samples[-1]
+        if isinstance(stabilization_samples, list)
+        and stabilization_samples
+        and isinstance(stabilization_samples[-1], dict)
+        else {}
+    )
+    completion_fields = {
+        "boardCount": final_stabilization.get("boardCount"),
+        "chipCount": final_stabilization.get("chipCount"),
+        "consecutiveCompleteSamples": consecutive_ready,
+        "faults": final_stabilization.get("faults"),
+        "readinessSatisfied": stabilization_ready,
+        "shareCount": final_stabilization.get("shareCount"),
+    }
+    event_sequence = [
+        event.get("event")
+        for event in inputs.get("events") or []
+        if isinstance(event, dict)
+    ]
+    gate_ordered = (
+        event_sequence.index("stabilization-completed")
+        < event_sequence.index("timed-test-started")
+    )
+    if (
+        any(
+            completion.get(field) != expected
+            for field, expected in completion_fields.items()
+        )
+        or completion.get("timestamp") != stabilization.get("timestamp")
+        or timed_start.get("timestamp") != completion.get("timestamp")
+        or timed_start.get("started") is not True
+        or not stabilization_ready
+        or not gate_ordered
+    ):
+        errors.append(
+            f"{rel_path}: timed testing requires five raw-backed complete "
+            "stabilization samples and a satisfied readiness gate"
+        )
     start_match = RELATIVE_TIMESTAMP_RE.fullmatch(
         timed_start.get("timestamp") or ""
     )
@@ -2070,6 +2170,40 @@ def validate_firmware_readback_raw_evidence(
                 f"{rel_path}: firmware normalized {observed_field} does not "
                 f"match {expected_field}"
             )
+    if mode == "readiness":
+        readiness_flags = {
+            "apiReady": (
+                firmware.get("apiReady") is True
+                and event.get("observedApiReady") is True
+                and event.get("expectedApiReady") is True
+            ),
+            "buildVerified": (
+                raw_build == event.get("observedBuildName")
+                == event.get("expectedBuildName")
+            ),
+            "controlBoardCompatible": (
+                firmware.get("controlBoard")
+                == event.get("observedControlBoard")
+                == event.get("expectedControlBoard")
+            ),
+            "firmwareFamilyVerified": (
+                firmware.get("family")
+                == event.get("observedFirmwareFamily")
+                == event.get("expectedFirmwareFamily")
+            ),
+            "versionVerified": (
+                firmware.get("version")
+                == event.get("observedFirmwareVersion")
+                == event.get("expectedFirmwareVersion")
+            ),
+        }
+        readiness_flags["approved"] = all(readiness_flags.values())
+        for field, derived in readiness_flags.items():
+            if event.get(field) is not derived:
+                errors.append(
+                    f"{rel_path}: firmware readiness {field} contradicts "
+                    "the raw-backed approval comparison"
+                )
     if mode == "mismatch":
         mismatch = (
             raw_build != event.get("expectedFirmware")

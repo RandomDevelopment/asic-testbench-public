@@ -166,7 +166,7 @@
         "event": "immediate-fail",
         "payload": {
           "failFast": true,
-          "failureReason": "missing or stopped required fan (synthetic)",
+          "failureReason": "missing or stopped required fan",
           "pass": false,
           "source": "synthetic-workflow",
           "timestamp": "+8s"
@@ -413,7 +413,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "ad3eac7024f0c52e0ef9acd00ee0f0dbe04550cdcf6672b2f42fd77ccca10b9c",
+  "sourceHash": "71a02efc3b5051d1f958d79704281fe8ef6831dd5d6b9511431699e816401f91",
   "vendorCodes": [
     "2004"
   ]

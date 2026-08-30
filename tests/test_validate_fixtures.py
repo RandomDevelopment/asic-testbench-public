@@ -6326,6 +6326,135 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
 
 
 
+    def test_validator_requires_every_final_pause_to_be_issued(self):
+        cases = (
+            ("firmware", "stock-to-vnish-failure.json"),
+            ("s21", "dead-fan-startup.json"),
+            ("reporting", "pass-and-fail.json"),
+            ("printing", "completed.json"),
+        )
+        for category, filename in cases:
+            with self.subTest(fixture=f"{category}/{filename}"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / category / filename
+                    fixture = json.loads(victim.read_text())
+                    final_pause = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "final-pause"
+                    )
+                    final_pause["pauseCommanded"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "final-pause must record an issued" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_cross_checks_startup_immediate_fail_payloads(self):
+        for filename in (
+            "dead-fan-startup.json",
+            "dead-hashboard-startup.json",
+            "failed-asic-chain.json",
+        ):
+            with self.subTest(fixture=filename):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / filename
+                    fixture = json.loads(victim.read_text())
+                    immediate = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "immediate-fail"
+                    )
+                    immediate.update({
+                        "pass": True,
+                        "failFast": False,
+                        "failureReason": "unrelated startup diagnosis",
+                    })
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "immediate-fail must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_gates_timed_testing_on_stabilization_readiness(self):
+        for mutation in ("completion", "samples"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = tmp_fixtures / "s21" / "healthy-pass.json"
+                    fixture = json.loads(victim.read_text())
+                    events = {
+                        event["event"]: event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                    }
+                    if mutation == "completion":
+                        events["stabilization-completed"][
+                            "readinessSatisfied"
+                        ] = False
+                    else:
+                        for sample in events["stabilization-samples"]["samples"]:
+                            sample["complete"] = False
+                    fixture["sourceHash"] = module.canonical_source_hash(fixture)
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "timed testing requires five raw-backed" in error
+                            or "stabilization sample complete flag" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_derives_healthy_firmware_approval_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            readback = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "firmware-readback"
+            )
+            for field in (
+                "approved",
+                "apiReady",
+                "buildVerified",
+                "controlBoardCompatible",
+                "firmwareFamilyVerified",
+                "versionVerified",
+            ):
+                readback[field] = False
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "firmware readiness" in error
+                    and "raw-backed approval comparison" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy

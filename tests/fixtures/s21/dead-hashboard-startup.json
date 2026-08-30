@@ -198,7 +198,7 @@
         "event": "immediate-fail",
         "payload": {
           "failFast": true,
-          "failureReason": "missing or inactive hashboard (synthetic)",
+          "failureReason": "missing or inactive hashboard",
           "pass": false,
           "source": "synthetic-workflow",
           "timestamp": "+9s"
@@ -449,7 +449,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "f3c68e797d94b0a42222ece405b8d81d1131aa1a9c30e8b109b743c9cec97b1b",
+  "sourceHash": "4e36f1d3278d72984896dd1b3276950753b822ed8a18d5922724d0c2ed06ade3",
   "vendorCodes": [
     "BOARD_MISSING"
   ]

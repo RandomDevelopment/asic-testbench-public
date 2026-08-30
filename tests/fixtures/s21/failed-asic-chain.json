@@ -209,7 +209,7 @@
         "event": "immediate-fail",
         "payload": {
           "failFast": true,
-          "failureReason": "ASIC chain detection failure (synthetic)",
+          "failureReason": "ASIC chain detection failure",
           "pass": false,
           "source": "synthetic-workflow",
           "timestamp": "+10s"
@@ -465,7 +465,7 @@
   },
   "schemaVersion": "1.0.0",
   "sourceClass": "synthetic",
-  "sourceHash": "8ccca7e52b4ca02ab3a1d7fa80f78d5b48789aad205a0a1acb7baefc0959c86b",
+  "sourceHash": "e6a3300e0fd9a6cf2838c4c37f25af312dceea578c3e21676a86794ae090a999",
   "vendorCodes": [
     "1005"
   ]
