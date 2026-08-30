@@ -334,6 +334,45 @@ class TestProvenanceRules(unittest.TestCase):
                 errors,
             )
 
+    def test_synthetic_fixture_rejects_redaction_and_capture_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            spec = importlib.util.spec_from_file_location(
+                "vf_synthetic_provenance_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["redacted"] = True
+            fixture["provenance"]["captureHash"] = "0" * 64
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == "control/already-paused"
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            entry["redacted"] = True
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any("synthetic fixtures must set redacted to false" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("synthetic fixtures must use an empty" in error for error in errors),
+                errors,
+            )
+
 
 class TestExpectedResultOracles(unittest.TestCase):
     def test_successful_already_paused_workflow_is_pass(self):
@@ -443,11 +482,7 @@ class TestExpectedResultOracles(unittest.TestCase):
             fixture = json.loads((FIXTURES_DIR / "s21" / fixture_name).read_text())
             self.assertEqual(fixture["expectedResult"], "FAIL", fixture_name)
             events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
-            self.assertIs(
-                events["final-pause-attempted"]["payload"]["attempted"],
-                True,
-                fixture_name,
-            )
+            self.assertIs(events["final-pause"]["payload"]["pauseCommanded"], True)
             stopped = events["stopped-state-verified"]["payload"]
             self.assertIs(stopped["freshEvidence"], True, fixture_name)
             self.assertIs(stopped["verified"], True, fixture_name)
@@ -466,7 +501,7 @@ class TestExpectedResultOracles(unittest.TestCase):
             fixture = json.loads((FIXTURES_DIR / "firmware" / fixture_name).read_text())
             self.assertEqual(fixture["expectedResult"], "BLOCKED", fixture_name)
             events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
-            self.assertIs(events["final-pause-attempted"]["payload"]["attempted"], True)
+            self.assertIs(events["final-pause"]["payload"]["pauseCommanded"], True)
             stopped = events["stopped-state-verified"]["payload"]
             self.assertIs(stopped["freshEvidence"], True, fixture_name)
             self.assertIs(stopped["verified"], True, fixture_name)
@@ -723,16 +758,22 @@ class TestReportOracle(unittest.TestCase):
 
 
 class TestFinalPauseEvidence(unittest.TestCase):
-    def test_success_paths_command_pause_then_verify_fresh_stopped_state(self):
+    def test_known_target_paths_command_pause_then_verify_fresh_stopped_state(self):
         fixture_paths = (
             FIXTURES_DIR / "control" / "already-paused.json",
+            FIXTURES_DIR / "firmware" / "braiins-restore-failure.json",
             FIXTURES_DIR / "firmware" / "braiins-to-stock-success.json",
+            FIXTURES_DIR / "firmware" / "stock-to-vnish-failure.json",
             FIXTURES_DIR / "firmware" / "stock-to-vnish-success.json",
             FIXTURES_DIR / "printing" / "accepted-never-completes.json",
             FIXTURES_DIR / "printing" / "completed.json",
             FIXTURES_DIR / "printing" / "manual-after-failure.json",
             FIXTURES_DIR / "reporting" / "pass-and-fail.json",
             FIXTURES_DIR / "reporting" / "versioned-correction.json",
+            FIXTURES_DIR / "s21" / "dead-chip.json",
+            FIXTURES_DIR / "s21" / "dead-fan-startup.json",
+            FIXTURES_DIR / "s21" / "dead-hashboard-startup.json",
+            FIXTURES_DIR / "s21" / "failed-asic-chain.json",
             FIXTURES_DIR / "s21" / "healthy-pass.json",
         )
         for path in fixture_paths:

@@ -388,6 +388,17 @@ def validate_fixture(fixture_path: Path) -> list:
                 f"{rel_path}: sanitized-capture fixtures must provide a 64-character "
                 f"lowercase hexadecimal provenance.captureHash"
             )
+    elif source_class == "synthetic":
+        if fixture.get("redacted") is not False:
+            errors.append(
+                f"{rel_path}: synthetic fixtures must set redacted to false"
+            )
+        capture_hash = fixture.get("provenance", {}).get("captureHash", "")
+        if capture_hash != "":
+            errors.append(
+                f"{rel_path}: synthetic fixtures must use an empty "
+                f"provenance.captureHash"
+            )
 
     # 5. expectedResult enum
     if fixture.get("expectedResult") not in VALID_RESULTS:

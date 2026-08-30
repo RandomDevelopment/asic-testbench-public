@@ -269,7 +269,7 @@
     },
     {
       "name": "firmware/braiins-restore-failure",
-      "sourceHash": "7424f3715d7bf79f869503553810fe9c204a554710ddcad6e04607c9506e23b9",
+      "sourceHash": "6bbefc07ef550dd768d173fbed62814564862bfe6af8c1f6ab3d08bf767e7f47",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -287,7 +287,7 @@
     },
     {
       "name": "firmware/stock-to-vnish-failure",
-      "sourceHash": "fa56129938ba86fa20403506f60200a823326d1e17776c6c96c34c84b492b522",
+      "sourceHash": "41a147addf8f42842e396df14ec537841cafd91ac7a27dcf495df08a27a8eca6",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -329,25 +329,25 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "b96d4d4b586d505aa3364eaaafdbe4b7f1e23f125d2c442f425cf9aa9ea91cd1",
+      "sourceHash": "cc8e8c75e62903a9a936e24fecca158013ae58e6c0acdefd6a88ea5565d3b59f",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "75c31a0638878b1b62f171fd54bbb40bbdf3e73c49ddd7b8b516ef27d5e85a16",
+      "sourceHash": "428c73a501892c077c704d1600497b451df6b3f790b9b84a672e43c4d74787b6",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "0855ea3294bc561b6ff2bc70e944cf0b7fbd8b9c51b9e3432988312452b271ba",
+      "sourceHash": "03358a738e04c0be3721fb8e4e6a6c9bc45bbd704b3cb308a66bbd5ee8880f55",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "9289f6874c04933c31bedd18b550a06b9e59c39aaf1acae98c419f034ec84f85",
+      "sourceHash": "1d671b0563575598322b39950795540a1399f3a85c2ae5fbca50e777befc0499",
       "redacted": false,
       "expectedResult": "FAIL"
     },

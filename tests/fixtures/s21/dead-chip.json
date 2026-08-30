@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip",
-  "sourceHash": "b96d4d4b586d505aa3364eaaafdbe4b7f1e23f125d2c442f425cf9aa9ea91cd1",
+  "sourceHash": "cc8e8c75e62903a9a936e24fecca158013ae58e6c0acdefd6a88ea5565d3b59f",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -16,7 +16,10 @@
     "marginal-chip-indicator",
     "profile-dependent-threshold",
     "immediate-report",
-    "final-pause-attempted",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
     "stopped-state-verified"
   ],
   "dataTypes": {
@@ -49,7 +52,22 @@
     "vendorMessage": "string",
     "verified": "boolean",
     "allowedMissingChipsPerChain": "integer",
-    "minimumPassingChipsPerChain": "integer"
+    "minimumPassingChipsPerChain": "integer",
+    "controllerId": "string",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "targetCount": "integer"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup chip count validation",
@@ -98,9 +116,26 @@
       {
         "event": "identity-verified",
         "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
           "identity": "synthetic-miner-010",
-          "matchConfirmed": true,
-          "source": "synthetic-identity",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "source": "synthetic-identity-readback",
           "timestamp": "+1s"
         }
       },
@@ -188,11 +223,73 @@
         }
       },
       {
-        "event": "final-pause-attempted",
+        "event": "final-pause-preflight",
         "payload": {
-          "attempted": true,
-          "source": "synthetic-workflow",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "identity": "synthetic-miner-010",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
           "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-010",
+          "exclusive": true,
+          "identity": "synthetic-miner-010",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-010",
+          "exclusive": true,
+          "identity": "synthetic-miner-010",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "slotId": "synthetic-slot-010",
+          "slotLeaseId": "synthetic-final-slot-lease-010",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+14s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          },
+          "minerLeaseId": "synthetic-final-miner-lease-010",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-final-slot-lease-010",
+          "source": "synthetic-api",
+          "timestamp": "+15s"
         }
       },
       {
@@ -205,7 +302,13 @@
           "safetyAttentionRequired": false,
           "source": "synthetic-telemetry",
           "timestamp": "+16s",
-          "verified": true
+          "verified": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-010",
+            "macAddress": "synthetic-mac-010",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-010"
+          }
         }
       }
     ]
