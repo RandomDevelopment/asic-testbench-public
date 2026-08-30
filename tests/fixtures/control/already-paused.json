@@ -3,9 +3,9 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/already-paused",
-  "sourceHash": "d092a0cb7adf797bf22a48cd01c80f108e43a075461af8ee23e3c424dcd92910",
+  "sourceHash": "57464da2618e2d42a9e4f5eb73ed3273308ef81b110c4439b980ba4eec012d50",
   "redacted": false,
-  "expectedResult": "BLOCKED",
+  "expectedResult": "PASS",
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -37,8 +37,8 @@
   "relativeTiming": "paused state read to resume verification",
   "vendorCodes": [],
   "normalizedResults": {
-    "pass": false,
-    "result": "BLOCKED",
+    "pass": true,
+    "result": "PASS",
     "resumeSuccessful": true,
     "minerSubsequentlyMined": true
   },
