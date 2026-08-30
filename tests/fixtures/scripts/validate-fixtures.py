@@ -870,6 +870,478 @@ def validate_failed_firmware_tool_evidence(
     return errors
 
 
+def validate_firmware_readback_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Firmware transition/readiness claims must decode from raw readbacks."""
+    contracts = {
+        "s21/healthy-pass": "firmware-readback",
+        "firmware/stock-to-vnish-success": "target-firmware-readback",
+        "firmware/braiins-to-stock-success": "stock-firmware-readback",
+        "firmware/braiins-restore-failure": "post-reboot-firmware-mismatch",
+    }
+    event_name = contracts.get(fixture.get("name"))
+    if event_name is None:
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    event = events.get(event_name) or {}
+    refs = event.get("rawObservationRefs")
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    raw = (
+        raw_by_ref.get(refs[0])
+        if isinstance(refs, list) and len(refs) == 1
+        else None
+    )
+    if not isinstance(raw, dict):
+        return [f"{rel_path}: firmware raw readback is required"]
+    firmware = raw.get("firmware")
+    if not isinstance(firmware, dict):
+        status = raw.get("minerStatus")
+        firmware = status.get("firmware") if isinstance(status, dict) else None
+    if not isinstance(firmware, dict):
+        return [f"{rel_path}: firmware raw status is required"]
+
+    errors = []
+    raw_build = firmware.get("buildName", firmware.get("build"))
+    comparisons = (
+        (raw_build, event.get("observedBuildName", event.get("buildName")), "build"),
+        (
+            firmware.get("family"),
+            event.get("observedFirmwareFamily", fixture.get("firmwareFamily")),
+            "family",
+        ),
+        (
+            firmware.get("version"),
+            event.get(
+                "observedFirmwareVersion",
+                event.get("firmwareVersion", fixture.get("firmwareVersion")),
+            ),
+            "version",
+        ),
+    )
+    for raw_value, normalized_value, label in comparisons:
+        if raw_value != normalized_value:
+            errors.append(
+                f"{rel_path}: firmware raw {label} does not match "
+                "the normalized readback"
+            )
+    optional = (
+        ("apiReady", "observedApiReady", "API readiness"),
+        ("controlBoard", "observedControlBoard", "control board"),
+    )
+    for raw_field, event_field, label in optional:
+        if event_field in event and firmware.get(raw_field) != event.get(event_field):
+            errors.append(
+                f"{rel_path}: firmware raw {label} does not match "
+                "the normalized readback"
+            )
+    if "observedAt" in raw and raw.get("observedAt") != event.get("timestamp"):
+        errors.append(
+            f"{rel_path}: firmware raw observation time does not match "
+            "the normalized readback"
+        )
+    expected_pairs = (
+        ("observedBuildName", "expectedBuildName"),
+        ("observedFirmwareFamily", "expectedFirmwareFamily"),
+        ("observedFirmwareVersion", "expectedFirmwareVersion"),
+        ("observedApiReady", "expectedApiReady"),
+        ("observedControlBoard", "expectedControlBoard"),
+    )
+    for observed_field, expected_field in expected_pairs:
+        if (
+            expected_field in event
+            and event.get(observed_field) != event.get(expected_field)
+        ):
+            errors.append(
+                f"{rel_path}: firmware normalized {observed_field} does not "
+                f"match {expected_field}"
+            )
+    if fixture.get("name") == "firmware/braiins-restore-failure":
+        mismatch = (
+            raw_build != event.get("expectedFirmware")
+            and firmware.get("family") != event.get("expectedFirmware")
+            and firmware.get("version") != event.get("expectedFirmware")
+        )
+        if event.get("postRebootMismatch") is not mismatch:
+            errors.append(
+                f"{rel_path}: firmware raw readback does not support "
+                "the normalized post-reboot mismatch"
+            )
+    return errors
+
+
+def validate_healthy_setup_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Healthy setup writes/readbacks must match their raw adapter sessions."""
+    if fixture.get("name") != "s21/healthy-pass":
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    errors = []
+
+    def resolve(event_name, ref_field):
+        event = events.get(event_name) or {}
+        refs = event.get(ref_field)
+        raw = (
+            raw_by_ref.get(refs[0])
+            if isinstance(refs, list) and len(refs) == 1
+            else None
+        )
+        if not isinstance(raw, dict):
+            errors.append(
+                f"{rel_path}: healthy setup raw artifact for "
+                f"'{event_name}' is required"
+            )
+            return event, {}
+        if raw.get("observedAt") != event.get("timestamp"):
+            errors.append(
+                f"{rel_path}: healthy setup raw '{event_name}' time "
+                "does not match the normalized event"
+            )
+        return event, raw
+
+    pool_write, pool_write_raw = resolve("pool-applied", "rawCommandRefs")
+    request = pool_write_raw.get("request") or {}
+    response = pool_write_raw.get("response") or {}
+    pool_write_checks = (
+        (request.get("expectedIdentityManifest"),
+         pool_write.get("expectedIdentityManifest"), "pool write identity"),
+        (request.get("pools"), pool_write.get("expectedPools"), "pool write list"),
+        (request.get("replacementMode"),
+         pool_write.get("replacementMode"), "pool replacement mode"),
+        (request.get("minerLeaseId"),
+         pool_write.get("minerLeaseId"), "pool miner lease"),
+        (request.get("slotLeaseId"),
+         pool_write.get("slotLeaseId"), "pool slot lease"),
+        (response.get("writeAcknowledged"),
+         pool_write.get("writeAcknowledged"), "pool write acknowledgement"),
+    )
+    for raw_value, normalized_value, label in pool_write_checks:
+        if raw_value != normalized_value:
+            errors.append(
+                f"{rel_path}: healthy setup raw {label} does not match "
+                "the normalized event"
+            )
+
+    pool_read, pool_read_raw = resolve(
+        "pool-readback-verified", "rawObservationRefs"
+    )
+    response = pool_read_raw.get("response") or {}
+    if (
+        response.get("identity") != pool_read.get("observedIdentity")
+        or response.get("pools") != pool_read.get("observedPools")
+        or pool_read.get("observedPools") != pool_read.get("expectedPools")
+        or pool_read.get("poolConfigurationVerified") is not True
+    ):
+        errors.append(
+            f"{rel_path}: healthy setup raw pool readback does not match "
+            "the normalized verification"
+        )
+
+    settings_write, settings_write_raw = resolve(
+        "settings-applied", "rawCommandRefs"
+    )
+    request = settings_write_raw.get("request") or {}
+    response = settings_write_raw.get("response") or {}
+    settings_write_checks = (
+        (request.get("expectedIdentityManifest"),
+         settings_write.get("expectedIdentityManifest"), "settings write identity"),
+        (request.get("profileVersion"),
+         settings_write.get("profileVersion"), "settings profile"),
+        (request.get("settings"),
+         settings_write.get("settings"), "settings write values"),
+        (request.get("minerLeaseId"),
+         settings_write.get("minerLeaseId"), "settings miner lease"),
+        (request.get("slotLeaseId"),
+         settings_write.get("slotLeaseId"), "settings slot lease"),
+        (response.get("writeAcknowledged"), True, "settings acknowledgement"),
+    )
+    for raw_value, normalized_value, label in settings_write_checks:
+        if raw_value != normalized_value:
+            errors.append(
+                f"{rel_path}: healthy setup raw {label} does not match "
+                "the normalized event"
+            )
+
+    settings_read, settings_read_raw = resolve(
+        "settings-readback-verified", "rawObservationRefs"
+    )
+    response = settings_read_raw.get("response") or {}
+    if (
+        response.get("identity") != settings_read.get("observedIdentity")
+        or response.get("profileVersion") != settings_read.get("profileVersion")
+        or response.get("settings") != settings_read.get("settings")
+        or settings_read.get("settingsVerified") is not True
+    ):
+        errors.append(
+            f"{rel_path}: healthy setup raw settings readback does not match "
+            "the normalized verification"
+        )
+
+    for event_name, command, result_field in (
+        ("resume", "resume", "resumeAcknowledged"),
+        ("final-pause", "pause", "pauseCommanded"),
+    ):
+        event, raw = resolve(event_name, "rawCommandRefs")
+        request = raw.get("request") or {}
+        response = raw.get("response") or {}
+        if (
+            request.get("command") != command
+            or request.get("expectedIdentityManifest")
+            != event.get("expectedIdentityManifest")
+            or request.get("minerLeaseId") != event.get("minerLeaseId")
+            or request.get("slotLeaseId") != event.get("slotLeaseId")
+            or response.get("acknowledged") != event.get(result_field)
+        ):
+            errors.append(
+                f"{rel_path}: healthy setup raw {event_name} response does "
+                "not match the normalized event"
+            )
+    return errors
+
+
+def validate_report_source_raw_evidence(
+    fixture: dict, rel_path: str
+) -> list:
+    """Pass/fail reports must be reproducible from their frozen raw evidence."""
+    if fixture.get("name") != "reporting/pass-and-fail":
+        return []
+    inputs = fixture.get("replayInputs", {})
+    events = {
+        event.get("event"): event.get("payload") or {}
+        for event in inputs.get("events") or []
+    }
+    raw_by_ref = {
+        artifact.get("ref"): artifact.get("payload")
+        for artifact in (inputs.get("rawArtifacts") or [])
+        if isinstance(artifact, dict) and isinstance(artifact.get("ref"), str)
+    }
+    errors = []
+    frozen = events.get("samples-collected") or {}
+    pass_report = events.get("pass-report-rendered") or {}
+    pass_refs = pass_report.get("rawEvidenceRefs")
+    pass_raw = (
+        raw_by_ref.get(pass_refs[0])
+        if isinstance(pass_refs, list) and len(pass_refs) == 1
+        else None
+    )
+    status = pass_raw.get("minerStatus") if isinstance(pass_raw, dict) else None
+    if not isinstance(status, dict):
+        errors.append(f"{rel_path}: PASS report raw sample evidence is required")
+    else:
+        samples = frozen.get("samples")
+        raw_hashrates = status.get("hashrateSamplesThs")
+        raw_powers = status.get("powerSamplesWatts")
+        raw_temperatures = status.get("temperatureSamplesC")
+        raw_boards = status.get("boardAsicCounts")
+        shares = status.get("shares") or {}
+        normalized_hashrates = []
+        normalized_powers = []
+        try:
+            for sample in samples or []:
+                hashrate_text = str((sample or {}).get("hashrate", ""))
+                power_text = str((sample or {}).get("power", ""))
+                if not hashrate_text.endswith(" TH/s") or not power_text.endswith(" W"):
+                    raise ValueError
+                normalized_hashrates.append(float(hashrate_text[:-5]))
+                normalized_powers.append(float(power_text[:-2]))
+        except (TypeError, ValueError):
+            normalized_hashrates = []
+            normalized_powers = []
+        if (
+            raw_hashrates != normalized_hashrates
+            or raw_powers != normalized_powers
+            or raw_temperatures
+            != [sample.get("temperature") for sample in samples or []]
+        ):
+            errors.append(
+                f"{rel_path}: PASS report raw samples do not match "
+                "the frozen normalized inputs"
+            )
+        if (
+            pass_raw.get("runId") != pass_report.get("runId")
+            or pass_raw.get("observedAt") != frozen.get("timestamp")
+        ):
+            errors.append(
+                f"{rel_path}: PASS report raw run/time does not match "
+                "the frozen inputs"
+            )
+        if (
+            not isinstance(raw_hashrates, list)
+            or not raw_hashrates
+            or not isinstance(raw_powers, list)
+            or not raw_powers
+            or not isinstance(raw_temperatures, list)
+            or not raw_temperatures
+            or not isinstance(raw_boards, list)
+            or not raw_boards
+        ):
+            errors.append(
+                f"{rel_path}: PASS report raw numeric series are required"
+            )
+        else:
+            derived = {
+                "averageHashrate":
+                    f"{sum(raw_hashrates) / len(raw_hashrates):.3f} TH/s",
+                "averagePower":
+                    f"{sum(raw_powers) / len(raw_powers):.1f} W",
+                "boardCount": len(raw_boards),
+                "chipCount": sum(raw_boards),
+                "finalHashrate": f"{raw_hashrates[-1]:g} TH/s",
+                "finalPower": f"{raw_powers[-1]:g} W",
+                "finalTemperature": f"{raw_temperatures[-1]:g} C",
+                "maximumTemperature": f"{max(raw_temperatures):g} C",
+                "shareCount": shares.get("accepted"),
+            }
+            for field, expected in derived.items():
+                if (
+                    frozen.get(field) != expected
+                    or (field in pass_report and pass_report.get(field) != expected)
+                ):
+                    errors.append(
+                        f"{rel_path}: PASS report {field} is not derived "
+                        "from raw evidence"
+                    )
+            expected_lines = [
+                "ASIC Testbench Report",
+                f"Run: {pass_report.get('runId')}",
+                f"Profile: {pass_report.get('profileVersion')}",
+                "Result: PASS",
+                f"Boards: {derived['boardCount']}",
+                f"Chips: {derived['chipCount']}",
+                f"Average hashrate: {derived['averageHashrate']}",
+                f"Average power: {derived['averagePower']}",
+                f"Maximum temperature: {derived['maximumTemperature']}",
+                f"Final hashrate: {derived['finalHashrate']}",
+                f"Final power: {derived['finalPower']}",
+                f"Final temperature: {derived['finalTemperature']}",
+                f"Shares accepted: {derived['shareCount']}",
+            ]
+            expected_report = pass_report.get("expectedReport") or {}
+            pdf = expected_report.get("pdf") or {}
+            if (
+                expected_report.get("text") != expected_lines
+                or pdf.get("embeddedSummary") != expected_lines
+                or pdf.get("pages") != 1
+                or pdf.get("title")
+                != f"ASIC Testbench Report {pass_report.get('runId')}"
+            ):
+                errors.append(
+                    f"{rel_path}: PASS rendered report does not match "
+                    "raw-derived fields"
+                )
+            normalized = fixture.get("normalizedResults") or {}
+            for field in (
+                "averageHashrate",
+                "averagePower",
+                "finalHashrate",
+                "finalPower",
+                "finalTemperature",
+                "maximumTemperature",
+            ):
+                if normalized.get(field) != derived[field]:
+                    errors.append(
+                        f"{rel_path}: normalizedResults.{field} is not "
+                        "derived from raw report evidence"
+                    )
+
+    fail_frozen = events.get("fail-run-frozen") or {}
+    fail_report = events.get("fail-report-rendered") or {}
+    fail_refs = fail_report.get("rawEvidenceRefs")
+    if not isinstance(fail_refs, list) or len(fail_refs) != 2:
+        errors.append(f"{rel_path}: FAIL report requires both raw artifacts")
+        return errors
+    chain_raw = raw_by_ref.get(fail_refs[0])
+    log_raw = raw_by_ref.get(fail_refs[1])
+    chain_status = (
+        chain_raw.get("minerStatus") if isinstance(chain_raw, dict) else None
+    )
+    if not isinstance(chain_status, dict) or not isinstance(log_raw, dict):
+        errors.append(f"{rel_path}: FAIL report raw fault evidence is required")
+        return errors
+    faults = chain_status.get("faults")
+    chains = chain_status.get("chains")
+    if not isinstance(faults, list) or len(faults) != 1:
+        errors.append(f"{rel_path}: FAIL report raw fault is required")
+        return errors
+    raw_fault = faults[0]
+    normalized_fault = {
+        "failedChain": raw_fault.get("chain"),
+        "faultCode": raw_fault.get("code"),
+        "vendorCode": raw_fault.get("vendorCode"),
+    }
+    if (
+        fail_frozen.get("normalizedFaults") != [normalized_fault]
+        or fail_report.get("normalizedFaults") != [normalized_fault]
+    ):
+        errors.append(
+            f"{rel_path}: FAIL report normalized fault does not match raw evidence"
+        )
+    failed_chain = next(
+        (
+            chain for chain in chains or []
+            if isinstance(chain, dict)
+            and chain.get("chain") == raw_fault.get("chain")
+        ),
+        None,
+    )
+    log_text = "\n".join(log_raw.get("lines") or [])
+    if (
+        not isinstance(failed_chain, dict)
+        or failed_chain.get("status") != "failed"
+        or failed_chain.get("asicCount") != 0
+        or chain_raw.get("runId") != fail_report.get("runId")
+        or log_raw.get("runId") != fail_report.get("runId")
+        or chain_raw.get("observedAt") != fail_frozen.get("timestamp")
+        or log_raw.get("observedAt") != fail_frozen.get("timestamp")
+        or raw_fault.get("vendorCode") not in log_text
+    ):
+        errors.append(
+            f"{rel_path}: FAIL report raw artifacts do not support "
+            "the normalized failure"
+        )
+    expected_lines = [
+        "ASIC Testbench Report",
+        f"Run: {fail_report.get('runId')}",
+        f"Profile: {fail_report.get('profileVersion')}",
+        "Result: FAIL",
+        f"Fault: {normalized_fault['faultCode']}",
+        f"Chain: {normalized_fault['failedChain']}",
+        f"Vendor code: {normalized_fault['vendorCode']}",
+        f"Raw evidence: {len(fail_refs)} referenced artifacts",
+    ]
+    expected_report = fail_report.get("expectedReport") or {}
+    pdf = expected_report.get("pdf") or {}
+    if (
+        expected_report.get("text") != expected_lines
+        or pdf.get("embeddedSummary") != expected_lines
+        or pdf.get("pages") != 1
+        or pdf.get("title")
+        != f"ASIC Testbench Report {fail_report.get('runId')}"
+    ):
+        errors.append(
+            f"{rel_path}: FAIL rendered report does not match raw-derived fields"
+        )
+    return errors
+
+
 def validate_dead_chip_raw_evidence(fixture: dict, rel_path: str) -> list:
     """Dead-chip results must decode from the per-chain raw status."""
     if fixture.get("name") not in {"s21/dead-chip", "s21/dead-chip-tolerated"}:
@@ -2185,6 +2657,9 @@ def validate_fixture(fixture_path: Path) -> list:
     errors.extend(validate_healthy_sample_raw_evidence(fixture, rel_path))
     errors.extend(validate_successful_firmware_tool_evidence(fixture, rel_path))
     errors.extend(validate_failed_firmware_tool_evidence(fixture, rel_path))
+    errors.extend(validate_firmware_readback_raw_evidence(fixture, rel_path))
+    errors.extend(validate_healthy_setup_raw_evidence(fixture, rel_path))
+    errors.extend(validate_report_source_raw_evidence(fixture, rel_path))
     errors.extend(validate_dead_chip_raw_evidence(fixture, rel_path))
     errors.extend(validate_control_session_raw_evidence(fixture, rel_path))
     errors.extend(validate_failed_pause_raw_evidence(fixture, rel_path))
