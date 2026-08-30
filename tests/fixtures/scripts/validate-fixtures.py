@@ -1249,6 +1249,14 @@ def validate_stopped_state_raw_evidence(
                             f"{rel_path}: stopped-state pool summary {field} "
                             "must match the validated pool readback"
                         )
+        frozen_report = event_payloads.get("samples-collected")
+        if completion is None and frozen_report is not None:
+            for field in ("boardCount", "chipCount", "shareCount"):
+                if payload.get(field) != frozen_report.get(field):
+                    errors.append(
+                        f"{rel_path}: stopped-state reporting summary {field} "
+                        "must match raw-derived samples-collected evidence"
+                    )
         if "stoppedStateVerified" in (fixture.get("dataTypes") or {}):
             derived_stopped_state = (
                 status.get("observedIdentity")
@@ -1388,6 +1396,35 @@ def validate_stopped_state_raw_evidence(
                 f"{rel_path}: final-pause stopped-state identity must match "
                 "the paused target"
             )
+        if {"resume-success", "resume-blocked"}.intersection(event_names):
+            miner_ids = {
+                (candidate.get("payload") or {}).get("minerLeaseId")
+                for candidate in events[:pause_index]
+                if re.fullmatch(
+                    r"(?:(.*)-)?miner-lease-acquired",
+                    candidate.get("event") or "",
+                )
+            }
+            slot_ids = {
+                (candidate.get("payload") or {}).get("slotLeaseId")
+                for candidate in events[:pause_index]
+                if re.fullmatch(
+                    r"(?:(.*)-)?slot-lease-acquired",
+                    candidate.get("event") or "",
+                )
+            }
+            if (
+                verification.get("minerLeaseId")
+                != pause.get("minerLeaseId")
+                or verification.get("slotLeaseId")
+                != pause.get("slotLeaseId")
+                or pause.get("minerLeaseId") not in miner_ids
+                or pause.get("slotLeaseId") not in slot_ids
+            ):
+                errors.append(
+                    f"{rel_path}: control stopped-state lease IDs must match "
+                    "the final-pause mutation and acquired leases"
+                )
     return errors
 
 
@@ -5306,6 +5343,17 @@ def validate_versioned_correction_evidence(
                     "the normalized event"
                 )
     attribution_event = events.get("correction-attributed") or {}
+    attribution_report_id = attribution_event.get("originalReportId")
+    if (
+        attribution_report_id != original.get("reportId")
+        or attribution_report_id != run_event.get("originalReportId")
+        or attribution_report_id != original_event.get("originalReportId")
+        or attribution_report_id != link_event.get("supersededReportId")
+    ):
+        errors.append(
+            f"{rel_path}: correction attribution originalReportId must "
+            "match the original snapshot and supersession records"
+        )
     sticker_event = events.get("sticker-rating-update") or {}
     owner_event = events.get("owner-correction") or {}
     correction_inputs = (
@@ -5626,10 +5674,18 @@ MUTATION_ACTION_TOKENS = {
     "configured",
     "configures",
     "configuring",
+    "cycle",
+    "cycled",
+    "cycles",
+    "cycling",
     "delete",
     "deleted",
     "deletes",
     "deleting",
+    "deploy",
+    "deployed",
+    "deploying",
+    "deploys",
     "execute",
     "executed",
     "executes",
@@ -5658,6 +5714,17 @@ MUTATION_ACTION_TOKENS = {
     "removed",
     "removes",
     "removing",
+    "replace",
+    "replaced",
+    "replaces",
+    "replacing",
+    "reset",
+    "resets",
+    "resetting",
+    "restart",
+    "restarted",
+    "restarting",
+    "restarts",
     "restore",
     "restored",
     "restores",
@@ -5683,16 +5750,30 @@ MUTATION_ACTION_TOKENS = {
     "written",
     "wrote",
 }
+MUTATION_RESOURCE_TOKENS = {
+    "factory",
+    "firmware",
+    "miner",
+    "pool",
+    "settings",
+}
 KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "final-pause-blocked",
     "final-pause-miner-lease-acquired",
     "final-pause-not-sent",
     "final-pause-preflight",
     "final-pause-slot-lease-acquired",
+    "execution-miner-lease-acquired",
+    "firmware-readback",
+    "miner-lease-acquired",
     "pause-acknowledged",
     "paused-state-readback",
     "post-pause-readback",
     "post-operation-firmware-readback",
+    "pool-miner-lease-acquired",
+    "pool-preflight",
+    "pool-readback-verified",
+    "pool-slot-lease-acquired",
     "reboot-observed",
     "repeated-pause-readback",
     "resume-acknowledged",
@@ -5702,7 +5783,13 @@ KNOWN_NON_MUTATION_ACTION_EVENTS = {
     "resume-readback-verified",
     "resume-slot-lease-acquired",
     "resume-success",
+    "settings-miner-lease-acquired",
+    "settings-preflight",
+    "settings-readback-verified",
+    "settings-slot-lease-acquired",
     "sticker-rating-update",
+    "stock-firmware-readback",
+    "target-firmware-readback",
 }
 
 
@@ -5717,7 +5804,10 @@ def validate_mutation_classification(fixture: dict, rel_path: str) -> list:
         ):
             continue
         tokens = set(name.split("-"))
-        if tokens & MUTATION_ACTION_TOKENS:
+        if (
+            tokens & MUTATION_ACTION_TOKENS
+            or tokens & MUTATION_RESOURCE_TOKENS
+        ):
             errors.append(
                 f"{rel_path}: unclassified mutation-like event {name!r} "
                 "must use a defined mutation operation"

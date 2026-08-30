@@ -8809,6 +8809,11 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             "firmware-flashed",
             "firmware-restored",
             "firmware-upgraded",
+            "settings-restart",
+            "pool-replace",
+            "factory-reset",
+            "firmware-deploy",
+            "miner-power-cycle",
         ):
             with self.subTest(event=event_name):
                 with tempfile.TemporaryDirectory() as tmp:
@@ -8974,6 +8979,93 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                         any(
                             "original report owner and sticker rating must "
                             "match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+
+    def test_validator_binds_correction_attribution_report_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = (
+                tmp_fixtures / "reporting" / "versioned-correction.json"
+            )
+            fixture = json.loads(victim.read_text())
+            attribution = next(
+                event["payload"]
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "correction-attributed"
+            )
+            attribution["originalReportId"] = "report-synthetic-unrelated"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "correction attribution originalReportId must match"
+                    in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_binds_reporting_stopped_state_summaries(self):
+        for field in ("boardCount", "chipCount", "shareCount"):
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures / "reporting" / "pass-and-fail.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    stopped = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "stopped-state-verified"
+                    )
+                    stopped[field] += 1
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            f"stopped-state reporting summary {field} "
+                            "must match" in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
+    def test_validator_binds_control_stopped_state_to_pause_leases(self):
+        for field in ("minerLeaseId", "slotLeaseId"):
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = self._copy_corpus(tmp)
+                    module = self._tmp_validator(tmp_fixtures)
+                    victim = (
+                        tmp_fixtures / "control" / "already-paused.json"
+                    )
+                    fixture = json.loads(victim.read_text())
+                    stopped = next(
+                        event["payload"]
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] == "stopped-state-verified"
+                    )
+                    stopped[field] = "synthetic-unrelated-lease"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            "control stopped-state lease IDs must match"
+                            in error
                             for error in errors
                         ),
                         errors,
