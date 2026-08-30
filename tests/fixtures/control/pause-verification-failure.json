@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/pause-verification-failure",
-  "sourceHash": "4d4f4815e0b1a1d43bb918ac4bd299dff9df8487de05b6c8ca2d640d3c3981ef",
+  "sourceHash": "828a7c45f2aa50952552e5801b53d5c1db55f1aee1fcd751cfb7890c89d7da83",
   "redacted": false,
   "expectedResult": "SAFETY_ATTENTION_REQUIRED",
   "eventOrder": [
@@ -60,7 +60,9 @@
     "slotId": "string",
     "slotLeaseId": "string",
     "passed": "boolean",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "rawCommandRefs": "array",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "pause command to verification failure",
@@ -206,7 +208,10 @@
             "controllerId"
           ],
           "passed": true,
-          "targetCount": 1
+          "targetCount": 1,
+          "rawCommandRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -229,7 +234,10 @@
           },
           "slotLeaseId": "synthetic-slot-lease-002",
           "source": "synthetic-api",
-          "timestamp": "+3s"
+          "timestamp": "+3s",
+          "rawObservationRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -252,7 +260,10 @@
           "reachable": true,
           "slotLeaseId": "synthetic-slot-lease-002",
           "source": "synthetic-api",
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -275,7 +286,10 @@
           "postPauseHashrate": "120 TH/s",
           "slotLeaseId": "synthetic-slot-lease-002",
           "source": "synthetic-telemetry",
-          "timestamp": "+8s"
+          "timestamp": "+8s",
+          "rawObservationRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -298,7 +312,10 @@
           "powerNonZero": true,
           "slotLeaseId": "synthetic-slot-lease-002",
           "source": "synthetic-telemetry",
-          "timestamp": "+9s"
+          "timestamp": "+9s",
+          "rawObservationRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -316,7 +333,10 @@
           "source": "synthetic-network",
           "timestamp": "+15s",
           "slotLeaseId": "synthetic-slot-lease-002",
-          "vendorMessage": "connection timed out (synthetic)"
+          "vendorMessage": "connection timed out (synthetic)",
+          "rawObservationRefs": [
+            "raw-control-session-002"
+          ]
         }
       },
       {
@@ -343,6 +363,52 @@
           "slotLeaseId": "synthetic-slot-lease-002",
           "timestamp": "+17s",
           "verified": false
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-control-session-002",
+        "sha256": "4bf71db3aa7ffd8ee761c8e07cbb1f3b3102e585daf66e888284ef78ae81c1cb",
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "responses": [
+            {
+              "event": "pause-command",
+              "body": {
+                "command": "pause",
+                "accepted": true
+              }
+            },
+            {
+              "event": "pause-acknowledged",
+              "body": {
+                "acknowledged": true,
+                "isPaused": true
+              }
+            },
+            {
+              "event": "post-pause-readback",
+              "body": {
+                "isPaused": true,
+                "reachable": true
+              }
+            },
+            {
+              "event": "non-zero-telemetry",
+              "body": {
+                "hashrate": "120 TH/s",
+                "power": "2200 W"
+              }
+            },
+            {
+              "event": "loss-of-reachability",
+              "body": {
+                "reachable": false,
+                "error": "connection timed out (synthetic)"
+              }
+            }
+          ]
         }
       }
     ]

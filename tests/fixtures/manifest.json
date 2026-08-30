@@ -5,19 +5,19 @@
   "fixtureInventory": [
     {
       "name": "control/already-paused",
-      "sourceHash": "3ee574283b5480848b77687a5b37b6efa5ac3c33e0859b186b0d3b52c89b277f",
+      "sourceHash": "5acf292664e09a97a33324837d820d7ebb7e10eea53dce6a2c8fa182473c11c1",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "control/pause-verification-failure",
-      "sourceHash": "4d4f4815e0b1a1d43bb918ac4bd299dff9df8487de05b6c8ca2d640d3c3981ef",
+      "sourceHash": "828a7c45f2aa50952552e5801b53d5c1db55f1aee1fcd751cfb7890c89d7da83",
       "redacted": false,
       "expectedResult": "SAFETY_ATTENTION_REQUIRED"
     },
     {
       "name": "control/resume-remains-paused",
-      "sourceHash": "91aa7b74955ea79fe831d7ff39dfa83323eb79e65d34465ee438fd692dc79d19",
+      "sourceHash": "da1346cb15479856f9c770ffdf9219191379c949221563841602d3e85bee2309",
       "redacted": false,
       "expectedResult": "BLOCKED"
     },
@@ -53,19 +53,19 @@
     },
     {
       "name": "printing/accepted-never-completes",
-      "sourceHash": "b9552c465e5d9c416c9580407d3f9d7390e7891182546cbd4b168fa8521701f6",
+      "sourceHash": "1b69a8a5cb5444e7788a724e014ed31aa6ac92f11053131b69248acfdde914f5",
       "redacted": false,
       "expectedResult": "UNKNOWN"
     },
     {
       "name": "printing/completed",
-      "sourceHash": "45224db10d09d435e58d485b2416b37e4971d6b08cdf0c89b146651bc1e8eb9d",
+      "sourceHash": "d7e709bae45a852e91eb80c8d0e9399912de52533d7bd0947cf4c07414263fee",
       "redacted": false,
       "expectedResult": "COMPLETED"
     },
     {
       "name": "printing/manual-after-failure",
-      "sourceHash": "5315acee02d66a22cfa3699acc183d145dd9b7b781164916dd9158af2561d694",
+      "sourceHash": "1c2db3b7daad2d503395d802567d05fd05a39257a282e7c1eb9986168bfe6f51",
       "redacted": false,
       "expectedResult": "MANUALLY_PRINTED"
     },
@@ -83,31 +83,31 @@
     },
     {
       "name": "s21/dead-chip",
-      "sourceHash": "af8a28bd972cb1e31f102e9942ab02c024fe2946c38ed4af6c5b10914718b148",
+      "sourceHash": "4c1ffbb7619525751b78ac33f3ea0237d31233ccbcaff6dcd08b5ad5d3a1d2bf",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-chip-tolerated",
-      "sourceHash": "d92bb8f3796ae873540ac77376f22d12df429d6758c8b397436f67b055cfa33e",
+      "sourceHash": "b5fcbaf4c6d9cbe05178ed6be4656aa9e334fc057a786aced8fd1a99b33a201f",
       "redacted": false,
       "expectedResult": "PASS"
     },
     {
       "name": "s21/dead-fan-startup",
-      "sourceHash": "7dad2fbb0f33d0ed0192aee6f41e3c2d6536dbab725765b2d9575f6fd0265dc3",
+      "sourceHash": "63a54014a67dda75c3ce221a63a4721b870aa14e17fa899867214d3ee15fc1f0",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/dead-hashboard-startup",
-      "sourceHash": "03358a738e04c0be3721fb8e4e6a6c9bc45bbd704b3cb308a66bbd5ee8880f55",
+      "sourceHash": "c3c3b5eba6fd20ee19ae21aa4d5c83db3f616e3be34719b9ce6ec9f0a15541c4",
       "redacted": false,
       "expectedResult": "FAIL"
     },
     {
       "name": "s21/failed-asic-chain",
-      "sourceHash": "abb0a1712bf7ce44f08eeb8abc32ecb8cf422085f82144d2717519167ec05868",
+      "sourceHash": "d35ee8ab0b2950734ef3a1c52eb0254949d42981b8ce803bf166fe1962c713d7",
       "redacted": false,
       "expectedResult": "FAIL"
     },

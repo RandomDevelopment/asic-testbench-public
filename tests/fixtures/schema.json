@@ -201,7 +201,8 @@
             }
           },
           "required": [
-            "origin"
+            "origin",
+            "captureHash"
           ],
           "additionalProperties": false
         },

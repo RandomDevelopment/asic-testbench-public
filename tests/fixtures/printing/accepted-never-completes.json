@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "printing/accepted-never-completes",
-  "sourceHash": "b9552c465e5d9c416c9580407d3f9d7390e7891182546cbd4b168fa8521701f6",
+  "sourceHash": "1b69a8a5cb5444e7788a724e014ed31aa6ac92f11053131b69248acfdde914f5",
   "redacted": false,
   "expectedResult": "UNKNOWN",
   "eventOrder": [
@@ -61,7 +61,9 @@
     "slotId": "string",
     "slotLeaseId": "string",
     "targetCount": "integer",
-    "identity": "string"
+    "identity": "string",
+    "rawCommandRefs": "array",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "report submission through bounded timeout",
@@ -107,7 +109,10 @@
           "printerId": "printer-synthetic-1",
           "source": "synthetic-print-client",
           "submitted": true,
-          "timestamp": "+1s"
+          "timestamp": "+1s",
+          "rawCommandRefs": [
+            "raw-print-session-100"
+          ]
         }
       },
       {
@@ -116,7 +121,10 @@
           "accepted": true,
           "externalJobId": "job-synthetic-100",
           "source": "synthetic-print-server",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "rawObservationRefs": [
+            "raw-print-session-100"
+          ]
         }
       },
       {
@@ -126,7 +134,10 @@
           "jobState": "processing",
           "polls": 12,
           "source": "synthetic-print-server",
-          "timestamp": "+60s"
+          "timestamp": "+60s",
+          "rawObservationRefs": [
+            "raw-print-session-100"
+          ]
         }
       },
       {
@@ -137,7 +148,10 @@
           "timeoutAfterAccept": true,
           "timeoutAfterSeconds": 900,
           "timeoutOccurred": true,
-          "timestamp": "+900s"
+          "timestamp": "+900s",
+          "rawObservationRefs": [
+            "raw-print-session-100"
+          ]
         }
       },
       {
@@ -247,6 +261,35 @@
           "source": "synthetic-telemetry",
           "timestamp": "+910s",
           "verified": true
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-print-session-100",
+        "sha256": "f64375de6351be0f47caa19724c8dfb0a8e3698e68629d66c52bc1b875e90205",
+        "payload": {
+          "apiVersion": "synthetic-print-server-v1",
+          "request": {
+            "printerId": "printer-synthetic-1",
+            "reportVersion": "report-v1-synthetic"
+          },
+          "responses": [
+            {
+              "state": "accepted",
+              "externalJobId": "job-synthetic-100"
+            },
+            {
+              "state": "processing",
+              "polls": 12,
+              "completed": false
+            },
+            {
+              "state": "timeout",
+              "afterSeconds": 900,
+              "completed": false
+            }
+          ]
         }
       }
     ]

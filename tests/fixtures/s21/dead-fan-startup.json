@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-fan-startup",
-  "sourceHash": "7dad2fbb0f33d0ed0192aee6f41e3c2d6536dbab725765b2d9575f6fd0265dc3",
+  "sourceHash": "63a54014a67dda75c3ce221a63a4721b870aa14e17fa899867214d3ee15fc1f0",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -56,7 +56,8 @@
     "serialNumber": "string",
     "slotId": "string",
     "slotLeaseId": "string",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "parserVersion": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of missing stopped fan",
@@ -144,7 +145,8 @@
           ],
           "source": "synthetic-parser",
           "timestamp": "+7s",
-          "vendorMessage": "required fan missing or stopped (synthetic message shape)"
+          "vendorMessage": "required fan missing or stopped (synthetic message shape)",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {

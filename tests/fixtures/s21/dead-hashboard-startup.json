@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-hashboard-startup",
-  "sourceHash": "03358a738e04c0be3721fb8e4e6a6c9bc45bbd704b3cb308a66bbd5ee8880f55",
+  "sourceHash": "c3c3b5eba6fd20ee19ae21aa4d5c83db3f616e3be34719b9ce6ec9f0a15541c4",
   "redacted": false,
   "expectedResult": "FAIL",
   "eventOrder": [
@@ -60,7 +60,9 @@
     "serialNumber": "string",
     "slotId": "string",
     "slotLeaseId": "string",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "rawObservationRefs": "array",
+    "parserVersion": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup detection of absent required hashboard",
@@ -153,7 +155,10 @@
           "expectedBoardCount": 3,
           "missingBoard": true,
           "source": "synthetic-api",
-          "timestamp": "+7s"
+          "timestamp": "+7s",
+          "rawObservationRefs": [
+            "raw-s21-hashboard-status-001"
+          ]
         }
       },
       {
@@ -165,7 +170,11 @@
           "reportedBoardCount": 2,
           "source": "synthetic-parser",
           "timestamp": "+8s",
-          "vendorMessage": "hashboard 1 absent (synthetic message shape)"
+          "vendorMessage": "hashboard 1 absent (synthetic message shape)",
+          "rawObservationRefs": [
+            "raw-s21-hashboard-status-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -273,6 +282,37 @@
             "macAddress": "synthetic-mac-012",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-012"
+          }
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-s21-hashboard-status-001",
+        "sha256": "4a75023dfa2014080ae2eb69203c50d17996c1b0b1f14020c5238726a5acce5b",
+        "payload": {
+          "apiVersion": "synthetic-vnish-status-v1",
+          "minerStatus": {
+            "boards": [
+              {
+                "boardId": 0,
+                "active": true
+              },
+              {
+                "boardId": 1,
+                "active": false
+              },
+              {
+                "boardId": 2,
+                "active": true
+              }
+            ],
+            "messages": [
+              {
+                "code": "BOARD_MISSING",
+                "text": "hashboard 1 absent (synthetic)"
+              }
+            ]
           }
         }
       }

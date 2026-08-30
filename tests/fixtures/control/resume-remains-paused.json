@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "control/resume-remains-paused",
-  "sourceHash": "91aa7b74955ea79fe831d7ff39dfa83323eb79e65d34465ee438fd692dc79d19",
+  "sourceHash": "da1346cb15479856f9c770ffdf9219191379c949221563841602d3e85bee2309",
   "redacted": false,
   "expectedResult": "BLOCKED",
   "eventOrder": [
@@ -63,7 +63,9 @@
     "slotId": "string",
     "slotLeaseId": "string",
     "passed": "boolean",
-    "targetCount": "integer"
+    "targetCount": "integer",
+    "rawCommandRefs": "array",
+    "rawObservationRefs": "array"
   },
   "missingVersusFalse": true,
   "relativeTiming": "resume attempt to repeated pause verification",
@@ -188,7 +190,10 @@
           "isPaused": true,
           "power": "0 W",
           "source": "synthetic-api",
-          "timestamp": "+2s"
+          "timestamp": "+2s",
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -220,7 +225,10 @@
             "controllerId"
           ],
           "passed": true,
-          "targetCount": 1
+          "targetCount": 1,
+          "rawCommandRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -243,7 +251,10 @@
           "resumeAcknowledged": true,
           "slotLeaseId": "synthetic-slot-lease-003",
           "source": "synthetic-api",
-          "timestamp": "+5s"
+          "timestamp": "+5s",
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -267,7 +278,10 @@
           "slotLeaseId": "synthetic-slot-lease-003",
           "source": "synthetic-api",
           "timestamp": "+30s",
-          "verified": true
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -290,7 +304,10 @@
           "postResumeHashrate": "0 TH/s",
           "slotLeaseId": "synthetic-slot-lease-003",
           "source": "synthetic-telemetry",
-          "timestamp": "+35s"
+          "timestamp": "+35s",
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -313,7 +330,10 @@
           "powerNonZero": false,
           "slotLeaseId": "synthetic-slot-lease-003",
           "source": "synthetic-telemetry",
-          "timestamp": "+36s"
+          "timestamp": "+36s",
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -401,7 +421,10 @@
             "serialNumber": "synthetic-serial-003"
           },
           "minerLeaseId": "synthetic-final-miner-lease-003",
-          "slotLeaseId": "synthetic-final-slot-lease-003"
+          "slotLeaseId": "synthetic-final-slot-lease-003",
+          "rawCommandRefs": [
+            "raw-control-session-003"
+          ]
         }
       },
       {
@@ -428,7 +451,71 @@
             "macAddress": "synthetic-mac-003",
             "model": "S21-synthetic",
             "serialNumber": "synthetic-serial-003"
-          }
+          },
+          "rawObservationRefs": [
+            "raw-control-session-003"
+          ]
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-control-session-003",
+        "sha256": "b346ed2a6194fa2a9a2dd3e5b0c10db8f0e0c73d3fadade670bdb34f31c2163e",
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "responses": [
+            {
+              "event": "paused-state-readback",
+              "body": {
+                "isPaused": true,
+                "hashrate": "0 TH/s",
+                "power": "0 W"
+              }
+            },
+            {
+              "event": "resume-command-sent",
+              "body": {
+                "command": "resume",
+                "accepted": true
+              }
+            },
+            {
+              "event": "resume-acknowledged",
+              "body": {
+                "resumeAcknowledged": true
+              }
+            },
+            {
+              "event": "repeated-pause-readback",
+              "body": {
+                "isPaused": true,
+                "readbacks": 3
+              }
+            },
+            {
+              "event": "no-rise-telemetry",
+              "body": {
+                "hashrate": "0 TH/s",
+                "power": "0 W"
+              }
+            },
+            {
+              "event": "final-pause",
+              "body": {
+                "command": "pause",
+                "accepted": true
+              }
+            },
+            {
+              "event": "stopped-state-verified",
+              "body": {
+                "isPaused": true,
+                "hashrate": "0 TH/s",
+                "power": "0 W"
+              }
+            }
+          ]
         }
       }
     ]

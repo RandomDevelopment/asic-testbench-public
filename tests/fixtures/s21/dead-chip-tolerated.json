@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip-tolerated",
-  "sourceHash": "d92bb8f3796ae873540ac77376f22d12df429d6758c8b397436f67b055cfa33e",
+  "sourceHash": "b5fcbaf4c6d9cbe05178ed6be4656aa9e334fc057a786aced8fd1a99b33a201f",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -68,7 +68,8 @@
     "slotId": "string",
     "slotLeaseId": "string",
     "targetCount": "integer",
-    "rawObservationRefs": "array"
+    "rawObservationRefs": "array",
+    "parserVersion": "string"
   },
   "missingVersusFalse": true,
   "relativeTiming": "startup chip count validation with profile tolerance",
@@ -176,7 +177,8 @@
           "expectedChipCount": 324,
           "source": "synthetic-parser",
           "timestamp": "+9s",
-          "vendorMessage": "chain 1 chip count 107 of 108 (synthetic message shape)"
+          "vendorMessage": "chain 1 chip count 107 of 108 (synthetic message shape)",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -186,7 +188,8 @@
           "affectedChain": 1,
           "expectedChipCount": 108,
           "source": "synthetic-parser",
-          "timestamp": "+10s"
+          "timestamp": "+10s",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {
@@ -197,7 +200,8 @@
           "source": "synthetic-parser",
           "thresholdIsProfileData": true,
           "timestamp": "+11s",
-          "vendorMessage": "marginal chip indicator (synthetic message shape)"
+          "vendorMessage": "marginal chip indicator (synthetic message shape)",
+          "parserVersion": "parser-synthetic-1.0.0"
         }
       },
       {

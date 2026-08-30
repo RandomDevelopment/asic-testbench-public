@@ -516,6 +516,44 @@ class TestProvenanceRules(unittest.TestCase):
             )
 
 
+    def test_capture_hash_is_required_even_for_synthetic_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            manifest_path = tmp_fixtures / "manifest.json"
+            spec = importlib.util.spec_from_file_location(
+                "vf_missing_capture_hash_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = manifest_path
+
+            victim = tmp_fixtures / "control" / "already-paused.json"
+            fixture = json.loads(victim.read_text())
+            fixture["provenance"].pop("captureHash")
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+
+            manifest = json.loads(manifest_path.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "provenance" in error
+                    and "missing required field 'captureHash'" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 class TestExpectedResultOracles(unittest.TestCase):
     def test_every_terminal_result_has_defined_pass_semantics(self):
         validator = load_validator()
@@ -1238,6 +1276,74 @@ class TestReportOracle(unittest.TestCase):
             self.assertEqual(
                 artifact["sha256"], validator.canonical_json_hash(artifact["payload"])
             )
+
+
+class TestAdapterReplayEvidence(unittest.TestCase):
+    def test_remaining_adapter_replays_resolve_to_raw_artifacts(self):
+        cases = {
+            "control/already-paused.json": ("resume-command", "mining-evidence"),
+            "control/pause-verification-failure.json": (
+                "pause-command", "non-zero-hashrate",
+            ),
+            "control/resume-remains-paused.json": (
+                "resume-command-sent", "repeated-pause-readback",
+            ),
+            "printing/accepted-never-completes.json": (
+                "print-job-submitted", "processing-poll",
+            ),
+            "printing/completed.json": (
+                "print-job-submitted", "completion-polled",
+            ),
+            "printing/manual-after-failure.json": (
+                "print-job-submitted-automated", "automated-failure-timeout",
+            ),
+            "s21/dead-hashboard-startup.json": (
+                "board-detection", "missing-board-identified",
+            ),
+        }
+        validator = load_validator()
+        for relative_path, required_events in cases.items():
+            fixture = json.loads((FIXTURES_DIR / relative_path).read_text())
+            events = {event["event"]: event for event in fixture["replayInputs"]["events"]}
+            raw_by_ref = {
+                artifact["ref"]: artifact
+                for artifact in fixture["replayInputs"]["rawArtifacts"]
+            }
+            referenced = set()
+            for event in fixture["replayInputs"]["events"]:
+                for key, refs in event["payload"].items():
+                    if key.startswith("raw") and key.endswith("Refs"):
+                        referenced.update(refs)
+            self.assertEqual(referenced, set(raw_by_ref), relative_path)
+            for event_name in required_events:
+                raw_keys = {
+                    key for key in events[event_name]["payload"]
+                    if key.startswith("raw") and key.endswith("Refs")
+                }
+                self.assertTrue(raw_keys, f"{relative_path}:{event_name}")
+            for artifact in raw_by_ref.values():
+                self.assertTrue(
+                    artifact["payload"]["apiVersion"].startswith("synthetic-")
+                )
+                self.assertEqual(
+                    artifact["sha256"],
+                    validator.canonical_json_hash(artifact["payload"]),
+                    relative_path,
+                )
+
+    def test_every_synthetic_parser_event_is_versioned(self):
+        versioned = 0
+        for path in load_validator().discover_fixture_files():
+            fixture = json.loads(path.read_text())
+            for event in fixture["replayInputs"]["events"]:
+                if event["payload"].get("source") == "synthetic-parser":
+                    self.assertEqual(
+                        event["payload"]["parserVersion"],
+                        "parser-synthetic-1.0.0",
+                        f"{fixture['name']}:{event['event']}",
+                    )
+                    versioned += 1
+        self.assertEqual(versioned, 10)
 
 
 class TestFinalPauseEvidence(unittest.TestCase):
