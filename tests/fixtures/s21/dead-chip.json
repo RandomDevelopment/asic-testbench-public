@@ -3,9 +3,9 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip",
-  "sourceHash": "a7b778fe7e992d935b84e1931979c50dd8c1c03d314f440ee2108ae2d5c0815a",
+  "sourceHash": "88655539b3b092afdf273392a813e36c4185c37e4d597e349737bc880af0e1e9",
   "redacted": false,
-  "expectedResult": "BLOCKED",
+  "expectedResult": "FAIL",
   "eventOrder": [
     "discovery",
     "identity-verified",
@@ -50,6 +50,7 @@
   ],
   "normalizedResults": {
     "pass": false,
+    "result": "FAIL",
     "failureReason": "chip count below threshold",
     "actualChipCount": 107,
     "expectedChipCount": 108,
@@ -152,7 +153,7 @@
         "payload": {
           "failureReason": "chip count below threshold (synthetic)",
           "pass": false,
-          "policyOutcome": "BLOCKED under this profile (data-driven)",
+          "policyOutcome": "FAIL under this profile (data-driven)",
           "profileVersion": "profile-synthetic-1",
           "source": "synthetic-workflow",
           "timestamp": "+12s"
