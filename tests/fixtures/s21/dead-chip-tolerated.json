@@ -3,7 +3,7 @@
   "sourceClass": "synthetic",
   "firmwareFamily": "S21",
   "name": "s21/dead-chip-tolerated",
-  "sourceHash": "062d47fd6e88a44d37f7a5468938c8c611c35c8f1c8906479b1d6df463543387",
+  "sourceHash": "d92bb8f3796ae873540ac77376f22d12df429d6758c8b397436f67b055cfa33e",
   "redacted": false,
   "expectedResult": "PASS",
   "eventOrder": [
@@ -203,16 +203,15 @@
       {
         "event": "profile-dependent-threshold",
         "payload": {
-          "failureReason": "chip count below threshold (synthetic)",
-          "pass": false,
-          "policyOutcome": "FAIL under this profile (data-driven)",
-          "profileVersion": "profile-synthetic-1",
+          "pass": true,
+          "policyOutcome": "PASS under tolerant profile (data-driven)",
+          "profileVersion": "profile-synthetic-tolerates-one-missing-chip",
           "source": "synthetic-workflow",
           "timestamp": "+12s",
           "actualChipCount": 107,
-          "allowedMissingChipsPerChain": 0,
+          "allowedMissingChipsPerChain": 1,
           "expectedChipCount": 108,
-          "minimumPassingChipsPerChain": 108
+          "minimumPassingChipsPerChain": 107
         }
       },
       {

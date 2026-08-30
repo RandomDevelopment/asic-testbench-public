@@ -1589,7 +1589,10 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             joined = " ".join(errors)
             self.assertTrue(any("duplicate" in e.lower() for e in errors),
                             f"no duplicate-name error raised: {joined}")
-            self.assertEqual(checked, 19)
+            self.assertEqual(
+                checked,
+                len(load_validator().discover_fixture_files()) + 1,
+            )
 
     def test_validator_enforces_timestamp_syntax_and_order(self):
         """The standalone validator must reject malformed (+not-a-time) and
