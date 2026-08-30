@@ -613,13 +613,13 @@ REQUIRED_LEASE_LIFECYCLE_FIELDS = (
 
 
 def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
-    """Require owned, expiring, heartbeat-backed leases for every mutation."""
+    """Require owned, ordered, heartbeat-live leases for every mutation."""
     errors = []
     events = fixture.get("replayInputs", {}).get("events") or []
     miner_leases = {}
     slot_leases = {}
 
-    for event in events:
+    for event_index, event in enumerate(events):
         name = event.get("event") or ""
         match = re.fullmatch(r"(?:(.*)-)?(miner|slot)-lease-acquired", name)
         if not match:
@@ -658,7 +658,12 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: event '{name}' leaseResourceId must be non-empty"
             )
         interval = payload.get("heartbeatIntervalSeconds")
-        if not isinstance(interval, int) or isinstance(interval, bool) or interval <= 0:
+        interval_valid = (
+            isinstance(interval, int)
+            and not isinstance(interval, bool)
+            and interval > 0
+        )
+        if not interval_valid:
             errors.append(
                 f"{rel_path}: event '{name}' heartbeatIntervalSeconds "
                 "must be a positive integer"
@@ -670,21 +675,29 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
             errors.append(
                 f"{rel_path}: event '{name}' heartbeatAt/expiresAt must use +<seconds>s"
             )
-        elif not (
-            int(heartbeat.group(1)) <= int(acquired.group(1)) < int(expiry.group(1))
-        ):
-            errors.append(
-                f"{rel_path}: event '{name}' lease must be live at acquisition "
-                "and expire afterward"
-            )
+        else:
+            acquired_second = int(acquired.group(1))
+            heartbeat_second = int(heartbeat.group(1))
+            expiry_second = int(expiry.group(1))
+            if not heartbeat_second <= acquired_second < expiry_second:
+                errors.append(
+                    f"{rel_path}: event '{name}' lease must be live at acquisition "
+                    "and expire afterward"
+                )
+            if interval_valid and acquired_second - heartbeat_second > interval:
+                errors.append(
+                    f"{rel_path}: event '{name}' heartbeat is older than "
+                    "heartbeatIntervalSeconds at acquisition"
+                )
+        record = {"index": event_index, "payload": payload}
         if kind == "miner":
             lease_id = payload.get("minerLeaseId")
             if lease_id:
-                miner_leases[lease_id] = payload
+                miner_leases[lease_id] = record
         else:
             lease_id = payload.get("slotLeaseId")
             if lease_id:
-                slot_leases[lease_id] = payload
+                slot_leases[lease_id] = record
 
     required_binding_fields = (
         "leaseOwner",
@@ -695,7 +708,7 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
         "slotLeaseExpiresAt",
         "recoveryPolicy",
     )
-    for event in events:
+    for mutation_index, event in enumerate(events):
         name = event.get("event") or ""
         payload = event.get("payload") or {}
         if name not in MUTATION_EVENT_NAMES:
@@ -719,13 +732,23 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
                 f"{', '.join(missing)}"
             )
             continue
-        miner = miner_leases.get(payload["minerLeaseId"])
-        slot = slot_leases.get(payload["slotLeaseId"])
-        if not miner or not slot:
+        miner_record = miner_leases.get(payload["minerLeaseId"])
+        slot_record = slot_leases.get(payload["slotLeaseId"])
+        if not miner_record or not slot_record:
             errors.append(
                 f"{rel_path}: mutation '{name}' does not resolve both lease records"
             )
             continue
+        if (
+            miner_record["index"] >= mutation_index
+            or slot_record["index"] >= mutation_index
+        ):
+            errors.append(
+                f"{rel_path}: mutation '{name}' lease acquisition must precede "
+                "the mutation in replay order"
+            )
+        miner = miner_record["payload"]
+        slot = slot_record["payload"]
         if slot.get("minerLeaseId") != miner.get("minerLeaseId"):
             errors.append(
                 f"{rel_path}: mutation '{name}' slot lease is not bound to miner lease"
@@ -739,6 +762,10 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
         if payload.get("leaseLivenessVerified") is not True:
             errors.append(
                 f"{rel_path}: mutation '{name}' must verify lease liveness"
+            )
+        if miner.get("heartbeatAt") != slot.get("heartbeatAt"):
+            errors.append(
+                f"{rel_path}: mutation '{name}' lease heartbeat mismatch"
             )
         comparisons = (
             ("leaseHeartbeatAt", "heartbeatAt", miner),
@@ -754,8 +781,11 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
                     "does not match its lease record"
                 )
         mutation_time = RELATIVE_TIMESTAMP_RE.fullmatch(payload.get("timestamp") or "")
-        heartbeat = RELATIVE_TIMESTAMP_RE.fullmatch(
-            payload.get("leaseHeartbeatAt") or ""
+        miner_heartbeat = RELATIVE_TIMESTAMP_RE.fullmatch(
+            miner.get("heartbeatAt") or ""
+        )
+        slot_heartbeat = RELATIVE_TIMESTAMP_RE.fullmatch(
+            slot.get("heartbeatAt") or ""
         )
         miner_expiry = RELATIVE_TIMESTAMP_RE.fullmatch(
             payload.get("minerLeaseExpiresAt") or ""
@@ -763,18 +793,47 @@ def validate_lease_lifecycle(fixture: dict, rel_path: str) -> list:
         slot_expiry = RELATIVE_TIMESTAMP_RE.fullmatch(
             payload.get("slotLeaseExpiresAt") or ""
         )
-        if not mutation_time or not heartbeat or not miner_expiry or not slot_expiry:
+        if (
+            not mutation_time
+            or not miner_heartbeat
+            or not slot_heartbeat
+            or not miner_expiry
+            or not slot_expiry
+        ):
             errors.append(
                 f"{rel_path}: mutation '{name}' lease times must use +<seconds>s"
             )
         else:
             when = int(mutation_time.group(1))
-            if not (
-                int(heartbeat.group(1)) <= when < int(miner_expiry.group(1))
-                and when < int(slot_expiry.group(1))
-            ):
+            miner_heartbeat_second = int(miner_heartbeat.group(1))
+            slot_heartbeat_second = int(slot_heartbeat.group(1))
+            miner_interval = miner.get("heartbeatIntervalSeconds")
+            slot_interval = slot.get("heartbeatIntervalSeconds")
+            inside_window = (
+                miner_heartbeat_second <= when < int(miner_expiry.group(1))
+                and slot_heartbeat_second <= when < int(slot_expiry.group(1))
+            )
+            if not inside_window:
                 errors.append(
                     f"{rel_path}: mutation '{name}' executed outside live lease window"
+                )
+            if (
+                isinstance(miner_interval, int)
+                and not isinstance(miner_interval, bool)
+                and when - miner_heartbeat_second > miner_interval
+            ):
+                errors.append(
+                    f"{rel_path}: mutation '{name}' miner heartbeat is older than "
+                    "heartbeatIntervalSeconds"
+                )
+            if (
+                isinstance(slot_interval, int)
+                and not isinstance(slot_interval, bool)
+                and when - slot_heartbeat_second > slot_interval
+            ):
+                errors.append(
+                    f"{rel_path}: mutation '{name}' slot heartbeat is older than "
+                    "heartbeatIntervalSeconds"
                 )
     return errors
 

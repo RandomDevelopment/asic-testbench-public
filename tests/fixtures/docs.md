@@ -35,7 +35,7 @@
    - Canonical SHA-256 values in `sourceHash` match the fixture JSON with `sourceHash` excluded.
    - Concrete payload values match the types declared in `dataTypes`.
    - Required fields are present and have the correct types.
-   - Every lease record has complete ownership/expiry/heartbeat/recovery metadata, and every mutation executes inside the matching live miner/slot lease window.
+   - Every lease record has complete ownership/expiry/heartbeat/recovery metadata; each referenced acquisition precedes its mutation in replay order, and every mutation executes inside the matching live miner/slot lease window with heartbeat age no greater than heartbeatIntervalSeconds.
    - `redactionChecklist` covers all required categories.
    - `provenance.origin` is either `"sanitized-capture"` or `"synthetic"`; sanitized captures set `redacted: true` and carry a 64-character lowercase SHA-256 `captureHash`.
    - Synthetic fixtures set `redacted: false` and use an empty `captureHash`.

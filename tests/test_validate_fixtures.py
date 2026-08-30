@@ -1514,6 +1514,112 @@ class TestLeaseLifecycle(unittest.TestCase):
             )
 
 
+    def test_validator_rejects_leases_acquired_after_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            lease_names = {
+                "final-pause-miner-lease-acquired",
+                "final-pause-slot-lease-acquired",
+            }
+            leases = [
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] in lease_names
+            ]
+            retained = [
+                event for event in fixture["replayInputs"]["events"]
+                if event["event"] not in lease_names
+            ]
+            mutation_index = next(
+                index for index, event in enumerate(retained)
+                if event["event"] == "final-pause"
+            )
+            for lease in leases:
+                lease["payload"]["timestamp"] = "+15s"
+                lease["payload"]["heartbeatAt"] = "+15s"
+            retained[mutation_index]["payload"]["leaseHeartbeatAt"] = "+15s"
+            fixture["replayInputs"]["events"] = (
+                retained[:mutation_index + 1]
+                + leases
+                + retained[mutation_index + 1:]
+            )
+            fixture["eventOrder"] = [
+                event["event"] for event in fixture["replayInputs"]["events"]
+            ]
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_future_lease_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "lease acquisition must precede" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+    def test_validator_enforces_lease_heartbeat_interval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "dead-chip.json"
+            fixture = json.loads(victim.read_text())
+            events = {
+                event["event"]: event["payload"]
+                for event in fixture["replayInputs"]["events"]
+            }
+            for name in (
+                "final-pause-miner-lease-acquired",
+                "final-pause-slot-lease-acquired",
+            ):
+                events[name]["heartbeatAt"] = "+0s"
+                events[name]["heartbeatIntervalSeconds"] = 1
+            events["final-pause"]["leaseHeartbeatAt"] = "+0s"
+
+            spec = importlib.util.spec_from_file_location(
+                "vf_stale_heartbeat_case", VALIDATOR_PATH
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FIXTURES_DIR = tmp_fixtures
+            module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+            module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            manifest = json.loads(module.MANIFEST_PATH.read_text())
+            entry = next(
+                item for item in manifest["fixtureInventory"]
+                if item["name"] == fixture["name"]
+            )
+            entry["sourceHash"] = fixture["sourceHash"]
+            module.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
+            errors, _ = module.validate_corpus()
+            self.assertTrue(
+                any(
+                    "heartbeat is older than heartbeatIntervalSeconds" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
+
 
 class TestReportOracle(unittest.TestCase):
     def test_versioned_correction_preserves_both_report_snapshots(self):
