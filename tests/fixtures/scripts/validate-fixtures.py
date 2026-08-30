@@ -1820,6 +1820,27 @@ def validate_vendor_fault_raw_evidence(
     return errors
 
 
+HEALTHY_ORACLE_FIELDS = {
+    "evaluationPassed",
+    "minimumObservedFanRpm",
+    "minutesWithinRequiredThresholds",
+    "powerVariabilityPercent",
+    "temperatureRangeC",
+}
+
+
+def declares_healthy_workflow_contract(fixture: dict) -> bool:
+    """Dispatch healthy validation from class or normalized oracle."""
+    normalized = fixture.get("normalizedResults") or {}
+    return (
+        fixture.get("name") == "s21/healthy-pass"
+        or (
+            fixture.get("expectedResult") == "PASS"
+            and HEALTHY_ORACLE_FIELDS.issubset(normalized)
+        )
+    )
+
+
 def validate_healthy_sample_raw_evidence(
     fixture: dict, rel_path: str
 ) -> list:
@@ -1831,7 +1852,10 @@ def validate_healthy_sample_raw_evidence(
         for event in inputs.get("events") or []
     }
     sample_groups = {"stabilization-samples", "mining-samples"}
-    if not sample_groups.intersection(events):
+    if (
+        not declares_healthy_workflow_contract(fixture)
+        and not sample_groups.intersection(events)
+    ):
         return []
     missing_groups = sorted(sample_groups - set(events))
     if missing_groups:
@@ -1963,7 +1987,10 @@ def validate_healthy_evaluation_result(
         "mining-samples",
         "timed-test-completed",
     }
-    if not healthy_markers.intersection(events):
+    if (
+        not declares_healthy_workflow_contract(fixture)
+        and not healthy_markers.intersection(events)
+    ):
         return []
     required_events = {
         "pool-applied",
@@ -3037,7 +3064,10 @@ def validate_healthy_setup_raw_evidence(
         "final-pause",
     }
     healthy_setup_markers = required_events - {"final-pause"}
-    if not healthy_setup_markers.intersection(events):
+    if (
+        not declares_healthy_workflow_contract(fixture)
+        and not healthy_setup_markers.intersection(events)
+    ):
         return []
     missing_events = sorted(required_events - set(events))
     if missing_events:

@@ -8514,6 +8514,49 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_dispatches_healthy_contract_from_declared_oracle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "s21" / "healthy-pass.json"
+            fixture = json.loads(victim.read_text())
+            fixture["name"] = "s21/copied-healthy-pass"
+            fixture["eventOrder"] = ["discovery"]
+            fixture["replayInputs"]["events"] = [
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            ]
+            fixture["replayInputs"]["rawArtifacts"] = []
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "incomplete healthy evaluation contract" in error
+                    and "pool-applied" in error
+                    and "timed-test-completed" in error
+                    and "final-pause" in error
+                    and "stopped-state-verified" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "incomplete healthy sample contract" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "incomplete healthy setup contract" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_validator_allows_read_only_power_observations(self):
         module = load_validator()
         fixture = {
