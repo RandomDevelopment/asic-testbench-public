@@ -885,8 +885,14 @@ def validate_healthy_sample_raw_evidence(
         for event in inputs.get("events") or []
     }
     sample_groups = {"stabilization-samples", "mining-samples"}
-    if not sample_groups.issubset(events):
+    if not sample_groups.intersection(events):
         return []
+    missing_groups = sorted(sample_groups - set(events))
+    if missing_groups:
+        return [
+            f"{rel_path}: incomplete healthy sample contract; missing events: "
+            f"{', '.join(missing_groups)}"
+        ]
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1313,16 +1319,41 @@ def validate_failed_firmware_tool_evidence(
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    if {"command-executed", "failure-output"}.issubset(events):
+    failure = events.get("failure-output") or {}
+    tool_execution = events.get("tool-executed") or {}
+    hashcore_marker = (
+        "command-executed" in events
+        or "ambiguousExit" in failure
+    )
+    braiins_marker = (
+        "unsupported-version" in events
+        or "unsupportedVersion" in failure
+        or (
+            "tool-executed" in events
+            and tool_execution.get("exitCode") not in (None, 0)
+        )
+    )
+    if hashcore_marker and braiins_marker:
+        return [f"{rel_path}: failed firmware workflow mode is ambiguous"]
+    if hashcore_marker:
         mode = "hashcore"
-    elif {
-        "tool-executed",
-        "failure-output",
-        "unsupported-version",
-    }.issubset(events):
+        required_events = {"command-executed", "failure-output"}
+    elif braiins_marker:
         mode = "braiins"
+        required_events = {
+            "tool-executed",
+            "failure-output",
+            "unsupported-version",
+        }
     else:
         return []
+    mode_label = "HashCore" if mode == "hashcore" else "Braiins"
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete failed {mode_label} firmware contract; "
+            f"missing events: {', '.join(missing_events)}"
+        ]
     errors = []
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
@@ -1599,8 +1630,15 @@ def validate_healthy_setup_raw_evidence(
         "mining-samples",
         "final-pause",
     }
-    if not required_events.issubset(events):
+    healthy_setup_markers = required_events - {"final-pause"}
+    if not healthy_setup_markers.intersection(events):
         return []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete healthy setup contract; missing events: "
+            f"{', '.join(missing_events)}"
+        ]
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -1788,8 +1826,14 @@ def validate_report_source_raw_evidence(
         "fail-run-frozen",
         "fail-report-rendered",
     }
-    if not required_events.issubset(events):
+    if not required_events.intersection(events):
         return []
+    missing_events = sorted(required_events - set(events))
+    if missing_events:
+        return [
+            f"{rel_path}: incomplete pass/fail report contract; missing events: "
+            f"{', '.join(missing_events)}"
+        ]
     raw_by_ref = {
         artifact.get("ref"): artifact.get("payload")
         for artifact in (inputs.get("rawArtifacts") or [])
@@ -2117,12 +2161,33 @@ def validate_control_session_raw_evidence(
         event.get("event"): event.get("payload") or {}
         for event in inputs.get("events") or []
     }
-    if {
+    success_events = {
         "resume-command",
         "resume-success",
         "mining-evidence",
         "final-pause",
-    }.issubset(events):
+    }
+    blocked_events = {
+        "resume-command-sent",
+        "resume-acknowledged",
+        "repeated-pause-readback",
+        "no-rise-in-hashrate",
+        "no-rise-in-power",
+        "final-pause",
+    }
+    success_markers = success_events - {"final-pause"}
+    blocked_markers = blocked_events - {"final-pause"}
+    has_success_marker = bool(success_markers.intersection(events))
+    has_blocked_marker = bool(blocked_markers.intersection(events))
+    if has_success_marker and has_blocked_marker:
+        return [f"{rel_path}: resume-control workflow mode is ambiguous"]
+    if has_success_marker:
+        missing_events = sorted(success_events - set(events))
+        if missing_events:
+            return [
+                f"{rel_path}: incomplete successful resume-control contract; "
+                f"missing events: {', '.join(missing_events)}"
+            ]
         mode = "success"
         contract = {
             "refEvent": "resume-command",
@@ -2130,14 +2195,13 @@ def validate_control_session_raw_evidence(
             "ackEvent": "resume-success",
             "rawAckEvent": "resume-success",
         }
-    elif {
-        "resume-command-sent",
-        "resume-acknowledged",
-        "repeated-pause-readback",
-        "no-rise-in-hashrate",
-        "no-rise-in-power",
-        "final-pause",
-    }.issubset(events):
+    elif has_blocked_marker:
+        missing_events = sorted(blocked_events - set(events))
+        if missing_events:
+            return [
+                f"{rel_path}: incomplete blocked resume-control contract; "
+                f"missing events: {', '.join(missing_events)}"
+            ]
         mode = "blocked"
         contract = {
             "refEvent": "resume-command-sent",

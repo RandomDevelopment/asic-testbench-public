@@ -3724,6 +3724,102 @@ class TestLeaseLifecycle(unittest.TestCase):
                 errors,
             )
 
+    def test_validator_rejects_remaining_partial_workflows(self):
+        cases = (
+            (
+                ("firmware", "stock-to-vnish-failure.json"),
+                "failure-output",
+                "PASS",
+                True,
+                "incomplete failed HashCore firmware contract",
+            ),
+            (
+                ("firmware", "braiins-restore-failure.json"),
+                "unsupported-version",
+                "PASS",
+                True,
+                "incomplete failed Braiins firmware contract",
+            ),
+            (
+                ("control", "already-paused.json"),
+                "mining-evidence",
+                "FAIL",
+                False,
+                "incomplete successful resume-control contract",
+            ),
+            (
+                ("control", "resume-remains-paused.json"),
+                "no-rise-in-power",
+                "PASS",
+                True,
+                "incomplete blocked resume-control contract",
+            ),
+            (
+                ("reporting", "pass-and-fail.json"),
+                "pass-report-rendered",
+                "PASS",
+                True,
+                "incomplete pass/fail report contract",
+            ),
+            (
+                ("reporting", "pass-and-fail.json"),
+                "fail-report-rendered",
+                "PASS",
+                True,
+                "incomplete pass/fail report contract",
+            ),
+        )
+        for (
+            path_parts,
+            removed_event,
+            authored_result,
+            authored_pass,
+            diagnostic,
+        ) in cases:
+            with self.subTest(
+                fixture="/".join(path_parts),
+                removed_event=removed_event,
+            ):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_fixtures = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES_DIR, tmp_fixtures)
+                    victim = tmp_fixtures.joinpath(*path_parts)
+                    fixture = json.loads(victim.read_text())
+                    fixture["replayInputs"]["events"] = [
+                        event
+                        for event in fixture["replayInputs"]["events"]
+                        if event["event"] != removed_event
+                    ]
+                    fixture["eventOrder"] = [
+                        event["event"]
+                        for event in fixture["replayInputs"]["events"]
+                    ]
+                    fixture["expectedResult"] = authored_result
+                    fixture["normalizedResults"]["result"] = authored_result
+                    fixture["normalizedResults"]["pass"] = authored_pass
+
+                    spec = importlib.util.spec_from_file_location(
+                        "vf_remaining_partial_workflow_case",
+                        VALIDATOR_PATH,
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.FIXTURES_DIR = tmp_fixtures
+                    module.MANIFEST_PATH = tmp_fixtures / "manifest.json"
+                    module.SCHEMA_PATH = tmp_fixtures / "schema.json"
+                    fixture["sourceHash"] = module.canonical_source_hash(
+                        fixture
+                    )
+                    victim.write_text(json.dumps(fixture, indent=2))
+                    errors = module.validate_fixture(victim)
+                    self.assertTrue(
+                        any(
+                            diagnostic in error and removed_event in error
+                            for error in errors
+                        ),
+                        errors,
+                    )
+
     def test_validator_rejects_incomplete_distinctive_workflows(self):
         cases = (
             (
