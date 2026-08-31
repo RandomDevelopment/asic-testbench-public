@@ -15,6 +15,28 @@ FIXTURES_DIR = Path(__file__).parent.parent.resolve()
 MANIFEST_PATH = FIXTURES_DIR / "manifest.json"
 SCHEMA_PATH = FIXTURES_DIR / "schema.json"
 
+REQUIRED_FIXTURE_NAMES = frozenset({
+    "control/already-paused",
+    "control/pause-verification-failure",
+    "control/resume-remains-paused",
+    "firmware/braiins-restore-failure",
+    "firmware/braiins-to-stock-success",
+    "firmware/post-reboot-identity-mismatch",
+    "firmware/stock-to-vnish-failure",
+    "firmware/stock-to-vnish-success",
+    "printing/accepted-never-completes",
+    "printing/completed",
+    "printing/manual-after-failure",
+    "reporting/pass-and-fail",
+    "reporting/versioned-correction",
+    "s21/dead-chip-tolerated",
+    "s21/dead-chip",
+    "s21/dead-fan-startup",
+    "s21/dead-hashboard-startup",
+    "s21/failed-asic-chain",
+    "s21/healthy-pass",
+})
+
 
 def sha256_file(path: Path) -> str:
     """Compute SHA-256 hex digest of a file."""
@@ -6913,6 +6935,13 @@ def validate_inventory(manifest: dict) -> list:
             "provenance": provenance,
             "sourceHashReferences": source_hash_references,
         }
+
+    missing_required = sorted(REQUIRED_FIXTURE_NAMES - set(on_disk))
+    if missing_required:
+        errors.append(
+            "required fixture corpus is incomplete; missing: "
+            + ", ".join(missing_required)
+        )
 
     for name in sorted(set(on_disk) - set(inventory)):
         errors.append(f"manifest inventory missing fixture present on disk: {name}")

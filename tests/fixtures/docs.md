@@ -79,7 +79,7 @@ The standard Draft-07 schema at `tests/fixtures/schema.json` defines both the ma
 - a complete fixture object definition requiring every corpus contract field
 - `fixtureInventory`: the bidirectional replay-selection and audit inventory: name, canonical hash, expected result, firmware family/version, expected normalized parser output, redaction checklist, provenance, and private-source hash references (empty for synthetic fixtures)
 
-Each fixture file validates against `$defs.fixture`; the manifest validates against the schema root without duplicating fixture bodies. Mixed synthetic and sanitized-capture fixtures are supported; each entry keeps its own provenance/redaction contract while the manifest aggregate is `mixed`.
+Each fixture file validates against `$defs.fixture`; the manifest validates against the schema root without duplicating fixture bodies. Mixed synthetic and sanitized-capture fixtures are supported; each entry keeps its own provenance/redaction contract while the manifest aggregate is `mixed`. The validator pins the 19 required Phase 0 fixture names, so deleting fixtures and emptying the inventory cannot turn loss of replay coverage into a passing zero-fixture validation.
 
 ## Redaction Review Record
 

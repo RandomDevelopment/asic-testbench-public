@@ -9373,6 +9373,35 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                     )
 
 
+    def test_validator_rejects_empty_fixture_corpus(self):
+        """The repository gate must fail if every replay fixture is removed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            for path in tmp_fixtures.rglob("*.json"):
+                if path.parent != tmp_fixtures:
+                    path.unlink()
+
+            manifest_path = tmp_fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["fixtureInventory"] = []
+            manifest["sourceClass"] = "mixed"
+            manifest_path.write_text(json.dumps(manifest, indent=2))
+
+            module = self._tmp_validator(tmp_fixtures)
+            errors, checked = module.validate_corpus()
+            self.assertEqual(checked, 0)
+            self.assertTrue(
+                any(
+                    "required fixture corpus is incomplete" in error
+                    for error in errors
+                ),
+                errors,
+            )
+            joined = " ".join(errors)
+            for name in module.REQUIRED_FIXTURE_NAMES:
+                self.assertIn(name, joined)
+
+
 class TestValidatorBehavior(unittest.TestCase):
     def test_validator_detects_tampered_fixture(self):
         """The validator must actually reach fixture files: a tampered copy
