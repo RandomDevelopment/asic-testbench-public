@@ -8574,6 +8574,36 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             [],
         )
 
+    def test_validator_rejects_customer_phone_data(self):
+        module = load_validator()
+        cases = (
+            {"phone": "+1 (415) 555-0199"},
+            {"phoneNumber": "4155550199"},
+            {"phone": 4155550199},
+            {"contact": "Call +1 (415) 555-0199"},
+        )
+        for fixture in cases:
+            with self.subTest(fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "customer-phone-case",
+                )
+                self.assertTrue(
+                    any(
+                        "customer" in error and "phone" in error
+                        for error in errors
+                    ),
+                    errors,
+                )
+                self.assertNotIn("415", "\n".join(errors))
+        self.assertEqual(
+            module.validate_redacted_content(
+                {"phone": "synthetic-phone"},
+                "safe-phone-case",
+            ),
+            [],
+        )
+
     def test_validator_rejects_customer_owner_aliases(self):
         module = load_validator()
         cases = (
@@ -8733,6 +8763,43 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             module.canonical_json_number(120.0),
             "120",
         )
+
+    def test_canonical_json_orders_keys_by_utf16_code_units(self):
+        module = load_validator()
+        astral_key = "\U0001F600"
+        bmp_key = "\uE000"
+        encoded = module.canonical_json_encode(
+            {bmp_key: "bmp", astral_key: "astral"}
+        )
+        self.assertLess(
+            encoded.index(module.canonical_json_encode(astral_key)),
+            encoded.index(module.canonical_json_encode(bmp_key)),
+        )
+
+    def test_validator_dispatches_required_print_contract_by_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_fixtures = self._copy_corpus(tmp)
+            module = self._tmp_validator(tmp_fixtures)
+            victim = tmp_fixtures / "printing" / "completed.json"
+            fixture = json.loads(victim.read_text())
+            fixture["eventOrder"] = ["discovery"]
+            fixture["replayInputs"]["events"] = [
+                event
+                for event in fixture["replayInputs"]["events"]
+                if event["event"] == "discovery"
+            ]
+            fixture["replayInputs"]["rawArtifacts"] = []
+            fixture["sourceHash"] = module.canonical_source_hash(fixture)
+            victim.write_text(json.dumps(fixture, indent=2))
+            errors = module.validate_fixture(victim)
+            self.assertTrue(
+                any(
+                    "incomplete print workflow" in error
+                    and "submission" in error
+                    for error in errors
+                ),
+                errors,
+            )
 
     def test_validator_dispatches_healthy_contract_from_declared_oracle(self):
         with tempfile.TemporaryDirectory() as tmp:

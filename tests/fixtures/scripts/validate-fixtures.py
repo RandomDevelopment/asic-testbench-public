@@ -72,6 +72,11 @@ def canonical_json_number(value: float) -> str:
     return encoded
 
 
+def canonical_json_key_order(key: str) -> bytes:
+    """Return JavaScript-compatible UTF-16 code-unit ordering bytes."""
+    return key.encode("utf-16-be")
+
+
 def canonical_json_encode(value) -> str:
     """Encode JSON with sorted keys and a portable fixed-point number form."""
     if value is None:
@@ -95,7 +100,10 @@ def canonical_json_encode(value) -> str:
             "{"
             + ",".join(
                 canonical_json_encode(key) + ":" + canonical_json_encode(child)
-                for key, child in sorted(value.items())
+                for key, child in sorted(
+                    value.items(),
+                    key=lambda item: canonical_json_key_order(item[0]),
+                )
             )
             + "}"
         )
@@ -301,6 +309,11 @@ PRIVATE_KEY_BLOCK_RE = re.compile(
 EMAIL_LITERAL_RE = re.compile(
     r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@"
     r"[A-Z0-9.-]+\.[A-Z]{2,}(?![A-Z0-9.-])"
+)
+PHONE_LITERAL_RE = re.compile(
+    r"(?<!\w)(?:\+[1-9]\d{0,2}[\s.-]*)?"
+    r"(?:\(\d{2,4}\)|\d{2,4})[\s.-]+"
+    r"\d{3,4}[\s.-]+\d{3,4}(?!\w)"
 )
 SENSITIVE_URL_QUERY_KEYS = {
     "access_token",
@@ -528,6 +541,8 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         email = EMAIL_LITERAL_RE.search(value)
         if email and not email.group(0).lower().endswith(".invalid"):
             report(value_path, "customer email address")
+        if PHONE_LITERAL_RE.search(value) and not placeholder:
+            report(value_path, "customer phone data")
 
         if (
             normalized_field
@@ -615,7 +630,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if (
             any(
                 token in normalized_field
-                for token in ("customer", "emailaddress")
+                for token in ("customer", "emailaddress", "phone")
             )
             and value
             and not placeholder
@@ -699,7 +714,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             owner_field
             or any(
                 token in normalized
-                for token in ("customer", "emailaddress")
+                for token in ("customer", "emailaddress", "phone")
             )
         ):
             return "customer data"
@@ -4649,7 +4664,23 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
     }
     automated_submission = "print-job-submitted-automated" in events
     regular_submission = "print-job-submitted" in events
+    normalized = fixture.get("normalizedResults") or {}
+    required_print_fixture = fixture.get("name") in {
+        "printing/accepted-never-completes",
+        "printing/completed",
+        "printing/manual-after-failure",
+    }
+    print_oracle = normalized.get("result") in {
+        "COMPLETED",
+        "MANUALLY_PRINTED",
+        "UNKNOWN",
+    }
     if not automated_submission and not regular_submission:
+        if required_print_fixture or print_oracle:
+            return [
+                f"{rel_path}: incomplete print workflow; missing "
+                "print-job submission event"
+            ]
         return []
     if automated_submission and regular_submission:
         return [f"{rel_path}: print workflow has ambiguous submission events"]
@@ -4874,7 +4905,6 @@ def validate_print_raw_evidence(fixture: dict, rel_path: str) -> list:
                 f"{rel_path}: job-completed must preserve the raw exactly-once "
                 "terminal outcome"
             )
-    normalized = fixture.get("normalizedResults") or {}
     if mode == "manual":
         if (
             submitted.get("automated") is not True
