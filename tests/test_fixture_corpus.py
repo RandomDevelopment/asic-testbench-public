@@ -8514,6 +8514,35 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             errors,
         )
 
+    def test_validator_rejects_cookie_and_session_credentials(self):
+        module = load_validator()
+        cases = (
+            {"cookie": "sessionid=abc123"},
+            {"setCookie": "auth=abc123"},
+            {"session_id": "abc123"},
+            {"session": {"id": "abc123"}},
+            {"log": "cookie=sessionid=abc123"},
+            {"url": "https://pool.invalid/?session_id=abc123"},
+        )
+        for fixture in cases:
+            with self.subTest(fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "session-credential-case",
+                )
+                self.assertTrue(
+                    any("credential" in error for error in errors),
+                    errors,
+                )
+                self.assertNotIn("abc123", "\\n".join(errors))
+        self.assertEqual(
+            module.validate_redacted_content(
+                {"cookie": "synthetic-cookie"},
+                "synthetic-cookie-case",
+            ),
+            [],
+        )
+
     def test_validator_rejects_customer_owner_aliases(self):
         module = load_validator()
         cases = (

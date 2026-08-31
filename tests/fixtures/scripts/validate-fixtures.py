@@ -263,6 +263,7 @@ CREDENTIAL_ASSIGNMENT_RE = re.compile(
     r"(?P<key>password|passwd|pass|pwd|pw|account|user(?:name)?|"
     r"worker(?:[_-]?(?:name|suffix))?|"
     r"auth[_-]?used|token|api[_-]?key|private[_-]?key|ssh[_-]?key|"
+    r"cookie|set[_-]?cookie|session(?:[_-]?(?:id|key|token))?|"
     r"secret|credential|authorization|bearer)"
     r"[\"']?\s*[:=]\s*(?P<value>[^\s,;]+)"
 )
@@ -289,7 +290,17 @@ SENSITIVE_URL_QUERY_KEYS = {
     "pass",
     "private_key",
     "privatekey",
+    "cookie",
     "secret",
+    "session",
+    "session_id",
+    "sessionid",
+    "session_key",
+    "sessionkey",
+    "session_token",
+    "sessiontoken",
+    "set_cookie",
+    "setcookie",
     "ssh_key",
     "sshkey",
     "token",
@@ -508,7 +519,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if (
             (
                 normalized_field
-                in {"pw", "pwd", "pass", "account", "authused"}
+                in {"pw", "pwd", "pass", "account", "authused", "session"}
                 or any(
                     token in normalized_field
                     for token in (
@@ -519,7 +530,10 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                         "authorization",
                         "secret",
                         "credential",
+                        "cookie",
                         "privatekey",
+                        "sessionid",
+                        "sessionkey",
                         "sshkey",
                     )
                 )
@@ -602,7 +616,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             return None
         if (
             normalized
-            in {"pw", "pwd", "pass", "account", "authused"}
+            in {"pw", "pwd", "pass", "account", "authused", "session"}
             or any(
                 token in normalized
                 for token in (
@@ -613,7 +627,10 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     "authorization",
                     "secret",
                     "credential",
+                    "cookie",
                     "privatekey",
+                    "sessionid",
+                    "sessionkey",
                     "sshkey",
                 )
             )
