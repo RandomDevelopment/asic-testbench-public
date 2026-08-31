@@ -8833,6 +8833,27 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                 )
                 self.assertNotIn("live-key", "\n".join(errors))
 
+    def test_validator_rejects_structured_bearer_credentials(self):
+        module = load_validator()
+        cases = (
+            {"bearer": "production-token"},
+            {"bearer": 123456},
+            {"bearer": {"value": "production-token"}},
+            {"bearer": ["production-token"]},
+            {"bearer": None},
+        )
+        for fixture in cases:
+            with self.subTest(fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "bearer-credential-case",
+                )
+                self.assertTrue(
+                    any("credential field" in error for error in errors),
+                    errors,
+                )
+                self.assertNotIn("production-token", "\n".join(errors))
+
     def test_validator_scans_short_credentials_in_log_strings(self):
         module = load_validator()
         for alias in ("pw", "pass", "account"):

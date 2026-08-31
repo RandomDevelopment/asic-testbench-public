@@ -307,6 +307,7 @@ SENSITIVE_URL_QUERY_KEYS = {
     "apikey",
     "api_key",
     "authorization",
+    "bearer",
     "password",
     "passwd",
     "pass",
@@ -541,7 +542,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if (
             (
                 normalized_field
-                in {"pw", "pwd", "pass", "account", "authused", "session"}
+                in {"pw", "pwd", "pass", "account", "authused", "bearer", "session"}
                 or any(
                     token in normalized_field
                     for token in (
@@ -638,7 +639,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             return None
         if (
             normalized
-            in {"pw", "pwd", "pass", "account", "authused", "session"}
+            in {"pw", "pwd", "pass", "account", "authused", "bearer", "session"}
             or any(
                 token in normalized
                 for token in (
