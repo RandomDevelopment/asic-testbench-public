@@ -6095,7 +6095,19 @@ def validate_mutation_classification(fixture: dict, rel_path: str) -> list:
             or name in KNOWN_NON_MUTATION_ACTION_EVENTS
         ):
             continue
-        tokens = set(name.split("-"))
+        separated_name = re.sub(
+            r"([a-z0-9])([A-Z])",
+            r"\1-\2",
+            name,
+        )
+        normalized_name = re.sub(
+            r"[^A-Za-z0-9]+",
+            "-",
+            separated_name,
+        ).lower()
+        tokens = {
+            token for token in normalized_name.split("-") if token
+        }
         if (
             tokens & MUTATION_ACTION_TOKENS
             or tokens & MUTATION_RESOURCE_TOKENS

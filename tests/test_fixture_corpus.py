@@ -9109,6 +9109,12 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             "mining-start",
             "hashing-enabled",
             "power-enable",
+            "firmware_flash",
+            "firmwareFlash",
+            "settings_restart",
+            "settingsRestart",
+            "pool_replace",
+            "poolReplace",
         ):
             with self.subTest(event=event_name):
                 with tempfile.TemporaryDirectory() as tmp:
