@@ -623,7 +623,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
         if (
             any(
                 token in normalized_field
-                for token in ("address", "host", "endpoint")
+                for token in ("address", "host", "endpoint", "pool", "url")
             )
             and value
             and not placeholder

@@ -8543,6 +8543,37 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             [],
         )
 
+    def test_validator_rejects_schemeless_pool_endpoints(self):
+        module = load_validator()
+        cases = (
+            {"pool": "private-pool:3333"},
+            {"poolUrl": "private-pool:3333"},
+            {"pools": ["private-pool:3333"]},
+            {"poolUrls": ["private-pool:3333"]},
+        )
+        for fixture in cases:
+            with self.subTest(fixture=fixture):
+                errors = module.validate_redacted_content(
+                    fixture,
+                    "schemeless-pool-case",
+                )
+                self.assertTrue(
+                    any("operational address" in error for error in errors),
+                    errors,
+                )
+                self.assertNotIn("private-pool", "\n".join(errors))
+        self.assertEqual(
+            module.validate_redacted_content(
+                {
+                    "poolUrl": (
+                        "stratum+tcp://synthetic-pool.invalid:3333"
+                    )
+                },
+                "safe-pool-case",
+            ),
+            [],
+        )
+
     def test_validator_rejects_customer_owner_aliases(self):
         module = load_validator()
         cases = (
