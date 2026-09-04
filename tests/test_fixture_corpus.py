@@ -8782,11 +8782,11 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             module = self._tmp_validator(tmp_fixtures)
             victim = tmp_fixtures / "printing" / "completed.json"
             fixture = json.loads(victim.read_text())
-            fixture["eventOrder"] = ["discovery"]
+            fixture["eventOrder"] = ["report-version-selected"]
             fixture["replayInputs"]["events"] = [
                 event
                 for event in fixture["replayInputs"]["events"]
-                if event["event"] == "discovery"
+                if event["event"] == "report-version-selected"
             ]
             fixture["replayInputs"]["rawArtifacts"] = []
             fixture["sourceHash"] = module.canonical_source_hash(fixture)
