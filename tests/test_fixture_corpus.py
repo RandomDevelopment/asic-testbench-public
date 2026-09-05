@@ -8789,6 +8789,9 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
                 if event["event"] == "report-version-selected"
             ]
             fixture["replayInputs"]["rawArtifacts"] = []
+            fixture["expectedResult"] = "BLOCKED"
+            fixture["normalizedResults"]["result"] = "BLOCKED"
+            fixture["normalizedResults"]["pass"] = False
             fixture["sourceHash"] = module.canonical_source_hash(fixture)
             victim.write_text(json.dumps(fixture, indent=2))
             errors = module.validate_fixture(victim)
