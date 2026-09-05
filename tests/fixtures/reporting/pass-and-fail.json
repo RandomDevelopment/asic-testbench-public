@@ -1,0 +1,919 @@
+{
+  "dataTypes": {
+    "acknowledged": "boolean",
+    "averageHashrate": "string",
+    "averagePower": "string",
+    "boardCount": "integer",
+    "chipCount": "integer",
+    "command": "string",
+    "controllerId": "string",
+    "embeddedSummary": "array",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "expectedReport": "object",
+    "expiresAt": "string",
+    "failReportCovered": "boolean",
+    "failedChain": "integer",
+    "faultCode": "string",
+    "faults": "array",
+    "finalHashrate": "string",
+    "finalPower": "string",
+    "finalTemperature": "string",
+    "formats": "array",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "healthy": "boolean",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "identity": "string",
+    "inputsFrozen": "boolean",
+    "isMining": "boolean",
+    "isPaused": "boolean",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "maximumTemperature": "string",
+    "minerLeaseExpiresAt": "string",
+    "minerLeaseId": "string",
+    "model": "string",
+    "normalizedFaults": "array",
+    "observedIdentity": "object",
+    "pages": "integer",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "passReportCovered": "boolean",
+    "passed": "boolean",
+    "pauseAcknowledged": "boolean",
+    "pauseCommanded": "boolean",
+    "pdf": "object",
+    "phase": "string",
+    "power": "string",
+    "profileVersion": "string",
+    "rawCommandRefs": "array",
+    "rawEvidenceRefs": "array",
+    "rawObservationRefs": "array",
+    "recoveryPolicy": "string",
+    "renderedFromFrozenInputs": "boolean",
+    "reportDeterministic": "boolean",
+    "result": "string",
+    "runId": "string",
+    "safetyAttentionRequired": "boolean",
+    "sampleCount": "integer",
+    "sampleIntervalSeconds": "integer",
+    "samples": "array",
+    "serialNumber": "string",
+    "shareCount": "integer",
+    "slotId": "string",
+    "slotLeaseExpiresAt": "string",
+    "slotLeaseId": "string",
+    "stoppedStateVerified": "boolean",
+    "t": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "testDuration": "string",
+    "text": "array",
+    "timestamp": "string",
+    "title": "string",
+    "vendorCode": "string",
+    "verified": "boolean"
+  },
+  "eventOrder": [
+    "run-started",
+    "stabilization-started",
+    "stabilization-completed",
+    "timed-test-sampling",
+    "samples-collected",
+    "report-generation",
+    "pass-report-rendered",
+    "fail-run-frozen",
+    "fail-report-rendered",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "expectedResult": "PASS",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
+  "missingVersusFalse": true,
+  "name": "reporting/pass-and-fail",
+  "normalizedResults": {
+    "averageHashrate": "192.833 TH/s",
+    "averagePower": "3404.6 W",
+    "failReportCovered": true,
+    "finalHashrate": "191 TH/s",
+    "finalPower": "3407 W",
+    "finalTemperature": "57 C",
+    "maximumTemperature": "63 C",
+    "pass": true,
+    "passReportCovered": true,
+    "reportDeterministic": true,
+    "result": "PASS"
+  },
+  "provenance": {
+    "captureHash": "",
+    "origin": "synthetic"
+  },
+  "redacted": false,
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers"
+  ],
+  "relativeTiming": "stabilized test run to deterministic report",
+  "replayInputs": {
+    "events": [
+      {
+        "event": "run-started",
+        "payload": {
+          "profileVersion": "profile-synthetic-1",
+          "result": "",
+          "runId": "run-synthetic-201",
+          "source": "synthetic-workflow",
+          "testDuration": "30m (synthetic schedule)",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "stabilization-started",
+        "payload": {
+          "phase": "stabilization",
+          "source": "synthetic-workflow",
+          "testDuration": "5m stabilization (synthetic schedule)",
+          "timestamp": "+5s"
+        }
+      },
+      {
+        "event": "stabilization-completed",
+        "payload": {
+          "healthy": true,
+          "parserVersion": "parser-synthetic-1.0.0",
+          "rawObservationRefs": [
+            "raw-report-stabilization-201"
+          ],
+          "source": "synthetic-workflow",
+          "timestamp": "+305s"
+        }
+      },
+      {
+        "event": "timed-test-sampling",
+        "payload": {
+          "sampleCount": 30,
+          "sampleIntervalSeconds": 60,
+          "source": "synthetic-telemetry",
+          "timestamp": "+305s"
+        }
+      },
+      {
+        "event": "samples-collected",
+        "payload": {
+          "averageHashrate": "192.833 TH/s",
+          "averagePower": "3404.6 W",
+          "boardCount": 3,
+          "chipCount": 324,
+          "finalHashrate": "191 TH/s",
+          "finalPower": "3407 W",
+          "finalTemperature": "57 C",
+          "maximumTemperature": "63 C",
+          "profileVersion": "profile-synthetic-1",
+          "reportDeterministic": true,
+          "result": "PASS",
+          "samples": [
+            {
+              "hashrate": "190 TH/s",
+              "power": "3400 W",
+              "t": "+365s",
+              "temperature": 55
+            },
+            {
+              "hashrate": "191 TH/s",
+              "power": "3401 W",
+              "t": "+425s",
+              "temperature": 56
+            },
+            {
+              "hashrate": "192 TH/s",
+              "power": "3402 W",
+              "t": "+485s",
+              "temperature": 57
+            },
+            {
+              "hashrate": "193 TH/s",
+              "power": "3403 W",
+              "t": "+545s",
+              "temperature": 58
+            },
+            {
+              "hashrate": "194 TH/s",
+              "power": "3404 W",
+              "t": "+605s",
+              "temperature": 59
+            },
+            {
+              "hashrate": "195 TH/s",
+              "power": "3405 W",
+              "t": "+665s",
+              "temperature": 60
+            },
+            {
+              "hashrate": "196 TH/s",
+              "power": "3406 W",
+              "t": "+725s",
+              "temperature": 61
+            },
+            {
+              "hashrate": "190 TH/s",
+              "power": "3407 W",
+              "t": "+785s",
+              "temperature": 62
+            },
+            {
+              "hashrate": "191 TH/s",
+              "power": "3408 W",
+              "t": "+845s",
+              "temperature": 63
+            },
+            {
+              "hashrate": "192 TH/s",
+              "power": "3409 W",
+              "t": "+905s",
+              "temperature": 55
+            },
+            {
+              "hashrate": "193 TH/s",
+              "power": "3410 W",
+              "t": "+965s",
+              "temperature": 56
+            },
+            {
+              "hashrate": "194 TH/s",
+              "power": "3400 W",
+              "t": "+1025s",
+              "temperature": 57
+            },
+            {
+              "hashrate": "195 TH/s",
+              "power": "3401 W",
+              "t": "+1085s",
+              "temperature": 58
+            },
+            {
+              "hashrate": "196 TH/s",
+              "power": "3402 W",
+              "t": "+1145s",
+              "temperature": 59
+            },
+            {
+              "hashrate": "190 TH/s",
+              "power": "3403 W",
+              "t": "+1205s",
+              "temperature": 60
+            },
+            {
+              "hashrate": "191 TH/s",
+              "power": "3404 W",
+              "t": "+1265s",
+              "temperature": 61
+            },
+            {
+              "hashrate": "192 TH/s",
+              "power": "3405 W",
+              "t": "+1325s",
+              "temperature": 62
+            },
+            {
+              "hashrate": "193 TH/s",
+              "power": "3406 W",
+              "t": "+1385s",
+              "temperature": 63
+            },
+            {
+              "hashrate": "194 TH/s",
+              "power": "3407 W",
+              "t": "+1445s",
+              "temperature": 55
+            },
+            {
+              "hashrate": "195 TH/s",
+              "power": "3408 W",
+              "t": "+1505s",
+              "temperature": 56
+            },
+            {
+              "hashrate": "196 TH/s",
+              "power": "3409 W",
+              "t": "+1565s",
+              "temperature": 57
+            },
+            {
+              "hashrate": "190 TH/s",
+              "power": "3410 W",
+              "t": "+1625s",
+              "temperature": 58
+            },
+            {
+              "hashrate": "191 TH/s",
+              "power": "3400 W",
+              "t": "+1685s",
+              "temperature": 59
+            },
+            {
+              "hashrate": "192 TH/s",
+              "power": "3401 W",
+              "t": "+1745s",
+              "temperature": 60
+            },
+            {
+              "hashrate": "193 TH/s",
+              "power": "3402 W",
+              "t": "+1805s",
+              "temperature": 61
+            },
+            {
+              "hashrate": "194 TH/s",
+              "power": "3403 W",
+              "t": "+1865s",
+              "temperature": 62
+            },
+            {
+              "hashrate": "195 TH/s",
+              "power": "3404 W",
+              "t": "+1925s",
+              "temperature": 63
+            },
+            {
+              "hashrate": "196 TH/s",
+              "power": "3405 W",
+              "t": "+1985s",
+              "temperature": 55
+            },
+            {
+              "hashrate": "190 TH/s",
+              "power": "3406 W",
+              "t": "+2045s",
+              "temperature": 56
+            },
+            {
+              "hashrate": "191 TH/s",
+              "power": "3407 W",
+              "t": "+2105s",
+              "temperature": 57
+            }
+          ],
+          "shareCount": 240,
+          "source": "synthetic-telemetry",
+          "testDuration": "30m (synthetic schedule)",
+          "timestamp": "+2105s"
+        }
+      },
+      {
+        "event": "report-generation",
+        "payload": {
+          "inputsFrozen": true,
+          "profileVersion": "profile-synthetic-1",
+          "reportDeterministic": true,
+          "source": "synthetic-renderer",
+          "timestamp": "+2110s"
+        }
+      },
+      {
+        "event": "pass-report-rendered",
+        "payload": {
+          "averageHashrate": "192.833 TH/s",
+          "averagePower": "3404.6 W",
+          "expectedReport": {
+            "pdf": {
+              "embeddedSummary": [
+                "ASIC Testbench Report",
+                "Run: run-synthetic-201",
+                "Profile: profile-synthetic-1",
+                "Result: PASS",
+                "Boards: 3",
+                "Chips: 324",
+                "Average hashrate: 192.833 TH/s",
+                "Average power: 3404.6 W",
+                "Maximum temperature: 63 C",
+                "Final hashrate: 191 TH/s",
+                "Final power: 3407 W",
+                "Final temperature: 57 C",
+                "Shares accepted: 240"
+              ],
+              "pages": 1,
+              "title": "ASIC Testbench Report run-synthetic-201"
+            },
+            "text": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-201",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Boards: 3",
+              "Chips: 324",
+              "Average hashrate: 192.833 TH/s",
+              "Average power: 3404.6 W",
+              "Maximum temperature: 63 C",
+              "Final hashrate: 191 TH/s",
+              "Final power: 3407 W",
+              "Final temperature: 57 C",
+              "Shares accepted: 240"
+            ]
+          },
+          "finalHashrate": "191 TH/s",
+          "finalPower": "3407 W",
+          "finalTemperature": "57 C",
+          "formats": [
+            "text",
+            "pdf"
+          ],
+          "maximumTemperature": "63 C",
+          "normalizedFaults": [],
+          "parserVersion": "parser-synthetic-1.0.0",
+          "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-201/samples-collected.json"
+          ],
+          "renderedFromFrozenInputs": true,
+          "result": "PASS",
+          "runId": "run-synthetic-201",
+          "shareCount": 240,
+          "source": "synthetic-renderer",
+          "timestamp": "+2111s"
+        }
+      },
+      {
+        "event": "fail-run-frozen",
+        "payload": {
+          "inputsFrozen": true,
+          "normalizedFaults": [
+            {
+              "failedChain": 1,
+              "faultCode": "ASIC_CHAIN_FAILURE",
+              "vendorCode": "1005"
+            }
+          ],
+          "parserVersion": "parser-synthetic-1.0.0",
+          "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-202/chain-detection.json",
+            "evidence/run-synthetic-202/vendor-code-1005.log"
+          ],
+          "result": "FAIL",
+          "runId": "run-synthetic-202",
+          "source": "synthetic-report-store",
+          "timestamp": "+2112s"
+        }
+      },
+      {
+        "event": "fail-report-rendered",
+        "payload": {
+          "expectedReport": {
+            "pdf": {
+              "embeddedSummary": [
+                "ASIC Testbench Report",
+                "Run: run-synthetic-202",
+                "Profile: profile-synthetic-1",
+                "Result: FAIL",
+                "Fault: ASIC_CHAIN_FAILURE",
+                "Chain: 1",
+                "Vendor code: 1005",
+                "Raw evidence: 2 referenced artifacts"
+              ],
+              "pages": 1,
+              "title": "ASIC Testbench Report run-synthetic-202"
+            },
+            "text": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-202",
+              "Profile: profile-synthetic-1",
+              "Result: FAIL",
+              "Fault: ASIC_CHAIN_FAILURE",
+              "Chain: 1",
+              "Vendor code: 1005",
+              "Raw evidence: 2 referenced artifacts"
+            ]
+          },
+          "formats": [
+            "text",
+            "pdf"
+          ],
+          "normalizedFaults": [
+            {
+              "failedChain": 1,
+              "faultCode": "ASIC_CHAIN_FAILURE",
+              "vendorCode": "1005"
+            }
+          ],
+          "parserVersion": "parser-synthetic-1.0.0",
+          "profileVersion": "profile-synthetic-1",
+          "rawEvidenceRefs": [
+            "evidence/run-synthetic-202/chain-detection.json",
+            "evidence/run-synthetic-202/vendor-code-1005.log"
+          ],
+          "renderedFromFrozenInputs": true,
+          "result": "FAIL",
+          "runId": "run-synthetic-202",
+          "source": "synthetic-renderer",
+          "timestamp": "+2113s"
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "identity": "synthetic-miner-012",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "parserVersion": "parser-synthetic-1.0.0",
+          "passed": true,
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+2114s"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-012",
+          "exclusive": true,
+          "expiresAt": "+2174s",
+          "heartbeatAt": "+2114s",
+          "heartbeatIntervalSeconds": 30,
+          "identity": "synthetic-miner-012",
+          "leaseOwner": "synthetic-workflow-owner:reporting/pass-and-fail:final-pause",
+          "leaseResourceId": "synthetic-miner-012",
+          "leaseResourceType": "miner",
+          "leaseState": "active",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-012",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2114s"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-012",
+          "exclusive": true,
+          "expiresAt": "+2174s",
+          "heartbeatAt": "+2114s",
+          "heartbeatIntervalSeconds": 30,
+          "identity": "synthetic-miner-012",
+          "leaseOwner": "synthetic-workflow-owner:reporting/pass-and-fail:final-pause",
+          "leaseResourceId": "synthetic-slot-012",
+          "leaseResourceType": "slot",
+          "leaseState": "active",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-012",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "slotId": "synthetic-slot-012",
+          "slotLeaseId": "synthetic-slot-lease-012",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2114s"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "leaseHeartbeatAt": "+2114s",
+          "leaseLivenessVerified": true,
+          "leaseOwner": "synthetic-workflow-owner:reporting/pass-and-fail:final-pause",
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+2174s",
+          "minerLeaseId": "synthetic-miner-lease-012",
+          "parserVersion": "parser-synthetic-1.0.0",
+          "pauseAcknowledged": true,
+          "pauseCommanded": true,
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "slotLeaseExpiresAt": "+2174s",
+          "slotLeaseId": "synthetic-slot-lease-012",
+          "source": "synthetic-api",
+          "targetCount": 1,
+          "timestamp": "+2115s"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "boardCount": 3,
+          "chipCount": 324,
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "parserVersion": "parser-synthetic-1.0.0",
+          "power": "0 W",
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "safetyAttentionRequired": false,
+          "shareCount": 240,
+          "source": "synthetic-telemetry",
+          "stoppedStateVerified": true,
+          "temperature": 58,
+          "timestamp": "+2120s",
+          "verified": true
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "minerStatus": {
+            "boardAsicCounts": [
+              108,
+              108,
+              108
+            ],
+            "hashrateSamplesThs": [
+              190,
+              191,
+              192,
+              193,
+              194,
+              195,
+              196,
+              190,
+              191,
+              192,
+              193,
+              194,
+              195,
+              196,
+              190,
+              191,
+              192,
+              193,
+              194,
+              195,
+              196,
+              190,
+              191,
+              192,
+              193,
+              194,
+              195,
+              196,
+              190,
+              191
+            ],
+            "powerSamplesWatts": [
+              3400,
+              3401,
+              3402,
+              3403,
+              3404,
+              3405,
+              3406,
+              3407,
+              3408,
+              3409,
+              3410,
+              3400,
+              3401,
+              3402,
+              3403,
+              3404,
+              3405,
+              3406,
+              3407,
+              3408,
+              3409,
+              3410,
+              3400,
+              3401,
+              3402,
+              3403,
+              3404,
+              3405,
+              3406,
+              3407
+            ],
+            "shares": {
+              "accepted": 240,
+              "rejected": 0
+            },
+            "temperatureSamplesC": [
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              55,
+              56,
+              57
+            ]
+          },
+          "observedAt": "+2105s",
+          "runId": "run-synthetic-201"
+        },
+        "ref": "evidence/run-synthetic-201/samples-collected.json",
+        "sha256": "72aa30a73c866f187ecb042f6a29ce8483152274c148326044f405b1259b04df"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "minerStatus": {
+            "chains": [
+              {
+                "asicCount": 108,
+                "chain": 0,
+                "status": "healthy"
+              },
+              {
+                "asicCount": 0,
+                "chain": 1,
+                "status": "failed"
+              },
+              {
+                "asicCount": 108,
+                "chain": 2,
+                "status": "healthy"
+              }
+            ],
+            "faults": [
+              {
+                "chain": 1,
+                "code": "ASIC_CHAIN_FAILURE",
+                "vendorCode": "1005"
+              }
+            ]
+          },
+          "observedAt": "+2112s",
+          "runId": "run-synthetic-202"
+        },
+        "ref": "evidence/run-synthetic-202/chain-detection.json",
+        "sha256": "06e412892a4bde3ef7c1e0213e32b0f37addca80768edb0b5bc30a529e0186d8"
+      },
+      {
+        "payload": {
+          "format": "synthetic-vnish-log-v1",
+          "lines": [
+            "synthetic chain 1 fault code 1005"
+          ],
+          "observedAt": "+2112s",
+          "runId": "run-synthetic-202"
+        },
+        "ref": "evidence/run-synthetic-202/vendor-code-1005.log",
+        "sha256": "28a90a962297b80c151490768d5cb96d152c6e2264b39a44e0b8df4e4214974d"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "freshEvidence": true,
+            "hashrate": "0 TH/s",
+            "isPaused": true,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-012",
+              "macAddress": "synthetic-mac-012",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-012"
+            },
+            "power": "0 W",
+            "safetyAttentionRequired": false,
+            "verified": true,
+            "temperature": 58
+          },
+          "observedAt": "+2120s"
+        },
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "e8c37ae5615c9daefdbb215d353696705dca9eeba4da7a409677cd412f51819b"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-012",
+            "macAddress": "synthetic-mac-012",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-012"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+2114s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "b0fcd505d377a0eae46e1173f24e24e3b29be831b8f47481e2df4618b2ab95f8"
+      },
+      {
+        "payload": {
+          "acknowledged": true,
+          "apiVersion": "synthetic-control-adapter-v1",
+          "command": "pause",
+          "observedAt": "+2115s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "1af3e38df66297ada1b4ccc1f9b85a4289ea6917fb8180f8745635fcbb5d7c8f"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-vnish-report-evidence-v1",
+          "minerStatus": {
+            "boardAsicCounts": [
+              108,
+              108,
+              108
+            ],
+            "faults": [],
+            "hashrate": "190 TH/s",
+            "isMining": true,
+            "power": "3400 W",
+            "shares": {
+              "accepted": 1,
+              "rejected": 0
+            },
+            "temperature": 55
+          },
+          "observedAt": "+305s"
+        },
+        "ref": "raw-report-stabilization-201",
+        "sha256": "802728d9bc592220928b52c3c48f5117712d9f81cd3093153f97ca92ed02e98d"
+      }
+    ]
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "42aa280dbb6e00636a3485beab7606d97be32276d2f311b2078c41691bc2e127",
+  "vendorCodes": [
+    "1005"
+  ]
+}

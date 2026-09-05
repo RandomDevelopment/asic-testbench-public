@@ -45,9 +45,15 @@ Dockerfile = (ROOT / "Dockerfile.ci").read_text()
 assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
 assert "COPY scripts/ci/test-contract.py" in Dockerfile
+assert "COPY tests /workspace/tests" in Dockerfile
+assert "COPY README.md REPORT.md" in Dockerfile
 
 validator = (ROOT / "scripts/ci/check-repository.py").read_text()
 assert "scripts/ci/test-contract.py" in validator
+assert "tests/scripts/validate-fixtures.py" in validator
+assert "tests/test_fixture_corpus.py" in validator
+assert "tests/test_validate_fixtures.py" not in validator
+assert '"unittest"' in validator and '"discover"' in validator
 assert "subprocess.run" in validator
 for unsafe in [
     "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
@@ -60,12 +66,18 @@ dockerignore = (ROOT / ".dockerignore").read_text()
 assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by default"
 assert "previous-work" not in dockerignore, "Archived content must remain denied by the default rule"
 assert "!scripts/ci/**" in dockerignore
+assert "!tests/**" in dockerignore
 assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
 assert "!FEATURES.md" in dockerignore
+assert "!REPORT.md" in dockerignore
 
 readme = (ROOT / "README.md").read_text()
 assert "git revert <merge-commit-for-this-pr>" in readme
 assert "git rm .dockerignore" not in readme
+
+report = (ROOT / "REPORT.md").read_text()
+assert "python3 -m unittest discover -s tests -v" in report
+assert "tests.test_validate_fixtures" not in report
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
 assert "python3" not in runner, "run.sh must not require a host project runtime"

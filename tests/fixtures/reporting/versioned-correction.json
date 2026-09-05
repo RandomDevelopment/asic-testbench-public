@@ -1,0 +1,524 @@
+{
+  "dataTypes": {
+    "attributedTo": "string",
+    "boardCount": "integer",
+    "chipCount": "integer",
+    "controllerId": "string",
+    "correctionAttributed": "boolean",
+    "correctionText": "string",
+    "deterministic": "boolean",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "immutable": "boolean",
+    "isPaused": "boolean",
+    "leaseVerified": "boolean",
+    "linkPreserved": "boolean",
+    "macAddress": "string",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "newImmutable": "boolean",
+    "newReportId": "string",
+    "observedIdentity": "object",
+    "originalLinked": "boolean",
+    "originalReportId": "string",
+    "owner": "string",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "power": "string",
+    "previousStickerRating": "null",
+    "profileVersion": "string",
+    "reason": "string",
+    "result": "string",
+    "runId": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "stickerRating": "string",
+    "stickerRatingUpdated": "boolean",
+    "supersededReportId": "string",
+    "targetCount": "integer",
+    "temperature": "integer",
+    "timestamp": "string",
+    "verified": "boolean",
+    "rawObservationRefs": "array",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string",
+    "content": "array",
+    "contentChanged": "boolean",
+    "correctedOwner": "string",
+    "correctedSnapshotHash": "string",
+    "correctedStickerRating": "string",
+    "correctionAttributedTo": "string",
+    "correctionReason": "string",
+    "originalSnapshotHash": "string",
+    "rawEvidenceRefs": "array",
+    "reportId": "string",
+    "reportSnapshot": "object",
+    "supersededByReportId": "string",
+    "supersedesReportId": "string",
+    "version": "integer",
+    "pauseAcknowledged": "boolean",
+    "rawCommandRefs": "array",
+    "command": "string",
+    "acknowledged": "boolean"
+  },
+  "eventOrder": [
+    "original-run-started",
+    "original-report-generated",
+    "correction-attributed",
+    "sticker-rating-update",
+    "owner-correction",
+    "new-immutable-report-generated",
+    "original-linked-superseded",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "expectedResult": "PASS",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
+  "missingVersusFalse": true,
+  "name": "reporting/versioned-correction",
+  "normalizedResults": {
+    "correctionAttributed": true,
+    "newImmutable": true,
+    "originalLinked": true,
+    "pass": true,
+    "result": "PASS",
+    "stickerRatingUpdated": true,
+    "contentChanged": true,
+    "correctedOwner": "synthetic-owner",
+    "correctedSnapshotHash": "0dbc9f8936435115f802c77ffc7e3c7cab93e76c5604b4b96abe7b1edc6af32a",
+    "correctedStickerRating": "195 TH/s (amended, synthetic)",
+    "newReportId": "report-synthetic-301-b",
+    "originalReportId": "report-synthetic-301-a",
+    "originalSnapshotHash": "9f62a3038f566d13a964385f7f03d577d3afc252d1bf75feafbb84c3e0af977f",
+    "supersedesReportId": "report-synthetic-301-a",
+    "runId": "run-synthetic-301",
+    "profileVersion": "profile-synthetic-1"
+  },
+  "provenance": {
+    "captureHash": "",
+    "origin": "synthetic"
+  },
+  "redacted": false,
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers"
+  ],
+  "relativeTiming": "original run through versioned correction",
+  "replayInputs": {
+    "events": [
+      {
+        "event": "original-run-started",
+        "payload": {
+          "newReportId": "",
+          "originalReportId": "report-synthetic-301-a",
+          "owner": "",
+          "profileVersion": "profile-synthetic-1",
+          "runId": "run-synthetic-301",
+          "source": "synthetic-workflow",
+          "stickerRating": "",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "original-report-generated",
+        "payload": {
+          "deterministic": true,
+          "newReportId": "",
+          "originalReportId": "report-synthetic-301-a",
+          "result": "PASS",
+          "source": "synthetic-renderer",
+          "timestamp": "+1900s",
+          "reportSnapshot": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Owner: (unassigned)",
+              "Sticker rating: (not set)"
+            ],
+            "correctionAttributedTo": "",
+            "correctionReason": "",
+            "immutable": true,
+            "owner": "",
+            "reportId": "report-synthetic-301-a",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "",
+            "supersedesReportId": "",
+            "version": 1,
+            "profileVersion": "profile-synthetic-1"
+          },
+          "rawObservationRefs": [
+            "raw-report-version-original-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "correction-attributed",
+        "payload": {
+          "attributedTo": "synthetic-operator",
+          "correctionAttributed": true,
+          "originalReportId": "report-synthetic-301-a",
+          "reason": "sticker rating amendment (synthetic)",
+          "source": "synthetic-report-store",
+          "timestamp": "+2000s"
+        }
+      },
+      {
+        "event": "sticker-rating-update",
+        "payload": {
+          "previousStickerRating": null,
+          "source": "synthetic-report-store",
+          "stickerRating": "195 TH/s (amended, synthetic)",
+          "stickerRatingUpdated": true,
+          "timestamp": "+2001s"
+        }
+      },
+      {
+        "event": "owner-correction",
+        "payload": {
+          "correctionText": "owner-supplied correction (synthetic)",
+          "originalLinked": false,
+          "owner": "synthetic-owner",
+          "source": "synthetic-report-store",
+          "timestamp": "+2002s"
+        }
+      },
+      {
+        "event": "new-immutable-report-generated",
+        "payload": {
+          "immutable": true,
+          "newImmutable": true,
+          "newReportId": "report-synthetic-301-b",
+          "result": "PASS",
+          "source": "synthetic-renderer",
+          "timestamp": "+2003s",
+          "reportSnapshot": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Owner: synthetic-owner",
+              "Sticker rating: 195 TH/s (amended, synthetic)"
+            ],
+            "correctionAttributedTo": "synthetic-operator",
+            "correctionReason": "sticker rating amendment (synthetic)",
+            "immutable": true,
+            "owner": "synthetic-owner",
+            "reportId": "report-synthetic-301-b",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "195 TH/s (amended, synthetic)",
+            "supersedesReportId": "report-synthetic-301-a",
+            "version": 2,
+            "profileVersion": "profile-synthetic-1"
+          },
+          "supersedesReportId": "report-synthetic-301-a",
+          "rawObservationRefs": [
+            "raw-report-version-corrected-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0",
+          "deterministic": true
+        }
+      },
+      {
+        "event": "original-linked-superseded",
+        "payload": {
+          "linkPreserved": true,
+          "originalLinked": true,
+          "source": "synthetic-report-store",
+          "supersededReportId": "report-synthetic-301-a",
+          "timestamp": "+2004s",
+          "newReportId": "report-synthetic-301-b",
+          "supersededByReportId": "report-synthetic-301-b",
+          "rawEvidenceRefs": [
+            "raw-report-version-original-301",
+            "raw-report-version-corrected-301"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "identity": "synthetic-miner-013",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+2005s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-013",
+          "exclusive": true,
+          "identity": "synthetic-miner-013",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-013",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2005s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "expiresAt": "+2065s",
+          "heartbeatAt": "+2005s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-013"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-013",
+          "exclusive": true,
+          "identity": "synthetic-miner-013",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-013",
+          "slotId": "synthetic-slot-013",
+          "slotLeaseId": "synthetic-slot-lease-013",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+2005s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "expiresAt": "+2065s",
+          "heartbeatAt": "+2005s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-013"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "minerLeaseId": "synthetic-miner-lease-013",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-slot-lease-013",
+          "source": "synthetic-api",
+          "timestamp": "+2010s",
+          "leaseOwner": "synthetic-workflow-owner:reporting/versioned-correction:final-pause",
+          "leaseHeartbeatAt": "+2005s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+2065s",
+          "slotLeaseExpiresAt": "+2065s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1,
+          "pauseAcknowledged": true,
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+2015s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "52db716811f64317c34164d0e1b2b6bbd185beff79bdee93f91ae6a3ac7b9212",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-013",
+              "macAddress": "synthetic-mac-013",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-013"
+            }
+          },
+          "observedAt": "+2015s"
+        }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-013",
+            "macAddress": "synthetic-mac-013",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-013"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+2005s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "7bb58038b3637d96971de2890180ead23a5fa01987a1b2bbec1c3d0ba628b2e7"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-report-renderer-v1",
+          "renderedAt": "+1900s",
+          "report": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Owner: (unassigned)",
+              "Sticker rating: (not set)"
+            ],
+            "correctionAttributedTo": "",
+            "correctionReason": "",
+            "immutable": true,
+            "owner": "",
+            "reportId": "report-synthetic-301-a",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "",
+            "supersedesReportId": "",
+            "version": 1,
+            "profileVersion": "profile-synthetic-1"
+          }
+        },
+        "ref": "raw-report-version-original-301",
+        "sha256": "4b861b8efd21e71b0b7d4e289abbc2f36472a7c8338d80e7401e73dd6083db38"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-report-renderer-v1",
+          "renderedAt": "+2003s",
+          "report": {
+            "content": [
+              "ASIC Testbench Report",
+              "Run: run-synthetic-301",
+              "Profile: profile-synthetic-1",
+              "Result: PASS",
+              "Owner: synthetic-owner",
+              "Sticker rating: 195 TH/s (amended, synthetic)"
+            ],
+            "correctionAttributedTo": "synthetic-operator",
+            "correctionReason": "sticker rating amendment (synthetic)",
+            "immutable": true,
+            "owner": "synthetic-owner",
+            "reportId": "report-synthetic-301-b",
+            "result": "PASS",
+            "runId": "run-synthetic-301",
+            "stickerRating": "195 TH/s (amended, synthetic)",
+            "supersedesReportId": "report-synthetic-301-a",
+            "version": 2,
+            "profileVersion": "profile-synthetic-1"
+          }
+        },
+        "ref": "raw-report-version-corrected-301",
+        "sha256": "95b3caa0f531f38a8d5317ecd367e757d64fa200bd1e20c9867ccff36bce50ad"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "command": "pause",
+          "acknowledged": true,
+          "observedAt": "+2010s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "cf246de6225a84c503376d11435d77de2f5d988279f702149042e283929cf1de"
+      }
+    ]
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "68c13a640dcc154ce3dda4e2350185b863727c9b1111d2921941566d2746506b",
+  "vendorCodes": []
+}

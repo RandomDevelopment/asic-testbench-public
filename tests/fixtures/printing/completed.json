@@ -1,0 +1,412 @@
+{
+  "dataTypes": {
+    "accepted": "boolean",
+    "completed": "boolean",
+    "completionCount": "integer",
+    "controllerId": "string",
+    "duplicatePrevention": "boolean",
+    "exclusive": "boolean",
+    "expectedIdentityManifest": "object",
+    "externalJobId": "string",
+    "externalJobIdCaptured": "boolean",
+    "freshEvidence": "boolean",
+    "hashrate": "string",
+    "identity": "string",
+    "isPaused": "boolean",
+    "jobState": "string",
+    "leaseVerified": "boolean",
+    "macAddress": "string",
+    "manualConfirmation": "boolean",
+    "matchingFields": "array",
+    "minerLeaseId": "string",
+    "model": "string",
+    "notRequired": "boolean",
+    "observedIdentity": "object",
+    "passed": "boolean",
+    "pauseCommanded": "boolean",
+    "pollConfirmsCompletion": "boolean",
+    "polls": "integer",
+    "power": "string",
+    "printCompletedExactlyOnce": "boolean",
+    "printerId": "string",
+    "rawCommandRefs": "array",
+    "rawObservationRefs": "array",
+    "reportVersion": "string",
+    "result": "string",
+    "safetyAttentionRequired": "boolean",
+    "serialNumber": "string",
+    "slotId": "string",
+    "slotLeaseId": "string",
+    "submitted": "boolean",
+    "targetCount": "integer",
+    "timestamp": "string",
+    "verified": "boolean",
+    "parserVersion": "string",
+    "pass": "boolean",
+    "expiresAt": "string",
+    "heartbeatAt": "string",
+    "heartbeatIntervalSeconds": "integer",
+    "leaseHeartbeatAt": "string",
+    "leaseLivenessVerified": "boolean",
+    "leaseOwner": "string",
+    "leaseResourceId": "string",
+    "leaseResourceType": "string",
+    "leaseState": "string",
+    "minerLeaseExpiresAt": "string",
+    "recoveryPolicy": "string",
+    "slotLeaseExpiresAt": "string",
+    "pauseAcknowledged": "boolean",
+    "command": "string",
+    "acknowledged": "boolean"
+  },
+  "eventOrder": [
+    "report-version-selected",
+    "print-job-submitted",
+    "job-accepted",
+    "processing",
+    "completion-polled",
+    "job-completed",
+    "manual-confirmation",
+    "final-pause-preflight",
+    "final-pause-miner-lease-acquired",
+    "final-pause-slot-lease-acquired",
+    "final-pause",
+    "stopped-state-verified"
+  ],
+  "expectedResult": "COMPLETED",
+  "firmwareFamily": "VNish",
+  "firmwareVersion": "vnish-synthetic-fixture-v1",
+  "missingVersusFalse": true,
+  "name": "printing/completed",
+  "normalizedResults": {
+    "duplicatePrevention": true,
+    "externalJobIdCaptured": true,
+    "pass": true,
+    "printCompletedExactlyOnce": true,
+    "result": "COMPLETED"
+  },
+  "provenance": {
+    "captureHash": "",
+    "origin": "synthetic"
+  },
+  "redacted": false,
+  "redactionChecklist": [
+    "credentials",
+    "pool workers",
+    "serial numbers",
+    "MAC addresses",
+    "IP addresses",
+    "private firmware URLs",
+    "customer data",
+    "operational addresses",
+    "report identifiers",
+    "print job identifiers"
+  ],
+  "relativeTiming": "report selection through print completion",
+  "replayInputs": {
+    "events": [
+      {
+        "event": "report-version-selected",
+        "payload": {
+          "reportVersion": "report-v1-synthetic",
+          "source": "synthetic-report-store",
+          "timestamp": "+0s"
+        }
+      },
+      {
+        "event": "print-job-submitted",
+        "payload": {
+          "externalJobId": "",
+          "printerId": "printer-synthetic-1",
+          "rawCommandRefs": [
+            "raw-print-session-101"
+          ],
+          "source": "synthetic-print-client",
+          "submitted": true,
+          "timestamp": "+1s",
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "job-accepted",
+        "payload": {
+          "accepted": true,
+          "externalJobId": "job-synthetic-101",
+          "externalJobIdCaptured": true,
+          "rawObservationRefs": [
+            "raw-print-session-101"
+          ],
+          "source": "synthetic-print-server",
+          "timestamp": "+2s",
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "processing",
+        "payload": {
+          "completed": false,
+          "jobState": "processing",
+          "polls": 4,
+          "rawObservationRefs": [
+            "raw-print-session-101"
+          ],
+          "source": "synthetic-print-server",
+          "timestamp": "+30s",
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "completion-polled",
+        "payload": {
+          "jobState": "completed",
+          "pollConfirmsCompletion": true,
+          "rawObservationRefs": [
+            "raw-print-session-101"
+          ],
+          "source": "synthetic-print-server",
+          "timestamp": "+45s",
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "job-completed",
+        "payload": {
+          "completed": true,
+          "completionCount": 1,
+          "duplicatePrevention": true,
+          "printCompletedExactlyOnce": true,
+          "result": "COMPLETED",
+          "source": "synthetic-workflow",
+          "timestamp": "+46s"
+        }
+      },
+      {
+        "event": "manual-confirmation",
+        "payload": {
+          "manualConfirmation": false,
+          "notRequired": true,
+          "source": "synthetic-workflow",
+          "timestamp": "+47s"
+        }
+      },
+      {
+        "event": "final-pause-preflight",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "identity": "synthetic-miner-014",
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "passed": true,
+          "source": "synthetic-preflight-readback",
+          "targetCount": 1,
+          "timestamp": "+48s",
+          "rawObservationRefs": [
+            "raw-final-pause-preflight-identity"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "final-pause-miner-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-014",
+          "exclusive": true,
+          "identity": "synthetic-miner-014",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-014",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+48s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "expiresAt": "+108s",
+          "heartbeatAt": "+48s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "miner",
+          "leaseResourceId": "synthetic-miner-014"
+        }
+      },
+      {
+        "event": "final-pause-slot-lease-acquired",
+        "payload": {
+          "controllerId": "synthetic-controller-014",
+          "exclusive": true,
+          "identity": "synthetic-miner-014",
+          "leaseVerified": true,
+          "minerLeaseId": "synthetic-miner-lease-014",
+          "slotId": "synthetic-slot-014",
+          "slotLeaseId": "synthetic-slot-lease-014",
+          "source": "synthetic-lease-registry",
+          "timestamp": "+48s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "expiresAt": "+108s",
+          "heartbeatAt": "+48s",
+          "heartbeatIntervalSeconds": 30,
+          "leaseState": "active",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "leaseResourceType": "slot",
+          "leaseResourceId": "synthetic-slot-014"
+        }
+      },
+      {
+        "event": "final-pause",
+        "payload": {
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "minerLeaseId": "synthetic-miner-lease-014",
+          "pauseCommanded": true,
+          "slotLeaseId": "synthetic-slot-lease-014",
+          "source": "synthetic-api",
+          "timestamp": "+50s",
+          "leaseOwner": "synthetic-workflow-owner:printing/completed:final-pause",
+          "leaseHeartbeatAt": "+48s",
+          "leaseLivenessVerified": true,
+          "leaseState": "active",
+          "minerLeaseExpiresAt": "+108s",
+          "slotLeaseExpiresAt": "+108s",
+          "recoveryPolicy": "expire-and-reacquire-exact-target",
+          "targetCount": 1,
+          "pauseAcknowledged": true,
+          "rawCommandRefs": [
+            "raw-final-pause-command-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      },
+      {
+        "event": "stopped-state-verified",
+        "payload": {
+          "freshEvidence": true,
+          "hashrate": "0 TH/s",
+          "isPaused": true,
+          "observedIdentity": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "power": "0 W",
+          "safetyAttentionRequired": false,
+          "source": "synthetic-telemetry",
+          "timestamp": "+55s",
+          "verified": true,
+          "rawObservationRefs": [
+            "raw-final-stopped-state-001"
+          ],
+          "parserVersion": "parser-synthetic-1.0.0"
+        }
+      }
+    ],
+    "rawArtifacts": [
+      {
+        "payload": {
+          "apiVersion": "synthetic-print-server-v1",
+          "request": {
+            "printerId": "printer-synthetic-1",
+            "reportVersion": "report-v1-synthetic"
+          },
+          "responses": [
+            {
+              "externalJobId": "job-synthetic-101",
+              "state": "accepted"
+            },
+            {
+              "completed": false,
+              "polls": 4,
+              "state": "processing"
+            },
+            {
+              "completed": true,
+              "completionCount": 1,
+              "state": "completed"
+            }
+          ]
+        },
+        "ref": "raw-print-session-101",
+        "sha256": "7e355606879e8500a3a497ba423a37b9584704381b82488aaf9b0397319f7ef4"
+      },
+      {
+        "ref": "raw-final-stopped-state-001",
+        "sha256": "57d089fc94c5f5b7b51d7c8e8477c92557f5d136d8a4f79698f16a924f04463c",
+        "payload": {
+          "apiVersion": "synthetic-miner-status-v1",
+          "minerStatus": {
+            "isPaused": true,
+            "hashrate": "0 TH/s",
+            "power": "0 W",
+            "freshEvidence": true,
+            "verified": true,
+            "safetyAttentionRequired": false,
+            "observedIdentity": {
+              "controllerId": "synthetic-controller-014",
+              "macAddress": "synthetic-mac-014",
+              "model": "S21-synthetic",
+              "serialNumber": "synthetic-serial-014"
+            }
+          },
+          "observedAt": "+55s"
+        }
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-identity-readback-v1",
+          "expectedIdentityManifest": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "identity": {
+            "controllerId": "synthetic-controller-014",
+            "macAddress": "synthetic-mac-014",
+            "model": "S21-synthetic",
+            "serialNumber": "synthetic-serial-014"
+          },
+          "matchingFields": [
+            "model",
+            "macAddress",
+            "serialNumber",
+            "controllerId"
+          ],
+          "observedAt": "+48s",
+          "targetCount": 1
+        },
+        "ref": "raw-final-pause-preflight-identity",
+        "sha256": "ade253a160aebac3d7f0e37467515d2ac16f7e3bf083c4850d01973e7542c242"
+      },
+      {
+        "payload": {
+          "apiVersion": "synthetic-control-adapter-v1",
+          "command": "pause",
+          "acknowledged": true,
+          "observedAt": "+50s"
+        },
+        "ref": "raw-final-pause-command-001",
+        "sha256": "f00f65deb3db1331f9566df20738e107c577eb2ebeef3f16717f7febfb539767"
+      }
+    ]
+  },
+  "schemaVersion": "1.0.0",
+  "sourceClass": "synthetic",
+  "sourceHash": "d274a174f9c07eb3c4d765cfd84efe8216207bea7a1aece1a1070067cc133657",
+  "vendorCodes": []
+}

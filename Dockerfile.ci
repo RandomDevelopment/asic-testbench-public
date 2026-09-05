@@ -10,8 +10,9 @@ COPY scripts/ci/plan.schema.json /workspace/scripts/ci/plan.schema.json
 COPY scripts/ci/run.sh /workspace/scripts/ci/run.sh
 COPY compose.ci.yaml /workspace/compose.ci.yaml
 COPY .github/workflows/ci-fleet-experimental.yml /workspace/.github/workflows/ci-fleet-experimental.yml
-COPY README.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
+COPY README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
 COPY docs /workspace/docs
+COPY tests /workspace/tests
 
 RUN chmod 0555 /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-repository.py /workspace/scripts/ci/test-contract.py
 
