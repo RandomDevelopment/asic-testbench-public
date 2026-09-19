@@ -63,6 +63,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Current Physical Workflow](docs/operations/current-workflow.md)
 - [Configuration Profiles](docs/architecture/configuration-profiles.md)
 - [Migration Architecture Decisions](docs/architecture/migration-decisions.md)
+- [ADR Index](docs/adr/index.md)
 - [Previous Work Inventory](docs/migration/previous-work-inventory.md)
 - [Replay Fixture Plan](docs/migration/replay-fixture-plan.md)
 - [Legacy Script Catalog](docs/migration/legacy-script-catalog.md)

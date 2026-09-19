@@ -2,6 +2,8 @@
 
 These recommendations were first recorded in the initial previous-work inventory. The later cross-system archive supplied implementation evidence that reinforces them.
 
+The eleven records in [ADR index](../adr/index.md) are separate `Proposed` ADRs pending operator approval. They are not accepted decisions; issue #6 remains open. Issue #4 is waived and PR #71 was closed without merging. Issue #5 is complete and its replay corpus is the offline fixture source.
+
 They are proposed architecture decisions until promoted into individual accepted ADRs.
 
 1. **Laravel owns orchestration; agents expose typed operations.** Keep product state, authorization, and audit history in Laravel. Put ASIC.rs access and firmware tools behind authenticated internal APIs that never accept arbitrary shell commands.

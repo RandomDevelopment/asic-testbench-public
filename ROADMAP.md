@@ -8,9 +8,13 @@
 - [x] Document Braiins Toolbox packaging, version pinning, hashing, provenance, and third-party status.
 - [x] Define one multi-purpose application with MegaMiner, Random Development, and generic/custom configuration profiles.
 - [x] Document the current physical test workflow.
-- [ ] Inventory existing scripts, reports, database rows, captured responses, logs, and other previous work.
-- [ ] Prepare safe replay samples from previous miner logs and reports.
-- [ ] Write and approve the initial architecture decision records.
+- [x] Inventory existing scripts, reports, database rows, captured responses, logs, and other previous work — Issue #4 was explicitly waived/not planned; no sanitizer or security verification is claimed.
+- [x] Prepare safe replay samples from previous miner logs and reports — Issue #5 replay work is complete.
+- [ ] Write the initial architecture decision records — operator approval remains pending.
+
+## Architecture decision status
+
+The [ADR index](docs/adr/index.md) contains eleven separate ADRs. Every record is `Proposed` and awaits operator approval; none is Accepted. Issue #6 remains open. Issue #4 is explicitly waived/not planned after operator review, with no sanitizer or security verification claimed; PR #71 was closed without merging. Issue #5 is closed and its replay-fixture work is complete.
 
 ## Phase 1: Application Foundation
 
@@ -24,6 +28,8 @@
 - [ ] Integrate the project with ci-fleet.
 - [ ] Add formatting, static analysis, and unit-test jobs.
 
+This phase, if approved, is bounded by ADR-0001, ADR-0002, and ADR-0004: Laravel owns orchestration, MariaDB owns persisted workflow state, and internal agents use typed versioned APIs.
+
 ## Phase 2: Miner Identity
 
 - [ ] Create the ASIC.rs miner-agent service.
@@ -34,6 +40,8 @@
 - [ ] Add duplicate and prior-test detection.
 - [ ] Add per-MAC and per-slot locks.
 
+This phase, if approved, is bounded by ADR-0003 and ADR-0007: mutations require exact-target identity, and miner, chassis, controller, and location identities remain separate historical records.
+
 ## Phase 3: Test Workflow
 
 - [ ] Implement persisted workflow states.
@@ -43,6 +51,8 @@
 - [ ] Detect startup and runtime failures.
 - [ ] Extract board, chain, chip, fan, and temperature evidence.
 - [ ] Implement terminal pause verification.
+
+This phase, if approved, is bounded by ADR-0008 and ADR-0010: evaluation is profile-versioned and deterministic, while final pause is an independent persisted safety workflow.
 
 ## Phase 4: Firmware Drivers
 
@@ -58,6 +68,8 @@
 - [ ] Add post-transition identity and firmware verification.
 - [ ] Add captured success and failure fixtures.
 
+This phase, if approved, is bounded by ADR-0003, ADR-0004, and ADR-0011: firmware operations are exact-target, typed, and supported by third-party provenance outside executable code.
+
 ## Phase 5: Reports and Printing
 
 - [ ] Define deterministic report schemas.
@@ -68,6 +80,8 @@
 - [ ] Track printer job completion.
 - [ ] Prevent duplicate printing.
 - [ ] Add printer recovery procedures.
+
+This phase, if approved, is bounded by ADR-0009: report snapshots and print jobs have independent state, and a printer failure cannot rerun a miner test.
 
 ## Phase 6: Appliance Distribution
 
@@ -81,6 +95,8 @@
 - [ ] Add idle-only updates.
 - [ ] Add database backup and rollback.
 - [ ] Test fresh installation, upgrade, rollback, and recovery.
+
+If approved, this phase uses ADR-0011 for release manifests and firmware provenance. Hardware-in-the-loop validation remains separately authorized.
 
 ## Phase 7: Public Release
 
