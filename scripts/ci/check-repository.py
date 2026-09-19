@@ -82,6 +82,10 @@ for required in [
         errors.append(f".dockerignore missing: {required}")
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
+if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
+    "runs-on: ubuntu-latest", "runs-on: docker-ci",
+]:
+    errors.append("workflow runners must be exactly ubuntu-latest and docker-ci")
 if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:"]:
     errors.append("workflow triggers must be exactly workflow_dispatch")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
@@ -89,7 +93,7 @@ if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: re
 for required in [
     "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
-    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}", "runs-on: [self-hosted, linux, x64, docker-ci]",
+    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}",
 ]:
     if required not in workflow:
         errors.append(f"workflow missing: {required}")

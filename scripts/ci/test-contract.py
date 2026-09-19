@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
+import contextlib
+import io
 import json
 import os
 import re
+import runpy
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci-fleet-experimental.yml"
@@ -16,7 +20,9 @@ assert f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}" in workflow
 assert f"actions/checkout@{CHECKOUT}" in workflow
 assert "runs-on: ubuntu-latest" in workflow
 assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
-assert "runs-on: [self-hosted, linux, x64, docker-ci]" in workflow
+assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] == [
+    "runs-on: ubuntu-latest", "runs-on: docker-ci",
+], "scale-set routing must request docker-ci alone"
 assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workflow
 assert "nickfost/ci-fleet-plan-action" not in workflow
 assert "upload-artifact" not in workflow
@@ -61,6 +67,31 @@ for unsafe in [
 ]:
     assert unsafe in validator, f"validator must reject {unsafe}"
 assert "@sha256:" in Dockerfile
+
+# GitHub matches every requested label; the scale set advertises only docker-ci.
+read_text = Path.read_text
+for labels in (
+    "[self-hosted, linux, x64, docker-ci]",
+    "[docker-ci, linux]",
+    "[docker-ci, x64]",
+    "[docker-ci, self-hosted]",
+    "[docker-ci, unexpected]",
+):
+    invalid_workflow = workflow.replace("runs-on: docker-ci", f"runs-on: {labels}")
+    def read_with_invalid_routing(path, *args, **kwargs):
+        return invalid_workflow if path == WORKFLOW else read_text(path, *args, **kwargs)
+
+    output = io.StringIO()
+    with patch.object(Path, "read_text", read_with_invalid_routing), \
+            patch("subprocess.run", side_effect=AssertionError("extra labels reached task execution")) as run, contextlib.redirect_stderr(output):
+        try:
+            runpy.run_path(str(ROOT / "scripts/ci/check-repository.py"))
+        except SystemExit as exc:
+            assert exc.code == 1
+        else:
+            raise AssertionError(f"validator accepted extra scale-set labels: {labels}")
+        run.assert_not_called()
+    assert "workflow runners must be exactly ubuntu-latest and docker-ci" in output.getvalue()
 
 dockerignore = (ROOT / ".dockerignore").read_text()
 assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by default"

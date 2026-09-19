@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: [self-hosted, linux, x64, docker-ci]
+    runs-on: docker-ci
     timeout-minutes: 5
     steps:
       - name: Check out project
