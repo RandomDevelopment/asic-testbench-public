@@ -86,7 +86,7 @@ The repository does not yet contain the planned Laravel application, database, o
 ./scripts/ci/run.sh repository-contract --shard 1/1
 ```
 
-All three commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `ci-fleet-experimental`. Do not dispatch it until that pool is declared and authorized in `rd-delivery-config`.
+All three commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `docker-ci` in the existing `trusted-ci` pool. The workflow filename remains unchanged. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. This routing change does not activate runners or repair host networking.
 
 ### Rollback
 

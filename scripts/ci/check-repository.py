@@ -89,14 +89,14 @@ if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: re
 for required in [
     "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
-    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}", "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
+    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}", "runs-on: [self-hosted, linux, x64, docker-ci]",
 ]:
     if required not in workflow:
         errors.append(f"workflow missing: {required}")
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel",
     "pull_request:", "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
-    "docker-ci",
+    "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
     if forbidden in workflow:
         errors.append(f"workflow contains forbidden text: {forbidden}")

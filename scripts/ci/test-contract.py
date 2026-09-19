@@ -16,8 +16,8 @@ assert f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}" in workflow
 assert f"actions/checkout@{CHECKOUT}" in workflow
 assert "runs-on: ubuntu-latest" in workflow
 assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
-assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" in workflow
-assert "docker-ci" not in workflow
+assert "runs-on: [self-hosted, linux, x64, docker-ci]" in workflow
+assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workflow
 assert "nickfost/ci-fleet-plan-action" not in workflow
 assert "upload-artifact" not in workflow
 assert "download-artifact" not in workflow
