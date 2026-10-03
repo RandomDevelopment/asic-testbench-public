@@ -140,6 +140,7 @@ if errors:
         print(f"- {error}", file=sys.stderr)
     raise SystemExit(1)
 
+print("repository-contract: running contract regressions", flush=True)
 regression = subprocess.run(
     [sys.executable, str(ROOT / "scripts/ci/test-contract.py")],
     cwd=ROOT,
@@ -172,6 +173,7 @@ fixture_commands = (
     ),
 )
 for command, label in fixture_commands:
+    print(f"repository-contract: running {label}", flush=True)
     completed = subprocess.run(
         command,
         cwd=ROOT,

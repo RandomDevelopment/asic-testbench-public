@@ -1,6 +1,7 @@
 FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a5ee1a504e038c84
 
 WORKDIR /workspace
+ENV PYTHONUNBUFFERED=1
 
 COPY Dockerfile.ci /workspace/Dockerfile.ci
 COPY .dockerignore /workspace/.dockerignore
@@ -17,6 +18,9 @@ COPY README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THI
 COPY docs /workspace/docs
 COPY tests /workspace/tests
 
+# The non-root runtime cannot cache repeated imports into root-owned source trees.
+# Checked hashes retain source validation while avoiding recompilation per test.
+RUN python3 -m compileall -q -f --invalidation-mode checked-hash /workspace/scripts /workspace/tests
 RUN chmod 0555 /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-repository.py /workspace/scripts/ci/test-contract.py
 
 USER 65534:65534
