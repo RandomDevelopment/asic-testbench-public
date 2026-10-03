@@ -14,7 +14,7 @@ The project safety model requires identity to be proven before any write and req
 
 ## Decision
 
-Every mutation uses an exact-target contract. The request includes the intended miner or slot, exact IP, expected MAC, expected model and control-board evidence where available, expected firmware state, the allowed action, and a per-miner or per-slot lease. The adapter performs an immediate preflight readback, verifies the target and lease, executes only the allowed operation, and performs a fresh post-operation readback.
+Every mutation uses an exact-target contract. The request includes the intended miner and applicable bench slot, exact IP, expected MAC, expected model and control-board evidence where available, expected firmware state, the allowed action, and both applicable per-miner (MAC) and per-bench-slot leases. The adapter performs an immediate preflight readback, verifies the target and both applicable leases, validates their fencing tokens, executes only the allowed operation, and performs a fresh post-operation readback. It rejects stale workers after a lease is replaced; holding a lease does not replace identity verification.
 
 Broad discovery results may suggest a target, but they never become a mutation list automatically. A missing or conflicting identity blocks the mutation. A command acknowledgment alone does not prove success.
 

@@ -12,9 +12,11 @@ A completed test run, a generated report, and a printed report are different sta
 
 ## Decision
 
-Report generation and print delivery have independent persisted state machines. A completed evaluation can create an immutable report snapshot with a stable version and evidence references. A print job references that snapshot and records queued, rendering, sent, failed, and completed states without changing the evaluation result.
+Report generation and print delivery have independent persisted state machines. A completed evaluation can create an immutable report snapshot with a stable version and evidence references. A print job references that snapshot and records requested/queued, submitted, accepted, processing, completed, failed, canceled, timed-out/unknown, and manually confirmed states without changing the evaluation result. Rendering belongs to report generation, not proof of printer completion.
 
 A report is generated from normalized facts and evidence references. Print state is idempotent and recoverable after a service or host restart. A printer failure is reported to the operator and does not trigger a new miner test.
+
+A submitted or accepted job is not a completed print. An unknown or missing job status must not be converted into completed. Manual confirmation is recorded separately and does not turn an automated job into a success. After an ambiguous submission, reconcile the exact external job before resubmitting to prevent duplicate prints.
 
 ## Alternatives
 

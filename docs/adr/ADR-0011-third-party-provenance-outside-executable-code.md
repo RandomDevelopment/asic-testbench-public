@@ -14,7 +14,9 @@ Firmware artifacts and third-party tools may come from private locations and may
 
 Third-party provenance is stored as immutable release metadata outside executable application code. A provenance manifest records the artifact identifier, source class, private-location reference when authorized, content hash, signature or verification method, license, vendor, tool or firmware version, target compatibility, build or release time, and the operator or release process that admitted it.
 
-Laravel and workers reference artifacts by manifest ID and verify the recorded hash and signature before use. Executable code does not contain private firmware URLs, credentials, or untracked binaries. Release evidence records the manifest versions used by a test or deployment.
+Laravel and workers reference artifacts by manifest ID. Before use, they verify the approved cryptographic digest, reviewed admission/provenance record, and every verification requirement of the selected artifact policy. Signature verification is mandatory when that policy requires it; a missing or invalid required signature blocks use. An artifact without a vendor signature may be admitted only through an explicitly reviewed policy that defines its permitted verification method; absence of a signature is never an implicit waiver. Project release manifests and OCI images must remain signed, with required signature verification before use.
+
+Executable code does not contain private firmware URLs, credentials, or untracked binaries. Release evidence records the manifest versions used by a test or deployment.
 
 ## Alternatives
 
