@@ -2,6 +2,7 @@
 """Validate replay fixtures and manifest for the ASIC Testbench."""
 
 import hashlib
+from functools import lru_cache
 import ipaddress
 import json
 import math
@@ -407,13 +408,17 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             }
         )
 
-    def inspect_string(value, value_path, field_name):
+    @lru_cache(maxsize=4096)
+    def string_categories(value, field_name, is_member_name):
+        # Classification depends on content and context, never the diagnostic path.
+        # The bounded cache lives only for this fixture validation.
+        categories = []
         lowered = value.lower()
         placeholder = safe_placeholder(value)
         normalized_field = re.sub(r"[^a-z0-9]", "", field_name.lower())
 
         if PRIVATE_KEY_BLOCK_RE.search(value):
-            report(value_path, "private key material")
+            categories.append("private key material")
 
         for match in IPV4_LITERAL_RE.finditer(value):
             literal = match.group(0)
@@ -422,7 +427,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             except ValueError:
                 continue
             if not documentation_address(literal):
-                report(value_path, "operational IP address")
+                categories.append("operational IP address")
 
         for match in IPV6_CANDIDATE_RE.finditer(value):
             literal = match.group(0)
@@ -433,17 +438,17 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             except ValueError:
                 continue
             if address.version == 6 and not documentation_address(literal):
-                report(value_path, "operational IPv6 address")
+                categories.append("operational IPv6 address")
 
         for url in URL_LITERAL_RE.findall(value):
             try:
                 parsed = urlsplit(url)
                 hostname = parsed.hostname
             except ValueError:
-                report(value_path, "URL")
+                categories.append("URL")
                 continue
             if parsed.username is not None or parsed.password is not None:
-                report(value_path, "URL credentials")
+                categories.append("URL credentials")
             try:
                 query_items = parse_qsl(
                     parsed.query, keep_blank_values=True, strict_parsing=False
@@ -454,7 +459,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                 key.lower() in SENSITIVE_URL_QUERY_KEYS
                 for key, _ in query_items
             ):
-                report(value_path, "URL credential parameter")
+                categories.append("URL credential parameter")
             if hostname:
                 if documentation_address(hostname):
                     pass
@@ -472,9 +477,9 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                             }
                         )
                         if not safe_host:
-                            report(value_path, "private or operational URL")
+                            categories.append("private or operational URL")
                     else:
-                        report(value_path, "operational IP address")
+                        categories.append("operational IP address")
 
         if "://" not in lowered and not placeholder:
             for hostname in HOSTNAME_LITERAL_RE.findall(value):
@@ -504,20 +509,20 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                     }
                 )
                 if not safe_host:
-                    report(value_path, "operational hostname")
+                    categories.append("operational hostname")
 
         if (
             MAC_LITERAL_RE.search(value)
             or (
-                value_path.endswith(".<member-name>")
+                is_member_name
                 and DELIMITER_FREE_MAC_RE.fullmatch(value)
             )
         ):
-            report(value_path, "MAC address")
+            categories.append("MAC address")
         for assignment in OWNER_ASSIGNMENT_RE.finditer(value):
             assigned_value = assignment.group("value").strip("\"'")
             if not safe_owner_value(assigned_value):
-                report(value_path, "customer owner data")
+                categories.append("customer owner data")
         for assignment in CREDENTIAL_ASSIGNMENT_RE.finditer(value):
             assigned_value = assignment.group("value").strip("\"'")
             assignment_key = re.sub(
@@ -537,19 +542,19 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
                 and not auth_status
                 and not safe_placeholder(assigned_value)
             ):
-                report(value_path, "credential")
+                categories.append("credential")
         email = EMAIL_LITERAL_RE.search(value)
         if email and not email.group(0).lower().endswith(".invalid"):
-            report(value_path, "customer email address")
+            categories.append("customer email address")
         if PHONE_LITERAL_RE.search(value) and not placeholder:
-            report(value_path, "customer phone data")
+            categories.append("customer phone data")
 
         if (
             normalized_field
             in {"mac", "macaddr", "mackey", "workersuffix"}
             and DELIMITER_FREE_MAC_RE.fullmatch(value)
         ):
-            report(value_path, "MAC address")
+            categories.append("MAC address")
         auth_used_status = (
             normalized_field == "authused"
             and lowered.strip() in SAFE_AUTH_USED_STATUSES
@@ -580,7 +585,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and not placeholder
             and not auth_used_status
         ):
-            report(value_path, "credential field")
+            categories.append("credential field")
         if (
             (
                 normalized_field in {"user", "worker"}
@@ -597,7 +602,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and value
             and not placeholder
         ):
-            report(value_path, "pool worker or username")
+            categories.append("pool worker or username")
         if (
             (
                 normalized_field
@@ -617,7 +622,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and value
             and not placeholder
         ):
-            report(value_path, "device identifier")
+            categories.append("device identifier")
         owner_field = (
             normalized_field == "owner"
             or (
@@ -626,7 +631,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             )
         )
         if owner_field and value and not safe_owner_value(value):
-            report(value_path, "customer data")
+            categories.append("customer data")
         if (
             any(
                 token in normalized_field
@@ -635,7 +640,7 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and value
             and not placeholder
         ):
-            report(value_path, "customer data")
+            categories.append("customer data")
         if (
             any(
                 token in normalized_field
@@ -646,7 +651,14 @@ def validate_redacted_content(fixture: dict, rel_path: str) -> list:
             and not documentation_address(value)
             and "://" not in lowered
         ):
-            report(value_path, "operational address")
+            categories.append("operational address")
+        return tuple(categories)
+
+    def inspect_string(value, value_path, field_name):
+        for category in string_categories(
+            value, field_name, value_path.endswith(".<member-name>")
+        ):
+            report(value_path, category)
 
     def sensitive_non_string_category(field_name, value):
         normalized = re.sub(r"[^a-z0-9]", "", field_name.lower())

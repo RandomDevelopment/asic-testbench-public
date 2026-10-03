@@ -20,3 +20,4 @@
 !.github/
 !.github/workflows/
 !.github/workflows/ci-fleet-experimental.yml
+!.github/workflows/conventional-commits.yml

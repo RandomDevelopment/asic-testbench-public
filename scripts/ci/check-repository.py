@@ -82,6 +82,10 @@ for required in [
         errors.append(f".dockerignore missing: {required}")
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
+if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
+    "runs-on: ubuntu-latest", "runs-on: docker-ci",
+]:
+    errors.append("workflow runners must be exactly ubuntu-latest and docker-ci")
 if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:"]:
     errors.append("workflow triggers must be exactly workflow_dispatch")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
@@ -89,14 +93,14 @@ if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: re
 for required in [
     "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
-    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}", "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
+    "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}",
 ]:
     if required not in workflow:
         errors.append(f"workflow missing: {required}")
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel",
     "pull_request:", "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
-    "docker-ci",
+    "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
     if forbidden in workflow:
         errors.append(f"workflow contains forbidden text: {forbidden}")
@@ -136,6 +140,7 @@ if errors:
         print(f"- {error}", file=sys.stderr)
     raise SystemExit(1)
 
+print("repository-contract: running contract regressions", flush=True)
 regression = subprocess.run(
     [sys.executable, str(ROOT / "scripts/ci/test-contract.py")],
     cwd=ROOT,
@@ -168,6 +173,7 @@ fixture_commands = (
     ),
 )
 for command, label in fixture_commands:
+    print(f"repository-contract: running {label}", flush=True)
     completed = subprocess.run(
         command,
         cwd=ROOT,
