@@ -1,8 +1,10 @@
 # ADR-0008: Deterministic Profile-Versioned Evaluation
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -60,8 +62,8 @@ Unstructured thresholds are easy to edit but lack schema validation, version his
 
 ## Dependent work
 
-- If approved, [Issue #25](https://github.com/RandomDevelopment/asic-testbench/issues/25) adds versioned stabilization and timed-test profiles and preserves the exact profile version for each run.
-- If approved, [Issue #27](https://github.com/RandomDevelopment/asic-testbench/issues/27) implements deterministic startup and runtime evaluation against those versioned profiles and saved evidence.
+- When separately authorized, [Issue #25](https://github.com/RandomDevelopment/asic-testbench/issues/25) adds versioned stabilization and timed-test profiles and preserves the exact profile version for each run.
+- When separately authorized, [Issue #27](https://github.com/RandomDevelopment/asic-testbench/issues/27) implements deterministic startup and runtime evaluation against those versioned profiles and saved evidence.
 
 ## Supersession rules
 

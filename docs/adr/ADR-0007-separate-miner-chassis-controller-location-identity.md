@@ -1,8 +1,10 @@
 # ADR-0007: Separate Miner, Chassis, Controller, and Location Identity
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -62,8 +64,8 @@ The waived issue is not a prerequisite and must not be resumed. This ADR defines
 
 ## Dependent work
 
-- If approved, [Issue #18](https://github.com/RandomDevelopment/asic-testbench/issues/18) implements durable application-owned miner identity records and conservative matching.
-- If approved, [Issue #19](https://github.com/RandomDevelopment/asic-testbench/issues/19) tracks timestamped identity and location history and explicitly distinguishes miner, chassis, controller, board, and location records.
+- When separately authorized, [Issue #18](https://github.com/RandomDevelopment/asic-testbench/issues/18) implements durable application-owned miner identity records and conservative matching.
+- When separately authorized, [Issue #19](https://github.com/RandomDevelopment/asic-testbench/issues/19) tracks timestamped identity and location history and explicitly distinguishes miner, chassis, controller, board, and location records.
 - Issue #4 remains explicitly waived/not planned and is not resumed.
 
 ## Supersession rules

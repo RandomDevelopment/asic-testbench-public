@@ -43,7 +43,7 @@ class TestADRDocumentationValidator(unittest.TestCase):
     def test_repository_adrs_pass(self) -> None:
         result = run_validator(REPO_ROOT)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("11 Proposed ADRs", result.stdout)
+        self.assertIn("11 Accepted ADRs", result.stdout)
 
     def test_duplicate_id_fails(self) -> None:
         duplicate = self.root / "docs" / "adr" / "ADR-0001-duplicate.md"
@@ -61,13 +61,13 @@ class TestADRDocumentationValidator(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("missing local link target", result.stdout)
 
-    def test_non_proposed_status_fails(self) -> None:
+    def test_accepted_status_without_provenance_fails(self) -> None:
         adr = self.root / "docs" / "adr" / "ADR-0001-laravel-owned-orchestration.md"
         text = adr.read_text(encoding="utf-8")
-        adr.write_text(text.replace("- Status: Proposed", "- Status: Accepted"), encoding="utf-8")
+        adr.write_text(text.replace("- Accepted by: Nick Foster\n", ""), encoding="utf-8")
         result = run_validator(self.root)
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("must remain Proposed", result.stdout)
+        self.assertIn("acceptance metadata", result.stdout)
 
     def test_index_order_and_coverage_fail(self) -> None:
         index = self.root / "docs" / "adr" / "index.md"
@@ -95,7 +95,7 @@ class TestADRDocumentationValidator(unittest.TestCase):
     def test_index_row_id_mismatch_fails(self) -> None:
         index = self.root / "docs" / "adr" / "index.md"
         text = index.read_text(encoding="utf-8")
-        row = "| ADR-0001 | [Laravel-Owned Orchestration with Typed Internal Agents](ADR-0001-laravel-owned-orchestration.md) | Proposed |"
+        row = "| ADR-0001 | [Laravel-Owned Orchestration with Typed Internal Agents](ADR-0001-laravel-owned-orchestration.md) | Accepted |"
         changed = row.replace("| ADR-0001 |", "| ADR-0002 |", 1)
         index.write_text(text.replace(row, changed, 1), encoding="utf-8")
         result = run_validator(self.root)
@@ -106,8 +106,8 @@ class TestADRDocumentationValidator(unittest.TestCase):
     def test_index_row_status_mismatch_fails(self) -> None:
         index = self.root / "docs" / "adr" / "index.md"
         text = index.read_text(encoding="utf-8")
-        row = "| ADR-0001 | [Laravel-Owned Orchestration with Typed Internal Agents](ADR-0001-laravel-owned-orchestration.md) | Proposed |"
-        changed = row.replace("| Proposed |", "| Accepted |", 1)
+        row = "| ADR-0001 | [Laravel-Owned Orchestration with Typed Internal Agents](ADR-0001-laravel-owned-orchestration.md) | Accepted |"
+        changed = row.replace("| Accepted |", "| Proposed |", 1)
         index.write_text(text.replace(row, changed, 1), encoding="utf-8")
         result = run_validator(self.root)
         self.assertNotEqual(0, result.returncode)

@@ -1,8 +1,10 @@
 # ADR-0001: Laravel-Owned Orchestration with Typed Internal Agents
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -64,10 +66,10 @@ A second web or API stack could own orchestration while Laravel remains a UI. Th
 
 ## Dependent work
 
-- If approved, [Issue #7](https://github.com/RandomDevelopment/asic-testbench/issues/7) implements the Laravel application foundation and explicitly identifies the issue #6 ADRs as its architecture boundary.
-- If approved, the internal-agent boundary also informs later identity, workflow, and firmware work; their numbered dependents are recorded in the related ADRs.
+- When separately authorized, [Issue #7](https://github.com/RandomDevelopment/asic-testbench/issues/7) implements the Laravel application foundation and explicitly identifies the issue #6 ADRs as its architecture boundary.
+- The internal-agent boundary also informs later identity, workflow, and firmware work; their numbered dependents are recorded in the related ADRs.
 - Issue #4 was explicitly waived/not planned and is not a prerequisite. Issue #5 is complete and supplies replay material, but neither changes this proposal's status.
 
 ## Supersession rules
 
-A later operator-approved ADR may change the ownership or service boundary. It must name this ADR, explain the migration of persisted state and APIs, and preserve historical workflow and audit records. Until that happens, this record remains Proposed.
+A later operator-approved ADR may change the ownership or service boundary. It must name this ADR, explain the migration of persisted state and APIs, and preserve historical workflow and audit records. This record remains Accepted until an operator-approved supersession changes its status.

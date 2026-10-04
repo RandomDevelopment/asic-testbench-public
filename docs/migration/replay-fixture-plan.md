@@ -4,7 +4,7 @@ This plan originated in the first previous-work inventory on 2026-08-16, before 
 
 ## Completion status
 
-Issue #5 is closed and its representative replay-fixture corpus is complete. The status column below records the completed issue #5 corpus as the source for offline contract tests; it does not reopen sanitizer or inventory work. [ADR-0005](../adr/ADR-0005-replay-fixtures-for-offline-validation.md) records the proposed replay boundary.
+Issue #5 is closed and its representative replay-fixture corpus is complete. The status column below records the completed issue #5 corpus as the source for offline contract tests; it does not reopen sanitizer or inventory work. [ADR-0005](../adr/ADR-0005-replay-fixtures-for-offline-validation.md) records the accepted replay boundary.
 
 Create fixtures only from reviewed private captures or clearly labeled synthetic data. Before a capture becomes public, replace credentials, customer names, pool URLs and workers, serial numbers, MAC addresses, IP addresses, private firmware URLs, tokens, and report identifiers with deterministic test values.
 

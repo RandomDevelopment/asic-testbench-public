@@ -1,6 +1,6 @@
 # Current Physical Test Workflow
 
-This document records the approved Phase 0 baseline. It describes intended behavior, not yet-production-safe implementation. The proposed implementation boundaries are indexed in [ADR index](../adr/index.md); the records are `Proposed` pending operator approval.
+This document records the approved Phase 0 baseline. It describes intended behavior, not yet-production-safe implementation. The accepted implementation boundaries are indexed in [ADR index](../adr/index.md); Nick Foster accepted the records on 2026-10-03. This does not claim that the implementation or hardware behavior has been verified.
 
 ## Workflow
 

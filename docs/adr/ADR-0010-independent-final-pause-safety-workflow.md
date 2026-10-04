@@ -1,8 +1,10 @@
 # ADR-0010: Independent Final Pause Safety Workflow
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -59,7 +61,7 @@ Pausing before every test changes the intended workflow and can interfere with s
 
 ## Dependent work
 
-- If approved, [Issue #29](https://github.com/RandomDevelopment/asic-testbench/issues/29) implements independent terminal pause and stopped-state verification on every terminal path and lists issues #23, #24, #27, and #36 as dependencies.
+- When separately authorized, [Issue #29](https://github.com/RandomDevelopment/asic-testbench/issues/29) implements independent terminal pause and stopped-state verification on every terminal path and lists issues #23, #24, #27, and #36 as dependencies.
 
 ## Supersession rules
 

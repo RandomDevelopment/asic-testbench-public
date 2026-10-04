@@ -1,8 +1,10 @@
 # ADR-0006: Raw Evidence and Normalized Facts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -60,8 +62,8 @@ Free-form operator notes can supplement evidence but cannot provide machine-veri
 
 ## Dependent work
 
-- If approved, [Issue #26](https://github.com/RandomDevelopment/asic-testbench/issues/26) persists normalized telemetry samples with raw artifact references and parser-version metadata.
-- If approved, [Issue #28](https://github.com/RandomDevelopment/asic-testbench/issues/28) extracts normalized board, chain, chip, fan, and temperature facts while retaining raw payload hashes and parser versions.
+- When separately authorized, [Issue #26](https://github.com/RandomDevelopment/asic-testbench/issues/26) persists normalized telemetry samples with raw artifact references and parser-version metadata.
+- When separately authorized, [Issue #28](https://github.com/RandomDevelopment/asic-testbench/issues/28) extracts normalized board, chain, chip, fan, and temperature facts while retaining raw payload hashes and parser versions.
 
 ## Supersession rules
 

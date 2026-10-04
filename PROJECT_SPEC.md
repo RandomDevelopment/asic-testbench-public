@@ -1375,9 +1375,9 @@ Dockerfile.test
 
 Customer credentials, customer records, and private operational data must not live in the public source tree. Redistributed third-party tools and firmware belong in versioned artifact packages with recorded provenance and hashes; they are not treated as Unlicensed project source.
 
-## Suggested first architecture decision records
+## Initial architecture decision records
 
-The current proposal set is indexed in [docs/adr/index.md](docs/adr/index.md). The eleven records below are `Proposed` pending operator approval; they are not accepted decisions.
+The initial decision set is indexed in [docs/adr/index.md](docs/adr/index.md). Nick Foster accepted the eleven records below on 2026-10-03; [the acceptance record](docs/adr/acceptance-2026-10-03.json) identifies the reviewed revision. Architecture acceptance does not merge PR #73 or authorize implementation or deployment.
 
 1. ADR-0001: Laravel-Owned Orchestration with Typed Internal Agents.
 2. ADR-0002: MariaDB-Backed Persisted Workflows.

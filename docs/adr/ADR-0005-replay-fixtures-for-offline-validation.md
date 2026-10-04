@@ -1,8 +1,10 @@
 # ADR-0005: Replay Fixtures for Offline Validation
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -62,7 +64,7 @@ Ad hoc fixtures could cover happy paths, but would not provide provenance, schem
 
 ## Dependent work
 
-- If approved, [Issue #40](https://github.com/RandomDevelopment/asic-testbench/issues/40) adds source-backed firmware-transition fixtures and depends on the safe replay corpus.
+- When separately authorized, [Issue #40](https://github.com/RandomDevelopment/asic-testbench/issues/40) adds source-backed firmware-transition fixtures and depends on the safe replay corpus.
 - Issue #5 is complete and supplies the existing replay material; this ADR does not reopen issue #5.
 
 ## Supersession rules

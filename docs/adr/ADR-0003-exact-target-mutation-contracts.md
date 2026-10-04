@@ -1,8 +1,10 @@
 # ADR-0003: Exact-Target Mutation Contracts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -63,8 +65,8 @@ Retrying a firmware or configuration operation until it appears to work can repe
 
 ## Dependent work
 
-- If approved, [Issue #22](https://github.com/RandomDevelopment/asic-testbench/issues/22) adds per-MAC and per-slot leases and retains exact preflight identity as a separate safety requirement.
-- If approved, [Issue #36](https://github.com/RandomDevelopment/asic-testbench/issues/36) implements the exact-target manifest contract for pool, settings, resume, pause, and firmware mutations and explicitly depends on the proposed exact-target ADR.
+- When separately authorized, [Issue #22](https://github.com/RandomDevelopment/asic-testbench/issues/22) adds per-MAC and per-slot leases and retains exact preflight identity as a separate safety requirement.
+- When separately authorized, [Issue #36](https://github.com/RandomDevelopment/asic-testbench/issues/36) implements the exact-target manifest contract for pool, settings, resume, pause, and firmware mutations and explicitly depends on the accepted exact-target ADR.
 - Issue #4 was explicitly waived/not planned and is not a prerequisite. Issue #5 is complete and provides offline identity/control fixtures.
 
 ## Supersession rules

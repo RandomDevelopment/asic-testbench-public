@@ -1,8 +1,10 @@
 # ADR-0004: Typed and Versioned Agent APIs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -63,8 +65,8 @@ A general bridge could provide flexible tool discovery, but it adds a broad trus
 
 ## Dependent work
 
-- If approved, [Issue #16](https://github.com/RandomDevelopment/asic-testbench/issues/16) creates the authenticated, versioned, read-only ASIC.rs agent contract and replay implementation and lists issue #6 as a dependency.
-- If approved, [Issue #30](https://github.com/RandomDevelopment/asic-testbench/issues/30) defines the versioned firmware-driver interface and lists issue #6 as a dependency.
+- When separately authorized, [Issue #16](https://github.com/RandomDevelopment/asic-testbench/issues/16) creates the authenticated, versioned, read-only ASIC.rs agent contract and replay implementation and lists issue #6 as a dependency.
+- When separately authorized, [Issue #30](https://github.com/RandomDevelopment/asic-testbench/issues/30) defines the versioned firmware-driver interface and lists issue #6 as a dependency.
 
 ## Supersession rules
 

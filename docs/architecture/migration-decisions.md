@@ -2,9 +2,9 @@
 
 These recommendations were first recorded in the initial previous-work inventory. The later cross-system archive supplied implementation evidence that reinforces them.
 
-The eleven records in [ADR index](../adr/index.md) are separate `Proposed` ADRs pending operator approval. They are not accepted decisions; issue #6 remains open. Issue #4 is waived and PR #71 was closed without merging. Issue #5 is complete and its replay corpus is the offline fixture source.
+The eleven records in [ADR index](../adr/index.md) were accepted by Nick Foster on 2026-10-03; [recorded provenance](../adr/acceptance-2026-10-03.json) identifies the reviewed revision. PR #73 remains unmerged and issue #6 remains open pending merge and operator closure. Issue #4 is waived and PR #71 was closed without merging. Issue #5 is complete and its replay corpus is the offline fixture source.
 
-They are proposed architecture decisions until promoted into individual accepted ADRs.
+The individual accepted ADRs establish implementation boundaries; acceptance does not authorize implementation, merge, deployment, or hardware operations.
 
 1. **Laravel owns orchestration; agents expose typed operations.** Keep product state, authorization, and audit history in Laravel. Put ASIC.rs access and firmware tools behind authenticated internal APIs that never accept arbitrary shell commands.
 2. **Use a MariaDB-backed persisted state machine.** Represent each long workflow as bounded, idempotent jobs with durable stage evidence and restart reconciliation. Do not recreate the nearly 2,000-line legacy Bash controller as another long-running shell workflow.

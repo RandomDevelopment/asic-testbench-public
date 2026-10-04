@@ -1,8 +1,10 @@
 # ADR-0002: MariaDB-Backed Persisted Workflows
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -63,10 +65,10 @@ An external engine could provide orchestration primitives, but it would introduc
 
 ## Dependent work
 
-- If approved, [Issue #9](https://github.com/RandomDevelopment/asic-testbench/issues/9) configures the MariaDB-backed queues, cache, sessions, and atomic locks used for durable coordination.
-- If approved, [Issue #23](https://github.com/RandomDevelopment/asic-testbench/issues/23) implements persisted workflow states and terminal outcomes.
-- If approved, [Issue #24](https://github.com/RandomDevelopment/asic-testbench/issues/24) implements bounded, idempotent jobs and scheduler reconciliation from persisted state.
+- When separately authorized, [Issue #9](https://github.com/RandomDevelopment/asic-testbench/issues/9) configures the MariaDB-backed queues, cache, sessions, and atomic locks used for durable coordination.
+- When separately authorized, [Issue #23](https://github.com/RandomDevelopment/asic-testbench/issues/23) implements persisted workflow states and terminal outcomes.
+- When separately authorized, [Issue #24](https://github.com/RandomDevelopment/asic-testbench/issues/24) implements bounded, idempotent jobs and scheduler reconciliation from persisted state.
 
 ## Supersession rules
 
-A later operator-approved ADR may select a different database or split persistence by domain. It must define migration, recovery, audit preservation, and queue-rebuild behavior. Until then, MariaDB remains the proposed initial system of record.
+A later operator-approved ADR may select a different database or split persistence by domain. It must define migration, recovery, audit preservation, and queue-rebuild behavior. Until then, MariaDB remains the accepted initial system of record.

@@ -1,8 +1,10 @@
 # ADR-0011: Third-Party Provenance Outside Executable Code
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -61,9 +63,9 @@ A spreadsheet can record human notes but cannot provide machine-verifiable hashe
 
 ## Dependent work
 
-- If approved, [Issue #37](https://github.com/RandomDevelopment/asic-testbench/issues/37) verifies firmware and vendor-tool artifact version, provenance, and hashes before transition use.
-- If approved, [Issue #63](https://github.com/RandomDevelopment/asic-testbench/issues/63) adds complete third-party notices and redistribution metadata.
-- If approved, [Issue #64](https://github.com/RandomDevelopment/asic-testbench/issues/64) adds release SBOMs and end-to-end build provenance with operator-only publication.
+- When separately authorized, [Issue #37](https://github.com/RandomDevelopment/asic-testbench/issues/37) verifies firmware and vendor-tool artifact version, provenance, and hashes before transition use.
+- When separately authorized, [Issue #63](https://github.com/RandomDevelopment/asic-testbench/issues/63) adds complete third-party notices and redistribution metadata.
+- When separately authorized, [Issue #64](https://github.com/RandomDevelopment/asic-testbench/issues/64) adds release SBOMs and end-to-end build provenance with operator-only publication.
 
 ## Supersession rules
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Validate the proposed ASIC Testbench ADR documentation contract."""
+"""Validate the initial ASIC Testbench ADR set and recorded acceptance provenance."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -12,7 +13,7 @@ from urllib.parse import unquote, urlparse
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ID_RE = re.compile(r"^ADR-(\d{4})$")
 ADR_FILE_RE = re.compile(r"^(ADR-\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
-STATUS_RE = re.compile(r"^- Status:\s*(.+?)\s*$", re.MULTILINE)
+STATUS_RE = re.compile(r"^- Status:[ \t]*([^\r\n]*?)[ \t]*$", re.MULTILINE)
 HEADING_RE = re.compile(r"^# (ADR-\d{4}):", re.MULTILINE)
 TITLE_RE = re.compile(r"^# ADR-\d{4}: (.+?)\s*$", re.MULTILINE)
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
@@ -32,6 +33,43 @@ REQUIRED_SECTIONS = (
     "Supersession rules",
 )
 ALLOWED_STATUSES = {"Proposed", "Accepted", "Superseded", "Deprecated", "Rejected"}
+ACCEPTANCE_FILENAME = "acceptance-2026-10-03.json"
+# This is the recorded operator decision for the fixed initial issue #6 set,
+# not a mechanism for an agent to grant approval or authenticate an operator.
+INITIAL_ACCEPTANCE = {
+    "schema_version": 1,
+    "decision": "Accepted",
+    "accepted_by": "Nick Foster",
+    "accepted_on": "2026-10-03",
+    "approved_revision": "2d33a8896f34e78861b0be83c4a2a281a54a3e57",
+    "adr_ids": list(INITIAL_ISSUE6_ADR_IDS),
+    "source": {
+        "kind": "explicit operator instruction",
+        "context": "ASIC Testbench PR #73 architecture review",
+        "request": "Do you approve this revised architecture so I can record the decisions as accepted and prepare it for merge?",
+        "response": "yeah go",
+    },
+}
+
+
+def unique_record_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    record: dict[str, object] = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError(f"duplicate acceptance record key: {key}")
+        record[key] = value
+    return record
+
+
+def validate_acceptance_record(root: Path, errors: list[str]) -> None:
+    path = root / "docs" / "adr" / ACCEPTANCE_FILENAME
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_record_keys)
+    except (OSError, ValueError) as exc:
+        fail(errors, f"{path}: invalid or missing acceptance record: {exc}")
+        return
+    if not isinstance(record, dict) or type(record.get("schema_version")) is not int or record != INITIAL_ACCEPTANCE:
+        fail(errors, f"{path}: acceptance record must match the recorded operator, date, approved revision, complete decision set, and approval source")
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -51,6 +89,9 @@ def read_metadata(text: str, path: Path, errors: list[str]) -> tuple[str | None,
     heading_id = heading.group(1) if heading else None
     if not heading:
         fail(errors, f"{path}: missing ADR heading")
+    statuses = STATUS_RE.findall(text)
+    if len(statuses) != 1:
+        fail(errors, f"{path}: exactly one Status metadata field is required")
     status_match = STATUS_RE.search(text)
     status = status_match.group(1).strip() if status_match else None
     if not status_match:
@@ -86,10 +127,19 @@ def validate_adr_file(path: Path, root: Path, errors: list[str]) -> str | None:
         fail(errors, f"{path}: heading ID {heading_id} does not match filename ID {filename_id}")
     if status not in ALLOWED_STATUSES:
         fail(errors, f"{path}: invalid status {status!r}")
-    if status != "Proposed":
-        fail(errors, f"{path}: initial issue #6 ADR must remain Proposed, found {status!r}")
-    if "- Status: Accepted" in text:
-        fail(errors, f"{path}: Accepted status is not permitted in this proposal branch")
+    if status not in {"Proposed", "Accepted"}:
+        fail(errors, f"{path}: initial issue #6 ADR status must be Proposed or recorded Accepted, found {status!r}; other transitions require separate operator review")
+    acceptance_fields = {
+        "Accepted by": INITIAL_ACCEPTANCE["accepted_by"],
+        "Accepted on": INITIAL_ACCEPTANCE["accepted_on"],
+        "Acceptance record": f"[Operator acceptance]({ACCEPTANCE_FILENAME})",
+    }
+    for field, expected in acceptance_fields.items():
+        values = re.findall(rf"^- {re.escape(field)}:\s*(.*?)\s*$", text, re.MULTILINE)
+        if status == "Accepted" and values != [expected]:
+            fail(errors, f"{path}: acceptance metadata {field!r} must occur exactly once and match the operator acceptance record")
+        if status == "Proposed" and values:
+            fail(errors, f"{path}: Proposed ADR must not carry acceptance metadata")
 
     for section in REQUIRED_SECTIONS:
         if not re.search(rf"^## {re.escape(section)}\s*$", text, re.MULTILINE):
@@ -112,9 +162,9 @@ def validate_index(index: Path, adr_files: list[Path], root: Path, errors: list[
     links = []
     for link in LINK_RE.findall(text):
         target = local_link_target(link)
+        validate_link(link, index, root, errors)
         if not target or not target.endswith(".md"):
             continue
-        validate_link(link, index, root, errors)
         if target.startswith("ADR-") and target.endswith(".md"):
             links.append(target)
     expected = [path.name for path in adr_files]
@@ -180,10 +230,17 @@ def validate_index(index: Path, adr_files: list[Path], root: Path, errors: list[
     if extra_rows:
         fail(errors, f"{index}: unknown ADR index rows for {extra_rows}")
 
-    if "Every ADR has status `Proposed`" not in text:
-        fail(errors, f"{index}: index must state that all ADRs are Proposed")
-    if "Operator approval is pending" not in text:
-        fail(errors, f"{index}: index must state that operator approval is pending")
+    statuses = {metadata[3] for metadata in actual_metadata.values()}
+    if len(statuses) != 1 or not statuses <= {"Proposed", "Accepted"}:
+        fail(errors, f"{index}: initial issue #6 decision set must have one consistent Proposed or Accepted status")
+    else:
+        status = next(iter(statuses))
+        if f"Every ADR has status `{status}`" not in text:
+            fail(errors, f"{index}: index must state that all ADRs are {status}")
+        if status == "Proposed" and "Operator approval is pending" not in text:
+            fail(errors, f"{index}: index must state that operator approval is pending")
+        if status == "Accepted" and ("Operator acceptance is recorded" not in text or ACCEPTANCE_FILENAME not in LINK_RE.findall(text)):
+            fail(errors, f"{index}: index must link the recorded operator acceptance")
 
 
 def validate_numbering(adr_files: list[Path], errors: list[str]) -> None:
@@ -209,8 +266,8 @@ def validate_template(template: Path, errors: list[str]) -> None:
     for section in REQUIRED_SECTIONS:
         if f"## {section}" not in text:
             fail(errors, f"{template}: missing template section ## {section}")
-    if "- Status: Proposed" not in text:
-        fail(errors, f"{template}: template must use Proposed status")
+    if STATUS_RE.findall(text) != ["Proposed"]:
+        fail(errors, f"{template}: template must use exactly one Proposed status")
 
 
 def validate_repository(root: Path) -> list[str]:
@@ -231,6 +288,8 @@ def validate_repository(root: Path) -> list[str]:
     )
     if not adr_files:
         errors.append(f"{adr_dir}: no ADR files found")
+    if any(status.strip() == "Accepted" for path in adr_files for status in STATUS_RE.findall(path.read_text(encoding="utf-8"))):
+        validate_acceptance_record(root, errors)
     ids = []
     for path in adr_files:
         heading_id = validate_adr_file(path, root, errors)
@@ -256,7 +315,9 @@ def main() -> int:
         for error in errors:
             print(f"- {error}")
         return 1
-    print("ADR validation passed: required initial issue #6 set of 11 Proposed ADRs, template, index rows/metadata, links, numbering, status, and dependencies")
+    first_adr = sorted((args.root / "docs" / "adr").glob("ADR-*.md"))[0]
+    status = STATUS_RE.search(first_adr.read_text(encoding="utf-8")).group(1).strip()
+    print(f"ADR validation passed: required initial issue #6 set of 11 {status} ADRs, template, index rows/metadata, links, numbering, status, acceptance provenance, and dependencies")
     return 0
 
 

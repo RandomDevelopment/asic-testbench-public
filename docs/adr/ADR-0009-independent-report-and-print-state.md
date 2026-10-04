@@ -1,8 +1,10 @@
 # ADR-0009: Independent Report and Print State
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-17
-- Proposal owner: Operator review pending
+- Accepted by: Nick Foster
+- Accepted on: 2026-10-03
+- Acceptance record: [Operator acceptance](acceptance-2026-10-03.json)
 - Supersedes: None
 - Superseded by: None
 
@@ -60,9 +62,9 @@ Manual export and printing avoid application state but remove auditability, retr
 
 ## Dependent work
 
-- If approved, [Issue #41](https://github.com/RandomDevelopment/asic-testbench/issues/41) defines versioned report-data schemas for frozen evaluation and final-state evidence.
-- If approved, [Issue #44](https://github.com/RandomDevelopment/asic-testbench/issues/44) preserves immutable report history and attributable correction versions.
-- If approved, [Issue #46](https://github.com/RandomDevelopment/asic-testbench/issues/46) tracks and reconciles printer jobs through verified completion.
+- When separately authorized, [Issue #41](https://github.com/RandomDevelopment/asic-testbench/issues/41) defines versioned report-data schemas for frozen evaluation and final-state evidence.
+- When separately authorized, [Issue #44](https://github.com/RandomDevelopment/asic-testbench/issues/44) preserves immutable report history and attributable correction versions.
+- When separately authorized, [Issue #46](https://github.com/RandomDevelopment/asic-testbench/issues/46) tracks and reconciles printer jobs through verified completion.
 
 ## Supersession rules
 

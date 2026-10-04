@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "decision": "Accepted",
+  "accepted_by": "Nick Foster",
+  "accepted_on": "2026-10-03",
+  "approved_revision": "2d33a8896f34e78861b0be83c4a2a281a54a3e57",
+  "adr_ids": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003",
+    "ADR-0004",
+    "ADR-0005",
+    "ADR-0006",
+    "ADR-0007",
+    "ADR-0008",
+    "ADR-0009",
+    "ADR-0010",
+    "ADR-0011"
+  ],
+  "source": {
+    "kind": "explicit operator instruction",
+    "context": "ASIC Testbench PR #73 architecture review",
+    "request": "Do you approve this revised architecture so I can record the decisions as accepted and prepare it for merge?",
+    "response": "yeah go"
+  }
+}
