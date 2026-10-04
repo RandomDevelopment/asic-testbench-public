@@ -12,6 +12,7 @@
 !docs/
 !docs/**
 !scripts/
+!scripts/validate-adrs.py
 !scripts/ci/
 !scripts/ci/**
 !tests/

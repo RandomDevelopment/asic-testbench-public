@@ -1375,18 +1375,21 @@ Dockerfile.test
 
 Customer credentials, customer records, and private operational data must not live in the public source tree. Redistributed third-party tools and firmware belong in versioned artifact packages with recorded provenance and hashes; they are not treated as Unlicensed project source.
 
-## Suggested first architecture decision records
+## Initial architecture decision records
 
-1. ADR-0001: Laravel monolith with internal agents.
-2. ADR-0002: MariaDB as system of record and initial queue backend.
-3. ADR-0003: Database-backed restart-safe workflow state machine.
-4. ADR-0004: ASIC.rs as the primary miner access layer.
-5. ADR-0005: Exact-target firmware-driver boundary.
-6. ADR-0006: Thin OVA that pulls signed OCI releases.
-7. ADR-0007: Immutable test runs and versioned reports.
-8. ADR-0008: One application with selectable configuration profiles.
-9. ADR-0009: Livewire interface instead of a separate SPA.
-10. ADR-0010: Deterministic pass/fail evaluation without AI dependency.
+The initial decision set is indexed in [docs/adr/index.md](docs/adr/index.md). Nick Foster accepted the eleven records below on 2026-10-03; [the acceptance record](docs/adr/acceptance-2026-10-03.json) identifies the reviewed revision. Architecture acceptance does not merge PR #73 or authorize implementation or deployment.
+
+1. ADR-0001: Laravel-Owned Orchestration with Typed Internal Agents.
+2. ADR-0002: MariaDB-Backed Persisted Workflows.
+3. ADR-0003: Exact-Target Mutation Contracts.
+4. ADR-0004: Typed and Versioned Agent APIs.
+5. ADR-0005: Replay Fixtures for Offline Validation.
+6. ADR-0006: Raw Evidence and Normalized Facts.
+7. ADR-0007: Separate Miner, Chassis, Controller, and Location Identity.
+8. ADR-0008: Deterministic Profile-Versioned Evaluation.
+9. ADR-0009: Independent Report and Print State.
+10. ADR-0010: Independent Final Pause Safety Workflow.
+11. ADR-0011: Third-Party Provenance Outside Executable Code.
 
 ## Handoff prompt for a fresh development session
 

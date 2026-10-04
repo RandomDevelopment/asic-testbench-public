@@ -48,6 +48,13 @@ assert schema["properties"]["shard_target_minutes"]["maximum"] == 4
 assert schema["properties"]["tasks"]["items"]["additionalProperties"] is False
 
 Dockerfile = (ROOT / "Dockerfile.ci").read_text()
+adr_inputs = {
+    "ADR validator COPY": "COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py" in Dockerfile.splitlines(),
+    "ADR validator build context": "!scripts/validate-adrs.py" in (ROOT / ".dockerignore").read_text().splitlines(),
+}
+missing_adr_inputs = [name for name, present in adr_inputs.items() if not present]
+assert not missing_adr_inputs, f"CI image cannot run ADR regressions: {missing_adr_inputs}"
+
 assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
 assert "COPY scripts/ci/test-contract.py" in Dockerfile
