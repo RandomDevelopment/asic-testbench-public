@@ -2,7 +2,7 @@
 
 These recommendations were first recorded in the initial previous-work inventory. The later cross-system archive supplied implementation evidence that reinforces them.
 
-The eleven records in [ADR index](../adr/index.md) were accepted by Nick Foster on 2026-10-03; [recorded provenance](../adr/acceptance-2026-10-03.json) identifies the reviewed revision. PR #73 remains unmerged and issue #6 remains open pending merge and operator closure. Issue #4 is waived and PR #71 was closed without merging. Issue #5 is complete and its replay corpus is the offline fixture source.
+The eleven records in [ADR index](../adr/index.md) were accepted by Nick Foster on 2026-10-03; [recorded provenance](../adr/acceptance-2026-10-03.json) identifies the reviewed revision. [PR #73](https://github.com/RandomDevelopment/asic-testbench/pull/73) was merged by Nickfost on `2026-10-04T01:18:06Z` as commit `819ef06974ff0e11998f99d09c735fc76b32b8dc`. Issue #6 remains open for operator closure. Issue #4 is waived and PR #71 was closed without merging. Issue #5 is complete and its replay corpus is the offline fixture source.
 
 The individual accepted ADRs establish implementation boundaries; acceptance does not authorize implementation, merge, deployment, or hardware operations.
 
