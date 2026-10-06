@@ -84,10 +84,24 @@ The repository does not yet contain the planned Laravel application, database, o
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/1
+./scripts/ci/run.sh repository-contract --shard 1/2
+./scripts/ci/run.sh repository-contract --shard 2/2
 ```
 
-All three commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `docker-ci` in the existing `trusted-ci` pool. The scale set advertises only `docker-ci`; adding `self-hosted`, `linux`, or `x64` would require labels it does not advertise and leave jobs queued. The workflow filename remains unchanged. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. This routing change does not activate runners or repair host networking.
+The `fast` and `full` commands run both shards sequentially; direct commands run only the selected shard. All commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and declares two shards with a two-minute payload estimate per shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `docker-ci` in the existing `trusted-ci` pool. The scale set advertises only `docker-ci`; adding `self-hosted`, `linux`, or `x64` would require labels it does not advertise and leave jobs queued. The workflow filename remains unchanged. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. This routing change does not activate runners or repair host networking.
+
+Tests are discovered with the standard-library unittest loader, sorted by full
+ID, and assigned alternately to shards 1/2 and 2/2. New discovered tests join the
+partition automatically; missing imports and duplicate IDs fail discovery.
+Each shard logs its selected inventory and every test start for exact-once
+verification. Contract and fixture preflight checks run in both shards.
+For source-only parity without Docker:
+
+```bash
+python3 scripts/ci/check-repository.py --shard 1/2
+python3 scripts/ci/check-repository.py --shard 2/2
+python3 scripts/ci/run-tests.py --list  # complete unsharded inventory
+```
 
 ### Rollback
 

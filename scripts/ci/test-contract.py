@@ -36,7 +36,7 @@ assert plan["shard_target_minutes"] <= 4
 assert plan["tasks"] == [{
     "id": "repository-contract",
     "groups": ["fast", "full"],
-    "shards": 1,
+    "shards": 2,
     "estimated_minutes_per_shard": 2,
 }]
 
@@ -66,7 +66,8 @@ assert "scripts/ci/test-contract.py" in validator
 assert "tests/scripts/validate-fixtures.py" in validator
 assert "tests/test_fixture_corpus.py" in validator
 assert "tests/test_validate_fixtures.py" not in validator
-assert '"unittest"' in validator and '"discover"' in validator
+assert "scripts/ci/run-tests.py" in validator
+assert "loader.discover" in (ROOT / "scripts/ci/run-tests.py").read_text()
 assert "subprocess.run" in validator
 for unsafe in [
     "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
@@ -124,12 +125,14 @@ with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
     fake = tmpdir / "docker"
     log = tmpdir / "docker.log"
-    fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
+    argv_log = tmpdir / "docker-argv.log"
+    fake.write_text("#!/bin/sh\nprintf '%s\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nprintf '%s\n' \"$*\" >> \"$CI_FAKE_DOCKER_ARGV_LOG\"\nexit 0\n")
     fake.chmod(0o755)
     env = os.environ.copy()
     env.update({
         "PATH": f"{tmpdir}:{env['PATH']}",
         "CI_FAKE_DOCKER_LOG": str(log),
+        "CI_FAKE_DOCKER_ARGV_LOG": str(argv_log),
         "GITHUB_REPOSITORY": "RandomDevelopment/asic-testbench",
         "GITHUB_RUN_ID": "123456789012345678901234567890",
         "GITHUB_RUN_ATTEMPT": "12",
@@ -137,7 +140,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for args in (
         ["fast"],
         ["full"],
-        ["repository-contract", "--shard", "1/1"],
+        ["repository-contract", "--shard", "1/2"],
     ):
         subprocess.run(
             [str(ROOT / "scripts/ci/run.sh"), *args],
@@ -148,11 +151,31 @@ with tempfile.TemporaryDirectory() as tmp:
             stderr=subprocess.PIPE,
             text=True,
         )
+    invocations = argv_log.read_text().splitlines()
+    runs = [line for line in invocations if "run --rm test" in line]
+    assert len(runs) == 5, runs
+    assert sum(line.endswith("--shard 1/2") for line in runs) == 3, runs
+    assert sum(line.endswith("--shard 2/2") for line in runs) == 2, runs
+    assert sum("down --remove-orphans --volumes" in line for line in invocations) == 5
     names = [line for line in log.read_text().splitlines() if line]
     assert names
-    assert len(set(names)) == 1
-    name = names[0]
-    assert len(name) <= 63
-    assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name), name
+    assert len(set(names)) == 2, "each shard must have its own Compose project"
+    for name in names:
+        assert len(name) <= 63
+        assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name), name
+        assert name.endswith(("1of2", "2of2")), name
+    for args in (
+        ["repository-contract", "--shard", "1/1"],
+        ["repository-contract", "--shard", "3/2"],
+        ["repository-contract", "--shard", "1/3"],
+        ["repository-contract", "--shard", "0/2"],
+        ["repository-contract", "--shard", "1/2", "extra"],
+        ["unknown"],
+    ):
+        before = log.read_text()
+        invalid = subprocess.run([str(ROOT / "scripts/ci/run.sh"), *args],
+                                 cwd=ROOT, env=env, capture_output=True)
+        assert invalid.returncode == 64, args
+        assert log.read_text() == before, "invalid arguments must not invoke Docker"
 
 print("asic-ci-contract-regression-test: all assertions passed")

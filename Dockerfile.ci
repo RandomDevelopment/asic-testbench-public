@@ -7,6 +7,7 @@ COPY Dockerfile.ci /workspace/Dockerfile.ci
 COPY .dockerignore /workspace/.dockerignore
 COPY scripts/ci/commitlint.py /workspace/scripts/ci/commitlint.py
 COPY scripts/ci/check-repository.py /workspace/scripts/ci/check-repository.py
+COPY scripts/ci/run-tests.py /workspace/scripts/ci/run-tests.py
 COPY scripts/ci/test-contract.py /workspace/scripts/ci/test-contract.py
 COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py
 COPY scripts/ci/plan.json /workspace/scripts/ci/plan.json

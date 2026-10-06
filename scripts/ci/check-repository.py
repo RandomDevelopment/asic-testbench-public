@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import json
 import subprocess
 import sys
@@ -17,7 +18,7 @@ REQUIRED = [
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
-    "scripts/ci/test-contract.py",
+    "scripts/ci/test-contract.py", "scripts/ci/run-tests.py",
     "tests/scripts/validate-fixtures.py",
     "tests/fixtures/scripts/validate-fixtures.py",
     "tests/fixtures/schema.json",
@@ -26,6 +27,10 @@ REQUIRED = [
     "compose.ci.yaml", ".dockerignore",
     "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--shard", choices=("1/2", "2/2"))
+args = parser.parse_args()
 
 errors = []
 
@@ -49,13 +54,13 @@ for rel in REQUIRED:
 
 try:
     plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
-    expected_task = {"id": "repository-contract", "groups": ["fast", "full"], "shards": 1, "estimated_minutes_per_shard": 2}
+    expected_task = {"id": "repository-contract", "groups": ["fast", "full"], "shards": 2, "estimated_minutes_per_shard": 2}
     if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
         errors.append("plan must use schema v1 and the five-minute scheduling objective")
     if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
         errors.append("plan shard target must be between one and four minutes")
     if plan.get("tasks") != [expected_task]:
-        errors.append("planning-stage plan must contain only repository-contract 1/1")
+        errors.append("planning-stage plan must contain only repository-contract with two shards")
 except (OSError, json.JSONDecodeError) as exc:
     errors.append(f"invalid plan.json: {exc}")
 
@@ -162,12 +167,8 @@ fixture_commands = (
     (
         [
             sys.executable,
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            str(ROOT / "tests"),
-            "-v",
+            str(ROOT / "scripts/ci/run-tests.py"),
+            *(["--shard", args.shard] if args.shard else []),
         ],
         "fixture-regression-suite",
     ),
