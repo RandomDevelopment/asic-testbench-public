@@ -34,3 +34,6 @@ RUN chmod 0555 /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-reposito
 
 USER 65534:65534
 ENTRYPOINT ["/workspace/scripts/ci/check-repository.py"]
+
+COPY Dockerfile.proxy /workspace/Dockerfile.proxy
+COPY docker /workspace/docker
