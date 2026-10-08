@@ -14,12 +14,12 @@ class Accounts
     {
         Validator::make(compact('email', 'name', 'password'), ['email' => 'required|email|max:255', 'name' => 'required|string|max:255', 'password' => 'required|string|min:16|max:255'])->validate();
 
-        return Cache::store('database')->lock('administrator-bootstrap', 30)->block(5, function () use ($email, $name, $password) {
+        return Cache::lock('administrator-bootstrap', 30)->block(5, function () use ($email, $name, $password) {
             return DB::transaction(function () use ($email, $name, $password) {
-                if (User::exists()) {
+                if (User::query()->exists()) {
                     throw new RuntimeException('Administrator bootstrap is disabled after the first account.');
                 }
-                $user = User::create(['email' => strtolower($email), 'name' => $name, 'password' => $password, 'administrator' => true]);
+                $user = User::query()->create(['email' => strtolower($email), 'name' => $name, 'password' => $password, 'administrator' => true]);
                 self::record($user, 'administrator-bootstrap');
 
                 return $user;
@@ -29,6 +29,6 @@ class Accounts
 
     public static function record(User $user, string $action): void
     {
-        DB::table('account_events')->insert(['user_id' => $user->id, 'action' => $action]);
+        DB::table('account_events')->insert(['user_id' => $user->getKey(), 'action' => $action]);
     }
 }
