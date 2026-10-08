@@ -3,6 +3,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 ./scripts/testing/run.sh unit
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+export APP_URL=http://bench.example.invalid
 export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -14,7 +15,9 @@ cleanup() {
   trap - EXIT INT TERM
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
   for kind in container network volume; do
-    remaining=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
     if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; status=1; fi
   done
   exit "$status"
@@ -23,7 +26,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for kind in container network volume; do
-  existing=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+  existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
@@ -31,6 +36,15 @@ printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$CO
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
+"${compose[@]}" exec -T web php -r '
+if (getenv("APP_URL") !== "http://bench.example.invalid") { throw new RuntimeException("Public URL override failed."); }
+foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents("public/robots.txt"), "/favicon.ico" => file_get_contents("public/favicon.ico")] as $path => $expected) {
+    $actual = file_get_contents("http://proxy:8080".$path);
+    if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
+}
+if (str_contains(file_get_contents("http://proxy:8080/index.php"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
+echo "Proxy static files, Laravel routing and public URL passed.\n";
+' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
 "${compose[@]}" stop
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
