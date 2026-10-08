@@ -23,7 +23,8 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
 ''')
             fake.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
-                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure)
+                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure,
+                       SOURCE_REVISION='synthetic-mock', CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
             calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()]
