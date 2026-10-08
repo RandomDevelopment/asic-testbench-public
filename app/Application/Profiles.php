@@ -61,7 +61,7 @@ class Profiles
     public function create(User $actor, string $name, array $data): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        Validator::make(['name' => $name], ['name' => 'required|string|max:100'])->validate();
+        Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
         self::validate($data);
 
         return DB::transaction(function () use ($actor, $name, $data) {
