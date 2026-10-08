@@ -4,8 +4,8 @@ cd "$(dirname "$0")/../.."
 task=${1:-test}
 shift || true
 case "$task" in
-  unit|health|test|database|format|analyse|syntax|security) ;;
-  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|security> [PHPUnit arguments]' >&2; exit 64;;
+  unit|health|test|database|format|analyse|syntax|policy|security) ;;
+  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security> [PHPUnit arguments]' >&2; exit 64;;
 esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export TEST_RUN_TOKEN=$run_token
@@ -58,6 +58,9 @@ case "$task" in
   format) command=(vendor/bin/pint --test);;
   analyse) command=(vendor/bin/phpstan analyse --no-progress);;
   syntax) command=(scripts/testing/syntax.php);;
+  policy) command=(scripts/testing/policy.php);;
   security) command=(/usr/local/bin/composer audit --locked --format=json);;
 esac
-"${compose[@]}" run --rm --no-deps -T test "${command[@]}" "$@"
+service=test
+if [[ "$task" == security ]]; then service=audit; fi
+"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@"
