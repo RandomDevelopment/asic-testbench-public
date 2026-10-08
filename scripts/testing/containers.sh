@@ -3,7 +3,9 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 ./scripts/testing/run.sh unit
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
+identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
+export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')

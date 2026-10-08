@@ -271,12 +271,14 @@ with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
     fake = tmpdir / "docker"
     log = tmpdir / "docker.log"
-    fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
+    fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/2\\nrepository-contract 2/2\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
     fake.chmod(0o755)
     env = os.environ.copy()
     env.update({
         "PATH": f"{tmpdir}:{env['PATH']}",
         "CI_FAKE_DOCKER_LOG": str(log),
+        "CI_ARTIFACT_ROOT": str(tmpdir / "artifacts"),
+        "SOURCE_REVISION": "synthetic-mock",
         "GITHUB_REPOSITORY": "RandomDevelopment/asic-testbench",
         "GITHUB_RUN_ID": "123456789012345678901234567890",
         "GITHUB_RUN_ATTEMPT": "12",
