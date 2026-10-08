@@ -39,7 +39,7 @@ services:
     environment:
       CI: "true"
     volumes:
-      - "${TEST_ARTIFACT_DIR:?artifact directory required}:/artifacts"
+      - artifacts:/artifacts
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [test]
