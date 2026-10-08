@@ -60,3 +60,9 @@ storage/framework/views/*
 !compose.test.yaml
 !pint.json
 !phpstan.neon
+
+!Dockerfile
+!compose.yaml
+!compose.dev.yaml
+!docker/
+!docker/**

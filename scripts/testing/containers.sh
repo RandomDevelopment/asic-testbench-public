@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/../.."
+./scripts/testing/run.sh unit
+run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
+export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
+compose=(docker compose --env-file /dev/null -f compose.yaml)
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
+  for kind in container network volume; do
+    remaining=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
+    if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; status=1; fi
+  done
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for kind in container network volume; do
+  existing=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
+done
+printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
+"${compose[@]}" build web
+"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" exec -T web php artisan migrate --force --no-ansi
+"${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
+if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
+"${compose[@]}" stop
+"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" exec -T web php scripts/testing/container-probe.php check
