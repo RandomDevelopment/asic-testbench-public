@@ -20,7 +20,7 @@ services:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
     volumes:
-      - "${TEST_ARTIFACT_DIR:?artifact directory required}:/artifacts"
+      - artifacts:/artifacts
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [test]
@@ -48,7 +48,7 @@ services:
       context: .
       dockerfile: Dockerfile.test
     volumes:
-      - "${TEST_ARTIFACT_DIR:?artifact directory required}:/artifacts"
+      - artifacts:/artifacts
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [dependency-audit]
@@ -72,3 +72,6 @@ networks:
   dependency-audit: {}
   test:
     internal: true
+
+volumes:
+  artifacts: {}

@@ -28,6 +28,16 @@ cleanup() {
   if [[ "$status" -ne 0 ]]; then
     "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
   fi
+  local artifact_volume="${COMPOSE_PROJECT_NAME}_artifacts"
+  if docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
+    local helper="${COMPOSE_PROJECT_NAME}-artifact-export"
+    if docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+      --mount "type=volume,source=$artifact_volume,target=/artifacts" \
+      --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
+      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/" || status=1
+      docker container rm "$helper" >/dev/null || status=1
+    else status=1; fi
+  fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
   local resources
   for kind in container network volume; do
