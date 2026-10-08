@@ -16,11 +16,11 @@ export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-42)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
-export TEST_ARTIFACT_DIR="$PWD/artifacts/testing/$COMPOSE_PROJECT_NAME"
+export TEST_ARTIFACT_DIR="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$COMPOSE_PROJECT_NAME"
 mkdir -p "$TEST_ARTIFACT_DIR"
 chmod 0777 "$TEST_ARTIFACT_DIR"
 started=$(date +%s)
-tested_revision=$(git rev-parse HEAD)
+tested_revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
