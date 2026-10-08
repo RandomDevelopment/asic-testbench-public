@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - id: plan
         name: Validate and expand project task plan
-        uses: RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d
+        uses: RandomDevelopment/ci-fleet/.github/actions/plan@02b7f53cf2197c6162aa29cc2eed13677d12b459
         with:
           group: full
 
@@ -40,3 +40,11 @@ jobs:
           ./scripts/ci/run.sh
           "${{ matrix.task }}"
           --shard "${{ matrix.shard }}/${{ matrix.shards }}"
+      - name: Upload task results and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-${{ matrix.task }}-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7

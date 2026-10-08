@@ -13,7 +13,11 @@ export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
-identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task}"
+repo_component="${GITHUB_REPOSITORY:-local/asic-testbench}"
+repo_component="${repo_component##*/}"
+repo_component=$(printf '%s' "$repo_component" | cut -c1-12)
+task_component=$(printf '%s' "${CI_FLEET_TASK:-$task}" | cut -c1-12)
+identity="${repo_component}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task_component}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-42)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
 export TEST_ARTIFACT_DIR="$PWD/artifacts/testing/$COMPOSE_PROJECT_NAME"

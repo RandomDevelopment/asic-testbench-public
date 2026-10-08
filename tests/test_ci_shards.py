@@ -71,7 +71,7 @@ class ShardTests(unittest.TestCase):
         self.assertEqual(plan['tasks'][0]['shards'], 2)
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         self.assertEqual(workflow.count('timeout-minutes: 5'), 2)
-        self.assertIn('run --rm test --shard "${shard_index}/${shard_total}"',
+        self.assertIn('run --rm -T test --shard "$index/$total"',
                       (ROOT / 'scripts/ci/run.sh').read_text())
         self.assertIn('COPY scripts/ci/run-tests.py /workspace/scripts/ci/run-tests.py',
                       (ROOT / 'Dockerfile.ci').read_text())
