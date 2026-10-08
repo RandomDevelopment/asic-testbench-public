@@ -39,7 +39,10 @@
 !app/
 !app/**
 !bootstrap/
-!bootstrap/**
+!bootstrap/app.php
+!bootstrap/providers.php
+!bootstrap/cache/
+!bootstrap/cache/.gitignore
 !config/
 !config/**
 !database/
@@ -49,13 +52,10 @@
 !public/
 !public/**
 !storage/
-!storage/**
+!storage/**/.gitignore
 !phpunit.xml
 !scripts/testing/
 !scripts/testing/**
-bootstrap/cache/*.php
-storage/logs/*
-storage/framework/views/*
 
 !compose.test.yaml
 !pint.json
