@@ -40,6 +40,16 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             for kind in ('container', 'network', 'volume'):
                 self.assertTrue(any(call['args'][:2] == [kind, 'ls'] for call in calls))
 
+    def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
+        compose = (ROOT / 'compose.test.yaml').read_text()
+        self.assertNotIn('${TEST_ARTIFACT_DIR', compose)
+        self.assertIn('artifacts:/artifacts', compose)
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = next(i for i, call in enumerate(calls) if call['args'][0] == 'cp')
+        down = next(i for i, call in enumerate(calls) if 'down' in call['args'])
+        self.assertLess(copy, down)
+
     def test_guards_run_before_database_starts(self):
         result, calls = self.run_task('database', 'run --rm')
         self.assertEqual(result.returncode, 17)
