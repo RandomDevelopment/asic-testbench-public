@@ -15,6 +15,13 @@ class ContainerEnvironment(unittest.TestCase):
         for unsafe in ('container_name:', 'network_mode: host', 'privileged:', 'devices:', 'ports:', 'external:', '/var/run/docker.sock'):
             self.assertNotIn(unsafe, compose)
 
+    def test_proxy_configuration_is_packaged_without_host_bind_mounts(self):
+        compose = (ROOT / 'compose.yaml').read_text()
+        self.assertNotIn('./docker/nginx.conf:', compose)
+        self.assertIn('dockerfile: Dockerfile.proxy', compose)
+        self.assertIn('COPY docker/nginx.conf /etc/nginx/nginx.conf',
+                      (ROOT / 'Dockerfile.proxy').read_text())
+
     def test_runtime_is_pinned_and_non_root(self):
         dockerfile = (ROOT / 'Dockerfile').read_text()
         self.assertIn('@sha256:', dockerfile)
