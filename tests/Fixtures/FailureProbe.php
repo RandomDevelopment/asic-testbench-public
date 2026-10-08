@@ -1,5 +1,7 @@
 <?php
 
+namespace Tests\Fixtures;
+
 use PHPUnit\Framework\TestCase;
 
 final class FailureProbe extends TestCase

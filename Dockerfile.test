@@ -3,8 +3,10 @@ RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
     && docker-php-ext-install -j4 pdo_mysql \
     && apk del .build-deps
 WORKDIR /workspace
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --no-progress --no-scripts --no-autoloader
 COPY . .
-RUN composer install --no-interaction --no-progress --no-scripts \
+RUN composer dump-autoload --no-interaction --no-scripts \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chmod -R a+rwX storage bootstrap/cache
 USER 65534:65534
