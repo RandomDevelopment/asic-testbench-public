@@ -8,13 +8,15 @@ export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
-compose=(docker compose --env-file /dev/null -f compose.yaml)
+compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
   for kind in container network volume; do
-    remaining=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
     if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; status=1; fi
   done
   exit "$status"
@@ -23,7 +25,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for kind in container network volume; do
-  existing=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+  existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
@@ -32,10 +36,10 @@ printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$CO
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
-"${compose[@]}" --profile coordination up -d worker scheduler
+"${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 "${compose[@]}" stop
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
-"${compose[@]}" --profile coordination up -d worker scheduler
+"${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
