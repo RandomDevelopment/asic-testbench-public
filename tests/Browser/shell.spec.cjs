@@ -30,3 +30,24 @@ test('operator shell renders and navigation works on desktop and narrow screens'
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);
 });
+
+test('administrator can publish and clone an independent profile version', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.goto('/profiles');
+  await page.getByRole('button', { name: 'Install defaults', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('MegaMiner version 1');
+  await page.getByLabel('Profile version', { exact: true }).selectOption({ label: 'MegaMiner version 1' });
+  await page.getByRole('button', { name: 'View version', exact: true }).click();
+  await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/duration_seconds/);
+  const configuration = JSON.parse(await page.getByLabel('Non-secret configuration JSON').inputValue());
+  configuration.worker_template = 'synthetic-{{miner}}';
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(configuration));
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('MegaMiner version 2');
+  await page.getByLabel('Clone name', { exact: true }).fill('Synthetic browser clone');
+  await page.getByRole('button', { name: 'Clone profile', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('Synthetic browser clone version 1');
+});
