@@ -4,8 +4,8 @@ cd "$(dirname "$0")/../.."
 task=${1:-test}
 shift || true
 case "$task" in
-  unit|health|test|database|format|analyse|syntax|policy|security) ;;
-  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security> [PHPUnit arguments]' >&2; exit 64;;
+  unit|health|test|database|format|analyse|syntax|policy|security|browser) ;;
+  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security|browser> [PHPUnit arguments]' >&2; exit 64;;
 esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export TEST_RUN_TOKEN=$run_token
@@ -53,6 +53,12 @@ done
 printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test
+if [[ "$task" == browser ]]; then
+  "${compose[@]}" build browser
+  "${compose[@]}" up -d --wait --wait-timeout 90 web
+  "${compose[@]}" run --rm --no-deps -T browser
+  exit $?
+fi
 case "$task" in
   database|test)
     # Guards must pass without a database before provisioning any service.

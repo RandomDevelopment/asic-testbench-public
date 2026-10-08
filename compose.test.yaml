@@ -1,6 +1,6 @@
 name: "${COMPOSE_PROJECT_NAME:?unique project required}"
 services:
-  test:
+  test: &application-test
     build:
       context: .
       dockerfile: Dockerfile.test
@@ -19,6 +19,25 @@ services:
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
+    volumes:
+      - "${TEST_ARTIFACT_DIR:?artifact directory required}:/artifacts"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [test]
+  web:
+    <<: *application-test
+    command: [artisan, serve, --host=0.0.0.0, --port=8000]
+    healthcheck:
+      test: [CMD, php, -r, "exit(file_get_contents('http://127.0.0.1:8000/health') === '{\"status\":\"ok\"}' ? 0 : 1);"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  browser:
+    build:
+      context: .
+      dockerfile: Dockerfile.browser
+    environment:
+      CI: "true"
     volumes:
       - "${TEST_ARTIFACT_DIR:?artifact directory required}:/artifacts"
     cap_drop: [ALL]

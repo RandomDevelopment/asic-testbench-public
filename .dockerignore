@@ -66,3 +66,11 @@
 !compose.dev.yaml
 !docker/
 !docker/**
+
+!resources/
+!resources/**
+
+!Dockerfile.browser
+!package.json
+!package-lock.json
+!playwright.config.cjs
