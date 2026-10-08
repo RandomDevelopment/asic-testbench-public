@@ -24,7 +24,7 @@ class ProfileEditor extends Component
     public function loadVersion(): void
     {
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
-        abort_unless($row, 404);
+        abort_unless($row !== null, 404);
         $this->configuration = json_encode(json_decode($row->configuration, true), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
     }
 
@@ -38,7 +38,7 @@ class ProfileEditor extends Component
     {
         $data = $this->document();
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
-        abort_unless($row, 404);
+        abort_unless($row !== null, 404);
         $profiles->publish($this->actor(), $row->profile_id, $data);
         session()->flash('status', 'A new immutable version was saved.');
     }
@@ -57,7 +57,7 @@ class ProfileEditor extends Component
 
     private function actor(): User
     {
-        $user = auth()->user();
+        $user = auth()->guard()->user();
         abort_unless($user instanceof User, 403);
 
         return $user;

@@ -80,7 +80,7 @@ class Profiles
         self::validate($data);
 
         return DB::transaction(function () use ($actor, $profile, $data) {
-            abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first(), 404);
+            abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first() !== null, 404);
             $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
             $id = (string) Str::ulid();
             $document = json_encode($data, JSON_THROW_ON_ERROR);
