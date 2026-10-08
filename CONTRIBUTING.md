@@ -1,6 +1,22 @@
 # Contributing to ASIC Testbench
 
-This document defines the contribution workflow, commit conventions, versioning policy, and the public compatibility contract for ASIC Testbench.
+This document defines the contribution workflow, commit conventions, versioning policy, and the public compatibility contract for ASIC Testbench. Read the [support guide](SUPPORT.md), [security policy](SECURITY.md), and [hardware-in-the-loop procedure](docs/operations/hardware-in-the-loop.md) before submitting operational evidence.
+
+## Developer setup
+
+The repository is in the planning stage. It currently needs Python 3 and Bash for direct checks. Docker with the Compose plugin is optional and is needed only for the project-owned CI launcher. The checks use the Python standard library and do not require a package install.
+
+Work from a source checkout on a feature branch based on `main`. Read `PROJECT_SPEC.md`, `FEATURES.md`, `docs/architecture/migration-decisions.md`, and `docs/architecture/configuration-profiles.md` before changing behavior. Read `docs/operations/current-workflow.md` for the approved Phase 0 workflow and `tests/fixtures/docs.md` before changing fixtures.
+
+Do not run files under `previous-work/` as current tooling. They are migration evidence, and several are unsafe prototypes.
+
+## Architecture boundaries
+
+Keep Laravel responsible for product state, authorization, orchestration, and audit history. Put ASIC.rs access and vendor firmware tools behind typed internal operations. Keep the firmware worker separate from the general miner agent. For every mutation, require an exact target, an owned live per-miner lease and an owned live per-slot lease, immediate identity readback, and post-operation verification. Validate lease fencing tokens and reject stale executors after a lease is replaced. Verify approved artifact provenance, hashes, and policy-required signatures before use. Discovery ranges are read-only and never become write target lists.
+
+Keep raw evidence separate from normalized facts. Evaluation must remain deterministic and profile-versioned. Reports render frozen results, printing has its own state, and final pause remains independent of report or print success. Customer data, credentials, private firmware, and operational network details do not belong in the public tree.
+
+These boundaries come from the existing architecture documents. Do not override them silently in code or invent a parallel architecture document.
 
 ## Conventional Commits 1.0.0
 
@@ -159,13 +175,13 @@ The following surfaces constitute the public API and are subject to SemVer guara
 - `scripts/ci/run.sh` entry point and its flags
 - `scripts/ci/plan.json` task plan schema (`scripts/ci/plan.schema.json`)
 - `compose.ci.yaml` Docker Compose configuration
-- Environment variables documented in `docs/operations/current-workflow.md`
 
 ### 2. Fixture and Result Schemas
 
-- `tests/fixtures/manifest.json` schema (version `1.0.0`)
+- [`tests/fixtures/schema.json`](tests/fixtures/schema.json) is the version `1.0.0` schema
+- `tests/fixtures/manifest.json` is a schema-valid fixture inventory instance
 - Fixture JSON files under `tests/fixtures/**/*.json`
-- Expected result values: `PASS`, `FAIL`, `BLOCKED`, `SAFETY_ATTENTION_REQUIRED`, `COMPLETED`, `UNKNOWN`
+- Expected result values are defined by the `expectedResult`, `expectedParserOutput.result`, and `normalizedResults.result` enums in [`tests/fixtures/schema.json`](tests/fixtures/schema.json)
 
 ### 3. Container / Runtime Contract
 
@@ -173,14 +189,15 @@ The following surfaces constitute the public API and are subject to SemVer guara
 - `.dockerignore` inclusion rules (deny-by-default)
 - Base image and pinned dependencies in `Dockerfile.ci`
 
-### 4. CI Fleet Task-Plan Contract (Planned)
+### 4. CI Fleet Task-Plan Contract
 
-- `scripts/ci/plan.json` consumed by ci-fleet operator
-- `scripts/ci/plan.schema.json` validation schema
+- `scripts/ci/plan.json` is consumed by `RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d` in `.github/workflows/ci-fleet-experimental.yml`
+- The resulting matrix separately invokes `scripts/ci/run.sh` through `.github/workflows/ci-fleet-experimental.yml`
+- `scripts/ci/plan.schema.json` is the validation schema
 - Task groups: `fast`, `full`
 - Sharding contract: `shards`, `estimated_minutes_per_shard`
 
-These surfaces are planned and not yet present in the repository. They will be added when the ci-fleet integration is implemented.
+This checked-in planning-stage contract is present. Integration with the later application and its test suite remains unfinished.
 
 ### 5. Validator Tooling
 
@@ -210,40 +227,100 @@ The CI workflow (`.github/workflows/conventional-commits.yml`) enforces:
 - All commit messages in the PR (excluding merge commits)
 - Version tag format on tag pushes
 
-## Testing
+## Repository checks
 
-Run the validator test suite:
+Run these checks from the repository root before opening a pull request:
 
 ```bash
-python3 tests/test_commitlint.py
+git diff --check
+python3 scripts/ci/test-contract.py
+python3 tests/scripts/validate-fixtures.py
+python3 -m unittest discover -s tests -v
+python3 scripts/ci/check-repository.py
+bash -n scripts/ci/run.sh
 ```
 
-All tests must pass before committing.
+`scripts/ci/check-repository.py` also runs the contract test, fixture validator, and discovered unittest suite. Run the commands separately anyway so the pull request can identify the failing layer.
 
-## Code Style
+The Docker Compose CI launcher accepts the checked-in task groups and the one planning-stage shard:
+
+```bash
+./scripts/ci/run.sh fast
+./scripts/ci/run.sh full
+./scripts/ci/run.sh repository-contract --shard 1/1
+```
+
+The launcher builds and runs the same project-owned validation image for each command. It does not authorize hardware or network access.
+
+## Fixture contributions
+
+Follow `tests/fixtures/docs.md` and `docs/migration/replay-fixture-plan.md`.
+
+1. Put the fixture under the matching `tests/fixtures/<category>/` path.
+2. Use the current `tests/fixtures/schema.json` contract and update the `fixtureInventory` in `tests/fixtures/manifest.json`.
+3. Label the source as `synthetic` or `sanitized-capture`. Preserve event order, data types, relative timing, fault codes, expected normalized output, and non-sensitive provenance.
+4. Remove credentials, customer data, pool and worker values, serial numbers, MAC addresses, real addresses, private firmware URLs, tokens, and private infrastructure evidence.
+5. After redaction is complete, print the complete canonical source hash, then store that value in the fixture and manifest:
+   ```bash
+   python3 tests/scripts/validate-fixtures.py --source-hash tests/fixtures/<category>/<fixture>.json
+   ```
+   Recalculate and update both hashes after any further fixture edit. Do not hand-wave a mismatch or weaken the schema.
+6. Run the fixture validator and full unittest discovery shown above.
+7. Get the required second redaction review before the pull request is ready. Record the fixture names, provenance class, and reviewer result in the pull request.
+
+A private source hash proves provenance, not publication safety. Do not commit the raw capture.
+
+## Architecture decisions
+
+Start with `PROJECT_SPEC.md`, its "Open decisions" section, `docs/architecture/migration-decisions.md`, and `docs/architecture/configuration-profiles.md`. Current `main` contains the initial ADR set merged in PR #73, with operator acceptance recorded in `docs/adr/acceptance-2026-10-03.json`. That is existing approval, not a new acceptance. Read [the ADR index](docs/adr/index.md) and applicable accepted records before adding a proposal.
+
+For a concrete proposal that changes a binding boundary, explain the problem, options, safety effect, compatibility effect, and proposed result in the pull request. Check existing ADRs, then reuse `docs/adr/template.md` and `docs/adr/index.md` with the existing `ADR-NNNN` numbering and status vocabulary. New concrete proposals remain `Proposed` until explicit operator approval with recorded provenance and merge. Do not infer acceptance from writing a record, passing tests, or existing approval of a different decision. Reconcile conflicting planning text without presenting the proposal as effective. Do not add speculative templates, a new numbering scheme, or a duplicate ADR set.
+
+## Documentation changes
+
+Reuse repository vocabulary and exact commands. Keep planning, implemented behavior, and future support claims distinct. Manually open every repository-relative link you add, verify every linked heading anchor, and run every documented command against the same candidate tree. Do not add a link-check dependency for a documentation-only change. Record the exact candidate revision, checked commands and links, and any unverified paths in the pull request. Source-only checks do not satisfy application release-candidate acceptance; issue #62 remains incomplete until a release candidate exists and its commands and links are verified.
+
+## Ordinary CI and hardware-in-the-loop
+
+Ordinary local and hosted CI is offline. It uses synthetic or approved sanitized replay fixtures and must never discover or mutate miners.
+
+Hardware-in-the-loop work follows the [separate procedure](docs/operations/hardware-in-the-loop.md). Each run needs separate human authorization with a fixed scope, exact target, time window, evidence rules, recovery owner, and stop conditions. A pull request approval, green CI run, workflow dispatch, or this document does not authorize hardware, host, account, firmware, or network access.
+
+## Code style
 
 - Python: standard library only, no external dependencies
 - Shell: POSIX-compliant where possible
 - Line length: 100 characters
-- Indentation: 4 spaces (Python), 2 spaces (YAML)
+- Indentation: 4 spaces for Python and 2 spaces for YAML
+
+## Pull request evidence
+
+Use a Conventional Commit title and include:
+
+- the issue number and a short description of the resolved behavior;
+- files changed and the architecture boundary affected, or `none`;
+- exact commands run and their pass or fail results;
+- compatibility and public-contract changes;
+- security, privacy, and redaction review results;
+- fixture names, provenance, canonical-hash validation, and second reviewer when fixtures change;
+- whether hardware-in-the-loop was not run, or the separate authorization record and redacted result when it was;
+- rollback or recovery notes for changes that affect releases, persistence, firmware, or device state.
+
+Do not attach private diagnostic material to a public pull request. Follow [SECURITY.md](SECURITY.md) for sensitive findings.
 
 ## Workflow
 
-1. Create a feature branch from `main`
-2. Make changes with conventional commits
-3. Run tests locally: `python3 tests/test_commitlint.py`
-4. Push branch and open PR with conventional commit title
-5. CI validates commits and PR title
-6. Address any review feedback
-7. PR is squash-merged (maintains clean history)
+1. Create a feature branch from `main`.
+2. Make focused changes with Conventional Commits.
+3. Run the applicable checks and review the diff for secrets and unsupported claims.
+4. Push the branch and open a pull request with a Conventional Commit title and the required evidence.
+5. Address review feedback without weakening exact-target, evidence, redaction, or final-pause rules.
+6. Squash-merge after required CI and review pass.
 
-## Reporting Issues
+## Reporting issues
 
-Use GitHub Issues with appropriate labels:
-- `bug` for defects
-- `enhancement` for new features
-- `documentation` for docs improvements
+Use [GitHub Issues](https://github.com/RandomDevelopment/asic-testbench/issues) for public bugs, compatibility requests, documentation problems, and support questions. Follow [SUPPORT.md](SUPPORT.md) for diagnostic and recovery guidance. Report vulnerabilities and sensitive safety defects privately under [SECURITY.md](SECURITY.md).
 
 ## License
 
-ASIC Testbench is released under The Unlicense. See `UNLICENSE` file.
+ASIC Testbench is released under The Unlicense. See `UNLICENSE`.

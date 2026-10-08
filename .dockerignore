@@ -1,5 +1,6 @@
 *
 !.dockerignore
+!CONTRIBUTING.md
 !Dockerfile.ci
 !compose.ci.yaml
 !README.md
@@ -8,6 +9,8 @@
 !MANIFESTO.md
 !PROJECT_SPEC.md
 !ROADMAP.md
+!SECURITY.md
+!SUPPORT.md
 !THIRD_PARTY.md
 !docs/
 !docs/**
@@ -21,3 +24,10 @@
 !.github/workflows/
 !.github/workflows/ci-fleet-experimental.yml
 !.github/workflows/conventional-commits.yml
+!.github/ISSUE_TEMPLATE/
+!.github/ISSUE_TEMPLATE/bug_report.md
+!.github/ISSUE_TEMPLATE/compatibility_request.md
+!.github/ISSUE_TEMPLATE/config.yml
+!.github/ISSUE_TEMPLATE/documentation_request.md
+!.github/ISSUE_TEMPLATE/support_request.md
+!.github/pull_request_template.md

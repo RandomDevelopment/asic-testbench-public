@@ -61,6 +61,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Roadmap](ROADMAP.md)
 - [Project Specification](PROJECT_SPEC.md)
 - [Current Physical Workflow](docs/operations/current-workflow.md)
+- [Hardware-in-the-Loop Procedure](docs/operations/hardware-in-the-loop.md)
 - [Configuration Profiles](docs/architecture/configuration-profiles.md)
 - [Migration Architecture Decisions](docs/architecture/migration-decisions.md)
 - [ADR Index](docs/adr/index.md)
@@ -70,6 +71,9 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Legacy Miner-Testing Lessons](docs/migration/legacy-miner-testing-lessons.md)
 - [Previous Work Archive](previous-work/README.md)
 - [Third-Party Software](THIRD_PARTY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Support](SUPPORT.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 
@@ -77,9 +81,19 @@ ASIC Testbench's original source code is released under [The Unlicense](UNLICENS
 
 ## CI Contract (Planning Stage)
 
-The repository does not yet contain the planned Laravel application, database, or application test suite. Its initial ci-fleet contract therefore validates only the planning documents and the contract files themselves. It does not contact miners or execute archived operational scripts.
+The repository does not yet contain the planned Laravel application, database, or application test suite. Its current ci-fleet contract validates the planning documents, contract files, replay-fixture corpus, and discovered Python unit tests. It does not run an application, contact miners, or execute archived operational scripts.
 
 ### Local execution
+
+Contributors can run the Python checks directly without Docker:
+
+```bash
+python3 tests/scripts/validate-fixtures.py
+python3 -m unittest discover -s tests -v
+python3 scripts/ci/check-repository.py
+```
+
+The CI launcher uses Docker Compose:
 
 ```bash
 ./scripts/ci/run.sh fast
@@ -87,7 +101,7 @@ The repository does not yet contain the planned Laravel application, database, o
 ./scripts/ci/run.sh repository-contract --shard 1/1
 ```
 
-All three commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `docker-ci` in the existing `trusted-ci` pool. The scale set advertises only `docker-ci`; adding `self-hosted`, `linux`, or `x64` would require labels it does not advertise and leave jobs queued. The workflow filename remains unchanged. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. This routing change does not activate runners or repair host networking.
+All three launcher commands run the same project-owned validation image. Its `scripts/ci/check-repository.py` entrypoint runs `scripts/ci/test-contract.py`, fixture validation, and unittest discovery, so those checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. In `.github/workflows/ci-fleet-experimental.yml`, the exact pinned `RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d` action consumes `scripts/ci/plan.json`. The resulting matrix separately invokes `scripts/ci/run.sh` in the test job. The opt-in workflow is `workflow_dispatch` only. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool; the scale set does not advertise `self-hosted`, `linux`, or `x64`. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. The workflow filename remains unchanged. Labels and this guidance do not authorize dispatch, activate runners, repair networking, or prove a workload ran.
 
 ### Rollback
 

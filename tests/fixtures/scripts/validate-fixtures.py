@@ -7088,7 +7088,30 @@ def validate_corpus():
     return all_errors, checked
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv:
+        if len(argv) != 2 or argv[0] != "--source-hash":
+            print(
+                "usage: validate-fixtures.py [--source-hash FIXTURE]",
+                file=sys.stderr,
+            )
+            return 2
+        path = Path(argv[1])
+        try:
+            fixture, parse_error = validate_json_parses(path)
+        except OSError as exc:
+            print(f"cannot read fixture: {exc}", file=sys.stderr)
+            return 2
+        if parse_error or not isinstance(fixture, dict):
+            print(
+                f"invalid fixture JSON: {parse_error or 'root must be an object'}",
+                file=sys.stderr,
+            )
+            return 2
+        print(canonical_source_hash(fixture))
+        return 0
+
     all_errors, checked = validate_corpus()
     if all_errors:
         print(f"VALIDATION FAILED: {len(all_errors)} error(s) found")

@@ -57,9 +57,17 @@ assert not missing_adr_inputs, f"CI image cannot run ADR regressions: {missing_a
 
 assert "COPY docs /workspace/docs" in Dockerfile
 assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
+assert "COPY .github/ISSUE_TEMPLATE /workspace/.github/ISSUE_TEMPLATE" in Dockerfile
+assert "COPY .github/pull_request_template.md /workspace/.github/pull_request_template.md" in Dockerfile
 assert "COPY scripts/ci/test-contract.py" in Dockerfile
 assert "COPY tests /workspace/tests" in Dockerfile
 assert "COPY README.md REPORT.md" in Dockerfile
+image_contract_files = ("CONTRIBUTING.md", "Dockerfile.ci", "SECURITY.md", "SUPPORT.md")
+missing_image_files = [
+    path for path in image_contract_files
+    if f"COPY {path} /workspace/{path}" not in Dockerfile
+]
+assert not missing_image_files, f"Dockerfile omits image contract files: {missing_image_files}"
 
 validator = (ROOT / "scripts/ci/check-repository.py").read_text()
 assert "scripts/ci/test-contract.py" in validator
@@ -106,16 +114,157 @@ assert "previous-work" not in dockerignore, "Archived content must remain denied
 assert "!scripts/ci/**" in dockerignore
 assert "!tests/**" in dockerignore
 assert "!.github/workflows/ci-fleet-experimental.yml" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/bug_report.md" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/compatibility_request.md" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/config.yml" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/documentation_request.md" in dockerignore
+assert "!.github/ISSUE_TEMPLATE/support_request.md" in dockerignore
+assert "!.github/pull_request_template.md" in dockerignore
 assert "!FEATURES.md" in dockerignore
 assert "!REPORT.md" in dockerignore
+missing_context_files = [
+    path for path in image_contract_files
+    if f"!{path}" not in dockerignore.splitlines()
+]
+assert not missing_context_files, f".dockerignore omits image contract files: {missing_context_files}"
 
 readme = (ROOT / "README.md").read_text()
 assert "git revert <merge-commit-for-this-pr>" in readme
 assert "git rm .dockerignore" not in readme
+ci_guidance = readme.split("### Local execution", 1)[1].split("### Rollback", 1)[0]
+for required_ci_guidance in (
+    "current `main` deployment contract",
+    "`docker-ci` alone in the `trusted-ci` pool",
+    "`rd-delivery-config` authorization",
+    "`trusted-private-ci` selected-repository access",
+    "separate operator approval",
+):
+    assert required_ci_guidance in ci_guidance, required_ci_guidance
+assert "targets `ci-fleet-experimental`" not in ci_guidance
+assert "This historical branch" not in ci_guidance
 
 report = (ROOT / "REPORT.md").read_text()
 assert "python3 -m unittest discover -s tests -v" in report
 assert "tests.test_validate_fixtures" not in report
+
+repository_url = "https://github.com/RandomDevelopment/asic-testbench/"
+bug_template = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text()
+compatibility_template = (ROOT / ".github/ISSUE_TEMPLATE/compatibility_request.md").read_text()
+documentation_template = (ROOT / ".github/ISSUE_TEMPLATE/documentation_request.md").read_text()
+support_template = (ROOT / ".github/ISSUE_TEMPLATE/support_request.md").read_text()
+pr_template = (ROOT / ".github/pull_request_template.md").read_text()
+for template in (
+    bug_template, compatibility_template, documentation_template, support_template, pr_template
+):
+    assert "../../" not in template
+    assert all(
+        link.startswith(repository_url) for link in re.findall(r"]\(([^)]+)\)", template)
+    )
+bug_front_matter = bug_template.split("---", 2)[1]
+compatibility_front_matter = compatibility_template.split("---", 2)[1]
+documentation_front_matter = documentation_template.split("---", 2)[1]
+support_front_matter = support_template.split("---", 2)[1]
+assert "labels: bug, needs-triage" in bug_front_matter
+assert "labels: enhancement, needs-triage" in compatibility_front_matter
+assert "labels: documentation, needs-triage" in documentation_front_matter
+assert "labels: question, needs-triage" in support_front_matter
+assert "labels: support" not in support_front_matter
+for template in (bug_template, compatibility_template, documentation_template, support_template):
+    assert "reproducible, redacted evidence" in template
+    assert "private security reports" in template
+    assert f"url: {repository_url}blob/main/SECURITY.md" not in template
+    assert f"]({repository_url}blob/main/SECURITY.md)" in template
+    assert "raw captures" in template
+    assert "private source material" in template
+
+for sensitive_category in (
+    "customer data", "pool URLs or workers", "serials", "MAC/IP addresses",
+    "private firmware URLs", "authentication material", "tokens", "secrets",
+    "report identifiers", "private operational details", "raw captures",
+    "private source material",
+):
+    assert sensitive_category in compatibility_template
+
+issue_config = (ROOT / ".github/ISSUE_TEMPLATE/config.yml").read_text()
+assert (ROOT / "SECURITY.md").is_file()
+assert "blank_issues_enabled: false" in issue_config
+assert f"url: {repository_url}blob/main/SECURITY.md" in issue_config
+assert "Do not open a public issue" in issue_config
+assert "Do not include secrets." in issue_config
+
+for sensitive_evidence in (
+    "credentials", "authentication material", "API keys", "tokens", "passwords", "secrets",
+    "connection strings", "private firmware URLs", "device identifiers", "customer data",
+    "pool and worker values", "addresses", "private infrastructure details",
+):
+    assert sensitive_evidence in pr_template
+for fixture_field in (
+    "## Fixture evidence", "Fixture names:", "Provenance class:",
+    "Canonical-hash validation command:", "Canonical-hash validation result:",
+    "Second redaction reviewer:", "Second redaction review result:",
+):
+    assert fixture_field in pr_template
+assert "Otherwise write NOT APPLICABLE." in pr_template
+assert "synthetic or sanitized-capture" in pr_template
+assert "Never attach raw captures or private source material." in pr_template
+assert "## Hardware-in-the-loop evidence" in pr_template
+assert (
+    "Result: <!-- PASS, FAIL, BLOCKED, SAFETY_ATTENTION_REQUIRED, or NOT RUN. -->"
+    in pr_template
+)
+assert "Authorization scope:" in pr_template
+assert "Authorization evidence:" in pr_template
+assert "Keep this separate from local and hosted CI evidence." in pr_template
+assert "This section does not authorize hardware, host, or network access." in pr_template
+for required_pr_field in (
+    "## Architecture and compatibility", "Architecture boundaries:",
+    "Public-contract or compatibility changes:", "## Release-candidate verification",
+    "Candidate release or exact source revision:", "Unverified commands or links and reasons:",
+    "## Rollback or recovery", "Never bypass exact-target checks or final-pause verification.",
+):
+    assert required_pr_field in pr_template
+
+assert pr_template.index("Local evidence:") < pr_template.index("Hosted evidence:")
+assert pr_template.index("Hosted evidence:") < pr_template.index("## Hardware-in-the-loop evidence")
+
+hil = (ROOT / "docs/operations/hardware-in-the-loop.md").read_text()
+for required_hil_rule in (
+    "dedicated or sacrificial",
+    "isolated",
+    "owned, live per-miner and per-slot leases",
+    "Recheck both leases before each mutation",
+    "fencing tokens",
+    "required signature verification",
+    "authorized final pause",
+    "safe-shutdown",
+    "SAFETY_ATTENTION_REQUIRED",
+):
+    assert required_hil_rule in hil
+
+contributing = (ROOT / "CONTRIBUTING.md").read_text()
+assert (
+    "For every mutation, require an exact target, an owned live per-miner lease and "
+    "an owned live per-slot lease, immediate identity readback, and post-operation verification."
+) in contributing
+assert "--source-hash tests/fixtures/<category>/<fixture>.json" in contributing
+adr_guidance = contributing.split("## Architecture decisions", 1)[1].split(
+    "## Documentation changes", 1
+)[0]
+for required_adr_guidance in (
+    "reuse `docs/adr/template.md` and `docs/adr/index.md`",
+    "existing `ADR-NNNN` numbering and status vocabulary",
+    "Read [the ADR index](docs/adr/index.md) and applicable accepted records",
+    "New concrete proposals remain `Proposed`",
+    "explicit operator approval with recorded provenance and merge",
+    "Do not infer acceptance",
+    "speculative templates",
+    "duplicate ADR set",
+):
+    assert required_adr_guidance in adr_guidance, required_adr_guidance
+assert "This historical branch" not in adr_guidance
+assert "Add an ADR only for a concrete decision the project has accepted" not in adr_guidance
+assert "Do not create blank ADR directories, templates, numbering schemes" not in adr_guidance
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
 assert "python3" not in runner, "run.sh must not require a host project runtime"
