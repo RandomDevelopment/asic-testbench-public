@@ -23,7 +23,9 @@ cleanup() {
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
   local resources
   for kind in container network volume; do
-    resources=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+    resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
@@ -33,7 +35,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for kind in container network volume; do
-  existing=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}")
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+  existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}")
   if [[ -n "$existing" ]]; then
     trap - EXIT INT TERM
     echo "Refusing to reuse existing project $COMPOSE_PROJECT_NAME" >&2
