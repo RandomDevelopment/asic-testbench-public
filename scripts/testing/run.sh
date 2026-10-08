@@ -40,6 +40,7 @@ for kind in container network volume; do
     exit 1
   fi
 done
+printf 'Source revision %s\n' "$(git rev-parse HEAD)"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test
 case "$task" in
