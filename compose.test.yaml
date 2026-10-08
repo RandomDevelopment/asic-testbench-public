@@ -4,7 +4,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.test
-    environment:
+    environment: &test-environment
       APP_ENV: testing
       APP_KEY: "${APP_KEY:?ephemeral key required}"
       APP_DEBUG: "false"
@@ -26,6 +26,11 @@ services:
     networks: [test]
   web:
     <<: *application-test
+    environment:
+      <<: *test-environment
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
     command: [artisan, serve, --host=0.0.0.0, --port=8000]
     healthcheck:
       test: [CMD, php, -r, "exit(file_get_contents('http://127.0.0.1:8000/health') === '{\"status\":\"ok\"}' ? 0 : 1);"]

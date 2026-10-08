@@ -22,7 +22,9 @@
 @foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
-</nav></header>
+</nav>
+@auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
+</header>
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 @if($errors->any())<div role="alert"><p>Please correct the following errors.</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <main id="main">{{ $slot }}</main>
