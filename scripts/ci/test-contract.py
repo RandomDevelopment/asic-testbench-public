@@ -34,7 +34,7 @@ plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
 assert plan["target_wall_clock_minutes"] == 5
 assert plan["max_job_minutes"] == 5
 assert plan["shard_target_minutes"] <= 4
-assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 2, 'application': 1, 'database': 1, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 1, 'lifecycle': 1}
+assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 1, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 1, 'lifecycle': 1}
 
 schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
 assert schema["additionalProperties"] is False
@@ -271,7 +271,7 @@ with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
     fake = tmpdir / "docker"
     log = tmpdir / "docker.log"
-    fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/2\\nrepository-contract 2/2\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
+    fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
     fake.chmod(0o755)
     env = os.environ.copy()
     env.update({
@@ -286,7 +286,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for args in (
         ["fast"],
         ["full"],
-        ["repository-contract", "--shard", "1/2"],
+        ["repository-contract", "--shard", "1/4"],
     ):
         subprocess.run(
             [str(ROOT / "scripts/ci/run.sh"), *args],

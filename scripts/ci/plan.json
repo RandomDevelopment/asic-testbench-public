@@ -11,8 +11,8 @@
         "fast",
         "full"
       ],
-      "shards": 2,
-      "estimated_minutes_per_shard": 3
+      "shards": 4,
+      "estimated_minutes_per_shard": 2
     },
     {
       "id": "application",

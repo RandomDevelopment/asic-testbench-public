@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ApplicationPlan(unittest.TestCase):
     def test_plan_contains_canonical_tasks_and_deterministic_counts(self):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
-        expected = {'repository-contract': 2, 'application': 1, 'database': 1,
+        expected = {'repository-contract': 4, 'application': 1, 'database': 1,
                     'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
                     'security': 1, 'browser': 1, 'containers': 1, 'lifecycle': 1}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)

@@ -1,4 +1,4 @@
-"""Exact-once inventory and failure contracts for the two-shard runner."""
+"""Exact-once inventory and failure contracts for the sharded runner."""
 import contextlib
 import io
 import importlib.util
@@ -20,17 +20,18 @@ class ShardTests(unittest.TestCase):
     def test_all_discovered_tests_belong_to_exactly_one_shard(self):
         tests = runner.discover_tests()
         all_ids = [test.id() for test in tests]
-        first = [test.id() for test in runner.select_tests(tests, (1, 2))]
-        second = [test.id() for test in runner.select_tests(tests, (2, 2))]
-        self.assertTrue(first)
-        self.assertTrue(second)
-        self.assertFalse(set(first) & set(second))
-        self.assertEqual(sorted(first + second), all_ids)
-        self.assertEqual(len(first + second), len(set(all_ids)))
-        self.assertLessEqual(abs(len(first) - len(second)), 1)
+        for total in (2, 4):
+            partitions = [[test.id() for test in runner.select_tests(tests, (i, total))]
+                          for i in range(1, total + 1)]
+            combined = [identifier for part in partitions for identifier in part]
+            self.assertTrue(all(partitions))
+            self.assertEqual(sorted(combined), all_ids)
+            self.assertEqual(len(combined), len(set(combined)))
+            sizes = [len(part) for part in partitions]
+            self.assertLessEqual(max(sizes) - min(sizes), 1)
 
     def test_cli_inventory_matches_discovery(self):
-        for shard in ('1/1', '1/2', '2/2'):
+        for shard in ('1/1', '1/2', '2/2', '1/4', '2/4', '3/4', '4/4'):
             completed = subprocess.run(
                 [sys.executable, str(RUNNER), '--shard', shard, '--list'],
                 cwd=ROOT, capture_output=True, text=True, check=True)
@@ -68,7 +69,7 @@ class ShardTests(unittest.TestCase):
         plan = json.loads((ROOT / 'scripts/ci/plan.json').read_text())
         self.assertEqual(plan['max_job_minutes'], 5)
         self.assertEqual(plan['target_wall_clock_minutes'], 5)
-        self.assertEqual(plan['tasks'][0]['shards'], 2)
+        self.assertEqual(plan['tasks'][0]['shards'], 4)
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         self.assertEqual(workflow.count('timeout-minutes: 5'), 2)
         self.assertIn('run --rm -T test --shard "$index/$total"',

@@ -19,7 +19,7 @@ case "$task" in
     for entry in "${entries[@]}"; do read -r name shard <<< "$entry"; "$0" "$name" --shard "$shard"; done
     exit 0
     ;;
-  repository-contract) expected=2;;
+  repository-contract) expected=4;;
   application|database|format|analyse|syntax|policy|security|browser|containers|lifecycle) expected=1;;
   *) usage;;
 esac
@@ -54,6 +54,11 @@ cleanup() {
   printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" > "$artifact/result.json"
   exit "$status"
 }
+run_bounded() {
+  local remaining=$((240 - ($(date +%s) - started)))
+  (( remaining > 0 )) || { echo 'Task exceeded its four-minute payload budget' >&2; return 124; }
+  timeout --signal=TERM --kill-after=10s "${remaining}s" "$@"
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -64,11 +69,11 @@ case "$task" in
       existing=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
       [[ -z "$existing" ]] || { trap - EXIT; echo 'Refusing existing project' >&2; exit 1; }
     done
-    "${compose[@]}" build test
-    "${compose[@]}" run --rm -T test --shard "$index/$total" 2>&1 | tee "$artifact/output.log"
+    run_bounded "${compose[@]}" build test
+    run_bounded "${compose[@]}" run --rm -T test --shard "$index/$total" 2>&1 | tee "$artifact/output.log"
     ;;
-  application) ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
-  containers) ./scripts/testing/containers.sh 2>&1 | tee "$artifact/output.log";;
-  lifecycle) ./scripts/testing/lifecycle.sh 2>&1 | tee "$artifact/output.log";;
-  *) ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
+  application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
+  containers) run_bounded ./scripts/testing/containers.sh 2>&1 | tee "$artifact/output.log";;
+  lifecycle) run_bounded ./scripts/testing/lifecycle.sh 2>&1 | tee "$artifact/output.log";;
+  *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
 esac
