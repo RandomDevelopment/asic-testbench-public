@@ -1,5 +1,8 @@
 """The fleet plan consumes existing application commands and retains evidence."""
 import json
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -16,6 +19,23 @@ class ApplicationPlan(unittest.TestCase):
         for task in tasks.values():
             self.assertIn('full', task['groups'])
             self.assertLessEqual(task['estimated_minutes_per_shard'], 4)
+
+    def test_payload_timeout_is_failing_and_retains_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            timeout = directory / 'timeout'
+            timeout.write_text('#!/bin/sh\nexit 124\n')
+            timeout.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='timeout-probe')
+            result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 124, result.stderr)
+            artifacts = list((directory / 'artifacts/ci').glob('*/result.json'))
+            self.assertEqual(len(artifacts), 1)
+            recorded = json.loads(artifacts[0].read_text())
+            self.assertEqual(recorded['exit_code'], 124)
+            self.assertEqual(recorded['revision'], 'timeout-probe')
 
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
