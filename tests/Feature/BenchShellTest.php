@@ -12,7 +12,7 @@ class BenchShellTest extends TestCase
         $this->actingAs(new GenericUser(['id' => 1]));
         $response = $this->get('/bench');
         $response->assertOk()->assertSee('Bench')->assertSee('No slots configured');
-        foreach (['inventory', 'workflows', 'profiles', 'reports', 'printers', 'appliance'] as $page) {
+        foreach (['inventory', 'workflows', 'reports', 'printers', 'appliance'] as $page) {
             $this->get('/'.$page)->assertOk()->assertSee('Not configured');
         }
         $response->assertDontSee('Start miner')->assertDontSee('Resume miner');

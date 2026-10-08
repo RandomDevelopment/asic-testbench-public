@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Application\Profiles;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+
+#[Layout('components.layouts.app')]
+class ProfileEditor extends Component
+{
+    public string $version = '';
+
+    public string $name = '';
+
+    public string $configuration = '';
+
+    public string $site = '';
+
+    public function loadVersion(): void
+    {
+        $row = DB::table('profile_versions')->where('id', $this->version)->first();
+        abort_unless($row, 404);
+        $this->configuration = json_encode(json_decode($row->configuration, true), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+    }
+
+    public function installDefaults(Profiles $profiles): void
+    {
+        $profiles->installDefaults($this->actor());
+        session()->flash('status', 'Default profiles installed.');
+    }
+
+    public function save(Profiles $profiles): void
+    {
+        $data = $this->document();
+        $row = DB::table('profile_versions')->where('id', $this->version)->first();
+        abort_unless($row, 404);
+        $profiles->publish($this->actor(), $row->profile_id, $data);
+        session()->flash('status', 'A new immutable version was saved.');
+    }
+
+    public function cloneProfile(Profiles $profiles): void
+    {
+        $profiles->create($this->actor(), $this->name, $this->document());
+        session()->flash('status', 'Profile cloned.');
+    }
+
+    public function selectProfile(Profiles $profiles): void
+    {
+        $profiles->select($this->actor(), $this->site, $this->version);
+        session()->flash('status', 'Site profile version selected.');
+    }
+
+    private function actor(): User
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        return $user;
+    }
+
+    /** @return array<string, mixed> */
+    private function document(): array
+    {
+        try {
+            $data = json_decode($this->configuration, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw ValidationException::withMessages(['configuration' => 'Enter a valid configuration JSON object.']);
+        }
+        if (! is_array($data)) {
+            throw ValidationException::withMessages(['configuration' => 'Enter a configuration object.']);
+        }
+
+        return $data;
+    }
+
+    public function render(): View
+    {
+        return view('livewire.profiles', ['versions' => DB::table('profile_versions')->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profiles.name', 'profile_versions.version')->orderBy('profiles.name')->orderBy('profile_versions.version')->get(), 'sites' => DB::table('sites')->get()]);
+    }
+}

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\SessionController;
 use App\Livewire\Bench;
+use App\Livewire\ProfileEditor;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
@@ -13,7 +14,8 @@ Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth'
 Route::middleware('auth')->group(function () {
     Route::redirect('/', '/bench');
     Route::get('/bench', Bench::class)->name('bench');
-    foreach (['inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
+    Route::get('/profiles', ProfileEditor::class)->name('profiles');
+    foreach (['inventory' => 'Inventory', 'workflows' => 'Workflows', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
         Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
     }
 

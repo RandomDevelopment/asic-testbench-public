@@ -16,7 +16,11 @@ test('operator shell renders and navigation works on desktop and narrow screens'
     await expect(page.getByText('No slots configured')).toBeVisible();
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
       await page.getByRole('link', { name: label, exact: true }).click();
-      await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
+      if (label === 'Profiles') {
+        await expect(page.getByRole('heading', { name: 'Profiles', exact: true })).toBeVisible();
+      } else {
+        await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
+      }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
