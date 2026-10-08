@@ -8,7 +8,7 @@ export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
-compose=(docker compose --env-file /dev/null -f compose.yaml)
+compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
@@ -32,10 +32,10 @@ printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$CO
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
-"${compose[@]}" --profile coordination up -d worker scheduler
+"${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 "${compose[@]}" stop
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
-"${compose[@]}" --profile coordination up -d worker scheduler
+"${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
