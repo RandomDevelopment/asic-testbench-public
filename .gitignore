@@ -15,3 +15,12 @@ __pycache__/
 # Local vendor and firmware downloads
 /vendor-tools/
 /firmware-artifacts/
+
+/vendor/
+/node_modules/
+/.env
+/.env.*
+!/.env.example
+/artifacts/
+/.phpunit.cache/
+/bootstrap/cache/*.php
