@@ -32,6 +32,10 @@ printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$CO
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
+"${compose[@]}" --profile coordination up -d worker scheduler
+"${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
+"${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 "${compose[@]}" stop
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check

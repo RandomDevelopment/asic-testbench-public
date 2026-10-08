@@ -35,10 +35,54 @@ class CoordinationTest extends TestCase
         $second = Cache::store('database')->lock('probe', 30);
         $this->assertTrue($first->get());
         $this->assertFalse($second->get());
+        $this->assertTrue($first->refresh(60));
         $this->assertFalse($second->release());
         DB::table('cache_locks')->update(['expiration' => time() - 1]);
+        $this->assertFalse($first->refresh(60));
         $this->assertTrue($second->get());
         $this->assertFalse($first->release());
         $this->assertTrue($second->release());
+    }
+    public function test_duplicate_dispatch_restart_retry_and_queue_reconstruction(): void
+    {
+        Schema::create('coordination_probes', function (\Illuminate\Database\Schema\Blueprint $table) {
+            $table->string('id')->primary();
+            $table->boolean('completed')->default(false);
+            $table->integer('effects')->default(0);
+        });
+        config(['queue.default' => 'database']);
+        DB::table('coordination_probes')->insert(['id' => 'synthetic']);
+        \Tests\Support\CoordinationProbe::dispatch('synthetic');
+        \Tests\Support\CoordinationProbe::dispatch('synthetic');
+        Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+        // Another worker invocation must observe the committed effect.
+        Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+        $this->assertSame(1, DB::table('coordination_probes')->value('effects'), Artisan::output().' '.json_encode(DB::table('failed_jobs')->pluck('exception')));
+        \Tests\Support\CoordinationProbe::dispatch('synthetic', true);
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+        }
+        $this->assertSame(1, DB::table('failed_jobs')->count());
+        Artisan::call('queue:retry', ['id' => ['all']]);
+        $this->assertSame(1, DB::table('jobs')->count());
+        DB::table('jobs')->delete();
+        DB::table('coordination_probes')->insert(['id' => 'recovered']);
+        foreach (DB::table('coordination_probes')->where('completed', false)->pluck('id') as $id) {
+            \Tests\Support\CoordinationProbe::dispatch($id);
+        }
+        // Simulate death after reservation. retry_after permits a new worker to take it.
+        DB::table('jobs')->update(['reserved_at' => time() - 91, 'attempts' => 1]);
+        Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(1, DB::table('coordination_probes')->where('id', 'recovered')->value('effects'));
+    }
+
+    public function test_sessions_persist_through_a_new_handler(): void
+    {
+        config(['session.driver' => 'database']);
+        $handler = app('session')->driver('database')->getHandler();
+        $handler->write('synthetic-session', 'synthetic-value');
+        app('session')->forgetDrivers();
+        $this->assertSame('synthetic-value', app('session')->driver('database')->getHandler()->read('synthetic-session'));
     }
 }
