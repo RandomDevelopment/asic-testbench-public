@@ -9,7 +9,7 @@
     ],
     "license": "Unlicense",
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "laravel/framework": "13.35.0"
     },
     "require-dev": {
@@ -47,7 +47,7 @@
         "sort-packages": true,
         "allow-plugins": {},
         "platform": {
-            "php": "8.4.26"
+            "php": "8.5.11"
         }
     },
     "minimum-stability": "stable",
