@@ -45,6 +45,7 @@ class CoreSchemaTest extends TestCase
 
     public function test_orphan_slots_are_rejected(): void
     {
+        $this->assertTrue(Schema::hasTable('bench_slots'));
         $this->expectException(QueryException::class);
         DB::table('bench_slots')->insert(['id' => (string) Str::ulid(), 'site_id' => (string) Str::ulid(), 'name' => 'Orphan']);
     }
