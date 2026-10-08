@@ -13,4 +13,5 @@ first=$!
 second=$!
 wait "$first"
 wait "$second"
+./scripts/testing/cancellation.sh
 echo 'Failure cleanup and concurrent disposable database checks passed.'
