@@ -20,7 +20,7 @@ compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
-  if ! "${compose[@]}" down --remove-orphans --volumes --timeout 10; then status=1; fi
+  if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
   local resources
   for kind in container network volume; do
     resources=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
@@ -32,6 +32,14 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+for kind in container network volume; do
+  existing=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}")
+  if [[ -n "$existing" ]]; then
+    trap - EXIT INT TERM
+    echo "Refusing to reuse existing project $COMPOSE_PROJECT_NAME" >&2
+    exit 1
+  fi
+done
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test
 case "$task" in
