@@ -20,6 +20,7 @@ export TEST_ARTIFACT_DIR="$PWD/artifacts/testing/$COMPOSE_PROJECT_NAME"
 mkdir -p "$TEST_ARTIFACT_DIR"
 chmod 0777 "$TEST_ARTIFACT_DIR"
 started=$(date +%s)
+tested_revision=$(git rev-parse HEAD)
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
@@ -32,7 +33,7 @@ cleanup() {
     resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
-  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s}\n' "$(git rev-parse HEAD)" "$task" "$status" "$(($(date +%s) - started))" > "$TEST_ARTIFACT_DIR/result.json"
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"
 }
@@ -49,7 +50,7 @@ for kind in container network volume; do
     exit 1
   fi
 done
-printf 'Source revision %s\n' "$(git rev-parse HEAD)"
+printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test
 case "$task" in
