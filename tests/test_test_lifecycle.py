@@ -18,6 +18,8 @@ class TestLifecycle(unittest.TestCase):
 import json, os, sys
 with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
+if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
+    print('synthetic-existing-container')
 if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
     sys.exit(17)
 ''')
@@ -48,6 +50,11 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         for project in projects:
             self.assertRegex(project, r'^test-[a-z0-9-]+-[a-f0-9]{12}$')
             self.assertLessEqual(len(project), 63)
+
+    def test_stopped_existing_container_blocks_provisioning_without_cleanup(self):
+        result, calls = self.run_task('database', 'existing-stopped')
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(any('build' in call['args'] or 'up' in call['args'] or 'down' in call['args'] for call in calls))
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
