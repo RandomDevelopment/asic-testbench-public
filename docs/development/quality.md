@@ -1,0 +1,13 @@
+# Quality checks
+
+Run `./scripts/testing/run.sh format`, `analyse`, `syntax`, `policy`, `unit`, and `test`. Each command builds the locked project test image. Pint uses the Laravel preset. PHPStan starts at level 6 without a baseline. Increase strictness when focused tests demonstrate the intended rule; exceptions must name a scope, reason, owner, and removal condition.
+
+The policy command checks domain dependency boundaries, direct subprocess execution in application code, literal credential assignments, and immutable locked dependencies. It emits JSON with paths and rule identifiers. These checks complement review; the credential pattern is deliberately narrow and does not claim to find every secret. Domain code must remain independent of framework, jobs, UI, and infrastructure. Hardware adapter execution needs its separately reviewed future contract.
+
+The `security` command runs Composer's locked-dependency audit with network access only in its own container. That container receives neither database environment nor a database network. A network error fails the command. The database test network remains internal. No advisory result is reused as current evidence.
+
+Each invocation writes `artifacts/testing/<unique-project>/result.json`, command output, and PHPUnit JUnit XML where applicable. Result metadata identifies source revision, duration, task, and exit code. PHPStan, Pint, dependency audit, and policy commands emit machine-readable JSON. Do not commit artifacts. Preserve failing output for the PR, without credentials or customer data.
+
+The complete application suite includes MariaDB migration checks. The separate repository contract validates the safe fixture manifest/schema, redaction, architecture documents, and workflow contracts. ci-fleet integration maps these existing commands later. There are no authored JavaScript or CSS assets yet, so no frontend formatter is installed. Browser checks are owned by the Livewire shell issue.
+
+For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.

@@ -16,6 +16,10 @@ export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-42)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
+export TEST_ARTIFACT_DIR="$PWD/artifacts/testing/$COMPOSE_PROJECT_NAME"
+mkdir -p "$TEST_ARTIFACT_DIR"
+chmod 0777 "$TEST_ARTIFACT_DIR"
+started=$(date +%s)
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
@@ -28,6 +32,7 @@ cleanup() {
     resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s}\n' "$(git rev-parse HEAD)" "$task" "$status" "$(($(date +%s) - started))" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"
 }
@@ -55,16 +60,16 @@ case "$task" in
     ;;
 esac
 case "$task" in
-  unit) command=(vendor/bin/phpunit --testsuite Unit);;
-  health) command=(vendor/bin/phpunit --filter HealthTest);;
-  test) command=(vendor/bin/phpunit);;
-  database) command=(vendor/bin/phpunit --testsuite Database);;
-  format) command=(vendor/bin/pint --test);;
-  analyse) command=(vendor/bin/phpstan analyse --no-progress);;
+  unit) command=(vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/junit.xml);;
+  health) command=(vendor/bin/phpunit --filter HealthTest --log-junit /artifacts/junit.xml);;
+  test) command=(vendor/bin/phpunit --log-junit /artifacts/junit.xml);;
+  database) command=(vendor/bin/phpunit --testsuite Database --log-junit /artifacts/junit.xml);;
+  format) command=(vendor/bin/pint --test --format=json);;
+  analyse) command=(vendor/bin/phpstan analyse --no-progress --error-format=json);;
   syntax) command=(scripts/testing/syntax.php);;
   policy) command=(scripts/testing/policy.php);;
-  security) command=(/usr/local/bin/composer audit --locked --format=json);;
+  security) command=(/usr/bin/composer audit --locked --format=json);;
 esac
 service=test
 if [[ "$task" == security ]]; then service=audit; fi
-"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@"
+"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2>&1 | tee "$TEST_ARTIFACT_DIR/output.log"
