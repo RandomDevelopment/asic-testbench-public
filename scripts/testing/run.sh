@@ -25,6 +25,9 @@ compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
+  if [[ "$status" -ne 0 ]]; then
+    "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
+  fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
   local resources
   for kind in container network volume; do
