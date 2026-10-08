@@ -27,7 +27,7 @@ for kind in container network volume; do
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build web
+"${compose[@]}" build web proxy
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
