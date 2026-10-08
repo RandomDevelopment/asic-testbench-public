@@ -3,15 +3,16 @@
 namespace App\Providers;
 
 use App\Infrastructure\TestDatabaseGuard;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
-    public function boot(): void
+    public function boot(Application $app): void
     {
-        if ($this->app->environment('testing')) {
-            if ($this->app->configurationIsCached() || config('database.default') !== 'mariadb') {
+        if ($app->environment('testing')) {
+            if ($app->configurationIsCached() || config('database.default') !== 'mariadb') {
                 throw new RuntimeException('Tests require uncached MariaDB configuration.');
             }
             $connection = config('database.connections.mariadb');
