@@ -64,6 +64,13 @@ class AuthenticationTest extends TestCase
         $this->assertSame('', $handler->read('expired-probe'));
     }
 
+    public function test_login_binds_session_to_the_hash_that_authenticated_it(): void
+    {
+        $user = app(Accounts::class)->bootstrap('bound@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $this->post('/login', ['email' => $user->email, 'password' => 'synthetic-long-password-42'])
+            ->assertRedirect('/bench')->assertSessionHas('password_hash_web', $user->password);
+    }
+
     public function test_delayed_authenticated_session_with_revoked_hash_is_rejected(): void
     {
         $user = app(Accounts::class)->bootstrap('race@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');

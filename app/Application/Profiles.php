@@ -24,7 +24,7 @@ class Profiles
             'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
             'pools' => 'present|array|list|max:3',
             'pools.*' => 'array:url,worker_template,secret_reference',
-            'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://[a-zA-Z0-9.-]+:[0-9]{1,5}\z#'],
+            'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\]):[0-9]{1,5}\z#'],
             'pools.*.worker_template' => 'required|string|max:100',
             'pools.*.secret_reference' => 'nullable|string|regex:/^pool:[a-zA-Z0-9._-]{1,100}\z/',
             'worker_template' => 'required|string|max:100',
@@ -36,6 +36,10 @@ class Profiles
             'final_state' => 'required|in:paused,leave-running',
         ])->validate();
         foreach ($data['pools'] as $pool) {
+            $host = parse_url($pool['url'], PHP_URL_HOST);
+            if (! is_string($host) || (! filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) && ! filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME))) {
+                throw ValidationException::withMessages(['pools' => 'Pool URLs require a valid hostname or IP address.']);
+            }
             $port = parse_url($pool['url'], PHP_URL_PORT);
             if (! is_int($port) || $port < 1) {
                 throw ValidationException::withMessages(['pools' => 'Pool ports must be between 1 and 65535.']);
