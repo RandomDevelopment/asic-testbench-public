@@ -64,6 +64,16 @@ class AuthenticationTest extends TestCase
         $this->assertSame('', $handler->read('expired-probe'));
     }
 
+    public function test_collation_equivalent_login_emails_share_the_limit(): void
+    {
+        app(Accounts::class)->bootstrap('admin@example.invalid', 'Admin', 'synthetic-long-password-42');
+        foreach (['admin@example.invalid', 'ádmin@example.invalid', 'Admin@example.invalid', 'aDMIN@example.invalid', 'admiń@example.invalid'] as $email) {
+            $this->post('/login', ['email' => $email, 'password' => 'wrong'])->assertSessionHasErrors('email');
+        }
+        $this->post('/login', ['email' => 'admin@example.invalid', 'password' => 'synthetic-long-password-42'])
+            ->assertSessionHasErrors(['email' => 'Too many attempts. Try again later.']);
+    }
+
     public function test_login_binds_session_to_the_hash_that_authenticated_it(): void
     {
         $user = app(Accounts::class)->bootstrap('bound@example.invalid', 'Admin', 'synthetic-long-password-42');

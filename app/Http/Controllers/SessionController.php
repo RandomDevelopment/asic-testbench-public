@@ -16,7 +16,9 @@ class SessionController
     {
         $credentials = $request->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:255']);
         Accounts::validatePasswordLength($credentials['password']);
-        $key = 'login:'.hash('sha256', strtolower($credentials['email']).'|'.$request->ip());
+        $account = User::query()->whereRaw('LOWER(email) = LOWER(?)', [$credentials['email']])->first();
+        $identity = $account?->getKey() ?? mb_strtolower(trim($credentials['email']), 'UTF-8');
+        $key = 'login:'.hash('sha256', $identity.'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($key, 5)) {
             throw ValidationException::withMessages(['email' => 'Too many attempts. Try again later.']);
         }
