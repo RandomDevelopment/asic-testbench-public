@@ -240,6 +240,19 @@ class AuthenticationTest extends TestCase
         $this->assertSame($admin->getKey(), $event->actor_user_id);
     }
 
+    public function test_console_passwords_are_always_treated_as_plaintext(): void
+    {
+        $password = Hash::make('short');
+        $user = app(Accounts::class)->bootstrap('hash-shaped@example.invalid', 'Admin', $password);
+        $this->assertTrue(Hash::check($password, $user->password));
+        $this->assertFalse(Hash::check('short', $user->password));
+        $this->artisan('app:recover-account', ['email' => $user->email, '--actor' => $user->email])
+            ->expectsQuestion('New password, at least 16 characters', $password)
+            ->expectsQuestion('Confirm password', $password)->assertSuccessful();
+        $this->assertTrue(Hash::check($password, $user->fresh()->password));
+        $this->assertFalse(Hash::check('short', $user->fresh()->password));
+    }
+
     public function test_bootstrap_and_recovery_audit_and_revoke_sessions(): void
     {
         $user = app(Accounts::class)->bootstrap('recovery@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');
