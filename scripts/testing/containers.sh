@@ -14,6 +14,10 @@ cleanup() {
   local status=$?
   trap - EXIT INT TERM
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
+  local image="$COMPOSE_PROJECT_NAME-web"
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker image rm "$image" >/dev/null || status=1
+  fi
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
