@@ -93,7 +93,7 @@ fi
 if [[ "$mode" != proxy-recovery ]]; then
 old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" stop
-"${compose[@]}" rm -f database
+"${compose[@]}" rm -f -v database
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 [[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
