@@ -8,7 +8,7 @@ test('operator shell renders and navigation works on desktop and narrow screens'
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
     await expect(page.getByText('No slots configured')).toBeVisible();
-    const refresh = page.waitForResponse(response => response.url().endsWith('/livewire/update') && response.request().method() === 'POST');
+    const refresh = page.waitForResponse(response => response.request().headers()['x-livewire'] !== undefined && response.request().method() === 'POST');
     await page.evaluate(() => window.Livewire.all()[0].$wire.$refresh());
     expect((await refresh).status()).toBe(200);
     await expect(page).toHaveTitle('Bench | ASIC Testbench');
