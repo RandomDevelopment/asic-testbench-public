@@ -50,9 +50,9 @@ export CI_RESOURCE_REGISTRY="$artifact/projects.txt"
 started=$(date +%s)
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  if source_status=$(git status --porcelain --untracked-files=normal); then
+  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(git ls-files --others --ignored --exclude-standard -- app bootstrap config database routes public resources scripts tests); then
     source_dirty=false
-    if [[ -n "$source_status" ]]; then source_dirty=true; fi
+    if [[ -n "$source_status$source_ignored" ]]; then source_dirty=true; fi
   fi
 fi
 compose=(docker compose --env-file /dev/null -f compose.ci.yaml)
@@ -68,7 +68,7 @@ cleanup() {
     done
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
-    timeout --signal=TERM --kill-after=5s 40s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" || status=1
+    timeout --signal=TERM --kill-after=5s 20s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" || status=1
   fi
   printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
   exit "$status"
@@ -76,7 +76,7 @@ cleanup() {
 run_bounded() {
   local remaining=$((240 - ($(date +%s) - started)))
   (( remaining > 0 )) || { echo 'Task exceeded its four-minute payload budget' >&2; return 124; }
-  timeout --signal=TERM --kill-after=10s "${remaining}s" "$@"
+  timeout --signal=TERM --kill-after=5s "${remaining}s" "$@"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
