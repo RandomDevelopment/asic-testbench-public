@@ -63,6 +63,11 @@ cleanup() {
     resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
+  if [[ "$source_dirty" == false ]]; then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(git ls-files --others --ignored --exclude-standard -- app bootstrap config database routes public resources scripts tests) && final_revision=$(git rev-parse HEAD); then
+      if [[ -n "$source_status$source_ignored" || "$final_revision" != "$tested_revision" ]]; then source_dirty=true; fi
+    else source_dirty=null; fi
+  fi
   printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"

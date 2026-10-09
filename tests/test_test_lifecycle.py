@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -20,6 +20,8 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
     print('synthetic-existing-container')
+if 'build' in sys.argv and os.environ.get('MOCK_CHANGED') == '1':
+    __import__('pathlib').Path(os.environ['MOCK_LOG']).with_name('changed').touch()
 if 'build' in sys.argv:
     print('synthetic build diagnostic', file=sys.stderr)
 if 'run' in sys.argv:
@@ -30,10 +32,10 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
 ''')
             fake.chmod(0o755)
             git = tmp / 'git'
-            git.write_text("#!/bin/sh\nif [ \"$1\" = ls-files ] && [ \"$MOCK_IGNORED\" = 1 ]; then echo app/__pycache__/Probe.php; fi\nif [ \"$1\" = status ] && [ \"$MOCK_STATUS_FAILURE\" = 1 ]; then exit 17; fi\nif [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then echo synthetic-mock; fi\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
+            git.write_text("#!/bin/sh\nif [ \"$1\" = status ] && [ -f \"$(dirname \"$MOCK_LOG\")/changed\" ]; then echo ' M app/Probe.php'; fi\nif [ \"$1\" = ls-files ] && [ \"$MOCK_IGNORED\" = 1 ]; then echo app/__pycache__/Probe.php; fi\nif [ \"$1\" = status ] && [ \"$MOCK_STATUS_FAILURE\" = 1 ]; then exit 17; fi\nif [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then echo synthetic-mock; fi\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
             git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
-                       MOCK_LOG=str(tmp / 'log'), MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
+                       MOCK_LOG=str(tmp / 'log'), MOCK_CHANGED='1' if changed_during_run else '0', MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
                        SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
@@ -127,6 +129,11 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
 
     def test_ignored_source_inputs_are_not_clean_commit_evidence(self):
         result, calls = self.run_task('unit', ignored=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_source_changed_during_build_is_not_clean_commit_evidence(self):
+        result, calls = self.run_task('unit', changed_during_run=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
 

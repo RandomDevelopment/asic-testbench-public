@@ -8,7 +8,7 @@ final class SourcePolicy
     public static function violations(string $path, string $source): array
     {
         $errors = [];
-        if (str_starts_with($path, 'app/Domain/') && (self::hasFrameworkHelperCall($source) || self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i'))) {
+        if (str_starts_with($path, 'app/Domain/') && (self::hasFrameworkHelperCall($source) || self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?!Domain(?:\\\\|$)))/i'))) {
             $errors[] = 'domain-boundary';
         }
         if (self::hasEmbeddedSecret($source)) {
@@ -63,11 +63,19 @@ final class SourcePolicy
     {
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         foreach ($tokens as $index => $token) {
-            if (is_array($token) && $token[0] === T_VARIABLE
-                && preg_match('/^\$(?:password|secret|token|apiKey)$/i', $token[1])
-                && ($tokens[$index + 1] ?? null) === '='
-                && ($tokens[$index + 2][0] ?? null) === T_CONSTANT_ENCAPSED_STRING
-                && strlen($tokens[$index + 2][1]) > 2) {
+            if (! is_array($token) || $token[0] !== T_VARIABLE
+                || ! preg_match('/^\$(?:password|secret|token|apiKey)$/i', $token[1])
+                || ($tokens[$index + 1] ?? null) !== '=') {
+                continue;
+            }
+            $value = $tokens[$index + 2] ?? null;
+            if (is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING && strlen($value[1]) > 2) {
+                return true;
+            }
+            if (is_array($value) && $value[0] === T_START_HEREDOC
+                && ($tokens[$index + 3][0] ?? null) === T_ENCAPSED_AND_WHITESPACE
+                && strlen($tokens[$index + 3][1]) > 0
+                && ($tokens[$index + 4][0] ?? null) === T_END_HEREDOC) {
                 return true;
             }
         }
@@ -81,7 +89,21 @@ final class SourcePolicy
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         $functionImport = false;
         $callables = [];
+        $calls = [];
+        $callbackArguments = ['call_user_func' => 0, 'call_user_func_array' => 0, 'array_map' => 0, 'array_filter' => 1, 'array_walk' => 1, 'array_walk_recursive' => 1, 'array_reduce' => 1, 'usort' => 1, 'uasort' => 1, 'uksort' => 1, 'preg_replace_callback' => 1, 'register_shutdown_function' => 0, 'register_tick_function' => 0, 'set_error_handler' => 0, 'set_exception_handler' => 0];
         foreach ($tokens as $index => $token) {
+            if (in_array($token, ['(', '[', '{'], true)) {
+                $caller = $tokens[$index - 1] ?? null;
+                $before = $tokens[$index - 2] ?? null;
+                $beforeText = is_array($before) ? strtolower($before[1]) : $before;
+                $name = $token === '(' && is_array($caller) && in_array($caller[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)
+                    && ! in_array($beforeText, ['->', '?->', '::', 'function', 'new'], true) ? strtolower(ltrim($caller[1], '\\')) : null;
+                $calls[] = ['name' => $name, 'argument' => 0];
+            } elseif (in_array($token, [')', ']', '}'], true)) {
+                array_pop($calls);
+            } elseif ($token === ',' && $calls !== []) {
+                $calls[array_key_last($calls)]['argument']++;
+            }
             if ($token === ';') {
                 $functionImport = false;
             }
@@ -123,13 +145,10 @@ final class SourcePolicy
             if ($next === '(' || ($next === ')' && ($tokens[$index + 2] ?? null) === '(')) {
                 return true;
             }
-            // ponytail: literal callable targets only. Use an AST analyzer if computed callables are introduced.
-            $caller = $tokens[$index - 2] ?? null;
-            $beforeCaller = $tokens[$index - 3] ?? null;
-            $beforeCallerText = is_array($beforeCaller) ? $beforeCaller[1] : $beforeCaller;
-            if ($previous === '(' && is_array($caller) && in_array($caller[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)
-                && in_array(strtolower(ltrim($caller[1], '\\')), ['call_user_func', 'call_user_func_array'], true)
-                && ! in_array($beforeCallerText, ['->', '?->', '::'], true)) {
+            // ponytail: literal callback targets in these invoking APIs only. Extend the map when another API is used.
+            $call = end($calls);
+            if ($call !== false && $call['name'] !== null && isset($callbackArguments[$call['name']])
+                && $callbackArguments[$call['name']] === $call['argument']) {
                 return true;
             }
         }
