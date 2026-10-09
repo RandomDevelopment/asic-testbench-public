@@ -26,7 +26,7 @@ class QualityPolicyTest extends TestCase
             foreach (['dev-main' => 1, 'v1.x-dev' => 1, 'v1.0.0' => 0] as $version => $expected) {
                 file_put_contents($root.'/composer.lock', json_encode(['packages' => [['name' => 'synthetic/package', 'version' => $version, 'dist' => ['reference' => 'synthetic-locked-reference']]], 'packages-dev' => []]));
                 $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
-                $this->assertSame($expected, $process->run(), $process->getErrorOutput());
+                $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame($expected === 0, json_decode($process->getOutput(), true)['passed']);
             }
         } finally {
