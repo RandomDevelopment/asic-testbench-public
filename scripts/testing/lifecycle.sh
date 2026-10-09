@@ -11,7 +11,14 @@ set -e
 first=$!
 ./scripts/testing/run.sh database --filter CoordinationTest &
 second=$!
+set +e
 wait "$first"
+first_status=$?
 wait "$second"
+second_status=$?
+set -e
+if [[ $first_status -ne 0 || $second_status -ne 0 ]]; then
+  exit "${first_status:-$second_status}"
+fi
 ./scripts/testing/cancellation.sh
 echo 'Failure cleanup and concurrent disposable database checks passed.'
