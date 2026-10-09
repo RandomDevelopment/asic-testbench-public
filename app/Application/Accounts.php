@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -27,7 +28,7 @@ class Accounts
                 if (User::query()->exists()) {
                     throw new RuntimeException('Administrator bootstrap is disabled after the first account.');
                 }
-                $user = User::query()->create(['email' => strtolower($email), 'name' => $name, 'password' => $password, 'administrator' => true]);
+                $user = User::query()->create(['email' => strtolower($email), 'name' => $name, 'password' => Hash::make($password), 'administrator' => true]);
                 self::record($user, 'administrator-bootstrap');
 
                 return $user;
