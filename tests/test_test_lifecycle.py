@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False, arguments=()):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock'):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -30,16 +30,17 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
 ''')
             fake.chmod(0o755)
             git = tmp / 'git'
-            git.write_text("#!/bin/sh\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
+            git.write_text("#!/bin/sh\nif [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then echo synthetic-mock; fi\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
             git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
                        MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
-                       SOURCE_REVISION='synthetic-mock', CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
+                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
-            calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()]
+            calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()] if (tmp / 'log').exists() else []
             artifacts = {p.name: p.read_text() for p in (tmp / 'artifacts').rglob('*') if p.is_file()}
             self.artifacts = artifacts
+            self.artifact_modes = [p.stat().st_mode & 0o777 for p in (tmp / 'artifacts').rglob('*') if p.is_dir() and p.name.startswith('test-')]
             return result, calls
 
     def test_success_and_failure_remove_resources_and_verify_cleanup(self):
@@ -102,6 +103,16 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('test --filter HealthTest', self.artifacts['invocation.txt'])
         self.assertTrue(any('--filter' in call['args'] for call in calls))
+
+    def test_unrelated_revision_override_is_rejected_before_docker(self):
+        result, calls = self.run_task('unit', revision='deadbeef')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_host_artifact_directory_is_private(self):
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.artifact_modes, [0o700])
 
     def test_build_failure_keeps_diagnostics_without_starting_database(self):
         result, calls = self.run_task('database', 'build test')

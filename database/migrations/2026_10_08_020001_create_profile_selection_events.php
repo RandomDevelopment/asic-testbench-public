@@ -8,6 +8,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('profile_selection_events')) {
+            return;
+        }
         Schema::create('profile_selection_events', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->foreignUlid('site_id')->constrained('sites')->restrictOnDelete();

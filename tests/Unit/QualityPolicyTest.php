@@ -40,7 +40,9 @@ class QualityPolicyTest extends TestCase
                 $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame($expected === 0, json_decode($process->getOutput(), true)['passed']);
             }
-            foreach (['routes', 'bootstrap', 'config', 'public'] as $directory) {
+            mkdir($root.'/database/seeders');
+            mkdir($root.'/database/factories');
+            foreach (['routes', 'bootstrap', 'config', 'public', 'database/seeders', 'database/factories'] as $directory) {
                 file_put_contents($root.'/'.$directory.'/probe.php', '<?php shell_exec("synthetic-command");');
                 $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
                 $this->assertSame(1, $process->run());
@@ -48,11 +50,16 @@ class QualityPolicyTest extends TestCase
                 unlink($root.'/'.$directory.'/probe.php');
             }
         } finally {
+            foreach (['routes', 'bootstrap', 'config', 'public', 'database/seeders', 'database/factories'] as $directory) {
+                if (is_file($root.'/'.$directory.'/probe.php')) {
+                    unlink($root.'/'.$directory.'/probe.php');
+                }
+            }
             unlink($root.'/artisan');
             unlink($root.'/composer.lock');
             unlink($root.'/scripts/testing/policy.php');
             unlink($root.'/vendor');
-            foreach (['database/migrations', 'database', 'app', 'routes', 'bootstrap', 'config', 'public', 'scripts/testing', 'scripts', ''] as $directory) {
+            foreach (['database/seeders', 'database/factories', 'database/migrations', 'database', 'app', 'routes', 'bootstrap', 'config', 'public', 'scripts/testing', 'scripts', ''] as $directory) {
                 rmdir($root.'/'.$directory);
             }
         }
@@ -84,11 +91,18 @@ class QualityPolicyTest extends TestCase
 
     public function test_policy_distinguishes_callable_invocation_and_credential_assignments_from_prose(): void
     {
-        foreach (['<?php $label = "system";', '<?php // $password = "example";', '<?php $help = \'$password = "example"\';', '<?php $run = "system"; $run = "strlen"; $run("test");'] as $source) {
+        foreach (['<?php $label = "system";', '<?php // $password = "example";', '<?php $help = \'$password = "example"\';'] as $source) {
             $this->assertSame([], SourcePolicy::violations('app/Probe.php', $source));
         }
         $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php $run = "system"; $run("test");'));
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password /* comment */ = "synthetic";'));
+    }
+
+    public function test_conditional_reassignment_cannot_clear_a_forbidden_callable(): void
+    {
+        foreach (['<?php $run = "system"; if (false) { $run = "strlen"; } $run("id");', '<?php $run = "system"; $run = "strlen"; $run("test");'] as $source) {
+            $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+        }
     }
 
     public function test_installed_process_apis_and_direct_literal_calls_are_rejected(): void

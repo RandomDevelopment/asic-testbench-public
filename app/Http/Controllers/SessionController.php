@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 
 class SessionController
@@ -20,7 +21,9 @@ class SessionController
         $identity = $account?->getKey() ?? mb_strtolower(trim($credentials['email']), 'UTF-8');
         $key = 'login:'.hash('sha256', $identity.'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages(['email' => 'Too many attempts. Try again later.']);
+            // Match Laravel's default failed-login timebox as well as its error response.
+            Sleep::usleep(200_000);
+            throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
         }
         if (! Auth::attempt($credentials)) {
             RateLimiter::hit($key, 60);

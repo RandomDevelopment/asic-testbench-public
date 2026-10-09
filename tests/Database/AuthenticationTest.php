@@ -6,12 +6,14 @@ use App\Application\Accounts;
 use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Database\QueryException;
+use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -74,7 +76,7 @@ class AuthenticationTest extends TestCase
         for ($attempt = 0; $attempt < 6; $attempt++) {
             $response = $this->post('/login', ['email' => 'absent@example.invalid', 'password' => 'wrong']);
         }
-        $response->assertSessionHasErrors(['email' => 'Too many attempts. Try again later.']);
+        $response->assertSessionHasErrors(['email' => 'The supplied credentials could not be verified.']);
         $handler = app('session')->driver('database')->getHandler();
         $handler->write('expired-probe', 'synthetic-session');
         DB::table('sessions')->where('id', 'expired-probe')->update(['last_activity' => time() - 7260]);
@@ -88,7 +90,51 @@ class AuthenticationTest extends TestCase
             $this->post('/login', ['email' => $email, 'password' => 'wrong'])->assertSessionHasErrors('email');
         }
         $this->post('/login', ['email' => 'admin@example.invalid', 'password' => 'synthetic-long-password-42'])
-            ->assertSessionHasErrors(['email' => 'Too many attempts. Try again later.']);
+            ->assertSessionHasErrors(['email' => 'The supplied credentials could not be verified.']);
+    }
+
+    public function test_bootstrap_prompts_for_name_before_password_when_option_is_omitted(): void
+    {
+        $this->artisan('app:bootstrap-admin', ['email' => 'prompt@example.invalid'])
+            ->expectsQuestion('Administrator name', 'Synthetic administrator')
+            ->expectsQuestion('New password, at least 16 characters', 'synthetic-long-password-42')
+            ->expectsQuestion('Confirm password', 'synthetic-long-password-42')
+            ->assertSuccessful();
+        $this->assertSame('Synthetic administrator', User::query()->sole()->name);
+    }
+
+    public function test_throttled_login_does_not_reveal_account_existence(): void
+    {
+        app(Accounts::class)->bootstrap('admin@example.invalid', 'Admin', 'synthetic-long-password-42');
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/login', ['email' => 'ádmin@example.invalid', 'password' => 'wrong']);
+        }
+        Sleep::fake();
+        try {
+            $this->post('/login', ['email' => 'admin@example.invalid', 'password' => 'wrong'])
+                ->assertSessionHasErrors(['email' => 'The supplied credentials could not be verified.']);
+            Sleep::assertSleptTimes(1);
+            $this->post('/login', ['email' => 'absent@example.invalid', 'password' => 'wrong'])
+                ->assertSessionHasErrors(['email' => 'The supplied credentials could not be verified.']);
+            Sleep::assertSleptTimes(2);
+        } finally {
+            Sleep::fake(false);
+        }
+    }
+
+    public function test_delayed_database_session_write_does_not_resurrect_logout(): void
+    {
+        app(Accounts::class)->bootstrap('logout-race@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $this->post('/login', ['email' => 'logout-race@example.invalid', 'password' => 'synthetic-long-password-42'])->assertRedirect('/bench');
+        $id = session()->getId();
+        $delayed = new DatabaseSessionHandler(DB::connection(), 'sessions', 120, $this->app);
+        $payload = $delayed->read($id);
+        $this->assertNotEmpty($payload);
+        $this->withCookie(config('session.cookie'), $id)->post('/logout')->assertRedirect('/login');
+        $this->assertFalse(DB::table('sessions')->where('id', $id)->exists(), 'Logout must first delete the loaded session.');
+        $delayed->write($id, $payload);
+        $this->assertFalse(DB::table('sessions')->where('id', $id)->exists());
+        $this->assertGuest();
     }
 
     public function test_bootstrap_owns_the_database_lock_until_its_transaction_commits(): void

@@ -7,6 +7,11 @@ case "$task" in
   unit|health|test|database|format|analyse|syntax|policy|security|browser) ;;
   *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security|browser> [PHPUnit arguments]' >&2; exit 64;;
 esac
+tested_revision=$(git rev-parse HEAD)
+if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$tested_revision" ]]; then
+  echo 'SOURCE_REVISION does not match the checkout' >&2
+  exit 64
+fi
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export TEST_RUN_TOKEN=$run_token
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
@@ -24,9 +29,8 @@ export TEST_ARTIFACT_DIR="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$COMPOSE_P
 mkdir -p "$TEST_ARTIFACT_DIR"
 printf '%q ' "$0" "$task" "$@" > "$TEST_ARTIFACT_DIR/invocation.txt"
 printf '\n' >> "$TEST_ARTIFACT_DIR/invocation.txt"
-chmod 0777 "$TEST_ARTIFACT_DIR"
+chmod 0700 "$TEST_ARTIFACT_DIR"
 started=$(date +%s)
-tested_revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   source_dirty=false
