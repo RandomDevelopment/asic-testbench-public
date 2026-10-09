@@ -58,6 +58,14 @@ class QualityPolicyTest extends TestCase
         }
     }
 
+    public function test_http_dependencies_and_literal_process_callables_are_rejected(): void
+    {
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\Http\\Controllers\\Controller;'));
+        foreach (['<?php call_user_func("exec", "synthetic-command");', '<?php $run = "system"; $run("synthetic-command");'] as $source) {
+            $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+        }
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
