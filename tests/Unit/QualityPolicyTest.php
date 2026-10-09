@@ -17,6 +17,9 @@ class QualityPolicyTest extends TestCase
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
         $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php shell_exec("synthetic-command");'));
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php use function exec as runCommand; runCommand("synthetic-command");'));
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php use function \shell_exec as runCommand;'));
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php EXEC("synthetic-command");'));
         $this->assertSame([], SourcePolicy::violations('app/Probe.php', '<?php $password = env("PASSWORD");'));
     }
 }
