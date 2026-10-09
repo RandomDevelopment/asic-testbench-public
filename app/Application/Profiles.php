@@ -4,6 +4,7 @@ namespace App\Application;
 
 use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -83,13 +84,20 @@ class Profiles
         Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
         self::validate($data);
 
-        return DB::transaction(function () use ($actor, $name, $data) {
-            $id = (string) Str::ulid();
-            DB::table('profiles')->insert(['id' => $id, 'name' => $name, 'created_by' => $actor->getKey()]);
-            $this->publish($actor, $id, $data);
+        try {
+            return DB::transaction(function () use ($actor, $name, $data) {
+                $id = (string) Str::ulid();
+                DB::table('profiles')->insert(['id' => $id, 'name' => $name, 'created_by' => $actor->getKey()]);
+                $this->publish($actor, $id, $data);
 
-            return $id;
-        });
+                return $id;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (str_contains($exception->errorInfo[2] ?? '', 'profiles_name_unique')) {
+                throw ValidationException::withMessages(['name' => 'The name has already been taken.']);
+            }
+            throw $exception;
+        }
     }
 
     /** @param array<string, mixed> $data */
