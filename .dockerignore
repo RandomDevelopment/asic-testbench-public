@@ -78,6 +78,3 @@
 
 !resources/
 !resources/**
-
-**/__pycache__
-**/*.py[cod]

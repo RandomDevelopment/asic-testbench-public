@@ -32,6 +32,11 @@ foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resourc
             $source = file_get_contents($file->getPathname());
             if (str_ends_with($path, '.blade.php')) {
                 $source = $blade->compileString($source);
+                try {
+                    token_get_all($source, TOKEN_PARSE);
+                } catch (ParseError) {
+                    $errors[] = ['path' => $path, 'rule' => 'blade-syntax'];
+                }
             }
             foreach (SourcePolicy::violations($path, $source) as $rule) {
                 $errors[] = ['path' => $path, 'rule' => $rule];
