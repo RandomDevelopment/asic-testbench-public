@@ -8,13 +8,13 @@ final class SourcePolicy
     public static function violations(string $path, string $source): array
     {
         $errors = [];
-        if (str_starts_with($path, 'app/Domain/') && self::hasDomainDependency($source)) {
+        if (str_starts_with($path, 'app/Domain/') && self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i')) {
             $errors[] = 'domain-boundary';
         }
         if (self::hasEmbeddedSecret($source)) {
             $errors[] = 'embedded-secret';
         }
-        if (self::hasProcessExecution($source)) {
+        if (self::hasProcessExecution($source) || self::hasDependency($source, '/^(?:Symfony\\\\Component\\\\Process(?:\\\\|$)|Illuminate\\\\Support\\\\Facades\\\\Process$)/i')) {
             $errors[] = 'process-execution';
         }
 
@@ -81,6 +81,9 @@ final class SourcePolicy
             if ($token[0] !== T_CONSTANT_ENCAPSED_STRING || ! in_array(strtolower(ltrim(substr($token[1], 1, -1), '\\')), $forbidden, true)) {
                 continue;
             }
+            if ($next === '(' || ($next === ')' && ($tokens[$index + 2] ?? null) === '(')) {
+                return true;
+            }
             // ponytail: literal callable targets only. Use an AST analyzer if computed callables are introduced.
             $caller = $tokens[$index - 2] ?? null;
             $beforeCaller = $tokens[$index - 3] ?? null;
@@ -95,7 +98,7 @@ final class SourcePolicy
         return false;
     }
 
-    private static function hasDomainDependency(string $source): bool
+    private static function hasDependency(string $source, string $pattern): bool
     {
         $tokens = token_get_all($source);
         $aliases = [];
@@ -119,7 +122,7 @@ final class SourcePolicy
                 continue;
             }
             $import = '';
-            while (++$index < count($tokens) && $tokens[$index] !== ';') {
+            while (++$index < count($tokens) && $tokens[$index] !== ';' && $tokens[$index] !== '}') {
                 $part = $tokens[$index];
                 if (is_array($part) && in_array($part[0], [T_COMMENT, T_DOC_COMMENT], true)) {
                     continue;
@@ -143,7 +146,7 @@ final class SourcePolicy
         foreach ($names as $name) {
             $parts = explode('\\', $name, 2);
             $resolved = ($aliases[strtolower($parts[0])] ?? $parts[0]).(isset($parts[1]) ? '\\'.$parts[1] : '');
-            if (preg_match('/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i', $resolved)) {
+            if (preg_match($pattern, $resolved)) {
                 return true;
             }
         }
