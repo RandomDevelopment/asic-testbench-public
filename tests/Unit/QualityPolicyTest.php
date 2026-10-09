@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Infrastructure\SourcePolicy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -41,6 +42,14 @@ class QualityPolicyTest extends TestCase
                 $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame($expected === 0, json_decode($process->getOutput(), true)['passed']);
             }
+            file_put_contents($root.'/public/probe.php', '<?php $value = ;');
+            $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
+            $this->assertSame(1, $process->run(), $process->getOutput());
+            unlink($root.'/public/probe.php');
+            file_put_contents($root.'/artisan', '<?php $value = ;');
+            $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
+            $this->assertSame(1, $process->run(), $process->getOutput());
+            file_put_contents($root.'/artisan', '<?php');
             mkdir($root.'/database/seeders');
             mkdir($root.'/database/factories');
             foreach (['routes', 'bootstrap', 'config', 'public', 'database/seeders', 'database/factories'] as $directory) {
@@ -164,6 +173,27 @@ class QualityPolicyTest extends TestCase
             $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
         }
         $this->assertSame([], SourcePolicy::violations('app/Probe.php', '<?php $object->array_map("system", []);'));
+    }
+
+    #[DataProvider('unsafeProcessSources')]
+    public function test_known_process_escapes_are_rejected(string $source): void
+    {
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+    }
+
+    public static function unsafeProcessSources(): array
+    {
+        return [
+            ["<?php eval('system(\"id\");');"],
+            ['<?php array_filter(callback: "system", array: ["id"]);'],
+            ['<?php use function array_map as map; map("system", ["id"]);'],
+            ['<?php \\Process::run("id");'],
+        ];
+    }
+
+    public function test_domain_rejects_framework_class_literals(): void
+    {
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php $class = "Illuminate\\\\Support\\\\Collection"; new $class;'));
     }
 
     public function test_concrete_laravel_process_classes_are_forbidden(): void
