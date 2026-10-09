@@ -39,7 +39,6 @@ class SessionController
         $request->session()->regenerate();
         $user = $request->user();
         if ($user instanceof User) {
-            $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
             Accounts::record($user, 'login', $user);
         }
 
