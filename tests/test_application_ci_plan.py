@@ -14,7 +14,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 4, 'application': 1, 'database': 1,
                     'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
-                    'security': 1, 'browser': 1, 'containers': 1, 'lifecycle': 3}
+                    'security': 1, 'browser': 1, 'containers': 2, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])

@@ -17,3 +17,5 @@ Artifacts use a run-owned Docker volume. Cleanup copies its contents through the
 The test service initializes the shared artifact volume with writable permissions before the browser starts. The browser image therefore needs no extra filesystem-preparation layer. This avoids an unnecessary image-layer commit on the fleet classic builder while preserving non-root browser execution.
 
 Lifecycle checks use three deterministic shards for controlled failure cleanup, concurrent disposable databases, and cancellation. `./scripts/testing/lifecycle.sh` runs all three locally. Reproduce each fleet payload with `./scripts/ci/run.sh lifecycle --shard 1/3`, `2/3`, or `3/3`. Container image construction overlaps the no-database guard suite, and no database starts until that suite passes.
+
+Container checks use two deterministic shards. `containers --shard 1/2` verifies the production queue timeout, service restart, and persistence. `containers --shard 2/2` verifies proxy recovery after FPM address replacement. Each shard provisions and removes its own project and database.

@@ -21,7 +21,8 @@ case "$task" in
     ;;
   repository-contract) expected=4;;
   lifecycle) expected=3;;
-  application|database|format|analyse|syntax|policy|security|browser|containers) expected=1;;
+  containers) expected=2;;
+  application|database|format|analyse|syntax|policy|security|browser) expected=1;;
   *) usage;;
 esac
 [[ ${1:-} == --shard && ${2:-} =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && $# -eq 2 ]] || usage
@@ -79,7 +80,9 @@ case "$task" in
     run_bounded "${compose[@]}" run --rm -T test --shard "$index/$total" 2>&1 | tee "$artifact/output.log"
     ;;
   application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
-  containers) run_bounded ./scripts/testing/containers.sh 2>&1 | tee "$artifact/output.log";;
+  containers)
+    mode=runtime; [[ "$index" == 1 ]] || mode=proxy-recovery
+    run_bounded ./scripts/testing/containers.sh "$mode" 2>&1 | tee "$artifact/output.log";;
   lifecycle) run_bounded ./scripts/testing/lifecycle.sh "$index/$total" 2>&1 | tee "$artifact/output.log";;
   *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
 esac
