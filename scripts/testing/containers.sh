@@ -14,6 +14,10 @@ cleanup() {
   local status=$?
   trap - EXIT INT TERM
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
+  local image="$COMPOSE_PROJECT_NAME-web"
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker image rm "$image" >/dev/null || status=1
+  fi
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
@@ -42,7 +46,10 @@ foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents
     $actual = file_get_contents("http://proxy:8080".$path);
     if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
 }
-if (str_contains(file_get_contents("http://proxy:8080/index.php"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
+$context = stream_context_create(["http" => ["ignore_errors" => true, "follow_location" => 0]]);
+$root = file_get_contents("http://proxy:8080/", false, $context);
+if (! preg_match("~^HTTP/1\\.[01] (302|404) ~", $http_response_header[0])) { throw new RuntimeException("Proxy root did not reach Laravel."); }
+if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
