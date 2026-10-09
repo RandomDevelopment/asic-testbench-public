@@ -40,13 +40,11 @@ services:
       timeout: 3s
       retries: 12
   worker:
-    restart: unless-stopped
     <<: *application
     restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, queue:work, --sleep=1, --tries=3, --timeout=30]
   scheduler:
-    restart: unless-stopped
     <<: *application
     restart: unless-stopped
     profiles: [coordination]
