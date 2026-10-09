@@ -6,11 +6,10 @@ RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
 COPY --from=composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac /usr/bin/composer /usr/local/bin/composer
 WORKDIR /workspace
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-interaction --no-progress --no-scripts --no-autoloader
+RUN composer install --no-dev --no-interaction --no-progress --no-scripts
 COPY . .
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-testbench.conf
-RUN composer dump-autoload --no-dev --no-interaction --no-scripts \
-    && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R 65534:65534 storage bootstrap/cache
 USER 65534:65534
 CMD ["php-fpm", "--nodaemonize"]

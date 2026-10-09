@@ -1,5 +1,6 @@
 name: "${COMPOSE_PROJECT_NAME:?choose a project name}"
 x-application: &application
+  image: "${COMPOSE_PROJECT_NAME}-web"
   build:
     context: .
     dockerfile: Dockerfile
