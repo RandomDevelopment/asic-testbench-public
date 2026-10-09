@@ -76,6 +76,21 @@ class QualityPolicyTest extends TestCase
         }
     }
 
+    public function test_commented_captures_and_multi_function_imports_are_checked(): void
+    {
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php function () use /* comment */ ($value) { return new \\Illuminate\\Support\\Collection; };'));
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php use function strlen as length, exec as run; run("id");'));
+    }
+
+    public function test_policy_distinguishes_callable_invocation_and_credential_assignments_from_prose(): void
+    {
+        foreach (['<?php $label = "system";', '<?php // $password = "example";', '<?php $help = \'$password = "example"\';', '<?php $run = "system"; $run = "strlen"; $run("test");'] as $source) {
+            $this->assertSame([], SourcePolicy::violations('app/Probe.php', $source));
+        }
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php $run = "system"; $run("test");'));
+        $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password /* comment */ = "synthetic";'));
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
