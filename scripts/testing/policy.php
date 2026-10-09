@@ -6,7 +6,7 @@ use App\Infrastructure\SourcePolicy;
 
 $root = dirname(__DIR__, 2);
 $errors = [];
-foreach (['app', 'database/migrations'] as $directory) {
+foreach (['app', 'database/migrations', 'routes', 'bootstrap', 'config'] as $directory) {
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory));
     foreach ($files as $file) {
         if ($file->isFile() && $file->getExtension() === 'php') {

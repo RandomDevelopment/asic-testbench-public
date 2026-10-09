@@ -8,7 +8,7 @@ final class SourcePolicy
     public static function violations(string $path, string $source): array
     {
         $errors = [];
-        if (str_starts_with($path, 'app/Domain/') && preg_match('/(?:Illuminate|App\\\\Infrastructure|App\\\\Jobs|App\\\\Livewire)\\\\/', $source)) {
+        if (str_starts_with($path, 'app/Domain/') && self::hasDomainDependency($source)) {
             $errors[] = 'domain-boundary';
         }
         if (preg_match('/\$(?:password|secret|token|apiKey)\s*=\s*[\'\"][^\'\"]+[\'\"]/i', $source)) {
@@ -20,5 +20,54 @@ final class SourcePolicy
         }
 
         return $errors;
+    }
+
+    private static function hasDomainDependency(string $source): bool
+    {
+        $tokens = token_get_all($source);
+        $aliases = [];
+        $names = [];
+        for ($index = 0; $index < count($tokens); $index++) {
+            $token = $tokens[$index];
+            if (! is_array($token)) {
+                continue;
+            }
+            if (in_array($token[0], [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
+                $names[] = ltrim($token[1], '\\');
+            }
+            if ($token[0] !== T_USE) {
+                continue;
+            }
+            $import = '';
+            while (++$index < count($tokens) && $tokens[$index] !== ';') {
+                $part = $tokens[$index];
+                if (is_array($part) && in_array($part[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                    continue;
+                }
+                $import .= is_array($part) ? $part[1] : $part;
+            }
+            $import = trim(preg_replace('/^(?:function|const)\s+/', '', trim($import)));
+            $prefix = '';
+            if (str_contains($import, '{')) {
+                [$prefix, $import] = explode('{', $import, 2);
+                $import = rtrim($import, '} ');
+            }
+            foreach (explode(',', $import) as $entry) {
+                $parts = preg_split('/\s+as\s+/i', trim($entry));
+                $name = ltrim($prefix.$parts[0], '\\');
+                $segments = explode('\\', $name);
+                $aliases[strtolower($parts[1] ?? end($segments))] = $name;
+                $names[] = $name;
+            }
+        }
+        foreach ($names as $name) {
+            $parts = explode('\\', $name, 2);
+            $resolved = ($aliases[strtolower($parts[0])] ?? $parts[0]).(isset($parts[1]) ? '\\'.$parts[1] : '');
+            if (preg_match('/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire)(?:\\\\|$))/i', $resolved)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

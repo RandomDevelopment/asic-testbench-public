@@ -1,5 +1,6 @@
 name: "${COMPOSE_PROJECT_NAME:?choose a project name}"
 x-application: &application
+  image: "${COMPOSE_PROJECT_NAME}-web"
   build:
     context: .
     dockerfile: Dockerfile
@@ -38,10 +39,12 @@ services:
       retries: 12
   worker:
     <<: *application
+    restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, queue:work, --sleep=1, --tries=3, --timeout=30]
   scheduler:
     <<: *application
+    restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, schedule:work]
   database:
