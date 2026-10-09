@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class Profiles
 {
@@ -59,8 +60,13 @@ class Profiles
     public function installDefaults(User $actor): void
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        (new DatabaseLock(DB::connection(), 'cache_locks', 'profile-default-installation', 30))->block(5, function () use ($actor) {
-            DB::transaction(function () use ($actor) {
+        $lock = new DatabaseLock(DB::connection(), 'cache_locks', 'profile-default-installation', 30);
+        $lock->block(5, function () use ($actor, $lock) {
+            DB::transaction(function () use ($actor, $lock) {
+                $claim = DB::table('cache_locks')->where('key', 'profile-default-installation')->lockForUpdate()->first();
+                if ($claim === null || $claim->owner !== $lock->owner()) {
+                    throw new RuntimeException('Profile defaults installation lost its lock before the transaction.');
+                }
                 foreach (config('profiles.names') as $name) {
                     if (! DB::table('profiles')->where('name', $name)->exists()) {
                         $this->create($actor, $name, config('profiles.defaults'));

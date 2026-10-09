@@ -11,3 +11,5 @@ Unknown fields and unsafe templates fail validation. Instance pool passwords bel
 Run `./scripts/testing/run.sh database --filter ProfileTest`, the complete application suite, and the browser command. Tests cover independent defaults, append-only edits, raw-SQL immutability, site selection, cloning, denied operator writes, unsafe configuration rejection, and Livewire rendering.
 
 Site selection writes its previous and new version, administrator actor, and time in a selection event in the same transaction as the site update. Missing selections show validation feedback before any database change. Historical selections are preserved; the current site foreign key remains the active configuration.
+
+Default installation locks its owned database lease row through transaction commit. Selection-table creation can resume without replacing history. A separate resumable migration protects existing selection rows from updates and deletes.

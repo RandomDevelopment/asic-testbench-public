@@ -6,7 +6,9 @@ use App\Application\Profiles;
 use App\Livewire\ProfileEditor;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Cache\DatabaseLock;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -143,6 +145,74 @@ class ProfileTest extends TestCase
         }
         $this->assertSame(3, DB::table('profiles')->count());
         $this->assertSame(3, DB::table('profile_versions')->count());
+    }
+
+    public function test_defaults_lock_is_retained_until_transaction_commit(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'lease-profile@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        config(['database.connections.defaults_probe' => config('database.connections.'.config('database.default'))]);
+        $connection = DB::connection('defaults_probe');
+        $connection->statement('SET SESSION innodb_lock_wait_timeout = 1');
+        $observed = false;
+        DB::listen(function ($query) use ($connection, &$observed) {
+            if ($observed || ! str_contains($query->sql, 'insert into `profiles`')) {
+                return;
+            }
+            $observed = true;
+            Carbon::setTestNow(now()->addHour());
+            $competitor = new DatabaseLock($connection, 'cache_locks', 'profile-default-installation', 30);
+            $acquired = false;
+            try {
+                $acquired = $competitor->get();
+                $this->fail('An expired lease allowed another defaults installer into the transaction.');
+            } catch (QueryException $exception) {
+                $this->assertSame(1205, $exception->errorInfo[1]);
+            } finally {
+                if ($acquired) {
+                    $competitor->release();
+                }
+                Carbon::setTestNow();
+            }
+        });
+        try {
+            app(Profiles::class)->installDefaults($admin);
+            $this->assertTrue($observed);
+            $this->assertSame(3, DB::table('profiles')->count());
+        } finally {
+            DB::purge('defaults_probe');
+        }
+    }
+
+    public function test_selection_migration_can_resume_and_preserves_history(): void
+    {
+        $this->test_selection_records_previous_version_actor_and_time();
+        $event = DB::table('profile_selection_events')->first();
+        $migration = require database_path('migrations/2026_10_08_020001_create_profile_selection_events.php');
+        $migration->up();
+        $this->assertEquals($event, DB::table('profile_selection_events')->where('id', $event->id)->first());
+    }
+
+    public function test_selection_history_rejects_updates_and_deletes(): void
+    {
+        $migration = require database_path('migrations/2026_10_09_000000_protect_profile_selection_history.php');
+        $migration->up();
+        $migration->up();
+        $this->test_selection_records_previous_version_actor_and_time();
+        $event = DB::table('profile_selection_events')->first();
+        foreach (['update', 'delete'] as $operation) {
+            try {
+                $query = DB::table('profile_selection_events')->where('id', $event->id);
+                if ($operation === 'update') {
+                    $query->update(['from_version_id' => null]);
+                } else {
+                    $query->delete();
+                }
+                $this->fail('Selection history accepted '.$operation.'.');
+            } catch (QueryException $exception) {
+                $this->assertSame('45000', $exception->errorInfo[0]);
+            }
+        }
+        $this->assertEquals($event, DB::table('profile_selection_events')->where('id', $event->id)->first());
     }
 
     public function test_profile_migration_resumes_without_rewriting_versions(): void
