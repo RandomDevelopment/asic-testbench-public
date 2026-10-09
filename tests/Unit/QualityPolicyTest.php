@@ -131,6 +131,24 @@ class QualityPolicyTest extends TestCase
         $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php strlen("safe"); $object->config();'));
     }
 
+    public function test_domain_cannot_alias_a_global_framework_helper(): void
+    {
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use function collect as makeCollection; makeCollection([]);'));
+        $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php use function strlen as collect; collect("safe");'));
+    }
+
+    public function test_fully_qualified_dependencies_ignore_local_aliases(): void
+    {
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\Domain\\Value as Illuminate; new \\Illuminate\\Support\\Collection;'));
+    }
+
+    public function test_concrete_laravel_process_classes_are_forbidden(): void
+    {
+        foreach (['<?php (new \\Illuminate\\Process\\Factory)->newPendingProcess()->run("id");', '<?php use Illuminate\\Process\\PendingProcess;'] as $source) {
+            $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+        }
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
