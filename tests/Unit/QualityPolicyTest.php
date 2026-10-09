@@ -203,6 +203,35 @@ class QualityPolicyTest extends TestCase
         }
     }
 
+    #[DataProvider('forwardedProcessSources')]
+    public function test_forwarded_process_callables_are_rejected(string $source): void
+    {
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+    }
+
+    public static function forwardedProcessSources(): array
+    {
+        return [
+            ['<?php $run = "system"; $forward = $run; $forward("id");'],
+            ['<?php $run = "system"; $forward = $run; $again = $forward; $again("id");'],
+            ['<?php $run = "system"; $forward = $run; array_map($forward, ["id"]);'],
+        ];
+    }
+
+    public function test_namespace_relative_process_calls_are_rejected(): void
+    {
+        $this->assertSame(['process-execution'], SourcePolicy::violations('routes/probe.php', '<?php namespace\system("id");'));
+        $this->assertSame([], SourcePolicy::violations('routes/probe.php', '<?php namespace\strlen("safe");'));
+    }
+
+    public function test_domain_rejects_symfony_web_dependencies(): void
+    {
+        foreach (['<?php use Symfony\Component\HttpFoundation\Request;', '<?php use Symfony\Component as Framework; new Framework\HttpKernel\Kernel;', '<?php use Livewire\Component;', '<?php use Twig\Environment;'] as $source) {
+            $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', $source));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Http/Probe.php', '<?php use Symfony\Component\HttpFoundation\Request;'));
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
