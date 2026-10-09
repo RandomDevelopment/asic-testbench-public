@@ -32,6 +32,7 @@ foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resourc
             $source = @file_get_contents($file->getPathname());
             if ($source === false) {
                 $errors[] = ['path' => $path, 'rule' => 'unreadable-source'];
+
                 continue;
             }
             if (str_ends_with($path, '.blade.php')) {
