@@ -15,6 +15,8 @@ final class SourcePolicy
             $errors[] = 'embedded-secret';
         }
         if (in_array('`', token_get_all($source), true)
+            || preg_match('/\b(?:call_user_func|call_user_func_array)\s*\(\s*[\'"]\\\\?(?:shell_exec|exec|system|passthru|proc_open|popen)[\'"]/i', $source)
+            || preg_match('/\$[a-zA-Z_][a-zA-Z0-9_]*\s*=\s*[\'"]\\\\?(?:shell_exec|exec|system|passthru|proc_open|popen)[\'"]/i', $source)
             || preg_match('/\b(?:shell_exec|exec|system|passthru|proc_open|popen)\s*\(/i', $source)
             || preg_match('/\buse\s+function\s+\\\\?(?:shell_exec|exec|system|passthru|proc_open|popen)\b/i', $source)) {
             $errors[] = 'process-execution';
@@ -71,7 +73,7 @@ final class SourcePolicy
         foreach ($names as $name) {
             $parts = explode('\\', $name, 2);
             $resolved = ($aliases[strtolower($parts[0])] ?? $parts[0]).(isset($parts[1]) ? '\\'.$parts[1] : '');
-            if (preg_match('/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire)(?:\\\\|$))/i', $resolved)) {
+            if (preg_match('/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i', $resolved)) {
                 return true;
             }
         }
