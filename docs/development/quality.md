@@ -13,3 +13,7 @@ Each invocation writes `artifacts/testing/<unique-project>/result.json`, command
 The complete application suite includes MariaDB migration checks. The separate repository contract validates the safe fixture manifest/schema, redaction, architecture documents, and workflow contracts. ci-fleet integration maps these existing commands later. There are no authored JavaScript or CSS assets yet, so no frontend formatter is installed. Browser checks are owned by the Livewire shell issue.
 
 For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.
+
+The gate compiles built-in Blade syntax and component bindings without executing templates or booting application code. Custom directives that introduce execution require their own compiler integration and regression. A failed Git status leaves the evidence cleanliness unknown.
+
+The domain gate also rejects calls to loaded helpers whose definitions come from the locked Laravel framework. The process gate conservatively rejects builtin-like function names even if a namespace defines its own function with that name. Use a different function name until a concrete application need justifies namespace and control-flow resolution.
