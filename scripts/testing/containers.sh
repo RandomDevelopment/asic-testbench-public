@@ -49,14 +49,10 @@ foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents
     $actual = file_get_contents("http://proxy:8080".$path);
     if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
 }
-<<<<<<< HEAD
-if (str_contains(file_get_contents("http://proxy:8080/"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
-=======
 $context = stream_context_create(["http" => ["ignore_errors" => true, "follow_location" => 0]]);
 $root = file_get_contents("http://proxy:8080/", false, $context);
 if (! preg_match("~^HTTP/1\\.[01] (302|404) ~", $http_response_header[0])) { throw new RuntimeException("Proxy root did not reach Laravel."); }
 if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
->>>>>>> issue/13-versioned-profiles
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
