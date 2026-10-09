@@ -26,10 +26,11 @@ class QualityPolicyTest extends TestCase
     {
         $root = sys_get_temp_dir().'/policy-'.bin2hex(random_bytes(6));
         mkdir($root.'/scripts/testing', 0777, true);
-        foreach (['app', 'routes', 'bootstrap', 'config'] as $directory) {
+        foreach (['app', 'routes', 'bootstrap', 'config', 'public'] as $directory) {
             mkdir($root.'/'.$directory);
         }
         mkdir($root.'/database/migrations', 0777, true);
+        file_put_contents($root.'/artisan', '<?php');
         symlink(dirname(__DIR__, 2).'/vendor', $root.'/vendor');
         copy(dirname(__DIR__, 2).'/scripts/testing/policy.php', $root.'/scripts/testing/policy.php');
         try {
@@ -39,7 +40,7 @@ class QualityPolicyTest extends TestCase
                 $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame($expected === 0, json_decode($process->getOutput(), true)['passed']);
             }
-            foreach (['routes', 'bootstrap', 'config'] as $directory) {
+            foreach (['routes', 'bootstrap', 'config', 'public'] as $directory) {
                 file_put_contents($root.'/'.$directory.'/probe.php', '<?php shell_exec("synthetic-command");');
                 $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
                 $this->assertSame(1, $process->run());
@@ -47,10 +48,11 @@ class QualityPolicyTest extends TestCase
                 unlink($root.'/'.$directory.'/probe.php');
             }
         } finally {
+            unlink($root.'/artisan');
             unlink($root.'/composer.lock');
             unlink($root.'/scripts/testing/policy.php');
             unlink($root.'/vendor');
-            foreach (['database/migrations', 'database', 'app', 'routes', 'bootstrap', 'config', 'scripts/testing', 'scripts', ''] as $directory) {
+            foreach (['database/migrations', 'database', 'app', 'routes', 'bootstrap', 'config', 'public', 'scripts/testing', 'scripts', ''] as $directory) {
                 rmdir($root.'/'.$directory);
             }
         }
@@ -63,6 +65,7 @@ class QualityPolicyTest extends TestCase
         $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php use function exec as runCommand; runCommand("synthetic-command");'));
         $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php use function \shell_exec as runCommand;'));
         $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php EXEC("synthetic-command");'));
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', '<?php $output = `synthetic-command`;'));
         $this->assertSame([], SourcePolicy::violations('app/Probe.php', '<?php $password = env("PASSWORD");'));
     }
 }
