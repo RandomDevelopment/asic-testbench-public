@@ -8,7 +8,7 @@ final class SourcePolicy
     public static function violations(string $path, string $source): array
     {
         $errors = [];
-        if (str_starts_with($path, 'app/Domain/') && self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i')) {
+        if (str_starts_with($path, 'app/Domain/') && (self::hasFrameworkHelperCall($source) || self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?:Infrastructure|Jobs|Livewire|Http)(?:\\\\|$))/i'))) {
             $errors[] = 'domain-boundary';
         }
         if (self::hasEmbeddedSecret($source)) {
@@ -19,6 +19,28 @@ final class SourcePolicy
         }
 
         return $errors;
+    }
+
+    private static function hasFrameworkHelperCall(string $source): bool
+    {
+        $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        foreach ($tokens as $index => $token) {
+            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$index + 1] ?? null) !== '(') {
+                continue;
+            }
+            $previous = $tokens[$index - 1] ?? null;
+            $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
+            $name = ltrim($token[1], '\\');
+            if (in_array($previousText, ['->', '?->', '::', 'function', 'new'], true) || ! function_exists($name)) {
+                continue;
+            }
+            $file = (new \ReflectionFunction($name))->getFileName();
+            if (is_string($file) && str_contains($file, '/vendor/laravel/framework/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function hasEmbeddedSecret(string $source): bool
@@ -133,8 +155,13 @@ final class SourcePolicy
             $import = trim(preg_replace('/^(?:function|const)\s+/', '', trim($import)));
             $prefix = '';
             if (str_contains($import, '{')) {
-                [$prefix, $import] = explode('{', $import, 2);
-                $import = rtrim($import, '} ');
+                [$before, $inside] = explode('{', $import, 2);
+                if (str_ends_with(trim($before), '\\')) {
+                    $prefix = $before;
+                    $import = rtrim($inside, '} ');
+                } else {
+                    $import = $before;
+                }
             }
             foreach (explode(',', $import) as $entry) {
                 $parts = preg_split('/\s+as\s+/i', trim($entry));
