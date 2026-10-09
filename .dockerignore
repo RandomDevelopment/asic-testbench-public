@@ -68,3 +68,9 @@
 !docker/**
 
 !Dockerfile.proxy
+
+!resources/
+!resources/**
+
+**/__pycache__
+**/*.py[cod]
