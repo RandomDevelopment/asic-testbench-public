@@ -29,6 +29,20 @@ class CoordinationTest extends TestCase
         $this->assertTrue(Schema::hasTable('sessions'));
     }
 
+    public function test_partial_coordination_migration_preserves_existing_jobs(): void
+    {
+        $migration = require database_path('migrations/2026_10_08_000002_create_coordination_tables.php');
+        foreach (['sessions', 'cache_locks', 'cache', 'failed_jobs'] as $table) {
+            Schema::drop($table);
+        }
+        DB::table('jobs')->insert(['queue' => 'default', 'payload' => 'synthetic-preserved', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()]);
+        $migration->up();
+        $this->assertSame('synthetic-preserved', DB::table('jobs')->value('payload'));
+        foreach (['jobs', 'failed_jobs', 'cache', 'cache_locks', 'sessions'] as $table) {
+            $this->assertTrue(Schema::hasTable($table));
+        }
+    }
+
     public function test_database_cache_and_owner_checked_lock_recovery(): void
     {
         Cache::store('database')->put('probe', 'persisted', 60);

@@ -70,9 +70,9 @@ for kind in container network volume; do
 done
 printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build test
+"${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
 if [[ "$task" == browser ]]; then
-  "${compose[@]}" build browser
+  "${compose[@]}" build browser 2>&1 | tee -a "$TEST_ARTIFACT_DIR/build.log"
   "${compose[@]}" up -d --wait --wait-timeout 90 web
   "${compose[@]}" run --rm --no-deps -T browser
   exit $?

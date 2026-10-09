@@ -20,6 +20,8 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
     print('synthetic-existing-container')
+if 'build' in sys.argv:
+    print('synthetic build diagnostic', file=sys.stderr)
 if 'run' in sys.argv:
     print('synthetic diagnostic', file=sys.stderr)
     print('{"passed":true}')
@@ -94,6 +96,12 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             result, calls = self.run_task('unit', dirty=dirty)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIs(json.loads(self.artifacts['result.json'])['source_dirty'], dirty)
+
+    def test_build_failure_keeps_diagnostics_without_starting_database(self):
+        result, calls = self.run_task('database', 'build test')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
+        self.assertFalse(any('up' in call['args'] for call in calls))
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
