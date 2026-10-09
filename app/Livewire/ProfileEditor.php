@@ -71,6 +71,7 @@ class ProfileEditor extends Component
     {
         $this->resetErrorBag();
         session()->forget('status');
+        $this->validate(['site' => 'required|exists:sites,id', 'version' => 'required|exists:profile_versions,id']);
         $profiles->select($this->actor(), $this->site, $this->version);
         session()->flash('status', 'Site profile version selected.');
     }

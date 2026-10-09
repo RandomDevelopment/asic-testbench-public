@@ -145,6 +145,26 @@ class ProfileTest extends TestCase
         $this->assertSame(3, DB::table('profile_versions')->count());
     }
 
+    public function test_selection_records_previous_version_actor_and_time(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'selection-audit@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $service = app(Profiles::class);
+        $service->installDefaults($admin);
+        $versions = DB::table('profile_versions')->get();
+        $site = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Synthetic', 'timezone' => 'UTC']);
+        $service->select($admin, $site, $versions[0]->id);
+        $service->select($admin, $site, $versions[1]->id);
+        $this->assertSame(2, DB::table('profile_selection_events')->count());
+        $event = DB::table('profile_selection_events')->where('from_version_id', $versions[0]->id)->first();
+        $this->assertSame($site, $event->site_id);
+        $this->assertSame($versions[1]->id, $event->to_version_id);
+        $this->assertSame($admin->getKey(), $event->actor_user_id);
+        $this->assertNotNull($event->created_at);
+        $this->assertNotNull(DB::table('sites')->where('id', $site)->value('updated_at'));
+        Livewire::actingAs($admin)->test(ProfileEditor::class)->call('selectProfile')->assertHasErrors(['site', 'version']);
+    }
+
     public function test_blank_version_selection_has_visible_validation_feedback(): void
     {
         $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'blank-profile@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

@@ -108,6 +108,11 @@ class Profiles
         Gate::forUser($actor)->authorize('administrative-configuration');
         abort_unless(DB::table('profile_versions')->where('id', $version)->exists(), 404);
         abort_unless(DB::table('sites')->where('id', $site)->exists(), 404);
-        DB::table('sites')->where('id', $site)->update(['profile_version_id' => $version]);
+        DB::transaction(function () use ($actor, $site, $version) {
+            $previous = DB::table('sites')->where('id', $site)->lockForUpdate()->first();
+            abort_unless($previous !== null, 404);
+            DB::table('sites')->where('id', $site)->update(['profile_version_id' => $version, 'updated_at' => now()]);
+            DB::table('profile_selection_events')->insert(['id' => (string) Str::ulid(), 'site_id' => $site, 'from_version_id' => $previous->profile_version_id, 'to_version_id' => $version, 'actor_user_id' => $actor->getKey(), 'created_at' => now()]);
+        });
     }
 }
