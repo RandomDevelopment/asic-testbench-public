@@ -19,8 +19,11 @@ class ContainerEnvironment(unittest.TestCase):
         compose = (ROOT / 'compose.yaml').read_text()
         self.assertNotIn('./docker/nginx.conf:', compose)
         self.assertIn('dockerfile: Dockerfile.proxy', compose)
-        self.assertIn('COPY docker/nginx.conf /etc/nginx/nginx.conf',
-                      (ROOT / 'Dockerfile.proxy').read_text())
+        proxy = (ROOT / 'Dockerfile.proxy').read_text()
+        self.assertIn('COPY docker/nginx.conf /etc/nginx/nginx.conf', proxy)
+        self.assertIn('COPY public /workspace/public', proxy)
+        nginx = (ROOT / 'docker/nginx.conf').read_text()
+        self.assertIn('try_files $uri /index.php?$query_string;', nginx)
 
     def test_runtime_is_pinned_and_non_root(self):
         dockerfile = (ROOT / 'Dockerfile').read_text()

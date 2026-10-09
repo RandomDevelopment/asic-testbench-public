@@ -21,6 +21,11 @@ mkdir -p "$TEST_ARTIFACT_DIR"
 chmod 0777 "$TEST_ARTIFACT_DIR"
 started=$(date +%s)
 tested_revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
+source_dirty=null
+if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  source_dirty=false
+  if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then source_dirty=true; fi
+fi
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
@@ -46,7 +51,7 @@ cleanup() {
     resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
-  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" > "$TEST_ARTIFACT_DIR/result.json"
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"
 }
@@ -75,7 +80,7 @@ fi
 case "$task" in
   database|test)
     # Guards must pass without a database before provisioning any service.
-    "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit
+    "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/guard-junit.xml 2>&1 | tee "$TEST_ARTIFACT_DIR/guard.log"
     "${compose[@]}" up -d --wait --wait-timeout 60 database
     ;;
 esac
@@ -92,4 +97,4 @@ case "$task" in
 esac
 service=test
 if [[ "$task" == security ]]; then service=audit; fi
-"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2>&1 | tee "$TEST_ARTIFACT_DIR/output.log"
+"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"

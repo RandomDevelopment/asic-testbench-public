@@ -20,6 +20,9 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
     print('synthetic-existing-container')
+if 'run' in sys.argv:
+    print('synthetic diagnostic', file=sys.stderr)
+    print('{"passed":true}')
 if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
     sys.exit(17)
 ''')
@@ -30,6 +33,8 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
             calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()]
+            artifacts = {p.name: p.read_text() for p in (tmp / 'artifacts').rglob('*') if p.is_file()}
+            self.artifacts = artifacts
             return result, calls
 
     def test_success_and_failure_remove_resources_and_verify_cleanup(self):
@@ -66,6 +71,20 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         result, calls = self.run_task('database', 'existing-stopped')
         self.assertEqual(result.returncode, 1)
         self.assertFalse(any('build' in call['args'] or 'up' in call['args'] or 'down' in call['args'] for call in calls))
+
+    def test_failed_guards_keep_output_without_starting_database(self):
+        result, calls = self.run_task('database', 'run --rm')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic diagnostic', self.artifacts['guard.log'])
+        self.assertTrue(any('/artifacts/guard-junit.xml' in call['args'] for call in calls))
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_compose_stderr_does_not_contaminate_json_output(self):
+        result, calls = self.run_task('policy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.artifacts['output.log']), {'passed': True})
+        self.assertIn('synthetic diagnostic', self.artifacts['command.stderr.log'])
+        self.assertIn('source_dirty', json.loads(self.artifacts['result.json']))
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
