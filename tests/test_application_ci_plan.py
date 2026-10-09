@@ -72,6 +72,47 @@ class ApplicationPlan(unittest.TestCase):
                                         capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
 
+    def test_timeout_reaps_registered_nested_projects_after_payload_termination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            timeout = directory / 'timeout'
+            timeout.write_text("#!/bin/sh\ncase $* in *reap.sh*) exec bash scripts/testing/reap.sh \"$CI_RESOURCE_REGISTRY\";; esac\nprintf '%s\\n' test-timeout-012345abcdef > \"$CI_RESOURCE_REGISTRY\"\nexit 124\n")
+            timeout.chmod(0o755)
+            docker = directory / 'docker'
+            docker.write_text("#!/bin/sh\necho \"$*\" >> \"$MOCK_LOG\"\ncase $1-$2 in container-ls|network-ls|volume-ls) if [ ! -f \"$MOCK_STATE-$1\" ]; then echo owned-$1; fi;; image-ls) if [ ! -f \"$MOCK_STATE-image\" ]; then echo owned-image; fi;; *-rm) touch \"$MOCK_STATE-$1\";; esac\n")
+            docker.chmod(0o755)
+            git = directory / 'git'
+            git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo timeout-probe; fi\n')
+            git.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='timeout-probe',
+                       MOCK_LOG=str(directory / 'log'), MOCK_STATE=str(directory / 'state'))
+            result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 124, result.stderr)
+            calls = (directory / 'log').read_text() if (directory / 'log').exists() else ''
+            for kind in ('container', 'network', 'volume', 'image'):
+                self.assertIn(kind + ' rm', calls)
+            self.assertIn('label=com.docker.compose.project=test-timeout-012345abcdef', calls)
+
+    def test_failed_git_status_records_unknown_cleanliness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            for name, content in {
+                'timeout': '#!/bin/sh\nexit 124\n',
+                'git': '#!/bin/sh\nif [ "$1" = status ]; then exit 7; fi\nif [ "$2" = HEAD ]; then echo timeout-probe; fi\n',
+            }.items():
+                script = directory / name
+                script.write_text(content)
+                script.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='timeout-probe')
+            result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 124, result.stderr)
+            artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+            self.assertIsNone(json.loads(artifact.read_text())['source_dirty'])
+
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)

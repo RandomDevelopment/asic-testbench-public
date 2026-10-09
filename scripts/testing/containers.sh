@@ -45,6 +45,9 @@ for kind in container network volume; do
   existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
+if [[ -n ${CI_RESOURCE_REGISTRY:-} ]]; then
+  printf '%s\n' "$COMPOSE_PROJECT_NAME" >> "$CI_RESOURCE_REGISTRY"
+fi
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
 ./scripts/testing/run.sh unit &
 guard_pid=$!

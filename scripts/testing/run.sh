@@ -82,6 +82,9 @@ for kind in container network volume; do
     exit 1
   fi
 done
+if [[ -n ${CI_RESOURCE_REGISTRY:-} ]]; then
+  printf '%s\n' "$COMPOSE_PROJECT_NAME" >> "$CI_RESOURCE_REGISTRY"
+fi
 printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
