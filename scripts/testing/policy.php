@@ -6,7 +6,7 @@ use App\Infrastructure\SourcePolicy;
 
 $root = dirname(__DIR__, 2);
 $errors = [];
-foreach (['app', 'database/migrations', 'routes', 'bootstrap', 'config'] as $directory) {
+foreach (['app', 'database/migrations', 'routes', 'bootstrap', 'config', 'public'] as $directory) {
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory));
     foreach ($files as $file) {
         if ($file->isFile() && $file->getExtension() === 'php') {
@@ -16,6 +16,9 @@ foreach (['app', 'database/migrations', 'routes', 'bootstrap', 'config'] as $dir
             }
         }
     }
+}
+foreach (SourcePolicy::violations('artisan', file_get_contents($root.'/artisan')) as $rule) {
+    $errors[] = ['path' => 'artisan', 'rule' => $rule];
 }
 $lock = json_decode(file_get_contents($root.'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
 foreach (array_merge($lock['packages'], $lock['packages-dev']) as $package) {
