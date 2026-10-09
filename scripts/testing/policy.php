@@ -3,7 +3,6 @@
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
 use App\Infrastructure\SourcePolicy;
-use Composer\Semver\VersionParser;
 
 $root = dirname(__DIR__, 2);
 $errors = [];
@@ -20,7 +19,7 @@ foreach (['app', 'database/migrations'] as $directory) {
 }
 $lock = json_decode(file_get_contents($root.'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
 foreach (array_merge($lock['packages'], $lock['packages-dev']) as $package) {
-    if (VersionParser::parseStability($package['version']) === 'dev' || empty($package['dist']['reference'])) {
+    if (str_starts_with($package['version'], 'dev-') || str_ends_with($package['version'], '-dev') || empty($package['dist']['reference'])) {
         $errors[] = ['path' => 'composer.lock', 'rule' => 'immutable-dependency', 'package' => $package['name']];
     }
 }
