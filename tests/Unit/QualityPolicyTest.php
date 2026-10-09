@@ -14,11 +14,21 @@ class QualityPolicyTest extends TestCase
         $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php namespace App\\Domain;'));
     }
 
+    public function test_grouped_and_root_alias_imports_cannot_bypass_domain_boundary(): void
+    {
+        foreach (['<?php use App\\{Infrastructure\\Probe};', '<?php use Illuminate as Framework; new Framework\\Support\\Collection;', '<?php use App as Root; new Root\\Infrastructure\\Probe;'] as $source) {
+            $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', $source));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\{Domain\\Value};'));
+    }
+
     public function test_policy_rejects_both_forms_of_development_dependency_version(): void
     {
         $root = sys_get_temp_dir().'/policy-'.bin2hex(random_bytes(6));
         mkdir($root.'/scripts/testing', 0777, true);
-        mkdir($root.'/app');
+        foreach (['app', 'routes', 'bootstrap', 'config'] as $directory) {
+            mkdir($root.'/'.$directory);
+        }
         mkdir($root.'/database/migrations', 0777, true);
         symlink(dirname(__DIR__, 2).'/vendor', $root.'/vendor');
         copy(dirname(__DIR__, 2).'/scripts/testing/policy.php', $root.'/scripts/testing/policy.php');
@@ -33,7 +43,7 @@ class QualityPolicyTest extends TestCase
             unlink($root.'/composer.lock');
             unlink($root.'/scripts/testing/policy.php');
             unlink($root.'/vendor');
-            foreach (['database/migrations', 'database', 'app', 'scripts/testing', 'scripts', ''] as $directory) {
+            foreach (['database/migrations', 'database', 'app', 'routes', 'bootstrap', 'config', 'scripts/testing', 'scripts', ''] as $directory) {
                 rmdir($root.'/'.$directory);
             }
         }

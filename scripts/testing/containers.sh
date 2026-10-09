@@ -46,6 +46,13 @@ if (str_contains(file_get_contents("http://proxy:8080/index.php"), "<?php")) { t
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
+"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
+set +e
+"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php work
+queue_status=$?
+set -e
+[[ $queue_status -eq 1 ]] || { echo "Expected worker timeout exit 1, received $queue_status" >&2; exit 1; }
+"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php check
 "${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
