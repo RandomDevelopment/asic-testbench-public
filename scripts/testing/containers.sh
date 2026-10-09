@@ -103,7 +103,7 @@ set -e
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" stop
-"${compose[@]}" rm -f database
+"${compose[@]}" rm -f -v database
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" up -d worker scheduler
 [[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
