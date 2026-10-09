@@ -18,6 +18,8 @@ identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
 export TEST_ARTIFACT_DIR="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$COMPOSE_PROJECT_NAME"
 mkdir -p "$TEST_ARTIFACT_DIR"
+printf '%q ' "$0" "$task" "$@" > "$TEST_ARTIFACT_DIR/invocation.txt"
+printf '\n' >> "$TEST_ARTIFACT_DIR/invocation.txt"
 chmod 0777 "$TEST_ARTIFACT_DIR"
 started=$(date +%s)
 tested_revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
