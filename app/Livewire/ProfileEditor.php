@@ -27,15 +27,16 @@ class ProfileEditor extends Component
 
     public string $site = '';
 
-    public function loadVersion(): void
+    public function loadVersion(Profiles $profiles): void
     {
         $this->resetErrorBag();
         session()->forget('status');
         $this->validate(['version' => 'required|exists:profile_versions,id']);
-        $row = DB::table('profile_versions')->where('id', $this->version)->first();
-        abort_unless($row !== null, 404);
-        $this->loadedVersion = $row->id;
-        $this->configuration = json_encode(json_decode($row->configuration, true), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+        $this->configuration = '';
+        $this->loadedVersion = '';
+        $data = $profiles->configuration($this->version);
+        $this->configuration = json_encode($data, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+        $this->loadedVersion = $this->version;
     }
 
     public function installDefaults(Profiles $profiles): void
@@ -53,6 +54,7 @@ class ProfileEditor extends Component
         if ($this->version !== $this->loadedVersion || $this->loadedVersion === '') {
             throw ValidationException::withMessages(['version' => 'View the selected version before saving changes.']);
         }
+        $profiles->configuration($this->version);
         $data = $this->document();
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
         abort_unless($row !== null, 404);
@@ -68,6 +70,7 @@ class ProfileEditor extends Component
         if ($this->version !== $this->loadedVersion || $this->loadedVersion === '') {
             throw ValidationException::withMessages(['version' => 'View the selected version before cloning.']);
         }
+        $profiles->configuration($this->version);
         $profiles->create($this->actor(), $this->name, $this->document());
         session()->flash('status', 'Profile cloned.');
     }

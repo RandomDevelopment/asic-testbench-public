@@ -13,3 +13,5 @@ Run `./scripts/testing/run.sh database --filter ProfileTest`, the complete appli
 Site selection writes its previous and new version, administrator actor, and time in a selection event in the same transaction as the site update. Missing selections show validation feedback before any database change. Historical selections are preserved; the current site foreign key remains the active configuration.
 
 Default installation locks its owned database lease row through transaction commit. Selection-table creation can resume without replacing history. A separate resumable migration protects existing selection rows from updates and deletes.
+
+A resumable migration also prevents updates to profile identity records, preserving the exact name used by every historical version. Loading, editing, cloning, and selecting an existing version verify its stored SHA-256 hash and validate its configuration. A corrupt version produces configuration validation feedback before exposing its document or changing a site selection.
