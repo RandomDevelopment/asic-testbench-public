@@ -28,7 +28,7 @@ class SessionController
         $account = User::query()->where('email', $credentials['email'])->first();
         $identity = $account?->getKey() ?? mb_strtolower(trim($credentials['email']), 'UTF-8');
         $key = 'login:'.hash('sha256', $identity.'|'.$request->ip());
-        if (RateLimiter::tooManyAttempts($key, 5)) {
+        if (RateLimiter::hit($key, 60) > 5) {
             // Match Laravel's default failed-login timebox as well as its error response.
             Sleep::usleep(200_000);
             throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
@@ -46,7 +46,6 @@ class SessionController
             return Auth::attempt($credentials);
         });
         if (! $authenticated) {
-            RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
         }
         RateLimiter::clear($key);
