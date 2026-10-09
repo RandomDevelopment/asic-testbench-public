@@ -43,6 +43,19 @@ class CoreSchemaTest extends TestCase
         $this->assertTrue(Schema::hasTable('bench_slots'));
     }
 
+    public function test_retry_after_partial_creation_preserves_existing_records(): void
+    {
+        $site = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Migration recovery probe']);
+        Schema::drop('bench_slots');
+        DB::table('migrations')->where('migration', '2026_10_08_010000_create_core_records')->delete();
+
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame('Migration recovery probe', DB::table('sites')->where('id', $site)->value('name'));
+        $this->assertTrue(Schema::hasTable('bench_slots'));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+    }
+
     public function test_orphan_slots_are_rejected(): void
     {
         $this->assertTrue(Schema::hasTable('bench_slots'));
