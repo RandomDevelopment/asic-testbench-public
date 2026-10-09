@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
-./scripts/testing/run.sh unit
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export APP_URL=http://bench.example.invalid
 export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
@@ -10,9 +9,13 @@ export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 compose=(docker compose --env-file /dev/null -f compose.yaml)
+guard_pid=''
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
+  if [[ -n "$guard_pid" ]]; then
+    wait "$guard_pid" || status=1
+  fi
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
   local image="$COMPOSE_PROJECT_NAME-web"
   if docker image inspect "$image" >/dev/null 2>&1; then
@@ -36,7 +39,13 @@ for kind in container network volume; do
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
+./scripts/testing/run.sh unit &
+guard_pid=$!
 "${compose[@]}" build web proxy
+guard_status=0
+wait "$guard_pid" || guard_status=$?
+guard_pid=''
+[[ $guard_status -eq 0 ]] || exit "$guard_status"
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
