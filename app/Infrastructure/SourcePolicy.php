@@ -11,7 +11,7 @@ final class SourcePolicy
         if (str_starts_with($path, 'app/Domain/') && self::hasDomainDependency($source)) {
             $errors[] = 'domain-boundary';
         }
-        if (preg_match('/\$(?:password|secret|token|apiKey)\s*=\s*[\'\"][^\'\"]+[\'\"]/i', $source)) {
+        if (self::hasEmbeddedSecret($source)) {
             $errors[] = 'embedded-secret';
         }
         if (self::hasProcessExecution($source)) {
@@ -21,11 +21,35 @@ final class SourcePolicy
         return $errors;
     }
 
+    private static function hasEmbeddedSecret(string $source): bool
+    {
+        $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        foreach ($tokens as $index => $token) {
+            if (is_array($token) && $token[0] === T_VARIABLE
+                && preg_match('/^\$(?:password|secret|token|apiKey)$/i', $token[1])
+                && ($tokens[$index + 1] ?? null) === '='
+                && ($tokens[$index + 2][0] ?? null) === T_CONSTANT_ENCAPSED_STRING
+                && strlen($tokens[$index + 2][1]) > 2) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static function hasProcessExecution(string $source): bool
     {
         $forbidden = ['shell_exec', 'exec', 'system', 'passthru', 'proc_open', 'popen', 'pcntl_exec'];
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $functionImport = false;
+        $callables = [];
         foreach ($tokens as $index => $token) {
+            if ($token === ';') {
+                $functionImport = false;
+            }
+            if (is_array($token) && $token[0] === T_USE && ($tokens[$index + 1][0] ?? null) === T_FUNCTION) {
+                $functionImport = true;
+            }
             if ($token === '`') {
                 return true;
             }
@@ -40,7 +64,17 @@ final class SourcePolicy
                 if ($next === '(' && ! in_array($previousText, ['->', '?->', '::', 'function', 'new'], true)) {
                     return true;
                 }
-                if ($previousText === 'function' && ($tokens[$index - 2][0] ?? null) === T_USE) {
+                if ($functionImport) {
+                    return true;
+                }
+            }
+            if ($token[0] === T_VARIABLE) {
+                if ($next === '=') {
+                    $value = $tokens[$index + 2] ?? null;
+                    $callables[$token[1]] = is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING
+                        && in_array(strtolower(ltrim(substr($value[1], 1, -1), '\\')), $forbidden, true);
+                }
+                if ($next === '(' && ($callables[$token[1]] ?? false) && ! in_array($previousText, ['->', '?->', '::'], true)) {
                     return true;
                 }
             }
@@ -48,9 +82,6 @@ final class SourcePolicy
                 continue;
             }
             // ponytail: literal callable targets only. Use an AST analyzer if computed callables are introduced.
-            if ($previous === '=' && ($tokens[$index - 2][0] ?? null) === T_VARIABLE) {
-                return true;
-            }
             $caller = $tokens[$index - 2] ?? null;
             $beforeCaller = $tokens[$index - 3] ?? null;
             $beforeCallerText = is_array($beforeCaller) ? $beforeCaller[1] : $beforeCaller;
@@ -81,7 +112,7 @@ final class SourcePolicy
                 continue;
             }
             $next = $index + 1;
-            while ($next < count($tokens) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+            while ($next < count($tokens) && is_array($tokens[$next]) && in_array($tokens[$next][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
                 $next++;
             }
             if (($tokens[$next] ?? null) === '(') {
