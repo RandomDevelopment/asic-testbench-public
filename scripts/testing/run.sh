@@ -70,7 +70,7 @@ for kind in container network volume; do
 done
 printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build test
+"${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
 case "$task" in
   database|test)
     # Guards must pass without a database before provisioning any service.
