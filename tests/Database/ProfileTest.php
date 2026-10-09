@@ -98,6 +98,8 @@ class ProfileTest extends TestCase
             ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:0', 'worker_template' => '{{miner}}']]],
             ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:99999', 'worker_template' => '{{miner}}']]],
             ['worker_template' => "{{miner}}\n"],
+            ['pools' => [['url' => 'stratum+tcp://pool..example:3333', 'worker_template' => '{{miner}}']]],
+            ['pools' => [['url' => 'stratum+tcp://-:3333', 'worker_template' => '{{miner}}']]],
             ['print_default' => '0'],
             ['test_policy' => ['duration_seconds' => '1800']],
             ['firmware_catalog' => ['preferred' => 'manifest-id']],
@@ -111,7 +113,9 @@ class ProfileTest extends TestCase
                 $this->assertNotEmpty($exception->errors());
             }
         }
-        Profiles::validate(array_replace($defaults, ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:65535', 'worker_template' => '{{miner}}']]]));
+        foreach (['pool.example.invalid', '192.0.2.1', '[2001:db8::1]'] as $host) {
+            Profiles::validate(array_replace($defaults, ['pools' => [['url' => 'stratum+tcp://'.$host.':65535', 'worker_template' => '{{miner}}']]]));
+        }
     }
 
     public function test_livewire_validation_feedback_is_visible_and_defaults_are_idempotent(): void
@@ -123,8 +127,8 @@ class ProfileTest extends TestCase
         $this->assertSame(3, DB::table('profile_versions')->count());
         $version = DB::table('profile_versions')->value('id');
         $invalid = array_replace(config('profiles.defaults'), ['worker_template' => "unsafe\n"]);
-        $editor->set('version', $version)->call('loadVersion')->set('configuration', json_encode($invalid))
-            ->call('save')->assertHasErrors('worker_template')->assertSee('Use only letters');
+        $editor->set('version', $version)->call('loadVersion')->call('installDefaults')->assertSee('Default profiles installed.')->set('configuration', json_encode($invalid))
+            ->call('save')->assertHasErrors('worker_template')->assertSee('Use only letters')->assertDontSee('Default profiles installed.');
     }
 
     public function test_concurrent_default_installers_both_complete(): void
@@ -139,6 +143,12 @@ class ProfileTest extends TestCase
         }
         $this->assertSame(3, DB::table('profiles')->count());
         $this->assertSame(3, DB::table('profile_versions')->count());
+    }
+
+    public function test_blank_version_selection_has_visible_validation_feedback(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'blank-profile@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        Livewire::actingAs($admin)->test(ProfileEditor::class)->call('loadVersion')->assertHasErrors('version');
     }
 
     public function test_livewire_profile_view_and_default_installation(): void
