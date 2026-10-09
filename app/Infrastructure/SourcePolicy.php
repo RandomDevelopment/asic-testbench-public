@@ -100,7 +100,7 @@ final class SourcePolicy
         $callables = [];
         $calls = [];
         $functionAliases = self::functionAliases($source);
-        $callbackArguments = ['call_user_func' => 0, 'call_user_func_array' => 0, 'array_map' => 0, 'array_filter' => 1, 'array_walk' => 1, 'array_walk_recursive' => 1, 'array_reduce' => 1, 'usort' => 1, 'uasort' => 1, 'uksort' => 1, 'preg_replace_callback' => 1, 'register_shutdown_function' => 0, 'register_tick_function' => 0, 'set_error_handler' => 0, 'set_exception_handler' => 0];
+        $callbackArguments = ['call_user_func' => 0, 'call_user_func_array' => 0, 'array_map' => 0, 'array_filter' => 1, 'array_walk' => 1, 'array_walk_recursive' => 1, 'array_reduce' => 1, 'usort' => 1, 'uasort' => 1, 'uksort' => 1, 'preg_replace_callback' => 1, 'register_shutdown_function' => 0, 'register_tick_function' => 0, 'set_error_handler' => 0, 'set_exception_handler' => 0, 'ob_start' => 0];
         foreach ($tokens as $index => $token) {
             if (in_array($token, ['(', '[', '{'], true)) {
                 $caller = $tokens[$index - 1] ?? null;
@@ -190,6 +190,15 @@ final class SourcePolicy
                 $literal = substr($token[1], 1, -1);
                 if (str_contains($literal, '\\')) {
                     $names[] = [$token[1][0] === '"' ? stripcslashes($literal) : str_replace('\\\\', '\\', $literal), true];
+                }
+            }
+            if ($token[0] === T_STRING) {
+                $next = $index + 1;
+                while ($next < count($tokens) && is_array($tokens[$next]) && in_array($tokens[$next][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                    $next++;
+                }
+                if (($tokens[$next][0] ?? null) === T_DOUBLE_COLON) {
+                    $names[] = [$token[1], false];
                 }
             }
             if (in_array($token[0], [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
