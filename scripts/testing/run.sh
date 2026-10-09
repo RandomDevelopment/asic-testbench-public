@@ -30,7 +30,11 @@ started=$(date +%s)
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   source_dirty=false
-  if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then source_dirty=true; fi
+  if ! status_output=$(git status --porcelain --untracked-files=normal); then
+    source_dirty=null
+  elif [[ -n "$status_output" ]]; then
+    source_dirty=true
+  fi
 fi
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
