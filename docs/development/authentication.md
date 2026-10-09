@@ -19,3 +19,5 @@ Unknown-account login performs one discarded hash with the configured hasher ins
 The login path rejects NUL bytes before account lookup and counts at most 30 login attempts per source IP per minute before hashing, in addition to the per-account bucket. This keeps malformed input consistent and bounds dummy-hash work when clients vary email addresses.
 
 The per-account counter reserves each attempt atomically before password work. Requests beyond five use the same credential error and delay. A successful login clears its account bucket; failed logins keep the reserved attempt.
+
+Account-throttled responses perform discarded hashing with the configured password cost and the same minimum timebox as unknown accounts. The source limit runs before account lookup and bounds this work to 30 requests per minute. Account throttling still prevents credential verification after the fifth admission.

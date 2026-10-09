@@ -116,6 +116,19 @@ class AuthenticationTest extends TestCase
         $this->assertSame(1, $hashes);
     }
 
+    public function test_throttled_account_performs_configured_hash_work(): void
+    {
+        $user = app(Accounts::class)->bootstrap('hash-throttle@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $key = 'login:'.hash('sha256', $user->getKey().'|127.0.0.1');
+        for ($index = 0; $index < 5; $index++) {
+            RateLimiter::hit($key, 60);
+        }
+        Hash::partialMock()->shouldReceive('make')->once()->with('wrong-password')->andReturn('synthetic-discarded-digest');
+        $this->post('/login', ['email' => $user->email, 'password' => 'wrong-password'])
+            ->assertSessionHasErrors(['email' => 'The supplied credentials could not be verified.']);
+        $this->assertGuest();
+    }
+
     public function test_null_byte_passwords_fail_validation_for_known_and_unknown_accounts(): void
     {
         $user = app(Accounts::class)->bootstrap('nul@example.invalid', 'Admin', 'synthetic-long-password-42');
@@ -163,19 +176,21 @@ class AuthenticationTest extends TestCase
         $this->assertSame(1, $reserved);
     }
 
-    public function test_account_limit_bounds_password_work_for_parallel_admissions(): void
+    public function test_account_limit_bounds_credential_verification_for_parallel_admissions(): void
     {
-        $key = 'login:'.hash('sha256', 'burst@example.invalid|127.0.0.1');
+        $user = app(Accounts::class)->bootstrap('burst@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $key = 'login:'.hash('sha256', $user->getKey().'|127.0.0.1');
         $hashes = 0;
-        Hash::partialMock()->shouldReceive('make')->with('wrong-password')->andReturnUsing(function () use ($key, &$hashes) {
+        Hash::partialMock()->shouldReceive('check')->with('wrong-password', $user->password)->andReturnUsing(function () use ($key, &$hashes) {
             $hashes++;
             // Model five contenders already admitted while this password check is running.
             for ($index = 0; $index < 5; $index++) {
                 RateLimiter::hit($key, 60);
             }
 
-            return 'synthetic-discarded-digest';
+            return false;
         });
+        Hash::partialMock()->shouldReceive('make')->once()->with('wrong-password')->andReturn('synthetic-discarded-digest');
         $this->post('/login', ['email' => 'burst@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
         $this->post('/login', ['email' => 'burst@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
         $this->assertSame(1, $hashes);

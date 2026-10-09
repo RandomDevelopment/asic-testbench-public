@@ -62,4 +62,14 @@ test('administrator can publish and clone an independent profile version', async
   await page.getByLabel('Clone name', { exact: true }).fill('Synthetic browser clone');
   await page.getByRole('button', { name: 'Clone profile', exact: true }).click();
   await expect(page.locator('#profile-version')).toContainText('Synthetic browser clone version 1');
+  await expect(page.locator('#profile-version option:checked')).toHaveText('Synthetic browser clone version 1');
+  configuration.worker_template = 'clone-only-{{miner}}';
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(configuration));
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click();
+  await expect(page.locator('#profile-version option:checked')).toHaveText('Synthetic browser clone version 2');
+  await page.screenshot({ path: '/artifacts/browser/profile-clone.png', fullPage: true });
+  await page.getByLabel('Profile version', { exact: true }).selectOption({ label: 'MegaMiner version 2' });
+  await page.getByRole('button', { name: 'View version', exact: true }).click();
+  await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/synthetic-\{\{miner\}\}/);
+  await expect(page.getByLabel('Non-secret configuration JSON')).not.toHaveValue(/clone-only/);
 });

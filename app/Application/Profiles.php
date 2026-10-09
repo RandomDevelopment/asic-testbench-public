@@ -14,10 +14,21 @@ use RuntimeException;
 
 class Profiles
 {
+    public const SCHEMA_VERSION = 1;
+
     /** @param array<string, mixed> $data */
-    public static function validate(array $data): void
+    public static function validate(array $data, int $schemaVersion = self::SCHEMA_VERSION): void
     {
-        $allowed = array_keys(config('profiles.defaults'));
+        if ($schemaVersion !== 1) {
+            throw ValidationException::withMessages(['configuration' => 'Unsupported profile schema version.']);
+        }
+        self::validateVersionOne($data);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function validateVersionOne(array $data): void
+    {
+        $allowed = ['firmware_catalog', 'pools', 'worker_template', 'settings', 'report_template', 'test_policy', 'print_default', 'final_state'];
         if (array_diff(array_keys($data), $allowed)) {
             throw ValidationException::withMessages(['configuration' => 'Unsupported fields or embedded secrets are not allowed.']);
         }
@@ -111,7 +122,7 @@ class Profiles
             $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
             $id = (string) Str::ulid();
             $document = json_encode($data, JSON_THROW_ON_ERROR);
-            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
+            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => self::SCHEMA_VERSION, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
 
             return $id;
         });
@@ -129,7 +140,7 @@ class Profiles
         if (! is_array($data)) {
             throw ValidationException::withMessages(['configuration' => 'Stored profile configuration must be an object.']);
         }
-        self::validate($data);
+        self::validate($data, $row->schema_version);
 
         return $data;
     }
