@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -72,6 +73,72 @@ class ProfileTest extends TestCase
         $operator = User::query()->create(['name' => 'Operator', 'email' => 'operator-profile@example.invalid', 'password' => 'synthetic-password-42']);
         $this->expectException(AuthorizationException::class);
         $service->publish($operator, $clone, $data);
+    }
+
+    public function test_editor_binds_saves_to_loaded_version_and_selects_new_version(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'editor@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        $profiles->installDefaults($admin);
+        $versions = DB::table('profile_versions')->get();
+        $editor = Livewire::actingAs($admin)->test(ProfileEditor::class)
+            ->set('version', $versions[0]->id)->call('loadVersion')
+            ->set('version', $versions[1]->id)->call('save')->assertHasErrors('version');
+        $this->assertSame(3, DB::table('profile_versions')->count());
+        $editor->set('version', $versions[0]->id)->call('loadVersion')->call('save')->assertHasNoErrors()
+            ->assertSee('A new immutable version was saved.');
+        $new = DB::table('profile_versions')->where('profile_id', $versions[0]->profile_id)->where('version', 2)->value('id');
+        $editor->assertSet('version', $new)->assertSet('loadedVersion', $new);
+    }
+
+    public function test_invalid_profile_shapes_and_boundary_values_are_rejected(): void
+    {
+        $defaults = config('profiles.defaults');
+        $cases = [
+            ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:0', 'worker_template' => '{{miner}}']]],
+            ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:99999', 'worker_template' => '{{miner}}']]],
+            ['worker_template' => "{{miner}}\n"],
+            ['print_default' => '0'],
+            ['test_policy' => ['duration_seconds' => '1800']],
+            ['firmware_catalog' => ['preferred' => 'manifest-id']],
+            ['pools' => ['primary' => ['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{miner}}']]],
+        ];
+        foreach ($cases as $case) {
+            try {
+                Profiles::validate(array_replace($defaults, $case));
+                $this->fail('An invalid profile was accepted.');
+            } catch (ValidationException $exception) {
+                $this->assertNotEmpty($exception->errors());
+            }
+        }
+        Profiles::validate(array_replace($defaults, ['pools' => [['url' => 'stratum+tcp://pool.example.invalid:65535', 'worker_template' => '{{miner}}']]]));
+    }
+
+    public function test_livewire_validation_feedback_is_visible_and_defaults_are_idempotent(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'feedback@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $editor = Livewire::actingAs($admin)->test(ProfileEditor::class)
+            ->call('installDefaults')->assertSee('Default profiles installed.')
+            ->call('installDefaults')->assertSee('Default profiles installed.');
+        $this->assertSame(3, DB::table('profile_versions')->count());
+        $version = DB::table('profile_versions')->value('id');
+        $invalid = array_replace(config('profiles.defaults'), ['worker_template' => "unsafe\n"]);
+        $editor->set('version', $version)->call('loadVersion')->set('configuration', json_encode($invalid))
+            ->call('save')->assertHasErrors('worker_template')->assertSee('Use only letters');
+    }
+
+    public function test_concurrent_default_installers_both_complete(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'concurrent-profile@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $processes = [new Process([PHP_BINARY, base_path('tests/Fixtures/install-profile-defaults.php'), (string) $admin->getKey()]), new Process([PHP_BINARY, base_path('tests/Fixtures/install-profile-defaults.php'), (string) $admin->getKey()])];
+        foreach ($processes as $process) {
+            $process->start();
+        }
+        foreach ($processes as $process) {
+            $this->assertSame(0, $process->wait(), $process->getErrorOutput().$process->getOutput());
+        }
+        $this->assertSame(3, DB::table('profiles')->count());
+        $this->assertSame(3, DB::table('profile_versions')->count());
     }
 
     public function test_livewire_profile_view_and_default_installation(): void

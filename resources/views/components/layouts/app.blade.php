@@ -25,8 +25,10 @@
 </nav>
 @auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
 </header>
+@unless(request()->routeIs('profiles'))
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 @if($errors->any())<div role="alert"><p>Please correct the following errors.</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
 </body>

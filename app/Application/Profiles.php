@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Models\User;
+use Illuminate\Cache\DatabaseLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -19,27 +20,33 @@ class Profiles
             throw ValidationException::withMessages(['configuration' => 'Unsupported fields or embedded secrets are not allowed.']);
         }
         Validator::make($data, [
-            'firmware_catalog' => 'present|array|max:20',
-            'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}$/',
-            'pools' => 'present|array|max:3',
+            'firmware_catalog' => 'present|array|list|max:20',
+            'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
+            'pools' => 'present|array|list|max:3',
             'pools.*' => 'array:url,worker_template,secret_reference',
-            'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://[a-zA-Z0-9.-]+:[0-9]{1,5}$#'],
+            'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://[a-zA-Z0-9.-]+:[0-9]{1,5}\z#'],
             'pools.*.worker_template' => 'required|string|max:100',
-            'pools.*.secret_reference' => 'nullable|string|regex:/^pool:[a-zA-Z0-9._-]{1,100}$/',
+            'pools.*.secret_reference' => 'nullable|string|regex:/^pool:[a-zA-Z0-9._-]{1,100}\z/',
             'worker_template' => 'required|string|max:100',
             'settings' => 'present|array',
             'report_template' => 'required|in:standard',
             'test_policy' => 'required|array:duration_seconds',
-            'test_policy.duration_seconds' => 'required|integer|min:1800|max:86400',
-            'print_default' => 'required|boolean',
+            'test_policy.duration_seconds' => 'required|integer:strict|min:1800|max:86400',
+            'print_default' => 'required|boolean:strict',
             'final_state' => 'required|in:paused,leave-running',
         ])->validate();
+        foreach ($data['pools'] as $pool) {
+            $port = parse_url($pool['url'], PHP_URL_PORT);
+            if (! is_int($port) || $port < 1 || $port > 65535) {
+                throw ValidationException::withMessages(['pools' => 'Pool ports must be between 1 and 65535.']);
+            }
+        }
         if ($data['settings'] !== []) {
             throw ValidationException::withMessages(['settings' => 'Firmware settings require an implemented compatibility contract.']);
         }
         foreach (array_merge([$data['worker_template']], array_column($data['pools'], 'worker_template')) as $template) {
             $literal = str_replace(['{{miner}}', '{{site}}', '{{slot}}'], 'safe', $template);
-            if (! preg_match('/^[a-zA-Z0-9._-]+$/', $literal)) {
+            if (! preg_match('/^[a-zA-Z0-9._-]+\z/', $literal)) {
                 throw ValidationException::withMessages(['worker_template' => 'Use only letters, numbers, dots, underscores, hyphens, and miner/site/slot placeholders.']);
             }
         }
@@ -48,12 +55,14 @@ class Profiles
     public function installDefaults(User $actor): void
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        DB::transaction(function () use ($actor) {
-            foreach (config('profiles.names') as $name) {
-                if (! DB::table('profiles')->where('name', $name)->exists()) {
-                    $this->create($actor, $name, config('profiles.defaults'));
+        (new DatabaseLock(DB::connection(), 'cache_locks', 'profile-default-installation', 30))->block(5, function () use ($actor) {
+            DB::transaction(function () use ($actor) {
+                foreach (config('profiles.names') as $name) {
+                    if (! DB::table('profiles')->where('name', $name)->exists()) {
+                        $this->create($actor, $name, config('profiles.defaults'));
+                    }
                 }
-            }
+            });
         });
     }
 

@@ -8,12 +8,16 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
 class ProfileEditor extends Component
 {
     public string $version = '';
+
+    #[Locked]
+    public string $loadedVersion = '';
 
     public string $name = '';
 
@@ -25,6 +29,7 @@ class ProfileEditor extends Component
     {
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
         abort_unless($row !== null, 404);
+        $this->loadedVersion = $row->id;
         $this->configuration = json_encode(json_decode($row->configuration, true), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
     }
 
@@ -36,10 +41,14 @@ class ProfileEditor extends Component
 
     public function save(Profiles $profiles): void
     {
+        if ($this->version !== $this->loadedVersion || $this->loadedVersion === '') {
+            throw ValidationException::withMessages(['version' => 'View the selected version before saving changes.']);
+        }
         $data = $this->document();
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
         abort_unless($row !== null, 404);
-        $profiles->publish($this->actor(), $row->profile_id, $data);
+        $this->version = $profiles->publish($this->actor(), $row->profile_id, $data);
+        $this->loadedVersion = $this->version;
         session()->flash('status', 'A new immutable version was saved.');
     }
 
