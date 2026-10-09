@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ASIC Testbench</title>
+    <title>{{ $title ?? "ASIC Testbench" }} | ASIC Testbench</title>
     @livewireStyles
     <style>
         body { font: 1rem/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 75rem; padding: 1rem; color: #18212b; }
@@ -23,8 +23,7 @@
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
 </nav></header>
-@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-@if($errors->any())<div role="alert"><p>Please correct the following errors.</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+@unless(request()->routeIs('bench'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
 </body>
