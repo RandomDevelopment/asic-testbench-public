@@ -27,6 +27,7 @@ class ProfileEditor extends Component
 
     public function loadVersion(): void
     {
+        $this->resetErrorBag();
         $row = DB::table('profile_versions')->where('id', $this->version)->first();
         abort_unless($row !== null, 404);
         $this->loadedVersion = $row->id;
@@ -35,12 +36,14 @@ class ProfileEditor extends Component
 
     public function installDefaults(Profiles $profiles): void
     {
+        $this->resetErrorBag();
         $profiles->installDefaults($this->actor());
         session()->flash('status', 'Default profiles installed.');
     }
 
     public function save(Profiles $profiles): void
     {
+        $this->resetErrorBag();
         if ($this->version !== $this->loadedVersion || $this->loadedVersion === '') {
             throw ValidationException::withMessages(['version' => 'View the selected version before saving changes.']);
         }
@@ -54,12 +57,14 @@ class ProfileEditor extends Component
 
     public function cloneProfile(Profiles $profiles): void
     {
+        $this->resetErrorBag();
         $profiles->create($this->actor(), $this->name, $this->document());
         session()->flash('status', 'Profile cloned.');
     }
 
     public function selectProfile(Profiles $profiles): void
     {
+        $this->resetErrorBag();
         $profiles->select($this->actor(), $this->site, $this->version);
         session()->flash('status', 'Site profile version selected.');
     }
