@@ -13,12 +13,14 @@ export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
 guard_pid=''
+reservation=''
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
   if [[ -n "$guard_pid" ]]; then
     wait "$guard_pid" || status=1
   fi
+  if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || status=1; fi
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
   local image="$COMPOSE_PROJECT_NAME-web"
   if docker image inspect "$image" >/dev/null 2>&1; then
@@ -85,6 +87,7 @@ for ($attempt = 0; $attempt < 30; $attempt++) {
 throw new RuntimeException("Proxy retained the removed FPM address.");
 '
 docker rm -f "$reservation" >/dev/null
+reservation=''
 
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
 set +e
