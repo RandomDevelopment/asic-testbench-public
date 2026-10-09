@@ -33,7 +33,7 @@ switch ($argv[1] ?? '') {
     case 'work':
         exit($kernel->call('queue:work', ['--queue' => 'timeout-probe', '--stop-when-empty' => true, '--timeout' => 1, '--sleep' => 0, '--tries' => 1]));
     case 'check':
-        if (DB::table('container_probe')->where('id', 2)->exists() || DB::table('failed_jobs')->where('queue', 'timeout-probe')->count() !== 1) {
+        if (DB::table('container_probe')->where('id', 2)->exists() || DB::table('failed_jobs')->where('queue', 'timeout-probe')->where('exception', 'like', '%TimeoutExceededException%')->count() !== 1) {
             throw new RuntimeException('The bounded worker must fail the timed-out job before its effect.');
         }
         echo "Continuous queue worker timeout passed.\n";
