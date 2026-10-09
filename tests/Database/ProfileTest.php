@@ -254,6 +254,18 @@ class ProfileTest extends TestCase
         $this->assertTrue(in_array(['profile_version_id'], array_column(Schema::getForeignKeys('sites'), 'columns'), true));
     }
 
+    public function test_clone_requires_the_selected_version_to_be_loaded(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'clone-source@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        app(Profiles::class)->installDefaults($admin);
+        $versions = DB::table('profile_versions')->pluck('id');
+        Livewire::actingAs($admin)->test(ProfileEditor::class)
+            ->set('version', $versions[0])->call('loadVersion')
+            ->set('version', $versions[1])->set('name', 'Stale source clone')
+            ->call('cloneProfile')->assertHasErrors('version');
+        $this->assertSame(0, DB::table('profiles')->where('name', 'Stale source clone')->count());
+    }
+
     public function test_profile_migration_resumes_without_rewriting_versions(): void
     {
         $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'profile-recovery@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
