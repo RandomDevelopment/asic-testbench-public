@@ -19,6 +19,7 @@ x-application: &application
     DB_URL: ""
     TEST_RUN_TOKEN: "${TEST_RUN_TOKEN:-}"
     CACHE_STORE: "${CACHE_STORE:-database}"
+    SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-null}"
     SESSION_DRIVER: "${SESSION_DRIVER:-database}"
     QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
   volumes:

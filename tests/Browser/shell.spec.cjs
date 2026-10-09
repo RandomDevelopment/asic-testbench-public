@@ -14,6 +14,11 @@ test('operator shell renders and navigation works on desktop and narrow screens'
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
     await expect(page.getByText('No slots configured')).toBeVisible();
+    const refresh = page.waitForResponse(response => response.url().includes('/livewire-') && response.request().method() === 'POST');
+    await page.evaluate(() => window.Livewire.all()[0].$wire.$refresh());
+    expect((await refresh).status()).toBe(200);
+    await expect(page).toHaveTitle('Bench | ASIC Testbench');
+    if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
       await page.getByRole('link', { name: label, exact: true }).click();
       if (label === 'Profiles') {

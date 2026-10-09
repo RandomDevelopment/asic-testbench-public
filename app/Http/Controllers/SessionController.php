@@ -34,7 +34,7 @@ class SessionController
         $user = $request->user();
         if ($user instanceof User) {
             $request->session()->put('password_hash_web', $user->getAuthPassword());
-            Accounts::record($user, 'login');
+            Accounts::record($user, 'login', $user);
         }
 
         return redirect()->intended('/bench');
@@ -44,7 +44,7 @@ class SessionController
     {
         $user = $request->user();
         if ($user instanceof User) {
-            Accounts::record($user, 'logout');
+            Accounts::record($user, 'logout', $user);
         }
         Auth::logout();
         $request->session()->invalidate();

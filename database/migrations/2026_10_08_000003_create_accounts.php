@@ -22,9 +22,14 @@ return new class extends Migration
         if (! Schema::hasTable('account_events')) {
             Schema::create('account_events', function (Blueprint $table) {
                 $table->id();
-                $table->foreignId('user_id')->constrained()->restrictOnDelete();
+                $table->foreignId('user_id');
                 $table->string('action');
                 $table->timestamp('created_at')->useCurrent();
+            });
+        }
+        if (! in_array(['user_id'], array_column(Schema::getForeignKeys('account_events'), 'columns'), true)) {
+            Schema::table('account_events', function (Blueprint $table): void {
+                $table->foreign('user_id')->references('id')->on('users')->restrictOnDelete();
             });
         }
     }
