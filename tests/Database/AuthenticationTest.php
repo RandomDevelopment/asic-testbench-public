@@ -74,6 +74,36 @@ class AuthenticationTest extends TestCase
             ->assertSessionHasErrors(['email' => 'Too many attempts. Try again later.']);
     }
 
+    public function test_bootstrap_owns_the_database_lock_until_its_transaction_commits(): void
+    {
+        config(['database.connections.bootstrap_probe' => config('database.connections.'.config('database.default'))]);
+        $connection = DB::connection('bootstrap_probe');
+        $connection->statement('SET SESSION innodb_lock_wait_timeout = 1');
+        User::creating(function () use ($connection) {
+            \Illuminate\Support\Carbon::setTestNow(now()->addHour());
+            $competitor = new \Illuminate\Cache\DatabaseLock($connection, 'cache_locks', 'administrator-bootstrap', 30);
+            $acquired = false;
+            try {
+                $acquired = $competitor->get();
+                $this->fail('An expired lease allowed another bootstrap to enter the transaction.');
+            } catch (\Illuminate\Database\QueryException $exception) {
+                $this->assertSame(1205, $exception->errorInfo[1]);
+            } finally {
+                if ($acquired) {
+                    $competitor->release();
+                }
+                \Illuminate\Support\Carbon::setTestNow();
+            }
+        });
+        try {
+            app(Accounts::class)->bootstrap('serialized@example.invalid', 'Admin', 'synthetic-long-password-42');
+            $this->assertSame(1, User::query()->count());
+        } finally {
+            User::flushEventListeners();
+            DB::purge('bootstrap_probe');
+        }
+    }
+
     public function test_login_binds_session_to_the_hash_that_authenticated_it(): void
     {
         $user = app(Accounts::class)->bootstrap('bound@example.invalid', 'Admin', 'synthetic-long-password-42');

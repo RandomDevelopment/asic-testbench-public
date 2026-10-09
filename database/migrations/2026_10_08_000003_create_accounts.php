@@ -10,21 +10,21 @@ return new class extends Migration
     {
         if (! Schema::hasTable('users')) {
             Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->boolean('administrator')->default(false);
-            $table->rememberToken();
-            $table->timestamps();
+                $table->id();
+                $table->string('name');
+                $table->string('email')->unique();
+                $table->string('password');
+                $table->boolean('administrator')->default(false);
+                $table->rememberToken();
+                $table->timestamps();
             });
         }
         if (! Schema::hasTable('account_events')) {
-        Schema::create('account_events', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('user_id')->constrained()->restrictOnDelete();
-            $table->string('action');
-            $table->timestamp('created_at')->useCurrent();
+            Schema::create('account_events', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('user_id')->constrained()->restrictOnDelete();
+                $table->string('action');
+                $table->timestamp('created_at')->useCurrent();
             });
         }
     }
