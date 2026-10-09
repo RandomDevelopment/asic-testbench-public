@@ -75,3 +75,9 @@
 !package-lock.json
 !playwright.config.cjs
 !Dockerfile.proxy
+
+!resources/
+!resources/**
+
+**/__pycache__
+**/*.py[cod]
