@@ -132,6 +132,30 @@ class ApplicationPlan(unittest.TestCase):
             artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
             self.assertTrue(json.loads(artifact.read_text())['source_dirty'])
 
+    def test_repository_build_retains_diagnostics_and_failure(self):
+        for status in (17, 124):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                docker = directory / 'docker'
+                docker.write_text('#!/bin/sh\ncase "$*" in *"build test"*) echo synthetic-build-stdout; echo synthetic-build-stderr >&2; exit "$MOCK_BUILD_STATUS";; esac\n')
+                docker.chmod(0o755)
+                git = directory / 'git'
+                git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo build-probe; fi\n')
+                git.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='build-probe',
+                           MOCK_BUILD_STATUS=str(status))
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '1/4'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+                self.assertEqual(json.loads(artifact.read_text())['exit_code'], status)
+                build = artifact.parent / 'build.log'
+                self.assertTrue(build.is_file(), 'Docker build diagnostics were not retained')
+                self.assertIn('synthetic-build-stdout', build.read_text())
+                self.assertIn('synthetic-build-stderr', build.read_text())
+                self.assertFalse((artifact.parent / 'output.log').exists())
+
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)

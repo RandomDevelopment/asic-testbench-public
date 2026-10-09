@@ -25,3 +25,5 @@ Nested tasks register only their newly owned Compose projects after collision gu
 Before recording clean source evidence, both the task adapter and canonical application runner recheck source status, ignored source inputs, and the checkout revision after cleanup. A changed checkout marks the result dirty; failed Git reads leave cleanliness unknown.
 
 The adapter and canonical runner share the Docker-allowlist input check. Ignored documentation, workflow, and container inputs mark source evidence dirty. The scanner fails unreadable sources rather than treating them as empty.
+
+Repository-contract shards retain combined Docker build stdout and stderr in `build.log`, including failing or timed-out builds before the payload starts. Build failures preserve their original exit code in task metadata.

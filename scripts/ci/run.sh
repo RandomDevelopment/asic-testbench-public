@@ -94,7 +94,7 @@ case "$task" in
       existing=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
       [[ -z "$existing" ]] || { trap - EXIT; echo 'Refusing existing project' >&2; exit 1; }
     done
-    run_bounded "${compose[@]}" build test
+    run_bounded "${compose[@]}" build test 2>&1 | tee "$artifact/build.log"
     run_bounded "${compose[@]}" run --rm -T test --shard "$index/$total" 2>&1 | tee "$artifact/output.log"
     ;;
   application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
