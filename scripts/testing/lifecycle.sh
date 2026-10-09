@@ -19,12 +19,14 @@ second=$!
 set +e
 wait "$first"
 first_status=$?
+if [[ $first_status -ne 0 ]] && kill -0 "$second" 2>/dev/null; then
+  kill "$second" 2>/dev/null || true
+fi
 wait "$second"
 second_status=$?
 set -e
 if [[ $first_status -ne 0 || $second_status -ne 0 ]]; then
-  if [[ $first_status -ne 0 ]]; then exit "$first_status"; fi
-  exit "$second_status"
+  exit "$first_status"
 fi
 fi
 if [[ "$shard" == all || "$shard" == 3/3 ]]; then
