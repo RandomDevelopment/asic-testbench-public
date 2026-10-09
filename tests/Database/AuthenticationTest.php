@@ -39,6 +39,35 @@ class AuthenticationTest extends TestCase
         $this->assertTrue(Schema::hasColumn('account_events', 'actor_user_id'));
     }
 
+    public function test_actor_constraint_is_restored_after_column_only_migration(): void
+    {
+        Schema::table('account_events', function ($table) {
+            $table->dropForeign(['actor_user_id']);
+        });
+        $migration = require database_path('migrations/2026_10_08_000005_add_account_event_actor.php');
+        $migration->up();
+        $this->assertTrue(in_array(['actor_user_id'], array_column(Schema::getForeignKeys('account_events'), 'columns'), true));
+    }
+
+    public function test_account_target_constraint_is_restored_after_partial_migration(): void
+    {
+        Schema::table('account_events', function ($table) {
+            $table->dropForeign(['user_id']);
+        });
+        $migration = require database_path('migrations/2026_10_08_000003_create_accounts.php');
+        $migration->up();
+        $this->assertTrue(in_array(['user_id'], array_column(Schema::getForeignKeys('account_events'), 'columns'), true));
+    }
+
+    public function test_bootstrap_records_console_caller_without_claiming_self_creation(): void
+    {
+        $user = app(Accounts::class)->bootstrap('console-bootstrap@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $event = DB::table('account_events')->sole();
+        $this->assertSame('administrator-bootstrap', $event->action);
+        $this->assertSame($user->id, $event->user_id);
+        $this->assertNull($event->actor_user_id);
+    }
+
     public function test_guests_cannot_access_bench_and_default_credentials_do_not_exist(): void
     {
         $this->get('/bench')->assertRedirect('/login');
@@ -221,7 +250,7 @@ class AuthenticationTest extends TestCase
             ->assertSuccessful();
         $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
         $this->assertSame(2, DB::table('account_events')->where('user_id', $user->id)->count());
-        $this->assertSame(2, DB::table('account_events')->where('actor_user_id', $user->id)->count());
+        $this->assertSame(1, DB::table('account_events')->where('actor_user_id', $user->id)->count());
         $this->assertTrue(Hash::check('synthetic-recovered-password-42', $user->fresh()->password));
     }
 }

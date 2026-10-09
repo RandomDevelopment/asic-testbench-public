@@ -7,7 +7,7 @@ run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
-export APP_URL=http://bench.example.invalid
+export APP_URL=http://bench.example.invalid SESSION_SECURE_COOKIE=true
 
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -60,6 +60,7 @@ guard_pid=''
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 "${compose[@]}" exec -T web php -r '
+if (getenv("SESSION_SECURE_COOKIE") !== "true") { throw new RuntimeException("Secure-cookie override did not reach the application."); }
 if (getenv("APP_URL") !== "http://bench.example.invalid") { throw new RuntimeException("Public URL override failed."); }
 foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents("public/robots.txt"), "/favicon.ico" => file_get_contents("public/favicon.ico")] as $path => $expected) {
     $actual = file_get_contents("http://proxy:8080".$path);
@@ -107,8 +108,11 @@ set -e
 "${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
+old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" --profile coordination stop
+"${compose[@]}" rm -f database
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler
+[[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
 fi

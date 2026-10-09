@@ -39,7 +39,7 @@ class Accounts
     {
         DB::table('account_events')->insert([
             'user_id' => $target->getKey(),
-            'actor_user_id' => ($actor ?? $target)->getKey(),
+            'actor_user_id' => $actor?->getKey(),
             'action' => $action,
         ]);
     }

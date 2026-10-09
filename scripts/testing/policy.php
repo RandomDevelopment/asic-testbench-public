@@ -3,15 +3,37 @@
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
 use App\Infrastructure\SourcePolicy;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\View\AnonymousComponent;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\Compilers\ComponentTagCompiler;
 
 $root = dirname(__DIR__, 2);
 $errors = [];
-foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public'] as $directory) {
+$blade = new BladeCompiler(new Filesystem, sys_get_temp_dir());
+$blade->withoutComponentTags();
+// Resolve tag attributes for static scanning without booting application code.
+$tags = new class([], [], $blade) extends ComponentTagCompiler
+{
+    public function componentClass(string $component): string
+    {
+        return AnonymousComponent::class;
+    }
+};
+$blade->precompiler(fn (string $value) => $tags->compile($value));
+foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resources/views'] as $directory) {
+    if (! is_dir($root.'/'.$directory)) {
+        continue;
+    }
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory));
     foreach ($files as $file) {
         if ($file->isFile() && $file->getExtension() === 'php') {
             $path = substr($file->getPathname(), strlen($root) + 1);
-            foreach (SourcePolicy::violations($path, file_get_contents($file->getPathname())) as $rule) {
+            $source = file_get_contents($file->getPathname());
+            if (str_ends_with($path, '.blade.php')) {
+                $source = $blade->compileString($source);
+            }
+            foreach (SourcePolicy::violations($path, $source) as $rule) {
                 $errors[] = ['path' => $path, 'rule' => $rule];
             }
         }

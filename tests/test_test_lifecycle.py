@@ -10,12 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock'):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
             fake.write_text('''#!/usr/bin/env python3
 import json, os, sys
+from pathlib import Path
+state = Path(os.environ['MOCK_LOG']).parent
+if sys.argv[1:3] == ['image', 'rm']:
+    (state / ('removed-' + sys.argv[-1])).touch()
+if sys.argv[1:3] == ['image', 'inspect'] and (state / ('removed-' + sys.argv[-1])).exists():
+    sys.exit(1)
 with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
@@ -30,10 +36,10 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
 ''')
             fake.chmod(0o755)
             git = tmp / 'git'
-            git.write_text("#!/bin/sh\nif [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then echo synthetic-mock; fi\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
+            git.write_text("#!/bin/sh\nif [ \"$1\" = status ] && [ \"$MOCK_STATUS_FAILURE\" = 1 ]; then exit 17; fi\nif [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then echo synthetic-mock; fi\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
             git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
-                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
+                       MOCK_LOG=str(tmp / 'log'), MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
                        SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
@@ -109,6 +115,11 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, [])
 
+    def test_failed_git_status_is_unknown_evidence(self):
+        result, calls = self.run_task('unit', status_failure=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(json.loads(self.artifacts['result.json'])['source_dirty'])
+
     def test_host_artifact_directory_is_private(self):
         result, calls = self.run_task('unit')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -134,6 +145,14 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.assertEqual(process.wait(timeout=10), 17)
                 self.assertTrue((root / 'second-complete').exists(), 'The successful probe was not reaped before failure.')
+
+    def test_browser_arguments_and_all_built_images_are_accounted_for(self):
+        result, calls = self.run_task('browser', arguments=('--grep', 'shell'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(call['args'][-6:] == ['npm', 'run', 'test:browser', '--', '--grep', 'shell'] for call in calls))
+        removed = [call['args'][-1] for call in calls if call['args'][:2] == ['image', 'rm']]
+        for service in ('test', 'web', 'browser'):
+            self.assertTrue(any(image.endswith('-' + service) for image in removed))
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):

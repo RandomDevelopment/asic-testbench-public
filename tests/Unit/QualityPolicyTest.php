@@ -30,6 +30,7 @@ class QualityPolicyTest extends TestCase
             mkdir($root.'/'.$directory);
         }
         mkdir($root.'/database/migrations', 0777, true);
+        mkdir($root.'/resources/views', 0777, true);
         file_put_contents($root.'/artisan', '<?php');
         symlink(dirname(__DIR__, 2).'/vendor', $root.'/vendor');
         copy(dirname(__DIR__, 2).'/scripts/testing/policy.php', $root.'/scripts/testing/policy.php');
@@ -49,12 +50,20 @@ class QualityPolicyTest extends TestCase
                 $this->assertSame($directory.'/probe.php', json_decode($process->getOutput(), true)['violations'][0]['path']);
                 unlink($root.'/'.$directory.'/probe.php');
             }
+            foreach (['{{ shell_exec("id") }}' => 1, '@php system("id"); @endphp' => 1, '<x-probe :title="shell_exec(\'id\')" />' => 1, '{{-- {{ shell_exec("id") }} --}}' => 0, '@verbatim {{ shell_exec("id") }} @endverbatim' => 0] as $source => $expected) {
+                file_put_contents($root.'/resources/views/probe.blade.php', $source);
+                $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
+                $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
+            }
         } finally {
             foreach (['routes', 'bootstrap', 'config', 'public', 'database/seeders', 'database/factories'] as $directory) {
                 if (is_file($root.'/'.$directory.'/probe.php')) {
                     unlink($root.'/'.$directory.'/probe.php');
                 }
             }
+            unlink($root.'/resources/views/probe.blade.php');
+            rmdir($root.'/resources/views');
+            rmdir($root.'/resources');
             unlink($root.'/artisan');
             unlink($root.'/composer.lock');
             unlink($root.'/scripts/testing/policy.php');
@@ -110,7 +119,16 @@ class QualityPolicyTest extends TestCase
         foreach (['<?php use Symfony\\Component\\Process\\Process; (new Process(["id"]))->run();', '<?php use Illuminate\\Support\\Facades\\Process; Process::run("id");', '<?php \'system\'("id");', '<?php (\'system\')("id");'] as $source) {
             $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
         }
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php class Probe { use SafeTrait, \\Illuminate\\Notifications\\Notifiable { SafeTrait::foo insteadof \\Illuminate\\Notifications\\Notifiable; } }'));
         $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php class Probe { use SafeTrait {} public function value() { return new \\Illuminate\\Support\\Collection; } }'));
+    }
+
+    public function test_domain_rejects_loaded_framework_helpers_and_allows_plain_php_calls(): void
+    {
+        foreach (['collect([])', 'app()', 'config("app.name")', '\\collect([])'] as $call) {
+            $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php '.$call.';'));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php strlen("safe"); $object->config();'));
     }
 
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
