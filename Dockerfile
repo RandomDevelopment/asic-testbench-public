@@ -11,7 +11,6 @@ COPY . .
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-testbench.conf
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R 65534:65534 storage bootstrap/cache
-RUN composer dump-autoload --no-dev --no-interaction --no-ansi \
-    && php artisan package:discover --no-ansi
+RUN php artisan package:discover --no-ansi
 USER 65534:65534
 CMD ["php-fpm", "--nodaemonize"]
