@@ -98,7 +98,10 @@ The CI launcher uses Docker Compose:
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/1
+./scripts/ci/run.sh repository-contract --shard 1/4
+./scripts/ci/run.sh repository-contract --shard 2/4
+./scripts/ci/run.sh repository-contract --shard 3/4
+./scripts/ci/run.sh repository-contract --shard 4/4
 ```
 
 All three launcher commands run the same project-owned validation image. Its `scripts/ci/check-repository.py` entrypoint runs `scripts/ci/test-contract.py`, fixture validation, and unittest discovery, so those checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. In `.github/workflows/ci-fleet-experimental.yml`, the exact pinned `RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d` action consumes `scripts/ci/plan.json`. The resulting matrix separately invokes `scripts/ci/run.sh` in the test job. The opt-in workflow is `workflow_dispatch` only. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool; the scale set does not advertise `self-hosted`, `linux`, or `x64`. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. The workflow filename remains unchanged. Labels and this guidance do not authorize dispatch, activate runners, repair networking, or prove a workload ran.

@@ -18,7 +18,8 @@ wait "$second"
 second_status=$?
 set -e
 if [[ $first_status -ne 0 || $second_status -ne 0 ]]; then
-  exit "${first_status:-$second_status}"
+  if [[ $first_status -ne 0 ]]; then exit "$first_status"; fi
+  exit "$second_status"
 fi
 ./scripts/testing/cancellation.sh
 echo 'Failure cleanup and concurrent disposable database checks passed.'

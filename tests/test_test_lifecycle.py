@@ -103,6 +103,19 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
         self.assertFalse(any('up' in call['args'] for call in calls))
 
+    def test_lifecycle_waits_for_both_database_probes_after_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / 'scripts/testing'
+            scripts.mkdir(parents=True)
+            (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+            runner = scripts / 'run.sh'
+            runner.write_text("#!/bin/sh\ncase $1 in\ntest) exit 1;;\ndatabase) case $* in *DatabaseLifecycleTest*) exit 17;; *) sleep 1; touch second-complete;; esac;;\nesac\n")
+            runner.chmod(0o755)
+            process = subprocess.Popen(['bash', str(scripts / 'lifecycle.sh')], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.assertEqual(process.wait(timeout=10), 17)
+            self.assertTrue((root / 'second-complete').exists(), 'The second probe was not reaped before failure.')
+
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
             result, calls = self.run_task(task)
