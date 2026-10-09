@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -213,6 +214,44 @@ class ProfileTest extends TestCase
             }
         }
         $this->assertEquals($event, DB::table('profile_selection_events')->where('id', $event->id)->first());
+    }
+
+    public function test_concurrent_profile_name_conflicts_are_validation_errors(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'name-race@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        config(['database.connections.name_probe' => config('database.connections.'.config('database.default'))]);
+        $competitor = DB::connection('name_probe');
+        $raced = false;
+        DB::listen(function ($query) use ($admin, $competitor, &$raced) {
+            if ($raced || ! str_contains($query->sql, 'count(*)') || ! str_contains($query->sql, '`profiles`') || ! in_array('Racing clone', $query->bindings, true)) {
+                return;
+            }
+            $raced = true;
+            $competitor->table('profiles')->insert(['id' => (string) Str::ulid(), 'name' => 'Racing clone', 'created_by' => $admin->getKey()]);
+        });
+        try {
+            try {
+                app(Profiles::class)->create($admin, 'Racing clone', config('profiles.defaults'));
+                $this->fail('A concurrent duplicate name was accepted.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('name', $exception->errors());
+            }
+            $this->assertTrue($raced);
+            $this->assertSame(1, DB::table('profiles')->where('name', 'Racing clone')->count());
+            $this->assertSame(0, DB::table('profile_versions')->count());
+        } finally {
+            DB::purge('name_probe');
+        }
+    }
+
+    public function test_site_constraint_is_restored_after_column_only_migration(): void
+    {
+        Schema::table('sites', function ($table) {
+            $table->dropForeign(['profile_version_id']);
+        });
+        $migration = require database_path('migrations/2026_10_08_020000_create_profiles.php');
+        $migration->up();
+        $this->assertTrue(in_array(['profile_version_id'], array_column(Schema::getForeignKeys('sites'), 'columns'), true));
     }
 
     public function test_profile_migration_resumes_without_rewriting_versions(): void

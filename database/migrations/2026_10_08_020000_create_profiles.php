@@ -31,7 +31,12 @@ return new class extends Migration
         }
         if (! Schema::hasColumn('sites', 'profile_version_id')) {
             Schema::table('sites', function (Blueprint $table) {
-                $table->foreignUlid('profile_version_id')->nullable()->constrained('profile_versions')->restrictOnDelete();
+                $table->foreignUlid('profile_version_id')->nullable();
+            });
+        }
+        if (! in_array(['profile_version_id'], array_column(Schema::getForeignKeys('sites'), 'columns'), true)) {
+            Schema::table('sites', function (Blueprint $table): void {
+                $table->foreign('profile_version_id')->references('id')->on('profile_versions')->restrictOnDelete();
             });
         }
         foreach (['UPDATE', 'DELETE'] as $operation) {
