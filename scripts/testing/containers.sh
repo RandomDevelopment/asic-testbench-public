@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
+mode=${1:-all}
+case "$mode" in all|runtime|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export APP_URL=http://bench.example.invalid
 export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
@@ -64,6 +66,7 @@ if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PH
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
+if [[ "$mode" != runtime ]]; then
 # Reserve the old address so the replacement must receive a different one.
 proxy_id=$("${compose[@]}" ps -q proxy)
 old_web=$("${compose[@]}" ps -q web)
@@ -86,6 +89,9 @@ throw new RuntimeException("Proxy retained the removed FPM address.");
 docker rm -f "$reservation" >/dev/null
 reservation=''
 
+fi
+if [[ "$mode" != proxy-recovery ]]; then
 "${compose[@]}" stop
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
+fi
