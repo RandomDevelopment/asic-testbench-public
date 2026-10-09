@@ -51,7 +51,8 @@ cleanup() {
     if docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
       --mount "type=volume,source=$artifact_volume,target=/artifacts" \
       --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
-      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/" || status=1
+      mkdir -p "$TEST_ARTIFACT_DIR/container"
+      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || status=1
       docker container rm "$helper" >/dev/null || status=1
     else status=1; fi
   fi

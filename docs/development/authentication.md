@@ -15,3 +15,5 @@ Bootstrap prompts for the administrator name when `--name` is omitted, before co
 Login holds the account row until credential validation and any automatic password rehash finish. Console recovery therefore cannot commit between validation and rehash. The login session records Laravel's HMAC of the authenticated password hash, so delayed session writes cannot revive credentials revoked by recovery and do not expose the raw password verifier in session storage.
 
 Unknown-account login performs one discarded hash with the configured hasher inside Laravel's 200-millisecond timebox. It uses the same configured hash cost as ordinary password verification, without a fixed dummy verifier. Recovery explicitly writes a null remember token before saving. The cookie URL fallback compares the HTTPS scheme without case sensitivity.
+
+The login path rejects NUL bytes before account lookup and counts at most 30 login attempts per source IP per minute before hashing, in addition to the per-account bucket. This keeps malformed input consistent and bounds dummy-hash work when clients vary email addresses.

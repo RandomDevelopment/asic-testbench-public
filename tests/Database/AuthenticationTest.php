@@ -115,6 +115,29 @@ class AuthenticationTest extends TestCase
         $this->assertSame(1, $hashes);
     }
 
+    public function test_null_byte_passwords_fail_validation_for_known_and_unknown_accounts(): void
+    {
+        $user = app(Accounts::class)->bootstrap('nul@example.invalid', 'Admin', 'synthetic-long-password-42');
+        foreach ([$user->email, 'unknown-nul@example.invalid'] as $email) {
+            $this->post('/login', ['email' => $email, 'password' => "invalid\0password"])
+                ->assertSessionHasErrors('password');
+        }
+    }
+
+    public function test_source_limit_bounds_hash_work_across_distinct_accounts(): void
+    {
+        $hashes = 0;
+        Hash::partialMock()->shouldReceive('make')->with('wrong-password')->andReturnUsing(function () use (&$hashes) {
+            $hashes++;
+
+            return 'synthetic-discarded-digest';
+        });
+        for ($attempt = 0; $attempt < 31; $attempt++) {
+            $this->post('/login', ['email' => 'absent'.$attempt.'@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        }
+        $this->assertSame(30, $hashes);
+    }
+
     public function test_recovery_clears_remember_token(): void
     {
         $user = app(Accounts::class)->bootstrap('remember@example.invalid', 'Admin', 'synthetic-long-password-42');

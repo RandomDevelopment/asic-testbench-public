@@ -14,7 +14,7 @@ final class SourcePolicy
         if (self::hasEmbeddedSecret($source)) {
             $errors[] = 'embedded-secret';
         }
-        if (self::hasProcessExecution($source) || self::hasDependency($source, '/^(?:Symfony\\\\Component\\\\Process(?:\\\\|$)|Illuminate\\\\Process(?:\\\\|$)|Illuminate\\\\Support\\\\Facades\\\\Process$)/i')) {
+        if (self::hasProcessExecution($source) || self::hasDependency($source, '/^(?:Symfony\\\\Component\\\\Process(?:\\\\|$)|Illuminate\\\\Process(?:\\\\|$)|Illuminate\\\\Support\\\\Facades\\\\Process$|Process$)/i')) {
             $errors[] = 'process-execution';
         }
 
@@ -22,6 +22,30 @@ final class SourcePolicy
     }
 
     private static function hasFrameworkHelperCall(string $source): bool
+    {
+        $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $aliases = self::functionAliases($source);
+        foreach ($tokens as $index => $token) {
+            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$index + 1] ?? null) !== '(') {
+                continue;
+            }
+            $previous = $tokens[$index - 1] ?? null;
+            $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
+            $name = $token[0] === T_NAME_FULLY_QUALIFIED ? ltrim($token[1], '\\') : ($aliases[strtolower($token[1])] ?? $token[1]);
+            if (in_array($previousText, ['->', '?->', '::', 'function', 'new'], true) || ! function_exists($name)) {
+                continue;
+            }
+            $file = (new \ReflectionFunction($name))->getFileName();
+            if (is_string($file) && str_contains($file, '/vendor/laravel/framework/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<string, string> */
+    private static function functionAliases(string $source): array
     {
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         $aliases = [];
@@ -40,23 +64,8 @@ final class SourcePolicy
                 $aliases[strtolower($import[1] ?? end($segments))] = $name;
             }
         }
-        foreach ($tokens as $index => $token) {
-            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$index + 1] ?? null) !== '(') {
-                continue;
-            }
-            $previous = $tokens[$index - 1] ?? null;
-            $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
-            $name = $token[0] === T_NAME_FULLY_QUALIFIED ? ltrim($token[1], '\\') : ($aliases[strtolower($token[1])] ?? $token[1]);
-            if (in_array($previousText, ['->', '?->', '::', 'function', 'new'], true) || ! function_exists($name)) {
-                continue;
-            }
-            $file = (new \ReflectionFunction($name))->getFileName();
-            if (is_string($file) && str_contains($file, '/vendor/laravel/framework/')) {
-                return true;
-            }
-        }
 
-        return false;
+        return $aliases;
     }
 
     private static function hasEmbeddedSecret(string $source): bool
@@ -90,6 +99,7 @@ final class SourcePolicy
         $functionImport = false;
         $callables = [];
         $calls = [];
+        $functionAliases = self::functionAliases($source);
         $callbackArguments = ['call_user_func' => 0, 'call_user_func_array' => 0, 'array_map' => 0, 'array_filter' => 1, 'array_walk' => 1, 'array_walk_recursive' => 1, 'array_reduce' => 1, 'usort' => 1, 'uasort' => 1, 'uksort' => 1, 'preg_replace_callback' => 1, 'register_shutdown_function' => 0, 'register_tick_function' => 0, 'set_error_handler' => 0, 'set_exception_handler' => 0];
         foreach ($tokens as $index => $token) {
             if (in_array($token, ['(', '[', '{'], true)) {
@@ -97,18 +107,25 @@ final class SourcePolicy
                 $before = $tokens[$index - 2] ?? null;
                 $beforeText = is_array($before) ? strtolower($before[1]) : $before;
                 $name = $token === '(' && is_array($caller) && in_array($caller[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)
-                    && ! in_array($beforeText, ['->', '?->', '::', 'function', 'new'], true) ? strtolower(ltrim($caller[1], '\\')) : null;
-                $calls[] = ['name' => $name, 'argument' => 0];
+                    && ! in_array($beforeText, ['->', '?->', '::', 'function', 'new'], true) ? strtolower($caller[0] === T_NAME_FULLY_QUALIFIED ? ltrim($caller[1], '\\') : ($functionAliases[strtolower($caller[1])] ?? $caller[1])) : null;
+                $calls[] = ['name' => $name, 'argument' => 0, 'parameter' => null];
             } elseif (in_array($token, [')', ']', '}'], true)) {
                 array_pop($calls);
             } elseif ($token === ',' && $calls !== []) {
                 $calls[array_key_last($calls)]['argument']++;
+                $calls[array_key_last($calls)]['parameter'] = null;
+            }
+            if ($token === ':' && $calls !== [] && is_array($tokens[$index - 1] ?? null) && $tokens[$index - 1][0] === T_STRING) {
+                $calls[array_key_last($calls)]['parameter'] = $tokens[$index - 1][1];
             }
             if ($token === ';') {
                 $functionImport = false;
             }
             if (is_array($token) && $token[0] === T_USE && ($tokens[$index + 1][0] ?? null) === T_FUNCTION) {
                 $functionImport = true;
+            }
+            if (is_array($token) && $token[0] === T_EVAL) {
+                return true;
             }
             if ($token === '`') {
                 return true;
@@ -148,7 +165,8 @@ final class SourcePolicy
             // ponytail: literal callback targets in these invoking APIs only. Extend the map when another API is used.
             $call = end($calls);
             if ($call !== false && $call['name'] !== null && isset($callbackArguments[$call['name']])
-                && $callbackArguments[$call['name']] === $call['argument']) {
+                && ($call['parameter'] === null ? $callbackArguments[$call['name']] === $call['argument']
+                    : (new \ReflectionFunction($call['name']))->getParameters()[$callbackArguments[$call['name']]]->getName() === $call['parameter'])) {
                 return true;
             }
         }
@@ -165,6 +183,12 @@ final class SourcePolicy
             $token = $tokens[$index];
             if (! is_array($token)) {
                 continue;
+            }
+            if ($token[0] === T_CONSTANT_ENCAPSED_STRING) {
+                $literal = substr($token[1], 1, -1);
+                if (str_contains($literal, '\\')) {
+                    $names[] = [$token[1][0] === '"' ? stripcslashes($literal) : str_replace('\\\\', '\\', $literal), true];
+                }
             }
             if (in_array($token[0], [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
                 $names[] = [$token[1], $token[0] === T_NAME_FULLY_QUALIFIED];
