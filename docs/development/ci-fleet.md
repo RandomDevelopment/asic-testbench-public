@@ -15,3 +15,5 @@ The workflow stays manual while the stack is draft. No PR-trigger policy, runner
 Artifacts use a run-owned Docker volume. Cleanup copies its contents through the Docker API before removing the volume, so runner and daemon filesystems need not coincide. The four repository shards reserve more time for cold image construction. Hard runner cancellation can bypass traps; resources retain project identity for fleet-owned recovery.
 
 The test service initializes the shared artifact volume with writable permissions before the browser starts. The browser image therefore needs no extra filesystem-preparation layer. This avoids an unnecessary image-layer commit on the fleet classic builder while preserving non-root browser execution.
+
+Lifecycle checks use three deterministic shards for controlled failure cleanup, concurrent disposable databases, and cancellation. `./scripts/testing/lifecycle.sh` runs all three locally. Reproduce each fleet payload with `./scripts/ci/run.sh lifecycle --shard 1/3`, `2/3`, or `3/3`. Container image construction overlaps the no-database guard suite, and no database starts until that suite passes.

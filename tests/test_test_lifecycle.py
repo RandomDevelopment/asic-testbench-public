@@ -111,7 +111,7 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
                 scripts.mkdir(parents=True)
                 (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
                 runner = scripts / 'run.sh'
-                runner.write_text("#!/bin/sh\ncase $1 in\ntest) exit 1;;\ndatabase) case $* in *" + failed_probe + "*) exit 17;; *) sleep 1; touch second-complete;; esac;;\nesac\n")
+                runner.write_text("#!/bin/sh\ncase $1 in\nunit) exit 1;;\ndatabase) case $* in *" + failed_probe + "*) exit 17;; *) sleep 1; touch second-complete;; esac;;\nesac\n")
                 runner.chmod(0o755)
                 process = subprocess.Popen(['bash', str(scripts / 'lifecycle.sh')], cwd=root,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

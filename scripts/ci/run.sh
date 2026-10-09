@@ -20,7 +20,8 @@ case "$task" in
     exit 0
     ;;
   repository-contract) expected=4;;
-  application|database|format|analyse|syntax|policy|security|browser|containers|lifecycle) expected=1;;
+  lifecycle) expected=3;;
+  application|database|format|analyse|syntax|policy|security|browser|containers) expected=1;;
   *) usage;;
 esac
 [[ ${1:-} == --shard && ${2:-} =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && $# -eq 2 ]] || usage
@@ -79,6 +80,6 @@ case "$task" in
     ;;
   application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
   containers) run_bounded ./scripts/testing/containers.sh 2>&1 | tee "$artifact/output.log";;
-  lifecycle) run_bounded ./scripts/testing/lifecycle.sh 2>&1 | tee "$artifact/output.log";;
+  lifecycle) run_bounded ./scripts/testing/lifecycle.sh "$index/$total" 2>&1 | tee "$artifact/output.log";;
   *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
 esac
