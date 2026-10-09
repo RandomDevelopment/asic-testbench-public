@@ -24,6 +24,9 @@ class ContainerEnvironment(unittest.TestCase):
         self.assertIn('COPY public /workspace/public', proxy)
         nginx = (ROOT / 'docker/nginx.conf').read_text()
         self.assertIn('try_files $uri /index.php?$query_string;', nginx)
+        self.assertIn('resolver 127.0.0.11 valid=5s ipv6=off;', nginx)
+        self.assertIn('fastcgi_pass $web_upstream;', nginx)
+        self.assertIn('access_log /dev/stdout combined if=$loggable;', nginx)
 
     def test_runtime_is_pinned_and_non_root(self):
         dockerfile = (ROOT / 'Dockerfile').read_text()
