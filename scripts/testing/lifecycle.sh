@@ -19,9 +19,6 @@ second=$!
 set +e
 wait "$first"
 first_status=$?
-if [[ $first_status -ne 0 ]] && kill -0 "$second" 2>/dev/null; then
-  kill "$second" 2>/dev/null || true
-fi
 wait "$second"
 second_status=$?
 set -e
