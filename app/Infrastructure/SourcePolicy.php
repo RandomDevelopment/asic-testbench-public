@@ -14,7 +14,7 @@ final class SourcePolicy
         if (self::hasEmbeddedSecret($source)) {
             $errors[] = 'embedded-secret';
         }
-        if (self::hasProcessExecution($source) || self::hasDependency($source, '/^(?:Symfony\\\\Component\\\\Process(?:\\\\|$)|Illuminate\\\\Support\\\\Facades\\\\Process$)/i')) {
+        if (self::hasProcessExecution($source) || self::hasDependency($source, '/^(?:Symfony\\\\Component\\\\Process(?:\\\\|$)|Illuminate\\\\Process(?:\\\\|$)|Illuminate\\\\Support\\\\Facades\\\\Process$)/i')) {
             $errors[] = 'process-execution';
         }
 
@@ -24,13 +24,29 @@ final class SourcePolicy
     private static function hasFrameworkHelperCall(string $source): bool
     {
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $aliases = [];
+        foreach ($tokens as $index => $token) {
+            if (! is_array($token) || $token[0] !== T_USE || ($tokens[$index + 1][0] ?? null) !== T_FUNCTION) {
+                continue;
+            }
+            $parts = [];
+            for ($next = $index + 2; $next < count($tokens) && $tokens[$next] !== ';'; $next++) {
+                $parts[] = is_array($tokens[$next]) ? $tokens[$next][1] : $tokens[$next];
+            }
+            foreach (explode(',', implode(' ', $parts)) as $entry) {
+                $import = preg_split('/\s+as\s+/i', trim($entry));
+                $name = ltrim($import[0], '\\');
+                $segments = explode('\\', $name);
+                $aliases[strtolower($import[1] ?? end($segments))] = $name;
+            }
+        }
         foreach ($tokens as $index => $token) {
             if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$index + 1] ?? null) !== '(') {
                 continue;
             }
             $previous = $tokens[$index - 1] ?? null;
             $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
-            $name = ltrim($token[1], '\\');
+            $name = $token[0] === T_NAME_FULLY_QUALIFIED ? ltrim($token[1], '\\') : ($aliases[strtolower($token[1])] ?? $token[1]);
             if (in_array($previousText, ['->', '?->', '::', 'function', 'new'], true) || ! function_exists($name)) {
                 continue;
             }
@@ -132,7 +148,7 @@ final class SourcePolicy
                 continue;
             }
             if (in_array($token[0], [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
-                $names[] = ltrim($token[1], '\\');
+                $names[] = [$token[1], $token[0] === T_NAME_FULLY_QUALIFIED];
             }
             if ($token[0] !== T_USE) {
                 continue;
@@ -168,12 +184,13 @@ final class SourcePolicy
                 $name = ltrim($prefix.$parts[0], '\\');
                 $segments = explode('\\', $name);
                 $aliases[strtolower($parts[1] ?? end($segments))] = $name;
-                $names[] = $name;
+                $names[] = [$name, true];
             }
         }
-        foreach ($names as $name) {
+        foreach ($names as [$name, $absolute]) {
+            $name = ltrim($name, '\\');
             $parts = explode('\\', $name, 2);
-            $resolved = ($aliases[strtolower($parts[0])] ?? $parts[0]).(isset($parts[1]) ? '\\'.$parts[1] : '');
+            $resolved = $absolute ? $name : ($aliases[strtolower($parts[0])] ?? $parts[0]).(isset($parts[1]) ? '\\'.$parts[1] : '');
             if (preg_match($pattern, $resolved)) {
                 return true;
             }
