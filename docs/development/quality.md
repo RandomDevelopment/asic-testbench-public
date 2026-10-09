@@ -17,3 +17,5 @@ For later feature PRs, report the test-first revision and failing command, focus
 The gate compiles built-in Blade syntax and component bindings without executing templates or booting application code. Custom directives that introduce execution require their own compiler integration and regression. A failed Git status leaves the evidence cleanliness unknown.
 
 The domain gate also rejects calls to loaded helpers whose definitions come from the locked Laravel framework. The process gate conservatively rejects builtin-like function names even if a namespace defines its own function with that name. Use a different function name until a concrete application need justifies namespace and control-flow resolution.
+
+Ignored source files also mark evidence dirty, even when Docker excludes them. Remove local source caches before collecting exact-commit evidence. Docker excludes Python bytecode and includes Blade resources. Function-import aliases and fully qualified dependency names retain PHP's resolution rules.
