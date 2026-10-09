@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure=''):
+    def run_task(self, task, failure='', dirty=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -27,8 +27,11 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
     sys.exit(17)
 ''')
             fake.chmod(0o755)
+            git = tmp / 'git'
+            git.write_text("#!/bin/sh\nif [ \"$1\" = status ] && [ \"$MOCK_DIRTY\" = 1 ]; then echo ' M app/Probe.php'; fi\n")
+            git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
-                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure,
+                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
                        SOURCE_REVISION='synthetic-mock', CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
@@ -85,6 +88,12 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         self.assertEqual(json.loads(self.artifacts['output.log']), {'passed': True})
         self.assertIn('synthetic diagnostic', self.artifacts['command.stderr.log'])
         self.assertIn('source_dirty', json.loads(self.artifacts['result.json']))
+
+    def test_dirty_tree_results_are_not_labeled_as_clean_commit_evidence(self):
+        for dirty in (False, True):
+            result, calls = self.run_task('unit', dirty=dirty)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIs(json.loads(self.artifacts['result.json'])['source_dirty'], dirty)
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
