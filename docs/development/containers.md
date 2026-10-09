@@ -7,11 +7,12 @@ Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, 
 The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The nginx configuration mount contains only a project-owned configuration file.
 
 ```sh
-docker compose --env-file /path/to/instance.env -f compose.yaml build
-docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
+docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait database web proxy
 docker compose --env-file /path/to/instance.env -f compose.yaml exec web php artisan migrate --force
-docker compose --env-file /path/to/instance.env -f compose.yaml stop
-docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination stop
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d --wait
 ```
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
@@ -32,3 +33,5 @@ These scripts never accept an existing database address or project name. Cancell
 Podman with a Compose-compatible provider may use the same service layout. Podman lifecycle parity is not claimed until tested with a supported provider. Compose `--wait` and `--rmi local` are required by the verification scripts.
 
 Application services in each disposable project share its built image. Composer generates the vendor class map before application files are copied. PSR-4 fallback loads application and test classes, so source changes reuse the locked dependency layer. Each project still creates fresh containers, networks, volumes, and database credentials.
+
+Long-lived web, proxy, and database services use `restart: unless-stopped` so the container runtime can recover them after a daemon or host restart. The runtime builds the package-discovery manifest after copying application source.
