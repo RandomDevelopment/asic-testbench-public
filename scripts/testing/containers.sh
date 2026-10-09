@@ -35,8 +35,8 @@ for kind in container network volume; do
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build web proxy
-"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" --profile coordination build web proxy
+"${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 "${compose[@]}" exec -T web php -r '
@@ -45,7 +45,7 @@ foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents
     $actual = file_get_contents("http://proxy:8080".$path);
     if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
 }
-if (str_contains(file_get_contents("http://proxy:8080/index.php"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
+if (str_contains(file_get_contents("http://proxy:8080/"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
@@ -56,10 +56,10 @@ queue_status=$?
 set -e
 [[ $queue_status -eq 1 || $queue_status -eq 137 ]] || { echo "Expected Laravel worker timeout exit 1 or SIGKILL exit 137, received $queue_status" >&2; exit 1; }
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php check
-"${compose[@]}" up -d worker scheduler
+"${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
-"${compose[@]}" stop
-"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
-"${compose[@]}" up -d worker scheduler
+"${compose[@]}" --profile coordination stop
+"${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
