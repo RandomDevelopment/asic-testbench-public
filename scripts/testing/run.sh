@@ -48,6 +48,10 @@ cleanup() {
     else status=1; fi
   fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
+  local image="$COMPOSE_PROJECT_NAME-test"
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker image rm "$image" >/dev/null || status=1
+  fi
   local resources
   for kind in container network volume; do
     list_options=(-q)
