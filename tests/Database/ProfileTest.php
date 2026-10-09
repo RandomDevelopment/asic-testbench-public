@@ -26,6 +26,44 @@ class ProfileTest extends TestCase
         Artisan::call('migrate:fresh', ['--force' => true]);
     }
 
+    public function test_profile_names_cannot_rewrite_historical_versions(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'name-history@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        app(Profiles::class)->installDefaults($admin);
+        $profile = DB::table('profiles')->first();
+        $migration = require database_path('migrations/2026_10_09_000001_protect_profile_identity.php');
+        $migration->up();
+        $migration->up();
+        try {
+            DB::table('profiles')->where('id', $profile->id)->update(['name' => 'Rewritten name']);
+            $this->fail('A historical profile name was rewritten.');
+        } catch (QueryException $exception) {
+            $this->assertSame('45000', $exception->errorInfo[0]);
+        }
+        $this->assertSame($profile->name, DB::table('profiles')->where('id', $profile->id)->value('name'));
+    }
+
+    public function test_corrupt_profile_hash_is_rejected_before_loading_or_selection(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'hash-check@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        $profile = $profiles->create($admin, 'Synthetic corrupt version', config('profiles.defaults'));
+        $version = (string) Str::ulid();
+        DB::table('profile_versions')->insert(['id' => $version, 'profile_id' => $profile, 'version' => 2, 'configuration' => json_encode(config('profiles.defaults')), 'content_hash' => str_repeat('0', 64), 'created_by' => $admin->getKey()]);
+        $site = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Synthetic', 'timezone' => 'UTC']);
+        Livewire::actingAs($admin)->test(ProfileEditor::class)->set('version', $version)->call('loadVersion')
+            ->assertHasErrors('configuration')->assertSet('configuration', '')->assertSet('loadedVersion', '');
+        try {
+            $profiles->select($admin, $site, $version);
+            $this->fail('A corrupt profile version was selected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('configuration', $exception->errors());
+        }
+        $this->assertNull(DB::table('sites')->where('id', $site)->value('profile_version_id'));
+        $this->assertSame(0, DB::table('profile_selection_events')->count());
+    }
+
     public function test_defaults_are_separate_and_edits_preserve_old_versions(): void
     {
         $user = User::query()->create(['name' => 'Synthetic', 'email' => 'profile@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

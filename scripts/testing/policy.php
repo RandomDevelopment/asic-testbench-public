@@ -29,7 +29,11 @@ foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resourc
     foreach ($files as $file) {
         if ($file->isFile() && $file->getExtension() === 'php') {
             $path = substr($file->getPathname(), strlen($root) + 1);
-            $source = file_get_contents($file->getPathname());
+            $source = @file_get_contents($file->getPathname());
+            if ($source === false) {
+                $errors[] = ['path' => $path, 'rule' => 'unreadable-source'];
+                continue;
+            }
             if (str_ends_with($path, '.blade.php')) {
                 $source = $blade->compileString($source);
             }
@@ -44,12 +48,17 @@ foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resourc
         }
     }
 }
+$artisan = @file_get_contents($root.'/artisan');
+if ($artisan === false) {
+    $errors[] = ['path' => 'artisan', 'rule' => 'unreadable-source'];
+    $artisan = '';
+}
 try {
-    token_get_all(file_get_contents($root.'/artisan'), TOKEN_PARSE);
+    token_get_all($artisan, TOKEN_PARSE);
 } catch (ParseError) {
     $errors[] = ['path' => 'artisan', 'rule' => 'php-syntax'];
 }
-foreach (SourcePolicy::violations('artisan', file_get_contents($root.'/artisan')) as $rule) {
+foreach (SourcePolicy::violations('artisan', $artisan) as $rule) {
     $errors[] = ['path' => 'artisan', 'rule' => $rule];
 }
 $lock = json_decode(file_get_contents($root.'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);

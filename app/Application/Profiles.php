@@ -117,10 +117,27 @@ class Profiles
         });
     }
 
+    /** @return array<string, mixed> */
+    public function configuration(string $version): array
+    {
+        $row = DB::table('profile_versions')->where('id', $version)->first();
+        abort_unless($row !== null, 404);
+        if (! hash_equals($row->content_hash, hash('sha256', $row->configuration))) {
+            throw ValidationException::withMessages(['configuration' => 'Stored profile version failed integrity verification.']);
+        }
+        $data = json_decode($row->configuration, true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($data)) {
+            throw ValidationException::withMessages(['configuration' => 'Stored profile configuration must be an object.']);
+        }
+        self::validate($data);
+
+        return $data;
+    }
+
     public function select(User $actor, string $site, string $version): void
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        abort_unless(DB::table('profile_versions')->where('id', $version)->exists(), 404);
+        $this->configuration($version);
         abort_unless(DB::table('sites')->where('id', $site)->exists(), 404);
         DB::transaction(function () use ($actor, $site, $version) {
             $previous = DB::table('sites')->where('id', $site)->lockForUpdate()->first();
