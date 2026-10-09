@@ -21,6 +21,7 @@ class RecoverAccount extends Command
         $actor = User::query()->where('email', $actorEmail)->where('administrator', true)->first();
         if (! $actor) {
             $this->error('An administrator actor is required.');
+
             return self::FAILURE;
         }
         $password = (string) $this->secret('New password, at least 16 characters');

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -78,7 +79,7 @@ class AuthenticationTest extends TestCase
         $user = app(Accounts::class)->bootstrap('limit@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');
         $this->post('/login', ['email' => $user->email, 'password' => str_repeat('é', 37)])
             ->assertSessionHasErrors('password');
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         Accounts::validatePasswordLength(str_repeat('é', 37));
     }
 
