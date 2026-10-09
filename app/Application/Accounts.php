@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class Accounts
@@ -13,6 +14,7 @@ class Accounts
     public function bootstrap(string $email, string $name, string $password): User
     {
         Validator::make(compact('email', 'name', 'password'), ['email' => 'required|email|max:255', 'name' => 'required|string|max:255', 'password' => 'required|string|min:16|max:255'])->validate();
+        self::validatePasswordLength($password);
 
         return (new DatabaseLock(DB::connection(), 'cache_locks', 'administrator-bootstrap', 30))->block(5, function () use ($email, $name, $password) {
             return DB::transaction(function () use ($email, $name, $password) {
@@ -27,8 +29,19 @@ class Accounts
         });
     }
 
-    public static function record(User $user, string $action): void
+    public static function record(User $target, string $action, ?User $actor = null): void
     {
-        DB::table('account_events')->insert(['user_id' => $user->getKey(), 'action' => $action]);
+        DB::table('account_events')->insert([
+            'user_id' => $target->getKey(),
+            'actor_user_id' => ($actor ?? $target)->getKey(),
+            'action' => $action,
+        ]);
+    }
+
+    public static function validatePasswordLength(string $password): void
+    {
+        if (strlen($password) > 72) {
+            throw ValidationException::withMessages(['password' => 'Passwords must be no more than 72 bytes.']);
+        }
     }
 }

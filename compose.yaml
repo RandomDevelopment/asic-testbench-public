@@ -8,7 +8,7 @@ x-application: &application
     APP_ENV: "${APP_ENV:-production}"
     APP_DEBUG: "false"
     APP_KEY: "${APP_KEY:?supply an instance key}"
-    APP_URL: http://proxy:8080
+    APP_URL: "${APP_URL:-http://proxy:8080}"
     DB_CONNECTION: mariadb
     DB_HOST: database
     DB_PORT: "3306"

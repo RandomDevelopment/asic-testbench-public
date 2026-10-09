@@ -19,7 +19,7 @@ foreach (['app', 'database/migrations'] as $directory) {
 }
 $lock = json_decode(file_get_contents($root.'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
 foreach (array_merge($lock['packages'], $lock['packages-dev']) as $package) {
-    if (str_starts_with($package['version'], 'dev-') || empty($package['dist']['reference'])) {
+    if (\Composer\Semver\VersionParser::parseStability($package['version']) === 'dev' || empty($package['dist']['reference'])) {
         $errors[] = ['path' => 'composer.lock', 'rule' => 'immutable-dependency', 'package' => $package['name']];
     }
 }
