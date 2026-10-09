@@ -54,10 +54,14 @@ cleanup() {
     else status=1; fi
   fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
-  local image="$COMPOSE_PROJECT_NAME-test"
-  if docker image inspect "$image" >/dev/null 2>&1; then
-    docker image rm "$image" >/dev/null || status=1
-  fi
+  local image
+  for service in test web browser; do
+    image="$COMPOSE_PROJECT_NAME-$service"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      docker image rm "$image" >/dev/null || status=1
+      if docker image inspect "$image" >/dev/null 2>&1; then status=1; fi
+    fi
+  done
   local resources
   for kind in container network volume; do
     list_options=(-q)
@@ -92,7 +96,7 @@ if [[ "$task" == browser ]]; then
   "${compose[@]}" run --rm --no-deps -T test artisan migrate --force
   "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php
   "${compose[@]}" up -d --wait --wait-timeout 90 web
-  "${compose[@]}" run --rm --no-deps -T browser
+  "${compose[@]}" run --rm --no-deps -T browser npm run test:browser -- "$@"
   exit $?
 fi
 case "$task" in
