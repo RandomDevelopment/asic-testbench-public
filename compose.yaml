@@ -21,6 +21,7 @@ x-application: &application
     CACHE_STORE: "${CACHE_STORE:-database}"
     SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-null}"
     SESSION_DRIVER: "${SESSION_DRIVER:-database}"
+    TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
     QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
   volumes:
     - application-storage:/workspace/storage
