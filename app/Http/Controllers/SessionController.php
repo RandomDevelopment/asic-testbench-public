@@ -29,8 +29,10 @@ class SessionController
         $identity = $account?->getKey() ?? mb_strtolower(trim($credentials['email']), 'UTF-8');
         $key = 'login:'.hash('sha256', $identity.'|'.$request->ip());
         if (RateLimiter::hit($key, 60) > 5) {
-            // Match Laravel's default failed-login timebox as well as its error response.
-            Sleep::usleep(200_000);
+            // Keep account throttling independent of the configured password hash cost.
+            (new Timebox)->call(function () use ($credentials) {
+                Hash::make($credentials['password']);
+            }, 200_000);
             throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
         }
         $authenticated = DB::transaction(function () use ($credentials) {
