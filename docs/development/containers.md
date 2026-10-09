@@ -30,3 +30,5 @@ The first command runs the no-database isolation suite before creating a new pro
 These scripts never accept an existing database address or project name. Cancellation and cleanup retain project labels. An uncatchable kill still requires targeted removal of that abandoned project.
 
 Podman with a Compose-compatible provider may use the same service layout. Podman lifecycle parity is not claimed until tested with a supported provider. Compose `--wait` and `--rmi local` are required by the verification scripts.
+
+Application services in each disposable project share its built image. Composer generates the vendor class map before application files are copied. PSR-4 fallback loads application and test classes, so source changes reuse the locked dependency layer. Each project still creates fresh containers, networks, volumes, and database credentials.

@@ -49,6 +49,7 @@ services:
     security_opt: [no-new-privileges:true]
     networks: [test]
   audit:
+    image: "${COMPOSE_PROJECT_NAME}-test"
     build:
       context: .
       dockerfile: Dockerfile.test
