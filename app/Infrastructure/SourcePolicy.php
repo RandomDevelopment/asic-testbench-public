@@ -71,7 +71,8 @@ final class SourcePolicy
             if ($token[0] === T_VARIABLE) {
                 if ($next === '=') {
                     $value = $tokens[$index + 2] ?? null;
-                    $callables[$token[1]] = is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING
+                    // ponytail: retain possible literal targets across reassignment. Use an AST analyzer if this rejects legitimate callable reuse.
+                    $callables[$token[1]] = ($callables[$token[1]] ?? false) || is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING
                         && in_array(strtolower(ltrim(substr($value[1], 1, -1), '\\')), $forbidden, true);
                 }
                 if ($next === '(' && ($callables[$token[1]] ?? false) && ! in_array($previousText, ['->', '?->', '::'], true)) {
