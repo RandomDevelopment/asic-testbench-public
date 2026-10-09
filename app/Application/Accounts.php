@@ -47,6 +47,9 @@ class Accounts
 
     public static function validatePasswordLength(string $password): void
     {
+        if (str_contains($password, "\0")) {
+            throw ValidationException::withMessages(['password' => 'Passwords cannot contain null bytes.']);
+        }
         if (strlen($password) > 72) {
             throw ValidationException::withMessages(['password' => 'Passwords must be no more than 72 bytes.']);
         }

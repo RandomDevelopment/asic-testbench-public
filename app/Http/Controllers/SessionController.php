@@ -20,6 +20,11 @@ class SessionController
     {
         $credentials = $request->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:255']);
         Accounts::validatePasswordLength($credentials['password']);
+        $sourceKey = 'login-source:'.hash('sha256', (string) $request->ip());
+        if (RateLimiter::hit($sourceKey, 60) > 30) {
+            Sleep::usleep(200_000);
+            throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
+        }
         $account = User::query()->where('email', $credentials['email'])->first();
         $identity = $account?->getKey() ?? mb_strtolower(trim($credentials['email']), 'UTF-8');
         $key = 'login:'.hash('sha256', $identity.'|'.$request->ip());
