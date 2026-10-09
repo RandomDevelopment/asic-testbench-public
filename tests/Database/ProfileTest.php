@@ -26,6 +26,73 @@ class ProfileTest extends TestCase
         Artisan::call('migrate:fresh', ['--force' => true]);
     }
 
+    public function test_stored_contract_is_independent_of_changed_defaults(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        $profiles->installDefaults($admin);
+        $version = DB::table('profile_versions')->first();
+        $this->assertSame(1, $version->schema_version ?? null);
+        $data = $profiles->configuration($version->id);
+        config(['profiles.defaults' => ['future_field' => 'changed']]);
+        $this->assertSame($data, $profiles->configuration($version->id));
+        $site = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Synthetic', 'timezone' => 'UTC']);
+        $profiles->select($admin, $site, $version->id);
+        $this->assertSame($version->id, DB::table('sites')->value('profile_version_id'));
+    }
+
+    public function test_unknown_stored_contract_is_rejected(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'unknown-contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        $profile = $profiles->create($admin, 'Unknown contract', config('profiles.defaults'));
+        $document = json_encode(config('profiles.defaults'), JSON_THROW_ON_ERROR);
+        $version = (string) Str::ulid();
+        DB::table('profile_versions')->insert(['id' => $version, 'profile_id' => $profile, 'version' => 2, 'schema_version' => 999, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $admin->getKey()]);
+        Livewire::actingAs($admin)->test(ProfileEditor::class)->set('version', $version)->call('loadVersion')
+            ->assertHasErrors('configuration')->assertSet('configuration', '')->assertSet('loadedVersion', '');
+        $this->expectException(\RuntimeException::class);
+        $migration = require database_path('migrations/2026_10_09_000002_version_profile_contract.php');
+        $migration->down();
+    }
+
+    public function test_contract_migration_preserves_legacy_documents_and_immutability(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'legacy-contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        app(Profiles::class)->installDefaults($admin);
+        $before = DB::table('profile_versions')->first();
+        $migration = require database_path('migrations/2026_10_09_000002_version_profile_contract.php');
+        $migration->down();
+        $migration->up();
+        $migration->up();
+        $after = DB::table('profile_versions')->where('id', $before->id)->first();
+        $this->assertSame(1, $after->schema_version);
+        $this->assertSame($before->configuration, $after->configuration);
+        $this->assertSame($before->content_hash, $after->content_hash);
+        $this->expectException(QueryException::class);
+        DB::table('profile_versions')->where('id', $before->id)->update(['schema_version' => 2]);
+    }
+
+    public function test_clone_selects_its_own_version_before_subsequent_edits(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'clone-selection@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        $profiles->installDefaults($admin);
+        $source = DB::table('profile_versions')->first();
+        $editor = Livewire::actingAs($admin)->test(ProfileEditor::class)
+            ->set('version', $source->id)->call('loadVersion')->set('name', 'Selected clone')->call('cloneProfile')->assertHasNoErrors();
+        $clone = DB::table('profiles')->where('name', 'Selected clone')->value('id');
+        $version = DB::table('profile_versions')->where('profile_id', $clone)->value('id');
+        $editor->assertSet('version', $version)->assertSet('loadedVersion', $version);
+        $data = $profiles->configuration($version);
+        $data['worker_template'] = 'clone-only-{{miner}}';
+        $editor->set('configuration', json_encode($data))->call('save')->assertHasNoErrors();
+        $this->assertSame(1, DB::table('profile_versions')->where('profile_id', $source->profile_id)->count());
+        $this->assertSame(2, DB::table('profile_versions')->where('profile_id', $clone)->count());
+        $this->assertSame($source->configuration, DB::table('profile_versions')->where('id', $source->id)->value('configuration'));
+    }
+
     public function test_profile_names_cannot_rewrite_historical_versions(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'name-history@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

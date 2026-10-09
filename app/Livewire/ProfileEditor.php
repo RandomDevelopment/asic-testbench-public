@@ -71,7 +71,9 @@ class ProfileEditor extends Component
             throw ValidationException::withMessages(['version' => 'View the selected version before cloning.']);
         }
         $profiles->configuration($this->version);
-        $profiles->create($this->actor(), $this->name, $this->document());
+        $profile = $profiles->create($this->actor(), $this->name, $this->document());
+        $this->version = (string) DB::table('profile_versions')->where('profile_id', $profile)->where('version', 1)->value('id');
+        $this->loadVersion($profiles);
         session()->flash('status', 'Profile cloned.');
     }
 

@@ -15,3 +15,7 @@ Site selection writes its previous and new version, administrator actor, and tim
 Default installation locks its owned database lease row through transaction commit. Selection-table creation can resume without replacing history. A separate resumable migration protects existing selection rows from updates and deletes.
 
 A resumable migration also prevents updates to profile identity records, preserving the exact name used by every historical version. Loading, editing, cloning, and selecting an existing version verify its stored SHA-256 hash and validate its configuration. A corrupt version produces configuration validation feedback before exposing its document or changing a site selection.
+
+Each immutable document records schema version 1. Its validator has fixed fields and rules independent of installation defaults. Future contract changes must add a new validator and explicit compatibility handling, while retaining the version 1 validator. Unknown contracts fail before viewing or selection. The resumable migration assigns version 1 to existing documents without rewriting their bytes, hashes, or immutability triggers. Rollback refuses to discard any later contract identifier.
+
+Cloning selects and loads the clone's initial version. Subsequent saves publish only to that clone.
