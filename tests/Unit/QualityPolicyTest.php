@@ -50,7 +50,7 @@ class QualityPolicyTest extends TestCase
                 $this->assertSame($directory.'/probe.php', json_decode($process->getOutput(), true)['violations'][0]['path']);
                 unlink($root.'/'.$directory.'/probe.php');
             }
-            foreach (['{{ shell_exec("id") }}' => 1, '@php system("id"); @endphp' => 1, '<x-probe :title="shell_exec(\'id\')" />' => 1, '{{-- {{ shell_exec("id") }} --}}' => 0, '@verbatim {{ shell_exec("id") }} @endverbatim' => 0] as $source => $expected) {
+            foreach (['{{ shell_exec("id") }}' => 1, '@php system("id"); @endphp' => 1, '<x-probe :title="shell_exec(\'id\')" />' => 1, '{{-- {{ shell_exec("id") }} --}}' => 0, '@verbatim {{ shell_exec("id") }} @endverbatim' => 0, '@php $value = ; @endphp' => 1] as $source => $expected) {
                 file_put_contents($root.'/resources/views/probe.blade.php', $source);
                 $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
                 $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
@@ -131,6 +131,22 @@ class QualityPolicyTest extends TestCase
         $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php strlen("safe"); $object->config();'));
     }
 
+    public function test_domain_rejects_application_dependencies_outside_domain(): void
+    {
+        foreach (['Providers\\AppServiceProvider', 'Models\\User', 'Application\\Service', 'Console\\Command'] as $dependency) {
+            $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\'.$dependency.';'));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\Domain\\Value; use App as Root; new Root\\Domain\\Value;'));
+    }
+
+    public function test_nowdoc_and_literal_heredoc_secrets_are_rejected(): void
+    {
+        foreach (["<?php \$password = <<<'PASS'\nsynthetic-secret\nPASS;", "<?php \$token = <<<PASS\nsynthetic-secret\nPASS;"] as $source) {
+            $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', $source));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Probe.php', "<?php \$password = <<<PASS\n{\$configured}\nPASS;"));
+    }
+
     public function test_domain_cannot_alias_a_global_framework_helper(): void
     {
         $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use function collect as makeCollection; makeCollection([]);'));
@@ -140,6 +156,14 @@ class QualityPolicyTest extends TestCase
     public function test_fully_qualified_dependencies_ignore_local_aliases(): void
     {
         $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\Domain\\Value as Illuminate; new \\Illuminate\\Support\\Collection;'));
+    }
+
+    public function test_invoking_callback_apis_cannot_execute_process_literals(): void
+    {
+        foreach (['<?php array_map("system", ["id"]);', '<?php array_filter(["id"], "exec");', '<?php array_walk(["id"], "system");', '<?php usort(["id"], "system");', '<?php preg_replace_callback("/./", "system", "id");'] as $source) {
+            $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+        }
+        $this->assertSame([], SourcePolicy::violations('app/Probe.php', '<?php $object->array_map("system", []);'));
     }
 
     public function test_concrete_laravel_process_classes_are_forbidden(): void
