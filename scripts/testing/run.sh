@@ -77,7 +77,7 @@ printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test
 if [[ "$task" == browser ]]; then
   "${compose[@]}" build browser
-  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit
+  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/guard-junit.xml 2>&1 | tee "$TEST_ARTIFACT_DIR/guard.log"
   "${compose[@]}" up -d --wait --wait-timeout 60 database
   "${compose[@]}" run --rm --no-deps -T test artisan migrate --force
   "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php

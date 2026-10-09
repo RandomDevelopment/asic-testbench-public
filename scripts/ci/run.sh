@@ -39,6 +39,11 @@ artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/ci/$task-$index-$run_token"
 mkdir -p "$artifact"
 started=$(date +%s)
 revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
+source_dirty=null
+if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  source_dirty=false
+  if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then source_dirty=true; fi
+fi
 compose=(docker compose --env-file /dev/null -f compose.ci.yaml)
 cleanup() {
   local status=$?
@@ -51,7 +56,7 @@ cleanup() {
       [[ -z "$remaining" ]] || { echo "Cleanup retained $kind resources" >&2; status=1; }
     done
   fi
-  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" > "$artifact/result.json"
+  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
   exit "$status"
 }
 run_bounded() {
