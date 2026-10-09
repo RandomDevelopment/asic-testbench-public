@@ -37,6 +37,20 @@ class ApplicationPlan(unittest.TestCase):
             self.assertEqual(recorded['exit_code'], 124)
             self.assertEqual(recorded['revision'], 'timeout-probe')
 
+    def test_concurrent_lifecycle_propagates_either_probe_failure(self):
+        for failing_probe in ('DatabaseLifecycleTest', 'CoordinationTest'):
+            with self.subTest(probe=failing_probe), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                scripts = directory / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text('#!/bin/sh\ncase "$*" in *' + failing_probe + '*) exit 7;; esac\nexit 0\n')
+                runner.chmod(0o755)
+                result = subprocess.run(['bash', str(scripts / 'lifecycle.sh'), '2/3'],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)

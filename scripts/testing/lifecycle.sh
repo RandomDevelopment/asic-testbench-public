@@ -25,9 +25,8 @@ fi
 wait "$second"
 second_status=$?
 set -e
-if [[ $first_status -ne 0 || $second_status -ne 0 ]]; then
-  exit "$first_status"
-fi
+if [[ $first_status -ne 0 ]]; then exit "$first_status"; fi
+if [[ $second_status -ne 0 ]]; then exit "$second_status"; fi
 fi
 if [[ "$shard" == all || "$shard" == 3/3 ]]; then
 ./scripts/testing/cancellation.sh
