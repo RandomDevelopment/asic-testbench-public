@@ -14,7 +14,7 @@ class SessionConfigurationTest extends TestCase
         $secure = $environment->get('SESSION_SECURE_COOKIE');
         try {
             $environment->set('SESSION_SECURE_COOKIE', 'null');
-            foreach (['http://bench.example.invalid' => false, 'https://bench.example.invalid' => true] as $publicUrl => $expected) {
+            foreach (['http://bench.example.invalid' => false, 'https://bench.example.invalid' => true, 'HTTPS://bench.example.invalid' => true] as $publicUrl => $expected) {
                 $environment->set('APP_URL', $publicUrl);
                 $settings = require config_path('session.php');
                 $this->assertSame($expected, $settings['secure']);

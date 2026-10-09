@@ -8,8 +8,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 
 class SessionController
@@ -27,7 +29,14 @@ class SessionController
             throw ValidationException::withMessages(['email' => 'The supplied credentials could not be verified.']);
         }
         $authenticated = DB::transaction(function () use ($credentials) {
-            User::query()->where('email', $credentials['email'])->lockForUpdate()->first();
+            $account = User::query()->where('email', $credentials['email'])->lockForUpdate()->first();
+            if ($account === null) {
+                return (new Timebox)->call(function () use ($credentials) {
+                    Hash::make($credentials['password']);
+
+                    return false;
+                }, 200_000);
+            }
 
             return Auth::attempt($credentials);
         });
