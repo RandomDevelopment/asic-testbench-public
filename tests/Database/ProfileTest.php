@@ -145,6 +145,17 @@ class ProfileTest extends TestCase
         $this->assertSame(3, DB::table('profile_versions')->count());
     }
 
+    public function test_profile_migration_resumes_without_rewriting_versions(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'profile-recovery@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        app(Profiles::class)->installDefaults($admin);
+        $version = DB::table('profile_versions')->first();
+        $migration = require database_path('migrations/2026_10_08_020000_create_profiles.php');
+        $migration->up();
+        $this->assertSame($version->configuration, DB::table('profile_versions')->where('id', $version->id)->value('configuration'));
+        $this->assertSame(3, DB::table('profiles')->count());
+    }
+
     public function test_selection_records_previous_version_actor_and_time(): void
     {
         $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'selection-audit@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

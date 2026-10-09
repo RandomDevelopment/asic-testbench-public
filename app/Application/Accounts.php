@@ -16,8 +16,14 @@ class Accounts
         Validator::make(compact('email', 'name', 'password'), ['email' => 'required|email|max:255', 'name' => 'required|string|max:255', 'password' => 'required|string|min:16|max:255'])->validate();
         self::validatePasswordLength($password);
 
-        return (new DatabaseLock(DB::connection(), 'cache_locks', 'administrator-bootstrap', 30))->block(5, function () use ($email, $name, $password) {
-            return DB::transaction(function () use ($email, $name, $password) {
+        $lock = new DatabaseLock(DB::connection(), 'cache_locks', 'administrator-bootstrap', 30);
+
+        return $lock->block(5, function () use ($email, $name, $password, $lock) {
+            return DB::transaction(function () use ($email, $name, $password, $lock) {
+                $claim = DB::table('cache_locks')->where('key', 'administrator-bootstrap')->lockForUpdate()->first();
+                if ($claim === null || $claim->owner !== $lock->owner()) {
+                    throw new RuntimeException('Administrator bootstrap lost its lock before the transaction.');
+                }
                 if (User::query()->exists()) {
                     throw new RuntimeException('Administrator bootstrap is disabled after the first account.');
                 }
