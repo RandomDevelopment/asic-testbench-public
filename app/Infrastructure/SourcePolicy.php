@@ -38,6 +38,13 @@ final class SourcePolicy
             if ($token[0] !== T_USE) {
                 continue;
             }
+            $next = $index + 1;
+            while ($next < count($tokens) && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+                $next++;
+            }
+            if (($tokens[$next] ?? null) === '(') {
+                continue;
+            }
             $import = '';
             while (++$index < count($tokens) && $tokens[$index] !== ';') {
                 $part = $tokens[$index];

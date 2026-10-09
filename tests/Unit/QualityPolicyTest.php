@@ -16,7 +16,7 @@ class QualityPolicyTest extends TestCase
 
     public function test_grouped_and_root_alias_imports_cannot_bypass_domain_boundary(): void
     {
-        foreach (['<?php use App\\{Infrastructure\\Probe};', '<?php use Illuminate as Framework; new Framework\\Support\\Collection;', '<?php use App as Root; new Root\\Infrastructure\\Probe;'] as $source) {
+        foreach (['<?php use App\\{Infrastructure\\Probe};', '<?php use Illuminate as Framework; new Framework\\Support\\Collection;', '<?php use App as Root; new Root\\Infrastructure\\Probe;', '<?php $callback = function () use ($value) { return new \\Illuminate\\Support\\Collection; };'] as $source) {
             $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', $source));
         }
         $this->assertSame([], SourcePolicy::violations('app/Domain/Probe.php', '<?php use App\\{Domain\\Value};'));
@@ -38,6 +38,13 @@ class QualityPolicyTest extends TestCase
                 $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
                 $this->assertSame($expected, $process->run(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame($expected === 0, json_decode($process->getOutput(), true)['passed']);
+            }
+            foreach (['routes', 'bootstrap', 'config'] as $directory) {
+                file_put_contents($root.'/'.$directory.'/probe.php', '<?php shell_exec("synthetic-command");');
+                $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
+                $this->assertSame(1, $process->run());
+                $this->assertSame($directory.'/probe.php', json_decode($process->getOutput(), true)['violations'][0]['path']);
+                unlink($root.'/'.$directory.'/probe.php');
             }
         } finally {
             unlink($root.'/composer.lock');
