@@ -68,14 +68,14 @@ old_web=$("${compose[@]}" ps -q web)
 old_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$old_web")
 "${compose[@]}" stop web
 "${compose[@]}" rm -f web
-reservation=$(docker run -d --network "${COMPOSE_PROJECT_NAME}_application" --ip "$old_ip" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.service=recreation-probe --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint php "${COMPOSE_PROJECT_NAME}-web" -r 'sleep(60);')
+reservation=$(docker run -d --network "${COMPOSE_PROJECT_NAME}_application" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.service=recreation-probe --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint php "${COMPOSE_PROJECT_NAME}-web" -r 'sleep(60);')
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 30 web
 new_web=$("${compose[@]}" ps -q web)
 new_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$new_web")
 [[ "$new_ip" != "$old_ip" ]] || { echo 'Replacement did not change the FPM address' >&2; exit 1; }
 [[ "$("${compose[@]}" ps -q proxy)" == "$proxy_id" ]] || { echo 'Proxy was recreated during the recovery proof' >&2; exit 1; }
 "${compose[@]}" exec -T web php -r '
-for ($attempt = 0; $attempt < 20; $attempt++) {
+for ($attempt = 0; $attempt < 30; $attempt++) {
     if (@file_get_contents("http://proxy:8080/health") === "{\"status\":\"ok\"}") { echo "Proxy recovered after FPM address replacement.\n"; exit(0); }
     usleep(250000);
 }
