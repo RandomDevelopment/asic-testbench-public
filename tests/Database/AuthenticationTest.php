@@ -4,10 +4,14 @@ namespace Tests\Database;
 
 use App\Application\Accounts;
 use App\Models\User;
+use Illuminate\Cache\DatabaseLock;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -23,14 +27,14 @@ class AuthenticationTest extends TestCase
     public function test_account_migrations_resume_without_replacing_users(): void
     {
         $user = User::create(['name' => 'Synthetic', 'email' => 'migration@example.invalid', 'password' => 'synthetic-long-password-42']);
-        \Illuminate\Support\Facades\Schema::drop('account_events');
+        Schema::drop('account_events');
         $accounts = require database_path('migrations/2026_10_08_000003_create_accounts.php');
         $accounts->up();
         $actor = require database_path('migrations/2026_10_08_000005_add_account_event_actor.php');
         $actor->up();
         $actor->up();
         $this->assertSame($user->email, User::findOrFail($user->getKey())->email);
-        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('account_events', 'actor_user_id'));
+        $this->assertTrue(Schema::hasColumn('account_events', 'actor_user_id'));
     }
 
     public function test_guests_cannot_access_bench_and_default_credentials_do_not_exist(): void
@@ -93,19 +97,19 @@ class AuthenticationTest extends TestCase
         $connection = DB::connection('bootstrap_probe');
         $connection->statement('SET SESSION innodb_lock_wait_timeout = 1');
         User::creating(function () use ($connection) {
-            \Illuminate\Support\Carbon::setTestNow(now()->addHour());
-            $competitor = new \Illuminate\Cache\DatabaseLock($connection, 'cache_locks', 'administrator-bootstrap', 30);
+            Carbon::setTestNow(now()->addHour());
+            $competitor = new DatabaseLock($connection, 'cache_locks', 'administrator-bootstrap', 30);
             $acquired = false;
             try {
                 $acquired = $competitor->get();
                 $this->fail('An expired lease allowed another bootstrap to enter the transaction.');
-            } catch (\Illuminate\Database\QueryException $exception) {
+            } catch (QueryException $exception) {
                 $this->assertSame(1205, $exception->errorInfo[1]);
             } finally {
                 if ($acquired) {
                     $competitor->release();
                 }
-                \Illuminate\Support\Carbon::setTestNow();
+                Carbon::setTestNow();
             }
         });
         try {
