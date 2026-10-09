@@ -65,6 +65,9 @@ class ProfileEditor extends Component
     {
         $this->resetErrorBag();
         session()->forget('status');
+        if ($this->version !== $this->loadedVersion || $this->loadedVersion === '') {
+            throw ValidationException::withMessages(['version' => 'View the selected version before cloning.']);
+        }
         $profiles->create($this->actor(), $this->name, $this->document());
         session()->flash('status', 'Profile cloned.');
     }
