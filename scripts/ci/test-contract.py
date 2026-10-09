@@ -273,6 +273,9 @@ with tempfile.TemporaryDirectory() as tmp:
     log = tmpdir / "docker.log"
     fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
     fake.chmod(0o755)
+    git = tmpdir / 'git'
+    git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo synthetic-mock; fi\n')
+    git.chmod(0o755)
     env = os.environ.copy()
     env.update({
         "PATH": f"{tmpdir}:{env['PATH']}",

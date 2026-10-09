@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
+revision=$(git rev-parse HEAD)
+if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$revision" ]]; then
+  echo 'SOURCE_REVISION does not match the checkout' >&2
+  exit 64
+fi
 usage() { echo 'usage: scripts/ci/run.sh <fast|full|TASK> [--shard INDEX/TOTAL]' >&2; exit 64; }
 task=${1:-}
 shift || true
@@ -39,8 +44,8 @@ raw_name="ci-${repo_component}-${run_component:0:12}-${attempt_component:0:4}-${
 export COMPOSE_PROJECT_NAME=$(printf '%s' "$raw_name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9_-' '-' | cut -c1-63)
 artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/ci/$task-$index-$run_token"
 mkdir -p "$artifact"
+chmod 0700 "$artifact"
 started=$(date +%s)
-revision=${SOURCE_REVISION:-$(git rev-parse HEAD)}
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   source_dirty=false

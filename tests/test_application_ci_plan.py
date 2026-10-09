@@ -26,6 +26,9 @@ class ApplicationPlan(unittest.TestCase):
             timeout = directory / 'timeout'
             timeout.write_text('#!/bin/sh\nexit 124\n')
             timeout.chmod(0o755)
+            git = directory / 'git'
+            git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo timeout-probe; fi\n')
+            git.chmod(0o755)
             env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                        CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='timeout-probe')
             result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
@@ -36,6 +39,24 @@ class ApplicationPlan(unittest.TestCase):
             recorded = json.loads(artifacts[0].read_text())
             self.assertEqual(recorded['exit_code'], 124)
             self.assertEqual(recorded['revision'], 'timeout-probe')
+
+    def test_unrelated_revision_override_is_rejected_before_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            timeout = directory / 'timeout'
+            timeout.write_text('#!/bin/sh\ntouch "$MOCK_PAYLOAD"\nexit 124\n')
+            timeout.chmod(0o755)
+            git = directory / 'git'
+            git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo timeout-probe; fi\n')
+            git.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='deadbeef',
+                       MOCK_PAYLOAD=str(directory / 'payload'))
+            result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('SOURCE_REVISION does not match', result.stderr)
+            self.assertFalse((directory / 'payload').exists())
 
     def test_concurrent_lifecycle_propagates_either_probe_failure(self):
         for failing_probe in ('DatabaseLifecycleTest', 'CoordinationTest'):
