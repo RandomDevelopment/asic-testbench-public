@@ -8,9 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('account_events', function (Blueprint $table): void {
-            $table->foreignId('actor_user_id')->nullable()->constrained('users')->restrictOnDelete();
-        });
+        if (! Schema::hasColumn('account_events', 'actor_user_id')) {
+            Schema::table('account_events', function (Blueprint $table): void {
+                $table->foreignId('actor_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            });
+        }
     }
 
     public function down(): void

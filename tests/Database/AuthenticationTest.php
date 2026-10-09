@@ -20,6 +20,19 @@ class AuthenticationTest extends TestCase
         config(['session.driver' => 'database']);
     }
 
+    public function test_account_migrations_resume_without_replacing_users(): void
+    {
+        $user = User::create(['name' => 'Synthetic', 'email' => 'migration@example.invalid', 'password' => 'synthetic-long-password-42']);
+        \Illuminate\Support\Facades\Schema::drop('account_events');
+        $accounts = require database_path('migrations/2026_10_08_000003_create_accounts.php');
+        $accounts->up();
+        $actor = require database_path('migrations/2026_10_08_000005_add_account_event_actor.php');
+        $actor->up();
+        $actor->up();
+        $this->assertSame($user->email, User::findOrFail($user->getKey())->email);
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('account_events', 'actor_user_id'));
+    }
+
     public function test_guests_cannot_access_bench_and_default_credentials_do_not_exist(): void
     {
         $this->get('/bench')->assertRedirect('/login');
