@@ -91,6 +91,14 @@ class QualityPolicyTest extends TestCase
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password /* comment */ = "synthetic";'));
     }
 
+    public function test_installed_process_apis_and_direct_literal_calls_are_rejected(): void
+    {
+        foreach (['<?php use Symfony\\Component\\Process\\Process; (new Process(["id"]))->run();', '<?php use Illuminate\\Support\\Facades\\Process; Process::run("id");', '<?php \'system\'("id");', '<?php (\'system\')("id");'] as $source) {
+            $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+        }
+        $this->assertSame(['domain-boundary'], SourcePolicy::violations('app/Domain/Probe.php', '<?php class Probe { use SafeTrait {} public function value() { return new \\Illuminate\\Support\\Collection; } }'));
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));

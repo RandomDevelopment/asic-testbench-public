@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False):
+    def run_task(self, task, failure='', dirty=False, arguments=()):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -35,7 +35,7 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
                        MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
                        SOURCE_REVISION='synthetic-mock', CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
-            result = subprocess.run(['bash', 'scripts/testing/run.sh', task], cwd=ROOT,
+            result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
             calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()]
             artifacts = {p.name: p.read_text() for p in (tmp / 'artifacts').rglob('*') if p.is_file()}
@@ -96,6 +96,12 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             result, calls = self.run_task('unit', dirty=dirty)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIs(json.loads(self.artifacts['result.json'])['source_dirty'], dirty)
+
+    def test_focused_invocation_is_recorded_in_evidence(self):
+        result, calls = self.run_task('test', arguments=('--filter', 'HealthTest'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('test --filter HealthTest', self.artifacts['invocation.txt'])
+        self.assertTrue(any('--filter' in call['args'] for call in calls))
 
     def test_build_failure_keeps_diagnostics_without_starting_database(self):
         result, calls = self.run_task('database', 'build test')
