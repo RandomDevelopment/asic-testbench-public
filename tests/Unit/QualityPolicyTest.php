@@ -232,6 +232,53 @@ class QualityPolicyTest extends TestCase
         $this->assertSame([], SourcePolicy::violations('app/Http/Probe.php', '<?php use Symfony\Component\HttpFoundation\Request;'));
     }
 
+    #[DataProvider('additionalProcessSources')]
+    public function test_additional_process_entry_points_are_rejected(string $source): void
+    {
+        $this->assertSame(['process-execution'], SourcePolicy::violations('app/Probe.php', $source));
+    }
+
+    public static function additionalProcessSources(): array
+    {
+        return [['<?php Process::run("id");'], ['<?php ob_start("system");']];
+    }
+
+    #[DataProvider('unreadablePaths')]
+    public function test_unreadable_source_files_fail_policy(string $path): void
+    {
+        $root = sys_get_temp_dir().'/policy-unreadable-'.bin2hex(random_bytes(6));
+        mkdir($root.'/scripts/testing', 0777, true);
+        mkdir($root.'/resources/views', 0777, true);
+        mkdir($root.'/public');
+        symlink(dirname(__DIR__, 2).'/vendor', $root.'/vendor');
+        copy(dirname(__DIR__, 2).'/scripts/testing/policy.php', $root.'/scripts/testing/policy.php');
+        file_put_contents($root.'/composer.lock', '{"packages":[],"packages-dev":[]}');
+        file_put_contents($root.'/artisan', '<?php');
+        file_put_contents($root.'/'.$path, '<?php shell_exec("id");');
+        chmod($root.'/'.$path, 0000);
+        try {
+            $process = new Process([PHP_BINARY, $root.'/scripts/testing/policy.php']);
+            $this->assertSame(1, $process->run(), $process->getOutput().$process->getErrorOutput());
+            $this->assertContains(['path' => $path, 'rule' => 'unreadable-source'], json_decode($process->getOutput(), true)['violations']);
+        } finally {
+            chmod($root.'/'.$path, 0600);
+            if ($path !== 'artisan') {
+                unlink($root.'/'.$path);
+            }
+            foreach (['composer.lock', 'artisan', 'vendor', 'scripts/testing/policy.php'] as $file) {
+                unlink($root.'/'.$file);
+            }
+            foreach (['resources/views', 'resources', 'public', 'scripts/testing', 'scripts', ''] as $directory) {
+                rmdir($root.'/'.$directory);
+            }
+        }
+    }
+
+    public static function unreadablePaths(): array
+    {
+        return [['public/probe.php'], ['resources/views/probe.blade.php'], ['artisan']];
+    }
+
     public function test_source_rejects_embedded_credentials_and_process_execution(): void
     {
         $this->assertSame(['embedded-secret'], SourcePolicy::violations('app/Probe.php', '<?php $password = "synthetic-credential";'));
