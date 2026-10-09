@@ -103,6 +103,29 @@ class AuthenticationTest extends TestCase
         $this->assertArrayNotHasKey('password', $user->toArray());
     }
 
+    public function test_unknown_login_performs_password_hash_work(): void
+    {
+        $hashes = 0;
+        Hash::partialMock()->shouldReceive('make')->with('wrong-password')->andReturnUsing(function () use (&$hashes) {
+            $hashes++;
+
+            return 'synthetic-discarded-digest';
+        });
+        $this->post('/login', ['email' => 'unknown@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $this->assertSame(1, $hashes);
+    }
+
+    public function test_recovery_clears_remember_token(): void
+    {
+        $user = app(Accounts::class)->bootstrap('remember@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $user->setRememberToken('synthetic-recaller');
+        $user->save();
+        $this->artisan('app:recover-account', ['email' => $user->email, '--actor' => $user->email])
+            ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
+            ->expectsQuestion('Confirm password', 'synthetic-recovered-password-42')->assertSuccessful();
+        $this->assertNull(DB::table('users')->where('id', $user->id)->value('remember_token'));
+    }
+
     public function test_login_throttling_and_expired_database_session(): void
     {
         for ($attempt = 0; $attempt < 6; $attempt++) {
