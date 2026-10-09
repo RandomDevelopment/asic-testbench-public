@@ -32,3 +32,5 @@ These scripts never accept an existing database address or project name. Cancell
 Podman with a Compose-compatible provider may use the same service layout. Podman lifecycle parity is not claimed until tested with a supported provider. Compose `--wait` and `--rmi local` are required by the verification scripts.
 
 Application services in each disposable project share its built image. Composer generates the vendor class map before application files are copied. PSR-4 fallback loads application and test classes, so source changes reuse the locked dependency layer. Each project still creates fresh containers, networks, volumes, and database credentials.
+
+Long-lived web, proxy, and database services use `restart: unless-stopped` so the container runtime can recover them after a daemon or host restart. The runtime builds the package-discovery manifest after copying application source.
