@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -63,16 +64,42 @@ class AuthenticationTest extends TestCase
         $this->assertSame('', $handler->read('expired-probe'));
     }
 
+    public function test_delayed_authenticated_session_with_revoked_hash_is_rejected(): void
+    {
+        $user = app(Accounts::class)->bootstrap('race@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');
+        $oldHash = $user->password;
+        $user->update(['password' => 'synthetic-recovered-password-42']);
+        $this->actingAs($user->fresh())->withSession(['password_hash_web' => $oldHash])
+            ->get('/bench')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_password_limit_checks_bytes_and_preserves_existing_account(): void
+    {
+        $user = app(Accounts::class)->bootstrap('limit@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');
+        $this->post('/login', ['email' => $user->email, 'password' => str_repeat('é', 37)])
+            ->assertSessionHasErrors('password');
+        $this->expectException(ValidationException::class);
+        Accounts::validatePasswordLength(str_repeat('é', 37));
+    }
+
+    public function test_recovery_requires_an_explicit_administrator_actor(): void
+    {
+        $this->artisan('app:recover-account', ['email' => app(Accounts::class)->bootstrap('actor@example.invalid', 'Admin', 'synthetic-long-password-42')->email])
+            ->expectsOutput('An administrator actor is required.')->assertFailed();
+    }
+
     public function test_bootstrap_and_recovery_audit_and_revoke_sessions(): void
     {
         $user = app(Accounts::class)->bootstrap('recovery@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');
         DB::table('sessions')->insert(['id' => 'synthetic', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
-        $this->artisan('app:recover-account', ['email' => 'recovery@example.invalid'])
+        $this->artisan('app:recover-account', ['email' => 'recovery@example.invalid', '--actor' => 'recovery@example.invalid'])
             ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
             ->expectsQuestion('Confirm password', 'synthetic-recovered-password-42')
             ->assertSuccessful();
         $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
         $this->assertSame(2, DB::table('account_events')->where('user_id', $user->id)->count());
+        $this->assertSame(2, DB::table('account_events')->where('actor_user_id', $user->id)->count());
         $this->assertTrue(Hash::check('synthetic-recovered-password-42', $user->fresh()->password));
     }
 }

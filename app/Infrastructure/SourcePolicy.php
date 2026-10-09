@@ -14,7 +14,8 @@ final class SourcePolicy
         if (preg_match('/\$(?:password|secret|token|apiKey)\s*=\s*[\'\"][^\'\"]+[\'\"]/i', $source)) {
             $errors[] = 'embedded-secret';
         }
-        if (preg_match('/\b(?:shell_exec|exec|system|passthru|proc_open|popen)\s*\(/', $source)) {
+        if (preg_match('/\b(?:shell_exec|exec|system|passthru|proc_open|popen)\s*\(/i', $source)
+            || preg_match('/\buse\s+function\s+\\\\?(?:shell_exec|exec|system|passthru|proc_open|popen)\b/i', $source)) {
             $errors[] = 'process-execution';
         }
 

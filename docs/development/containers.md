@@ -2,7 +2,7 @@
 
 `compose.yaml` is the production service layout. `compose.dev.yaml` changes the application environment for local development. Both use the same locked application dependencies, PHP 8.5.11 FPM image, MariaDB 11.4 LTS image, and nginx reverse proxy. Image references include immutable digests.
 
-Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, and container-local database credentials through your instance environment. No shared passwords are supplied. The database and application storage are persistent volumes owned by that project. Application processes run as UID 65534; nginx runs as UID 101. MariaDB's entrypoint initializes its own volume and then runs its database process as its container-local user.
+Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, and container-local database credentials through your instance environment. No shared passwords are supplied. The database and application storage are persistent volumes owned by that project. Application processes run as UID 65534; nginx runs as UID 101. MariaDB's entrypoint initializes its own volume and then runs its database process as its container-local user.
 
 The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The project-owned proxy image includes nginx configuration, so startup does not require the Docker daemon to share the checkout filesystem.
 
@@ -16,7 +16,7 @@ docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
 
-The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --profile coordination up -d worker scheduler`. The `disabled-adapters` profile names the miner-agent and firmware-worker boundaries. If explicitly started, those containers exit with code 78 and explain that the adapter is disabled. No vendor tools or live network behavior exist in these services.
+The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `disabled-adapters` profile names the miner-agent and firmware-worker boundaries. If explicitly started, those containers exit with code 78 and explain that the adapter is disabled. No vendor tools or live network behavior exist in these services.
 
 ## Disposable lifecycle verification
 

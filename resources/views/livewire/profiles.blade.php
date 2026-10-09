@@ -7,7 +7,8 @@
 <button wire:click="loadVersion" wire:loading.attr="disabled">View version</button>
 <label for="profile-document">Non-secret configuration JSON</label>
 <textarea id="profile-document" wire:model="configuration" rows="20" style="width:100%" @cannot('administrative-configuration') readonly @endcannot></textarea>
-@error('configuration')<p role="alert">{{ $message }}</p>@enderror
+@if($errors->any())<div role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 @can('administrative-configuration')
 <button wire:click="save" wire:loading.attr="disabled">Save new version</button>
 <x-field name="name" label="Clone name" wire:model="name" />

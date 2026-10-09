@@ -15,6 +15,7 @@ class SessionController
     public function store(Request $request): RedirectResponse
     {
         $credentials = $request->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:255']);
+        Accounts::validatePasswordLength($credentials['password']);
         $key = 'login:'.hash('sha256', strtolower($credentials['email']).'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($key, 5)) {
             throw ValidationException::withMessages(['email' => 'Too many attempts. Try again later.']);

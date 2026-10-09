@@ -6,6 +6,8 @@ run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+export APP_URL=http://bench.example.invalid
+
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -37,6 +39,15 @@ printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$CO
 "${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
+"${compose[@]}" exec -T web php -r '
+if (getenv("APP_URL") !== "http://bench.example.invalid") { throw new RuntimeException("Public URL override failed."); }
+foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents("public/robots.txt"), "/favicon.ico" => file_get_contents("public/favicon.ico")] as $path => $expected) {
+    $actual = file_get_contents("http://proxy:8080".$path);
+    if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
+}
+if (str_contains(file_get_contents("http://proxy:8080/index.php"), "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
+echo "Proxy static files, Laravel routing and public URL passed.\n";
+' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
 "${compose[@]}" up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
