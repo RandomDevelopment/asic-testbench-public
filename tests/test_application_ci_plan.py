@@ -113,6 +113,25 @@ class ApplicationPlan(unittest.TestCase):
             artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
             self.assertIsNone(json.loads(artifact.read_text())['source_dirty'])
 
+    def test_source_changes_during_payload_are_not_clean_commit_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            for name, content in {
+                'timeout': '#!/bin/sh\ntouch "$MOCK_STATE"\nexit 124\n',
+                'git': '#!/bin/sh\nif [ "$1" = status ] && [ -f "$MOCK_STATE" ]; then echo " M app/Probe.php"; fi\nif [ "$2" = HEAD ]; then echo timeout-probe; fi\n',
+            }.items():
+                script = directory / name
+                script.write_text(content)
+                script.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='timeout-probe',
+                       MOCK_STATE=str(directory / 'changed'))
+            result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 124, result.stderr)
+            artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+            self.assertTrue(json.loads(artifact.read_text())['source_dirty'])
+
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)

@@ -70,6 +70,11 @@ cleanup() {
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
     timeout --signal=TERM --kill-after=5s 20s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" || status=1
   fi
+  if [[ "$source_dirty" == false ]]; then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(git ls-files --others --ignored --exclude-standard -- app bootstrap config database routes public resources scripts tests) && final_revision=$(git rev-parse HEAD); then
+      if [[ -n "$source_status$source_ignored" || "$final_revision" != "$revision" ]]; then source_dirty=true; fi
+    else source_dirty=null; fi
+  fi
   printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
   exit "$status"
 }
