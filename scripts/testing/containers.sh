@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
-./scripts/testing/run.sh unit
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
@@ -13,9 +12,13 @@ export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
+guard_pid=''
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
+  if [[ -n "$guard_pid" ]]; then
+    wait "$guard_pid" || status=1
+  fi
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
   local image="$COMPOSE_PROJECT_NAME-web"
   if docker image inspect "$image" >/dev/null 2>&1; then
@@ -39,7 +42,13 @@ for kind in container network volume; do
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
+./scripts/testing/run.sh unit &
+guard_pid=$!
 "${compose[@]}" --profile coordination build web proxy
+guard_status=0
+wait "$guard_pid" || guard_status=$?
+guard_pid=''
+[[ $guard_status -eq 0 ]] || exit "$guard_status"
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
