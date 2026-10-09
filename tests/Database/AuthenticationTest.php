@@ -89,6 +89,18 @@ class AuthenticationTest extends TestCase
             ->expectsOutput('An administrator actor is required.')->assertFailed();
     }
 
+    public function test_recovery_records_the_operator_separately_from_the_target(): void
+    {
+        $admin = app(Accounts::class)->bootstrap('audit-admin@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $target = User::query()->create(['name' => 'Operator', 'email' => 'audit-target@example.invalid', 'password' => 'synthetic-long-password-42']);
+        $this->artisan('app:recover-account', ['email' => $target->email, '--actor' => $admin->email])
+            ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
+            ->expectsQuestion('Confirm password', 'synthetic-recovered-password-42')->assertSuccessful();
+        $event = DB::table('account_events')->where('action', 'console-account-recovery')->first();
+        $this->assertSame($target->getKey(), $event->user_id);
+        $this->assertSame($admin->getKey(), $event->actor_user_id);
+    }
+
     public function test_bootstrap_and_recovery_audit_and_revoke_sessions(): void
     {
         $user = app(Accounts::class)->bootstrap('recovery@example.invalid', 'Synthetic administrator', 'synthetic-long-password-42');

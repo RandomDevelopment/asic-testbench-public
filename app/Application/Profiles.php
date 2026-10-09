@@ -37,7 +37,7 @@ class Profiles
         ])->validate();
         foreach ($data['pools'] as $pool) {
             $port = parse_url($pool['url'], PHP_URL_PORT);
-            if (! is_int($port) || $port < 1 || $port > 65535) {
+            if (! is_int($port) || $port < 1) {
                 throw ValidationException::withMessages(['pools' => 'Pool ports must be between 1 and 65535.']);
             }
         }
