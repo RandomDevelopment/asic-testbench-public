@@ -8,7 +8,7 @@ final class SourcePolicy
     public static function violations(string $path, string $source): array
     {
         $errors = [];
-        if (str_starts_with($path, 'app/Domain/') && (self::hasFrameworkHelperCall($source) || self::hasDependency($source, '/^(?:Illuminate(?:\\\\|$)|App\\\\(?!Domain(?:\\\\|$)))/i'))) {
+        if (str_starts_with($path, 'app/Domain/') && (self::hasFrameworkHelperCall($source) || self::hasDependency($source, '/^(?:(?:Illuminate|Symfony|Livewire|Twig)(?:\\\\|$)|App\\\\(?!Domain(?:\\\\|$)))/i'))) {
             $errors[] = 'domain-boundary';
         }
         if (self::hasEmbeddedSecret($source)) {
@@ -26,12 +26,12 @@ final class SourcePolicy
         $tokens = array_values(array_filter(token_get_all($source), static fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         $aliases = self::functionAliases($source);
         foreach ($tokens as $index => $token) {
-            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$index + 1] ?? null) !== '(') {
+            if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE], true) || ($tokens[$index + 1] ?? null) !== '(') {
                 continue;
             }
             $previous = $tokens[$index - 1] ?? null;
             $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
-            $name = $token[0] === T_NAME_FULLY_QUALIFIED ? ltrim($token[1], '\\') : ($aliases[strtolower($token[1])] ?? $token[1]);
+            $name = $token[0] === T_NAME_RELATIVE ? substr($token[1], 10) : ($token[0] === T_NAME_FULLY_QUALIFIED ? ltrim($token[1], '\\') : ($aliases[strtolower($token[1])] ?? $token[1]));
             if (in_array($previousText, ['->', '?->', '::', 'function', 'new'], true) || ! function_exists($name)) {
                 continue;
             }
@@ -106,8 +106,8 @@ final class SourcePolicy
                 $caller = $tokens[$index - 1] ?? null;
                 $before = $tokens[$index - 2] ?? null;
                 $beforeText = is_array($before) ? strtolower($before[1]) : $before;
-                $name = $token === '(' && is_array($caller) && in_array($caller[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)
-                    && ! in_array($beforeText, ['->', '?->', '::', 'function', 'new'], true) ? strtolower($caller[0] === T_NAME_FULLY_QUALIFIED ? ltrim($caller[1], '\\') : ($functionAliases[strtolower($caller[1])] ?? $caller[1])) : null;
+                $name = $token === '(' && is_array($caller) && in_array($caller[0], [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE], true)
+                    && ! in_array($beforeText, ['->', '?->', '::', 'function', 'new'], true) ? strtolower($caller[0] === T_NAME_FULLY_QUALIFIED ? ltrim($caller[1], '\\') : ($caller[0] === T_NAME_RELATIVE ? substr($caller[1], 10) : ($functionAliases[strtolower($caller[1])] ?? $caller[1]))) : null;
                 $calls[] = ['name' => $name, 'argument' => 0, 'parameter' => null];
             } elseif (in_array($token, [')', ']', '}'], true)) {
                 array_pop($calls);
@@ -136,8 +136,8 @@ final class SourcePolicy
             $previous = $tokens[$index - 1] ?? null;
             $next = $tokens[$index + 1] ?? null;
             $previousText = is_array($previous) ? strtolower($previous[1]) : $previous;
-            if (in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)
-                && in_array(strtolower(ltrim($token[1], '\\')), $forbidden, true)) {
+            if (in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE], true)
+                && in_array(strtolower(ltrim($token[0] === T_NAME_RELATIVE ? substr($token[1], 10) : $token[1], '\\')), $forbidden, true)) {
                 if ($next === '(' && ! in_array($previousText, ['->', '?->', '::', 'function', 'new'], true)) {
                     return true;
                 }
@@ -148,21 +148,23 @@ final class SourcePolicy
             if ($token[0] === T_VARIABLE) {
                 if ($next === '=') {
                     $value = $tokens[$index + 2] ?? null;
-                    // ponytail: retain possible literal targets across reassignment. Use an AST analyzer if this rejects legitimate callable reuse.
-                    $callables[$token[1]] = ($callables[$token[1]] ?? false) || is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING
-                        && in_array(strtolower(ltrim(substr($value[1], 1, -1), '\\')), $forbidden, true);
+                    // ponytail: track sequential assignments conservatively. Use an AST analyzer for control-flow-sensitive callable reuse.
+                    $callables[$token[1]] = ($callables[$token[1]] ?? false) || (is_array($value) && $value[0] === T_CONSTANT_ENCAPSED_STRING
+                        && in_array(strtolower(ltrim(substr($value[1], 1, -1), '\\')), $forbidden, true))
+                        || (is_array($value) && $value[0] === T_VARIABLE && ($callables[$value[1]] ?? false));
                 }
                 if ($next === '(' && ($callables[$token[1]] ?? false) && ! in_array($previousText, ['->', '?->', '::'], true)) {
                     return true;
                 }
             }
-            if ($token[0] !== T_CONSTANT_ENCAPSED_STRING || ! in_array(strtolower(ltrim(substr($token[1], 1, -1), '\\')), $forbidden, true)) {
+            if (! (($token[0] === T_CONSTANT_ENCAPSED_STRING && in_array(strtolower(ltrim(substr($token[1], 1, -1), '\\')), $forbidden, true))
+                || ($token[0] === T_VARIABLE && ($callables[$token[1]] ?? false)))) {
                 continue;
             }
             if ($next === '(' || ($next === ')' && ($tokens[$index + 2] ?? null) === '(')) {
                 return true;
             }
-            // ponytail: literal callback targets in these invoking APIs only. Extend the map when another API is used.
+            // ponytail: known callback targets in these invoking APIs only. Extend the map when another API is used.
             $call = end($calls);
             if ($call !== false && $call['name'] !== null && isset($callbackArguments[$call['name']])
                 && ($call['parameter'] === null ? $callbackArguments[$call['name']] === $call['argument']
