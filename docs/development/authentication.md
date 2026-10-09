@@ -11,3 +11,5 @@ Administrators may configure the application. Authenticated operators may amend 
 Feature tests cover protected/denied routes, password hashing, serialization redaction, administrator bootstrap, roles, throttling, session expiry, and recovery. Browser tests exercise real login/logout cookies and CSRF rejection without default credentials outside the disposable test fixture.
 
 Bootstrap prompts for the administrator name when `--name` is omitted, before collecting a password. Throttled and invalid logins return the same credential error and use Laravel's default 200-millisecond failed-login delay so limiter buckets do not reveal whether an account exists. Existing accounts still share a limit across MariaDB-equivalent email spellings.
+
+Login holds the account row until credential validation and any automatic password rehash finish. Console recovery therefore cannot commit between validation and rehash. The login session records Laravel's HMAC of the authenticated password hash, so delayed session writes cannot revive credentials revoked by recovery and do not expose the raw password verifier in session storage.

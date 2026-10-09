@@ -4,12 +4,15 @@ namespace Tests\Database;
 
 use App\Application\Accounts;
 use App\Models\User;
+use Illuminate\Auth\Events\Validated;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Database\QueryException;
 use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -200,7 +203,38 @@ class AuthenticationTest extends TestCase
     {
         $user = app(Accounts::class)->bootstrap('bound@example.invalid', 'Admin', 'synthetic-long-password-42');
         $this->post('/login', ['email' => $user->email, 'password' => 'synthetic-long-password-42'])
-            ->assertRedirect('/bench')->assertSessionHas('password_hash_web', $user->password);
+            ->assertRedirect('/bench')->assertSessionHas('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->password));
+    }
+
+    public function test_login_rehash_holds_the_account_row_against_concurrent_recovery(): void
+    {
+        $user = app(Accounts::class)->bootstrap('rehash-race@example.invalid', 'Admin', 'synthetic-long-password-42');
+        Hash::driver()->setRounds(5);
+        config(['database.connections.recovery_probe' => config('database.connections.'.config('database.default'))]);
+        $connection = DB::connection('recovery_probe');
+        $connection->statement('SET SESSION innodb_lock_wait_timeout = 1');
+        Event::listen(Validated::class, function () use ($user, $connection) {
+            try {
+                $connection->table('users')->where('id', $user->id)->update(['password' => Hash::make('synthetic-recovered-password-42')]);
+                $this->fail('Recovery must wait for the validated login and rehash to finish.');
+            } catch (QueryException $exception) {
+                $this->assertSame(1205, $exception->errorInfo[1]);
+            }
+        });
+        try {
+            $this->post('/login', ['email' => $user->email, 'password' => 'synthetic-long-password-42'])->assertRedirect('/bench');
+            $this->assertFalse(Hash::needsRehash($user->fresh()->password));
+            $this->artisan('app:recover-account', ['email' => $user->email, '--actor' => $user->email])
+                ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
+                ->expectsQuestion('Confirm password', 'synthetic-recovered-password-42')->assertSuccessful();
+            $this->assertTrue(Hash::check('synthetic-recovered-password-42', $user->fresh()->password));
+            $this->assertFalse(Hash::check('synthetic-long-password-42', $user->fresh()->password));
+            Auth::forgetGuards();
+            $this->get('/bench')->assertRedirect('/login');
+        } finally {
+            Event::forget(Validated::class);
+            DB::purge('recovery_probe');
+        }
     }
 
     public function test_delayed_authenticated_session_with_revoked_hash_is_rejected(): void
