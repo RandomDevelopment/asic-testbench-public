@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
+source ./scripts/testing/source-inputs.sh
 revision=$(git rev-parse HEAD)
 if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$revision" ]]; then
   echo 'SOURCE_REVISION does not match the checkout' >&2
@@ -50,7 +51,7 @@ export CI_RESOURCE_REGISTRY="$artifact/projects.txt"
 started=$(date +%s)
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(git ls-files --others --ignored --exclude-standard -- app bootstrap config database routes public resources scripts tests); then
+  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
     source_dirty=false
     if [[ -n "$source_status$source_ignored" ]]; then source_dirty=true; fi
   fi
@@ -71,7 +72,7 @@ cleanup() {
     timeout --signal=TERM --kill-after=5s 20s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" || status=1
   fi
   if [[ "$source_dirty" == false ]]; then
-    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(git ls-files --others --ignored --exclude-standard -- app bootstrap config database routes public resources scripts tests) && final_revision=$(git rev-parse HEAD); then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
       if [[ -n "$source_status$source_ignored" || "$final_revision" != "$revision" ]]; then source_dirty=true; fi
     else source_dirty=null; fi
   fi

@@ -23,3 +23,5 @@ Container checks use two deterministic shards. `containers --shard 1/2` verifies
 Nested tasks register only their newly owned Compose projects after collision guards pass. If the payload timeout kills a nested cleanup trap, the outer adapter removes those projects by label and their exact image tags in a separate 20-second cleanup window. The payload has a 5-second termination grace, leaving the remaining five-minute job budget for teardown. Cleanup failures fail the task. A failed Git status records unknown source cleanliness.
 
 Before recording clean source evidence, both the task adapter and canonical application runner recheck source status, ignored source inputs, and the checkout revision after cleanup. A changed checkout marks the result dirty; failed Git reads leave cleanliness unknown.
+
+The adapter and canonical runner share the Docker-allowlist input check. Ignored documentation, workflow, and container inputs mark source evidence dirty. The scanner fails unreadable sources rather than treating them as empty.

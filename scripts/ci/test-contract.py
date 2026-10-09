@@ -274,7 +274,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
     fake.chmod(0o755)
     git = tmpdir / 'git'
-    git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo synthetic-mock; fi\n')
+    git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo synthetic-mock; fi\nif [ "$1" = ls-files ] && [ "$CI_FAKE_IGNORED" = 1 ]; then case "$*" in *docs*) echo docs/probe.md;; esac; fi\n')
     git.chmod(0o755)
     env = os.environ.copy()
     env.update({
@@ -300,6 +300,12 @@ with tempfile.TemporaryDirectory() as tmp:
             stderr=subprocess.PIPE,
             text=True,
         )
+    previous_results = set((tmpdir / 'artifacts/ci').glob('*/result.json'))
+    env['CI_FAKE_IGNORED'] = '1'
+    subprocess.run([str(ROOT / 'scripts/ci/run.sh'), 'repository-contract', '--shard', '1/4'], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
+    ignored_results = set((tmpdir / 'artifacts/ci').glob('*/result.json')) - previous_results
+    assert len(ignored_results) == 1
+    assert json.loads(ignored_results.pop().read_text())['source_dirty'] is True, 'ignored Docker documentation input must not produce clean evidence'
     names = [line for line in log.read_text().splitlines() if line]
     assert names
     assert len(set(names)) >= 1
