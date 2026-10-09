@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
@@ -147,6 +148,38 @@ class AuthenticationTest extends TestCase
             ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
             ->expectsQuestion('Confirm password', 'synthetic-recovered-password-42')->assertSuccessful();
         $this->assertNull(DB::table('users')->where('id', $user->id)->value('remember_token'));
+    }
+
+    public function test_per_account_attempts_are_reserved_before_hash_work(): void
+    {
+        $reserved = null;
+        $key = 'login:'.hash('sha256', 'reservation@example.invalid|127.0.0.1');
+        Hash::partialMock()->shouldReceive('make')->with('wrong-password')->andReturnUsing(function () use (&$reserved, $key) {
+            $reserved = RateLimiter::attempts($key);
+
+            return 'synthetic-discarded-digest';
+        });
+        $this->post('/login', ['email' => 'reservation@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $this->assertSame(1, $reserved);
+    }
+
+    public function test_account_limit_bounds_password_work_for_parallel_admissions(): void
+    {
+        $key = 'login:'.hash('sha256', 'burst@example.invalid|127.0.0.1');
+        $hashes = 0;
+        Hash::partialMock()->shouldReceive('make')->with('wrong-password')->andReturnUsing(function () use ($key, &$hashes) {
+            $hashes++;
+            // Model five contenders already admitted while this password check is running.
+            for ($index = 0; $index < 5; $index++) {
+                RateLimiter::hit($key, 60);
+            }
+
+            return 'synthetic-discarded-digest';
+        });
+        $this->post('/login', ['email' => 'burst@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $this->post('/login', ['email' => 'burst@example.invalid', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $this->assertSame(1, $hashes);
+        $this->assertGreaterThanOrEqual(6, RateLimiter::attempts($key));
     }
 
     public function test_login_throttling_and_expired_database_session(): void
