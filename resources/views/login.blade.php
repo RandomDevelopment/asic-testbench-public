@@ -1,4 +1,4 @@
-<x-layouts.app>
+<x-layouts.app title="Log in">
 <h2>Log in</h2>
 <form method="post" action="/login">
     @csrf

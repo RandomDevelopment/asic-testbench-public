@@ -21,7 +21,11 @@ test('operator shell renders and navigation works on desktop and narrow screens'
     if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
       await page.getByRole('link', { name: label, exact: true }).click();
-      await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
+      if (label === 'Profiles') {
+        await expect(page.getByRole('heading', { name: 'Profiles', exact: true })).toBeVisible();
+      } else {
+        await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
+      }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
@@ -30,4 +34,42 @@ test('operator shell renders and navigation works on desktop and narrow screens'
   await page.goto('/bench');
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);
+});
+
+test('administrator can publish and clone an independent profile version', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.goto('/profiles');
+  await page.getByRole('button', { name: 'Install defaults', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('MegaMiner version 1');
+  await page.getByLabel('Profile version', { exact: true }).selectOption({ label: 'MegaMiner version 1' });
+  await page.getByRole('button', { name: 'View version', exact: true }).click();
+  await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/duration_seconds/);
+  const configuration = JSON.parse(await page.getByLabel('Non-secret configuration JSON').inputValue());
+  configuration.worker_template = 'synthetic-{{miner}}';
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(configuration));
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('MegaMiner version 2');
+  await expect(page.getByRole('status').filter({ hasText: 'A new immutable version was saved.' })).toBeVisible();
+  await expect(page.locator('#profile-version option:checked')).toHaveText('MegaMiner version 2');
+  const invalid = { ...configuration, worker_template: 'unsafe\n' };
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(invalid));
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Use only letters');
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(configuration));
+  await page.getByLabel('Clone name', { exact: true }).fill('Synthetic browser clone');
+  await page.getByRole('button', { name: 'Clone profile', exact: true }).click();
+  await expect(page.locator('#profile-version')).toContainText('Synthetic browser clone version 1');
+  await expect(page.locator('#profile-version option:checked')).toHaveText('Synthetic browser clone version 1');
+  configuration.worker_template = 'clone-only-{{miner}}';
+  await page.getByLabel('Non-secret configuration JSON').fill(JSON.stringify(configuration));
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click();
+  await expect(page.locator('#profile-version option:checked')).toHaveText('Synthetic browser clone version 2');
+  await page.screenshot({ path: '/artifacts/browser/profile-clone.png', fullPage: true });
+  await page.getByLabel('Profile version', { exact: true }).selectOption({ label: 'MegaMiner version 2' });
+  await page.getByRole('button', { name: 'View version', exact: true }).click();
+  await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/synthetic-\{\{miner\}\}/);
+  await expect(page.getByLabel('Non-secret configuration JSON')).not.toHaveValue(/clone-only/);
 });
