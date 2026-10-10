@@ -74,5 +74,5 @@ class ShardTests(unittest.TestCase):
         self.assertEqual(workflow.count('timeout-minutes: 5'), 2)
         self.assertIn('run --rm -T test --shard "$index/$total"',
                       (ROOT / 'scripts/ci/run.sh').read_text())
-        self.assertIn('COPY scripts/ci/run-tests.py /workspace/scripts/ci/run-tests.py',
+        self.assertIn('COPY scripts/ci /workspace/scripts/ci',
                       (ROOT / 'Dockerfile.ci').read_text())
