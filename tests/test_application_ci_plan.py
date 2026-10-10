@@ -175,7 +175,7 @@ case "$*" in
   *reap.sh*)
     budget=${3%s}
     if [ "$budget" -lt 25 ]; then echo 'cleanup deadline expired' >&2; exit 124; fi
-    [ "$budget" -le 50 ] || exit 17
+    [ "$budget" -le 35 ] || exit 17
     echo 'cleanup probe finished'
     exit "$MOCK_CLEANUP_STATUS";;
 esac

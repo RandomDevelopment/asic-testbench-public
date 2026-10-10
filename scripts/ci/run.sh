@@ -69,9 +69,9 @@ cleanup() {
     done
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
-    if ! timeout --signal=TERM --kill-after=5s 45s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
+    if ! timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
       cat "$artifact/cleanup.log" >&2
-      echo 'Owned project cleanup failed or exceeded its 45-second deadline' >&2
+      echo 'Owned project cleanup failed or exceeded its 35-second deadline' >&2
       [[ "$status" -ne 0 ]] || status=1
     fi
   fi
