@@ -107,7 +107,7 @@ The full plan has 17 task shards covering repository and fixture contracts, appl
 
 The manual `.github/workflows/ci-fleet-experimental.yml` workflow uses the reviewed plan action at `02b7f53cf2197c6162aa29cc2eed13677d12b459`. Individual jobs have a five-minute limit and task payloads stop at four minutes. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool through existing `rd-delivery-config` authorization and `trusted-private-ci` selected-repository access. Dispatch needs separate operator approval, which the user supplied for this work. Fleet policy owns capacity; this repository does not administer runners or infrastructure.
 
-See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/testing.md).
+See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/application.md).
 
 ### Rollback
 
