@@ -18,9 +18,9 @@ x-application: &application
     DB_PASSWORD: "${DB_PASSWORD:?supply a database password}"
     DB_URL: ""
     TEST_RUN_TOKEN: "${TEST_RUN_TOKEN:-}"
-    CACHE_STORE: "${CACHE_STORE:-array}"
-    SESSION_DRIVER: "${SESSION_DRIVER:-array}"
-    QUEUE_CONNECTION: "${QUEUE_CONNECTION:-sync}"
+    CACHE_STORE: "${CACHE_STORE:-database}"
+    SESSION_DRIVER: "${SESSION_DRIVER:-database}"
+    QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
   volumes:
     - application-storage:/workspace/storage
   cap_drop: [ALL]
@@ -39,13 +39,13 @@ services:
       timeout: 3s
       retries: 12
   worker:
-    restart: unless-stopped
     <<: *application
+    restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, queue:work, --sleep=1, --tries=3, --timeout=30]
   scheduler:
-    restart: unless-stopped
     <<: *application
+    restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, schedule:work]
   database:

@@ -7,16 +7,17 @@ Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, 
 The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The nginx configuration mount contains only a project-owned configuration file.
 
 ```sh
-docker compose --env-file /path/to/instance.env -f compose.yaml build
-docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
+docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait database web proxy
 docker compose --env-file /path/to/instance.env -f compose.yaml exec web php artisan migrate --force
-docker compose --env-file /path/to/instance.env -f compose.yaml stop
-docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination stop
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d --wait
 ```
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
 
-The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after issue #9 supplies the database coordination migrations and configuration. The `disabled-adapters` profile names the miner-agent and firmware-worker boundaries. If explicitly started, those containers exit with code 78 and explain that the adapter is disabled. No vendor tools or live network behavior exist in these services.
+The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `disabled-adapters` profile names the miner-agent and firmware-worker boundaries. If explicitly started, those containers exit with code 78 and explain that the adapter is disabled. No vendor tools or live network behavior exist in these services.
 
 ## Disposable lifecycle verification
 
