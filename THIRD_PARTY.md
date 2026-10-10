@@ -36,3 +36,7 @@ Every catalog entry records its firmware family, version, supported miner and co
 ## Updates
 
 Updating a third-party tool or firmware package is an explicit reviewed change. It requires new provenance, hashes, compatibility evidence, and replay or hardware-in-the-loop validation before promotion to a stable release.
+
+## Laravel application skeleton
+
+The initial application files come from the MIT-licensed `laravel/laravel` skeleton v13.11.0, revision `06d016a364a37430eec9cbc52209adce3d7667ce`. Its [license notice](docs/licenses/laravel-skeleton-MIT.txt) remains in the repository. Composer dependencies retain their upstream licenses and immutable references in `composer.lock`. The project Unlicense does not replace those licenses.

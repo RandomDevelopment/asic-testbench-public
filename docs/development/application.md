@@ -1,0 +1,49 @@
+# Application foundation
+
+The application is Laravel. The bootstrap comes from `laravel/laravel` revision `06d016a364a37430eec9cbc52209adce3d7667ce`, release v13.11.0. Application code does not use the quarantined archive.
+
+## Supported tools
+
+The selected framework is Laravel 13.35.0. [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases) and the framework's Composer manifest require PHP 8.3 or later. The skeleton uses PHPUnit 12.5. PHP 8.5.11, Composer 2.10.3, and PHPUnit 12.5 meet those constraints. Composer resolves and locks transitive dependencies against PHP 8.5.11.
+
+Node 24.21.0 is an LTS release. Playwright 1.64.0 requires Node 20 or later. These are the selected browser tooling versions for the later shell issue. The foundation has no JavaScript assets and does not install unused frontend tools.
+
+## Canonical commands
+
+Run application checks inside project containers. The host needs Bash, Docker Engine, and Docker Compose.
+
+```sh
+./scripts/testing/run.sh health
+./scripts/testing/run.sh unit
+./scripts/testing/run.sh test
+./scripts/testing/run.sh database
+./scripts/testing/run.sh test --filter HealthTest
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/testing/run.sh syntax
+./scripts/testing/run.sh security
+```
+
+The `.env.example` contains invalid database credentials on purpose. The test runner supplies ephemeral credentials directly to Compose and ignores host `.env` files. Do not point these commands at an existing database.
+
+## Database lifecycle
+
+Every invocation creates a random run token and a unique Compose project. Database-backed commands first run the isolation unit suite without MariaDB. Only passing guards permit startup of a newly created MariaDB service with a tmpfs data directory. The database and user names contain only letters and digits, so MariaDB grants cannot interpret underscore or percent wildcards. The root credential is generated for that container only.
+
+The PHP guard rejects a non-MariaDB driver, external hostname, socket, URL override, unexpected port, empty password, root user, or database/user name inconsistent with the token. Laravel tests check the resolved connection before a database operation. Tests verify literal grants and transaction rollback. Fixture migration tests migrate up, repeat, migrate down, and rebuild.
+
+The runner handles exit, interruption, and termination with Compose shutdown and volume removal. It then queries Docker's Compose project labels to verify no containers, networks, or volumes remain. A cleanup failure fails the command. An uncatchable kill or Docker daemon failure can bypass shell cleanup. Compose labels identify the abandoned project for targeted cleanup.
+
+Run the same commands twice or concurrently to check isolation. Never run unrestricted Docker pruning. Generated passwords and encryption keys stay in process memory and disposable container configuration; they are not written to source files.
+
+## Test and code boundaries
+
+Use `tests/Unit` for logic without Laravel or database connections, `tests/Feature` for HTTP/kernel behavior, and `tests/Database` for MariaDB behavior. Put deterministic migration probes under `tests/Fixtures/migrations`. New database tests must use `Tests\TestCase` and the disposable lifecycle. Later domain tests may use Laravel transactions or `RefreshDatabase` after isolation checks.
+
+Use `App\Domain` for domain rules, `App\Application` for application services, `App\Infrastructure` for adapters, `App\Jobs` for bounded jobs, and `App\Livewire` for browser components when those implementations exist. Empty feature classes and placeholder services are unnecessary.
+
+The existing `tests/fixtures` corpus is replay evidence with its own manifest and redaction contract. Never copy executable archived implementations into the application. Synthetic fixtures prove software behavior only.
+
+## Behavior test evidence
+
+Write the failing test before its implementation. Record the command, exit code, expected behavior failure, and source revision. Then record the focused passing command and complete applicable suite at the final commit. Record formatting, static analysis, isolation, and cleanup results separately. A dependency failure or an earlier passing commit is not passing behavior evidence.
