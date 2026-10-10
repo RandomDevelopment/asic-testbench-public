@@ -1,59 +1,112 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
-usage() {
-  echo "usage: $0 <fast|full|repository-contract> [--shard INDEX/TOTAL]" >&2
+cd "$(dirname "$0")/../.."
+source ./scripts/testing/source-inputs.sh
+revision=$(git rev-parse HEAD)
+if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$revision" ]]; then
+  echo 'SOURCE_REVISION does not match the checkout' >&2
   exit 64
-}
-
-task="${1:-}"
+fi
+usage() { echo 'usage: scripts/ci/run.sh <fast|full|TASK> [--shard INDEX/TOTAL]' >&2; exit 64; }
+task=${1:-}
 shift || true
-
 case "$task" in
   fast|full)
     [[ $# -eq 0 ]] || usage
-    exec "$0" repository-contract --shard 1/1
+    # JSON inventory is interpreted inside the pinned project container.
+    plan_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+    plan_image="asic-plan-${plan_token}:local"
+    plan_inventory=$(mktemp)
+    trap 'docker image rm "$plan_image" >/dev/null 2>&1 || true; rm "$plan_inventory"' EXIT
+    docker build -f Dockerfile.ci -t "$plan_image" . >&2
+    docker run --rm --network none --label "asic.repository=${GITHUB_REPOSITORY:-local/asic-testbench}" --label "asic.run=${GITHUB_RUN_ID:-local}-${plan_token}" --entrypoint python3 "$plan_image" -c 'import json,sys; p=json.load(open("scripts/ci/plan.json")); print("\n".join(t["id"]+" "+str(i)+"/"+str(t["shards"]) for t in p["tasks"] if sys.argv[1] in t["groups"] for i in range(1,t["shards"]+1)))' "$task" > "$plan_inventory"
+    mapfile -t entries < "$plan_inventory"
+    [[ ${#entries[@]} -gt 0 ]] || { echo "Plan selected no task shards" >&2; exit 1; }
+    for entry in "${entries[@]}"; do read -r name shard <<< "$entry"; "$0" "$name" --shard "$shard"; done
+    exit 0
     ;;
-  repository-contract) ;;
-  *) usage ;;
+  repository-contract) expected=4;;
+  lifecycle) expected=3;;
+  containers) expected=3;;
+  application|database|format|analyse|syntax|policy|security|browser) expected=1;;
+  *) usage;;
 esac
-
-if [[ "${1:-}" != "--shard" || ! "${2:-}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ || -n "${3:-}" ]]; then
-  usage
+[[ ${1:-} == --shard && ${2:-} =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && $# -eq 2 ]] || usage
+index=${BASH_REMATCH[1]}
+total=${BASH_REMATCH[2]}
+(( total == expected && index <= total )) || usage
+export CI_FLEET_TASK=$task CI_FLEET_SHARD_INDEX=$index CI_FLEET_SHARD_TOTAL=$total
+run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+repo_component="${GITHUB_REPOSITORY:-local/asic-testbench}"
+repo_component=$(printf '%s' "${repo_component##*/}" | cut -c1-10)
+run_component="${GITHUB_RUN_ID:-local}"
+attempt_component="${GITHUB_RUN_ATTEMPT:-1}"
+raw_name="ci-${repo_component}-${run_component:0:12}-${attempt_component:0:4}-${task:0:10}-${index}of${total}-${run_token}"
+export COMPOSE_PROJECT_NAME=$(printf '%s' "$raw_name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9_-' '-' | cut -c1-63)
+artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/ci/$task-$index-$run_token"
+mkdir -p "$artifact"
+chmod 0700 "$artifact"
+export CI_RESOURCE_REGISTRY="$artifact/projects.txt"
+: > "$CI_RESOURCE_REGISTRY"
+started=$(date +%s)
+source_dirty=null
+if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
+    source_dirty=false
+    if [[ -n "$source_status$source_ignored" ]]; then source_dirty=true; fi
+  fi
 fi
-shard_index="${BASH_REMATCH[1]}"
-shard_total="${BASH_REMATCH[2]}"
-if (( shard_index > shard_total )); then
-  echo "shard index cannot exceed shard total" >&2
-  exit 64
-fi
-
-# This planning-stage plan declares one repository-contract shard. The
-# regression test keeps this adapter synchronized with plan.json without
-# requiring a project runtime on the runner host.
-expected_shards=1
-if (( shard_total != expected_shards )); then
-  echo "shard total ($shard_total) does not match plan ($expected_shards)" >&2
-  exit 64
-fi
-
-repository="${GITHUB_REPOSITORY:-local/asic-testbench}"
-repo_component="$(printf '%s' "${repository#*/}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9_-' '-' | cut -c1-12)"
-task_component="$(printf '%s' "$task" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9_-' '-' | cut -c1-12)"
-shard_component="${shard_index}of${shard_total}"
-raw_name="ci-${repo_component}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task_component}-${shard_component}"
-COMPOSE_PROJECT_NAME="$(printf '%s' "$raw_name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9_-' '-' | cut -c1-63)"
-export COMPOSE_PROJECT_NAME
-
-compose=(docker compose -f compose.ci.yaml)
+compose=(docker compose --env-file /dev/null -f compose.ci.yaml)
 cleanup() {
   local status=$?
+  local cleanup_status=0
   trap - EXIT INT TERM
-  "${compose[@]}" down --remove-orphans --volumes || true
+  if [[ "$task" == repository-contract ]]; then
+    "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || cleanup_status=1
+    for kind in container network volume; do
+      options=(-q); [[ "$kind" != container ]] || options=(-a -q)
+      remaining=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
+      [[ -z "$remaining" ]] || { echo "Cleanup retained $kind resources" >&2; cleanup_status=1; }
+    done
+  fi
+  if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
+    if ! SOURCE_REVISION="$revision" timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
+      cat "$artifact/cleanup.log" >&2
+      echo 'Owned project cleanup failed or exceeded its 35-second deadline' >&2
+      cleanup_status=1
+    fi
+  fi
+  if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi
+  if [[ "$source_dirty" == false ]]; then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
+      if [[ -n "$source_status$source_ignored" || "$final_revision" != "$revision" ]]; then source_dirty=true; fi
+    else source_dirty=null; fi
+  fi
+  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$cleanup_status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
   exit "$status"
 }
-trap cleanup EXIT INT TERM
-
-printf 'Running repository-contract shard %s/%s in project %s\n' "$shard_index" "$shard_total" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build --pull test
-"${compose[@]}" run --rm test
+run_bounded() {
+  local remaining=$((240 - ($(date +%s) - started)))
+  (( remaining > 0 )) || { echo 'Task exceeded its four-minute payload budget' >&2; return 124; }
+  timeout --signal=TERM --kill-after=5s "${remaining}s" "$@"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+case "$task" in
+  repository-contract)
+    for kind in container network volume; do
+      options=(-q); [[ "$kind" != container ]] || options=(-a -q)
+      existing=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+      [[ -z "$existing" ]] || { trap - EXIT; echo 'Refusing existing project' >&2; exit 1; }
+    done
+    run_bounded "${compose[@]}" build test 2>&1 | tee "$artifact/build.log"
+    run_bounded "${compose[@]}" run --rm -T test --shard "$index/$total" 2>&1 | tee "$artifact/output.log"
+    ;;
+  application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
+  containers)
+    case "$index" in 1) mode=runtime;; 2) mode=persistence;; 3) mode=proxy-recovery;; esac
+    run_bounded ./scripts/testing/containers.sh "$mode" 2>&1 | tee "$artifact/output.log";;
+  lifecycle) run_bounded ./scripts/testing/lifecycle.sh "$index/$total" 2>&1 | tee "$artifact/output.log";;
+  *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
+esac

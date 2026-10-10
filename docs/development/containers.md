@@ -4,7 +4,7 @@
 
 Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, and container-local database credentials through your instance environment. No shared passwords are supplied. The database and application storage are persistent volumes owned by that project. Application processes run as UID 65534; nginx runs as UID 101. MariaDB's entrypoint initializes its own volume and then runs its database process as its container-local user.
 
-The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The nginx configuration mount contains only a project-owned configuration file.
+The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The project-owned proxy image includes nginx configuration, so startup does not require the Docker daemon to share the checkout filesystem.
 
 ```sh
 docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
@@ -14,6 +14,8 @@ docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordi
 docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination stop
 docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d --wait
 ```
+
+The coordination profile stays active for lifecycle operations: use `COMPOSE_PROFILES=coordination docker compose --env-file /path/to/instance.env -f compose.yaml stop` and the same setting on the restart command. Production web, proxy, and database services restart after a daemon or host restart.
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
 

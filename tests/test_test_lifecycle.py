@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php"):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php", cleanup_failure=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -37,6 +37,8 @@ if 'build' in sys.argv:
 if 'run' in sys.argv:
     print('synthetic diagnostic', file=sys.stderr)
     print('{"passed":true}')
+if 'down' in sys.argv and os.environ.get('MOCK_CLEANUP_FAILURE') == '1':
+    sys.exit(1)
 if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
     sys.exit(17)
 ''')
@@ -60,7 +62,7 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
             git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
                        MOCK_LOG=str(tmp / 'log'), MOCK_IGNORED_PATH=ignored_path, MOCK_CHANGED='1' if changed_during_run else '0', MOCK_COLLISION='1' if artifact_collision else '0', MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
-                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
+                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'), MOCK_CLEANUP_FAILURE='1' if cleanup_failure else '0')
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
             calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()] if (tmp / 'log').exists() else []
@@ -78,6 +80,61 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
             self.assertTrue(any('down' in call['args'] for call in calls))
             for kind in ('container', 'network', 'volume'):
                 self.assertTrue(any(call['args'][:2] == [kind, 'ls'] for call in calls))
+
+    def test_cleanup_result_is_separate_and_preserves_payload_failure(self):
+        for failure, cleanup_failure, expected in [('', False, 0), ('', True, 1), ('run --rm', True, 17)]:
+            result, calls = self.run_task('unit', failure, cleanup_failure=cleanup_failure)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            metadata = json.loads(self.artifacts['result.json'])
+            self.assertEqual(metadata['cleanup_exit_code'], int(cleanup_failure))
+            self.assertEqual(metadata['exit_code'], expected)
+
+    def test_failure_probe_requires_expected_evidence_and_successful_cleanup(self):
+        for cleanup_status, fixture, expected in [(0, True, 0), (1, True, 1), (0, False, 1)]:
+            with self.subTest(cleanup_status=cleanup_status, fixture=fixture), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+                project = 'test-fixture-012345abcdef'
+                artifact = root / 'artifacts/testing' / project
+                (artifact / 'container').mkdir(parents=True)
+                (artifact / 'result.json').write_text(json.dumps({'exit_code': 1, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
+                (artifact / 'container/junit.xml').write_text('<testcase name="test_controlled_failure"><failure>Expected lifecycle failure probe.</failure></testcase>' if fixture else '')
+                runner = scripts / 'run.sh'
+                runner.write_text(f'#!/bin/sh\necho "Task unit uses disposable project {project}"\nexit 1\n')
+                runner.chmod(0o755)
+                result = subprocess.run(['bash', str(scripts / 'lifecycle.sh'), '1/3'], cwd=root,
+                                        env=dict(os.environ, CI_ARTIFACT_ROOT=str(root / 'artifacts')), capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_cancellation_requires_successful_cleanup_metadata(self):
+        for cleanup_status, expected in [(0, 0), (1, 1)]:
+            with self.subTest(cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'cancellation.sh').write_text((ROOT / 'scripts/testing/cancellation.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text('''#!/usr/bin/env bash
+project=test-cancellation-012345abcdef
+artifact="$CI_ARTIFACT_ROOT/testing/$project"
+mkdir -p "$artifact"
+trap 'printf "{\\"exit_code\\":143,\\"cleanup_exit_code\\":%s}\\n" "$MOCK_CLEANUP_STATUS" > "$artifact/result.json"; exit 143' TERM
+echo "Task unit uses disposable project $project"
+sleep 0.1
+echo 'Cancellation probe ready'
+while true; do sleep 0.1; done
+''')
+                runner.chmod(0o755)
+                docker = root / 'docker'
+                docker.write_text('#!/bin/sh\ncase "$*" in *com.docker.compose.service=test*) echo synthetic-probe;; esac\n')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(root / 'artifacts'), MOCK_CLEANUP_STATUS=str(cleanup_status))
+                result = subprocess.run(['bash', str(scripts / 'cancellation.sh')], cwd=root,
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
     def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
         compose = (ROOT / 'compose.test.yaml').read_text()
@@ -152,6 +209,21 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
         self.assertEqual(result.returncode, 17)
         self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
         self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_lifecycle_waits_for_both_database_probes_after_failure(self):
+        for failed_probe in ('DatabaseLifecycleTest', 'CoordinationTest'):
+            with self.subTest(failed_probe=failed_probe), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text("#!/bin/sh\ncase $1 in\nunit) exit 1;;\ndatabase) case $* in *" + failed_probe + "*) exit 17;; *) sleep 1; touch second-complete;; esac;;\nesac\n")
+                runner.chmod(0o755)
+                process = subprocess.Popen(['bash', str(scripts / 'lifecycle.sh'), '2/3'], cwd=root,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.assertEqual(process.wait(timeout=10), 17)
+                self.assertTrue((root / 'second-complete').exists(), 'The successful probe was not reaped before failure.')
 
     def test_browser_arguments_and_all_built_images_are_accounted_for(self):
         result, calls = self.run_task('browser', arguments=('--grep', 'shell'))

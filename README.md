@@ -79,29 +79,35 @@ No production-safe release exists until these safeguards are implemented and tes
 
 ASIC Testbench's original source code is released under [The Unlicense](UNLICENSE). Third-party software and firmware retain their own terms and are not relicensed by this project.
 
-## CI Contract (Planning Stage)
+## CI contract
 
-The repository does not yet contain the planned Laravel application, database, or application test suite. Its current ci-fleet contract validates the planning documents, contract files, replay-fixture corpus, and discovered Python unit tests. It does not run an application, contact miners, or execute archived operational scripts.
+The Laravel application, MariaDB migrations, Livewire shell, local authentication, and versioned profiles use repository-owned container tests. ci-fleet consumes the same commands and images used locally. Ordinary checks use disposable databases, fixtures, and fakes.
 
 ### Local execution
 
-Contributors can run the Python checks directly without Docker:
-
-```bash
-python3 tests/scripts/validate-fixtures.py
-python3 -m unittest discover -s tests -v
-python3 scripts/ci/check-repository.py
-```
-
-The CI launcher uses Docker Compose:
+Run the complete task plan or its fast subset:
 
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/1
 ```
 
-All three launcher commands run the same project-owned validation image. Its `scripts/ci/check-repository.py` entrypoint runs `scripts/ci/test-contract.py`, fixture validation, and unittest discovery, so those checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and currently declares one two-minute shard. In `.github/workflows/ci-fleet-experimental.yml`, the exact pinned `RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d` action consumes `scripts/ci/plan.json`. The resulting matrix separately invokes `scripts/ci/run.sh` in the test job. The opt-in workflow is `workflow_dispatch` only. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool; the scale set does not advertise `self-hosted`, `linux`, or `x64`. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. The workflow filename remains unchanged. Labels and this guidance do not authorize dispatch, activate runners, repair networking, or prove a workload ran.
+Reproduce a single task or repository shard:
+
+```bash
+./scripts/ci/run.sh database --shard 1/1
+./scripts/ci/run.sh browser --shard 1/1
+./scripts/ci/run.sh repository-contract --shard 1/4
+./scripts/ci/run.sh repository-contract --shard 2/4
+./scripts/ci/run.sh repository-contract --shard 3/4
+./scripts/ci/run.sh repository-contract --shard 4/4
+```
+
+The full plan has 18 task shards covering repository and fixture contracts, application tests, MariaDB migrations and coordination, formatting, static analysis, syntax, source policy, dependency advisories, browser behavior, container persistence, and lifecycle cleanup. Each shard uses a unique Compose project and disposable database where required. Results under `artifacts/` include the tested revision, duration, task, shard, exit code, and failure diagnostics. Application services and tests run inside project-owned containers.
+
+The manual `.github/workflows/ci-fleet-experimental.yml` workflow uses the reviewed plan action at `02b7f53cf2197c6162aa29cc2eed13677d12b459`. Individual jobs have a five-minute limit and task payloads stop at four minutes. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool through existing `rd-delivery-config` authorization and `trusted-private-ci` selected-repository access. Dispatch needs separate operator approval, which the user supplied for this work. Fleet policy owns capacity; this repository does not administer runners or infrastructure.
+
+See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/application.md).
 
 ### Rollback
 

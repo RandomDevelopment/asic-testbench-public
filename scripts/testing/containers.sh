@@ -2,10 +2,13 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 mode=${1:-all}
-case "$mode" in all|runtime|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
+case "$mode" in all|runtime|persistence|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|persistence|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
+identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
+export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
 export APP_URL=http://bench.example.invalid SESSION_SECURE_COOKIE=true
-export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -42,15 +45,18 @@ for kind in container network volume; do
   existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
   if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
 done
+if [[ -n ${CI_RESOURCE_REGISTRY:-} ]]; then
+  printf '%s\n' "$COMPOSE_PROJECT_NAME" >> "$CI_RESOURCE_REGISTRY"
+fi
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
 ./scripts/testing/run.sh unit &
 guard_pid=$!
-"${compose[@]}" build web proxy
+"${compose[@]}" --profile coordination build web proxy
 guard_status=0
 wait "$guard_pid" || guard_status=$?
 guard_pid=''
 [[ $guard_status -eq 0 ]] || exit "$guard_status"
-"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 "${compose[@]}" exec -T web php -r '
@@ -67,7 +73,7 @@ if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PH
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
-if [[ "$mode" != runtime ]]; then
+if [[ "$mode" == all || "$mode" == proxy-recovery ]]; then
 # Reserve the old address so the replacement must receive a different one.
 proxy_id=$("${compose[@]}" ps -q proxy)
 old_web=$("${compose[@]}" ps -q web)
@@ -91,7 +97,7 @@ docker rm -f "$reservation" >/dev/null
 reservation=''
 
 fi
-if [[ "$mode" != proxy-recovery ]]; then
+if [[ "$mode" == all || "$mode" == runtime ]]; then
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
 set +e
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php work
@@ -99,14 +105,17 @@ queue_status=$?
 set -e
 [[ $queue_status -eq 1 || $queue_status -eq 137 ]] || { echo "Expected Laravel worker timeout exit 1 or SIGKILL exit 137, received $queue_status" >&2; exit 1; }
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php check
-"${compose[@]}" up -d worker scheduler
+"${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
+fi
+if [[ "$mode" == all || "$mode" == persistence ]]; then
+"${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
-"${compose[@]}" stop
+"${compose[@]}" --profile coordination stop
 "${compose[@]}" rm -f -v database
-"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
-"${compose[@]}" up -d worker scheduler
+"${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" --profile coordination up -d worker scheduler
 [[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php check
 fi

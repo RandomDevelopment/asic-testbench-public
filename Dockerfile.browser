@@ -4,6 +4,5 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY playwright.config.cjs ./
 COPY tests/Browser ./tests/Browser
-RUN mkdir /artifacts && chmod 0777 /artifacts
 USER pwuser
 CMD ["npm", "run", "test:browser"]
