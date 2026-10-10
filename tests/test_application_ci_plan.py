@@ -199,6 +199,34 @@ exit "$MOCK_PAYLOAD_STATUS"
                 if cleanup_status:
                     self.assertIn('cleanup failed', result.stderr)
 
+    def test_empty_projects_fit_cleanup_budget_with_slow_docker_queries(self):
+        for projects, seconds_per_query in ((1, 6), (2, 3)):
+            with self.subTest(projects=projects), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                registry = directory / 'projects.txt'
+                registry.write_text(''.join(f'test-latency-{i}-012345abcdef\n' for i in range(projects)))
+                docker = directory / 'docker'
+                docker.write_text('''#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+state = Path(os.environ['MOCK_ELAPSED'])
+elapsed = int(state.read_text()) if state.exists() else 0
+elapsed += int(os.environ['MOCK_QUERY_SECONDS'])
+state.write_text(str(elapsed))
+if elapsed > 35:
+    print('simulated cleanup deadline exceeded', file=sys.stderr)
+    sys.exit(124)
+if sys.argv[2] != 'ls':
+    sys.exit('empty projects must not trigger removal')
+''')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                           MOCK_ELAPSED=str(directory / 'elapsed'), MOCK_QUERY_SECONDS=str(seconds_per_query))
+                result = subprocess.run(['bash', 'scripts/testing/reap.sh', str(registry)],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertLessEqual(int((directory / 'elapsed').read_text()), 35)
+
 
 if __name__ == '__main__':
     unittest.main()
