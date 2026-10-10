@@ -1,13 +1,20 @@
 <?php
 
+use App\Http\Controllers\SessionController;
 use App\Livewire\Bench;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
     ->withoutMiddleware('web');
 
-Route::redirect('/', '/bench');
-Route::get('/bench', Bench::class)->name('bench');
-foreach (['inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
-    Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path);
-}
+Route::view('/login', 'login')->middleware('guest')->name('login');
+Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
+Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
+Route::middleware('auth')->group(function () {
+    Route::redirect('/', '/bench');
+    Route::get('/bench', Bench::class)->name('bench');
+    foreach (['inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
+        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
+    }
+
+});

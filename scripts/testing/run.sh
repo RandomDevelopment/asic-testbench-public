@@ -96,6 +96,10 @@ printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
 if [[ "$task" == browser ]]; then
   "${compose[@]}" build browser 2>&1 | tee -a "$TEST_ARTIFACT_DIR/build.log"
+  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit
+  "${compose[@]}" up -d --wait --wait-timeout 60 database
+  "${compose[@]}" run --rm --no-deps -T test artisan migrate --force
+  "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php
   "${compose[@]}" up -d --wait --wait-timeout 90 web
   "${compose[@]}" run --rm --no-deps -T browser npm run test:browser -- "$@"
   exit $?

@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 mode=${1:-all}
 case "$mode" in all|runtime|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-export APP_URL=http://bench.example.invalid
+export APP_URL=http://bench.example.invalid SESSION_SECURE_COOKIE=true
 export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -54,6 +54,7 @@ guard_pid=''
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
 "${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
 "${compose[@]}" exec -T web php -r '
+if (getenv("SESSION_SECURE_COOKIE") !== "true") { throw new RuntimeException("Secure-cookie override did not reach the application."); }
 if (getenv("APP_URL") !== "http://bench.example.invalid") { throw new RuntimeException("Public URL override failed."); }
 foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents("public/robots.txt"), "/favicon.ico" => file_get_contents("public/favicon.ico")] as $path => $expected) {
     $actual = file_get_contents("http://proxy:8080".$path);

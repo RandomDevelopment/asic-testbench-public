@@ -22,7 +22,9 @@
 @foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
-</nav></header>
+</nav>
+@auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
+</header>
 @unless(request()->routeIs('bench'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
