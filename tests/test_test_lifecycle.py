@@ -16,6 +16,12 @@ class TestLifecycle(unittest.TestCase):
             fake = tmp / 'docker'
             fake.write_text('''#!/usr/bin/env python3
 import json, os, sys
+from pathlib import Path
+state = Path(os.environ['MOCK_LOG']).parent
+if sys.argv[1:3] == ['image', 'rm']:
+    (state / ('removed-' + sys.argv[-1])).touch()
+if sys.argv[1:3] == ['image', 'inspect'] and (state / ('removed-' + sys.argv[-1])).exists():
+    sys.exit(1)
 with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
@@ -146,6 +152,14 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
         self.assertEqual(result.returncode, 17)
         self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
         self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_browser_arguments_and_all_built_images_are_accounted_for(self):
+        result, calls = self.run_task('browser', arguments=('--grep', 'shell'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(call['args'][-6:] == ['npm', 'run', 'test:browser', '--', '--grep', 'shell'] for call in calls))
+        removed = [call['args'][-1] for call in calls if call['args'][:2] == ['image', 'rm']]
+        for service in ('test', 'web', 'browser'):
+            self.assertTrue(any(image.endswith('-' + service) for image in removed))
 
     def test_ignored_source_inputs_are_not_clean_commit_evidence(self):
         result, calls = self.run_task('unit', ignored=True)

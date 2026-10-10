@@ -4,8 +4,8 @@ cd "$(dirname "$0")/../.."
 task=${1:-test}
 shift || true
 case "$task" in
-  unit|health|test|database|format|analyse|syntax|policy|security) ;;
-  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security> [PHPUnit arguments]' >&2; exit 64;;
+  unit|health|test|database|format|analyse|syntax|policy|security|browser) ;;
+  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security|browser> [PHPUnit arguments]' >&2; exit 64;;
 esac
 source ./scripts/testing/source-inputs.sh
 tested_revision=$(git rev-parse HEAD)
@@ -54,10 +54,14 @@ cleanup() {
     else status=1; fi
   fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
-  local image="$COMPOSE_PROJECT_NAME-test"
-  if docker image inspect "$image" >/dev/null 2>&1; then
-    docker image rm "$image" >/dev/null || status=1
-  fi
+  local image
+  for service in test web browser; do
+    image="$COMPOSE_PROJECT_NAME-$service"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      docker image rm "$image" >/dev/null || status=1
+      if docker image inspect "$image" >/dev/null 2>&1; then status=1; fi
+    fi
+  done
   local resources
   for kind in container network volume; do
     list_options=(-q)
@@ -90,6 +94,12 @@ done
 printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
 "${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
+if [[ "$task" == browser ]]; then
+  "${compose[@]}" build browser 2>&1 | tee -a "$TEST_ARTIFACT_DIR/build.log"
+  "${compose[@]}" up -d --wait --wait-timeout 90 web
+  "${compose[@]}" run --rm --no-deps -T browser npm run test:browser -- "$@"
+  exit $?
+fi
 case "$task" in
   database|test)
     # Guards must pass without a database before provisioning any service.

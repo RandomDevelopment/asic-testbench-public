@@ -10,7 +10,8 @@
     "license": "Unlicense",
     "require": {
         "php": "^8.5",
-        "laravel/framework": "13.35.0"
+        "laravel/framework": "13.35.0",
+        "livewire/livewire": "4.4.7"
     },
     "require-dev": {
         "laravel/pint": "^1.27",
