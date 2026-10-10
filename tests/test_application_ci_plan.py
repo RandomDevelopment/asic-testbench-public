@@ -137,7 +137,7 @@ class ApplicationPlan(unittest.TestCase):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 docker = directory / 'docker'
-                docker.write_text('#!/bin/sh\ncase "$*" in *"build test"*) echo synthetic-build-stdout; echo synthetic-build-stderr >&2; exit "$MOCK_BUILD_STATUS";; esac\n')
+                docker.write_text('#!/bin/sh\ncase "$*" in *"build test"*) echo synthetic-build-stdout; echo synthetic-build-stderr >&2; exit "$MOCK_BUILD_STATUS";; *"down --remove"*) exit 1;; esac\n')
                 docker.chmod(0o755)
                 git = directory / 'git'
                 git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo build-probe; fi\n')

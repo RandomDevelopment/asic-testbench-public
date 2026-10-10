@@ -42,6 +42,7 @@ fi
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
+  local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$status" -ne 0 ]]; then
     "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
@@ -53,32 +54,33 @@ cleanup() {
       --mount "type=volume,source=$artifact_volume,target=/artifacts" \
       --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
       mkdir -p "$TEST_ARTIFACT_DIR/container"
-      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || status=1
-      docker container rm "$helper" >/dev/null || status=1
-    else status=1; fi
+      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || cleanup_status=1
+      docker container rm "$helper" >/dev/null || cleanup_status=1
+    else cleanup_status=1; fi
   fi
-  if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
+  if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then cleanup_status=1; fi
   local image
   for service in test web browser; do
     image="$COMPOSE_PROJECT_NAME-$service"
     if docker image inspect "$image" >/dev/null 2>&1; then
-      docker image rm "$image" >/dev/null || status=1
-      if docker image inspect "$image" >/dev/null 2>&1; then status=1; fi
+      docker image rm "$image" >/dev/null || cleanup_status=1
+      if docker image inspect "$image" >/dev/null 2>&1; then cleanup_status=1; fi
     fi
   done
   local resources
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
-    resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
-    if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
+    resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || cleanup_status=1
+    if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; cleanup_status=1; fi
   done
+  if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi
   if [[ "$source_dirty" == false ]]; then
     if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
       if [[ -n "$source_status$source_ignored" || "$final_revision" != "$tested_revision" ]]; then source_dirty=true; fi
     else source_dirty=null; fi
   fi
-  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$cleanup_status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"
 }

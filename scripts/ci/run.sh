@@ -59,28 +59,30 @@ fi
 compose=(docker compose --env-file /dev/null -f compose.ci.yaml)
 cleanup() {
   local status=$?
+  local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$task" == repository-contract ]]; then
-    "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
+    "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || cleanup_status=1
     for kind in container network volume; do
       options=(-q); [[ "$kind" != container ]] || options=(-a -q)
-      remaining=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
-      [[ -z "$remaining" ]] || { echo "Cleanup retained $kind resources" >&2; status=1; }
+      remaining=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
+      [[ -z "$remaining" ]] || { echo "Cleanup retained $kind resources" >&2; cleanup_status=1; }
     done
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
     if ! timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
       cat "$artifact/cleanup.log" >&2
       echo 'Owned project cleanup failed or exceeded its 35-second deadline' >&2
-      [[ "$status" -ne 0 ]] || status=1
+      cleanup_status=1
     fi
   fi
+  if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi
   if [[ "$source_dirty" == false ]]; then
     if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
       if [[ -n "$source_status$source_ignored" || "$final_revision" != "$revision" ]]; then source_dirty=true; fi
     else source_dirty=null; fi
   fi
-  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
+  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$cleanup_status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
   exit "$status"
 }
 run_bounded() {
