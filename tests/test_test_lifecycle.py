@@ -108,6 +108,34 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
                                         env=dict(os.environ, CI_ARTIFACT_ROOT=str(root / 'artifacts')), capture_output=True, text=True)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
+    def test_cancellation_requires_successful_cleanup_metadata(self):
+        for cleanup_status, expected in [(0, 0), (1, 1)]:
+            with self.subTest(cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'cancellation.sh').write_text((ROOT / 'scripts/testing/cancellation.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text('''#!/usr/bin/env bash
+project=test-cancellation-012345abcdef
+artifact="$CI_ARTIFACT_ROOT/testing/$project"
+mkdir -p "$artifact"
+trap 'printf "{\\"exit_code\\":143,\\"cleanup_exit_code\\":%s}\\n" "$MOCK_CLEANUP_STATUS" > "$artifact/result.json"; exit 143' TERM
+echo "Task unit uses disposable project $project"
+sleep 0.1
+echo 'Cancellation probe ready'
+while true; do sleep 0.1; done
+''')
+                runner.chmod(0o755)
+                docker = root / 'docker'
+                docker.write_text('#!/bin/sh\ncase "$*" in *com.docker.compose.service=test*) echo synthetic-probe;; esac\n')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(root / 'artifacts'), MOCK_CLEANUP_STATUS=str(cleanup_status))
+                result = subprocess.run(['bash', str(scripts / 'cancellation.sh')], cwd=root,
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
     def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
         compose = (ROOT / 'compose.test.yaml').read_text()
         self.assertNotIn('${TEST_ARTIFACT_DIR', compose)

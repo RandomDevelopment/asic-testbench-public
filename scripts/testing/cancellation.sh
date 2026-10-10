@@ -41,6 +41,8 @@ wait "$runner"
 status=$?
 set -e
 [[ $status -eq 143 ]] || { echo "Expected cancellation exit 143, received $status" >&2; exit 1; }
+artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$project"
+grep -q '"cleanup_exit_code":0[,}]' "$artifact/result.json" || { echo 'Cancellation probe cleanup did not pass' >&2; exit 1; }
 for kind in container network volume; do
   options=(-q); [[ "$kind" != container ]] || options=(-a -q)
   remaining=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$project")

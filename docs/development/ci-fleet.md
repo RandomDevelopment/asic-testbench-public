@@ -28,6 +28,8 @@ The reaper inspects each resource type once for an empty project and verifies ag
 
 Task results record `cleanup_exit_code` independently from `exit_code`. A cleanup failure turns a successful payload into failure and preserves an already failing payload's code. The controlled-failure lifecycle shard requires the expected FailureProbe JUnit evidence and successful canonical cleanup before it passes, including standalone local execution.
 
+The cancellation shard also requires successful canonical cleanup metadata before accepting exit 143. Canonical cleanup verifies removal of every built project image as well as containers, networks, and volumes.
+
 The adapter and canonical runner share the Docker-allowlist input check. Ignored documentation, workflow, and container inputs mark source evidence dirty. The scanner fails unreadable sources rather than treating them as empty.
 
 Repository-contract shards retain combined Docker build stdout and stderr in `build.log`, including failing or timed-out builds before the payload starts. Build failures preserve their original exit code in task metadata.
