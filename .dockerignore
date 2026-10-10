@@ -68,3 +68,6 @@
 !docker/**
 
 !Dockerfile.proxy
+
+!resources/
+!resources/**

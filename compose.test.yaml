@@ -19,9 +19,21 @@ services:
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
+    volumes:
+      - artifacts:/artifacts
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [test]
+  audit:
+    image: "${COMPOSE_PROJECT_NAME}-test"
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    volumes:
+      - artifacts:/artifacts
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [dependency-audit]
   database:
     image: mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
     environment:
@@ -39,5 +51,9 @@ services:
       retries: 30
     networks: [test]
 networks:
+  dependency-audit: {}
   test:
     internal: true
+
+volumes:
+  artifacts: {}

@@ -4,9 +4,15 @@ cd "$(dirname "$0")/../.."
 task=${1:-test}
 shift || true
 case "$task" in
-  unit|health|test|database|format|analyse|syntax|security) ;;
-  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|security> [PHPUnit arguments]' >&2; exit 64;;
+  unit|health|test|database|format|analyse|syntax|policy|security) ;;
+  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security> [PHPUnit arguments]' >&2; exit 64;;
 esac
+source ./scripts/testing/source-inputs.sh
+tested_revision=$(git rev-parse HEAD)
+if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$tested_revision" ]]; then
+  echo 'SOURCE_REVISION does not match the checkout' >&2
+  exit 64
+fi
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 export TEST_RUN_TOKEN=$run_token
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
@@ -16,11 +22,42 @@ export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-42)
 export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
+export TEST_ARTIFACT_DIR="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$COMPOSE_PROJECT_NAME"
+mkdir -p "$TEST_ARTIFACT_DIR"
+printf '%q ' "$0" "$task" "$@" > "$TEST_ARTIFACT_DIR/invocation.txt"
+printf '\n' >> "$TEST_ARTIFACT_DIR/invocation.txt"
+chmod 0700 "$TEST_ARTIFACT_DIR"
+started=$(date +%s)
+source_dirty=null
+if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
+    source_dirty=false
+    if [[ -n "$source_status$source_ignored" ]]; then source_dirty=true; fi
+  fi
+fi
 compose=(docker compose --env-file /dev/null -f compose.test.yaml)
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
+  if [[ "$status" -ne 0 ]]; then
+    "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
+  fi
+  local artifact_volume="${COMPOSE_PROJECT_NAME}_artifacts"
+  if docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
+    local helper="${COMPOSE_PROJECT_NAME}-artifact-export"
+    if docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+      --mount "type=volume,source=$artifact_volume,target=/artifacts" \
+      --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
+      mkdir -p "$TEST_ARTIFACT_DIR/container"
+      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || status=1
+      docker container rm "$helper" >/dev/null || status=1
+    else status=1; fi
+  fi
   if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then status=1; fi
+  local image="$COMPOSE_PROJECT_NAME-test"
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker image rm "$image" >/dev/null || status=1
+  fi
   local resources
   for kind in container network volume; do
     list_options=(-q)
@@ -28,6 +65,12 @@ cleanup() {
     resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; status=1; fi
   done
+  if [[ "$source_dirty" == false ]]; then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
+      if [[ -n "$source_status$source_ignored" || "$final_revision" != "$tested_revision" ]]; then source_dirty=true; fi
+    else source_dirty=null; fi
+  fi
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
   unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
   exit "$status"
 }
@@ -44,24 +87,27 @@ for kind in container network volume; do
     exit 1
   fi
 done
-printf 'Source revision %s\n' "$(git rev-parse HEAD)"
+printf 'Source revision %s\n' "$tested_revision"
 printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
-"${compose[@]}" build test
+"${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
 case "$task" in
   database|test)
     # Guards must pass without a database before provisioning any service.
-    "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit
+    "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/guard-junit.xml 2>&1 | tee "$TEST_ARTIFACT_DIR/guard.log"
     "${compose[@]}" up -d --wait --wait-timeout 60 database
     ;;
 esac
 case "$task" in
-  unit) command=(vendor/bin/phpunit --testsuite Unit);;
-  health) command=(vendor/bin/phpunit --filter HealthTest);;
-  test) command=(vendor/bin/phpunit);;
-  database) command=(vendor/bin/phpunit --testsuite Database);;
-  format) command=(vendor/bin/pint --test);;
-  analyse) command=(vendor/bin/phpstan analyse --no-progress);;
+  unit) command=(vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/junit.xml);;
+  health) command=(vendor/bin/phpunit --filter HealthTest --log-junit /artifacts/junit.xml);;
+  test) command=(vendor/bin/phpunit --log-junit /artifacts/junit.xml);;
+  database) command=(vendor/bin/phpunit --testsuite Database --log-junit /artifacts/junit.xml);;
+  format) command=(vendor/bin/pint --test --format=json);;
+  analyse) command=(vendor/bin/phpstan analyse --no-progress --error-format=json);;
   syntax) command=(scripts/testing/syntax.php);;
-  security) command=(/usr/local/bin/composer audit --locked --format=json);;
+  policy) command=(scripts/testing/policy.php);;
+  security) command=(/usr/bin/composer audit --locked --format=json);;
 esac
-"${compose[@]}" run --rm --no-deps -T test "${command[@]}" "$@"
+service=test
+if [[ "$task" == security ]]; then service=audit; fi
+"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"

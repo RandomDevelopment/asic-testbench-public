@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure=''):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php"):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -20,15 +20,49 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
     print('synthetic-existing-container')
+if sys.argv[1] == 'cp' and os.environ.get('MOCK_COLLISION') == '1':
+    destination = __import__('pathlib').Path(sys.argv[-1])
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / 'invocation.txt').write_text('overwritten')
+if 'build' in sys.argv and os.environ.get('MOCK_CHANGED') == '1':
+    __import__('pathlib').Path(os.environ['MOCK_LOG']).with_name('changed').touch()
+if 'build' in sys.argv:
+    print('synthetic build diagnostic', file=sys.stderr)
+if 'run' in sys.argv:
+    print('synthetic diagnostic', file=sys.stderr)
+    print('{"passed":true}')
 if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
     sys.exit(17)
 ''')
             fake.chmod(0o755)
+            git = tmp / 'git'
+            git.write_text("""#!/usr/bin/env python3
+import fnmatch, json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open(os.environ['MOCK_LOG'] + '-git', 'a') as log:
+    log.write(json.dumps(args) + '\\n')
+if args[0] == 'status':
+    if os.environ['MOCK_STATUS_FAILURE'] == '1': sys.exit(17)
+    if os.environ['MOCK_DIRTY'] == '1' or Path(os.environ['MOCK_LOG']).with_name('changed').exists(): print(' M app/Probe.php')
+if args[0] == 'rev-parse' and args[1] == 'HEAD': print('synthetic-mock')
+if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
+    path = os.environ['MOCK_IGNORED_PATH']
+    specs = args[args.index('--') + 1:] if '--' in args else []
+    if not specs or any(fnmatch.fnmatch(path, spec.removeprefix(':(glob)')) or path.startswith(spec.rstrip('/') + '/') for spec in specs): print(path)
+""")
+            git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
-                       MOCK_LOG=str(tmp / 'log'), MOCK_FAILURE=failure)
-            result = subprocess.run(['bash', 'scripts/testing/run.sh', task], cwd=ROOT,
+                       MOCK_LOG=str(tmp / 'log'), MOCK_IGNORED_PATH=ignored_path, MOCK_CHANGED='1' if changed_during_run else '0', MOCK_COLLISION='1' if artifact_collision else '0', MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
+                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'))
+            result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
-            calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()]
+            calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()] if (tmp / 'log').exists() else []
+            artifacts = {p.name: p.read_text() for p in (tmp / 'artifacts').rglob('*') if p.is_file()}
+            invocation = list((tmp / 'artifacts').glob('testing/*/invocation.txt'))
+            self.host_invocation = invocation[0].read_text() if invocation else None
+            self.artifacts = artifacts
+            self.artifact_modes = [p.stat().st_mode & 0o777 for p in (tmp / 'artifacts').rglob('*') if p.is_dir() and p.name.startswith('test-')]
             return result, calls
 
     def test_success_and_failure_remove_resources_and_verify_cleanup(self):
@@ -38,6 +72,16 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
             self.assertTrue(any('down' in call['args'] for call in calls))
             for kind in ('container', 'network', 'volume'):
                 self.assertTrue(any(call['args'][:2] == [kind, 'ls'] for call in calls))
+
+    def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
+        compose = (ROOT / 'compose.test.yaml').read_text()
+        self.assertNotIn('${TEST_ARTIFACT_DIR', compose)
+        self.assertIn('artifacts:/artifacts', compose)
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = next(i for i, call in enumerate(calls) if call['args'][0] == 'cp')
+        down = next(i for i, call in enumerate(calls) if 'down' in call['args'])
+        self.assertLess(copy, down)
 
     def test_guards_run_before_database_starts(self):
         result, calls = self.run_task('database', 'run --rm')
@@ -55,6 +99,75 @@ if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys
         result, calls = self.run_task('database', 'existing-stopped')
         self.assertEqual(result.returncode, 1)
         self.assertFalse(any('build' in call['args'] or 'up' in call['args'] or 'down' in call['args'] for call in calls))
+
+    def test_failed_guards_keep_output_without_starting_database(self):
+        result, calls = self.run_task('database', 'run --rm')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic diagnostic', self.artifacts['guard.log'])
+        self.assertTrue(any('/artifacts/guard-junit.xml' in call['args'] for call in calls))
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_compose_stderr_does_not_contaminate_json_output(self):
+        result, calls = self.run_task('policy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.artifacts['output.log']), {'passed': True})
+        self.assertIn('synthetic diagnostic', self.artifacts['command.stderr.log'])
+        self.assertIn('source_dirty', json.loads(self.artifacts['result.json']))
+
+    def test_dirty_tree_results_are_not_labeled_as_clean_commit_evidence(self):
+        for dirty in (False, True):
+            result, calls = self.run_task('unit', dirty=dirty)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIs(json.loads(self.artifacts['result.json'])['source_dirty'], dirty)
+
+    def test_focused_invocation_is_recorded_in_evidence(self):
+        result, calls = self.run_task('test', arguments=('--filter', 'HealthTest'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('test --filter HealthTest', self.artifacts['invocation.txt'])
+        self.assertTrue(any('--filter' in call['args'] for call in calls))
+
+    def test_unrelated_revision_override_is_rejected_before_docker(self):
+        result, calls = self.run_task('unit', revision='deadbeef')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_failed_git_status_is_unknown_evidence(self):
+        result, calls = self.run_task('unit', status_failure=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_host_artifact_directory_is_private(self):
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.artifact_modes, [0o700])
+
+    def test_build_failure_keeps_diagnostics_without_starting_database(self):
+        result, calls = self.run_task('database', 'build test')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_ignored_source_inputs_are_not_clean_commit_evidence(self):
+        result, calls = self.run_task('unit', ignored=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_ignored_build_context_inputs_are_not_clean_commit_evidence(self):
+        for path in ['docs/probe.md', 'docker/probe.conf']:
+            result, calls = self.run_task('unit', ignored=True, ignored_path=path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'], path)
+
+    def test_container_export_cannot_replace_host_invocation_evidence(self):
+        result, calls = self.run_task('unit', artifact_collision=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run.sh unit', self.host_invocation)
+        self.assertNotEqual('overwritten', self.host_invocation)
+
+    def test_source_changed_during_build_is_not_clean_commit_evidence(self):
+        result, calls = self.run_task('unit', changed_during_run=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
 
     def test_guard_probes_do_not_start_database(self):
         for task in ('unit', 'health', 'format', 'analyse'):
