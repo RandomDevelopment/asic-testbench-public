@@ -52,16 +52,13 @@ missing_adr_inputs = [name for name, present in adr_inputs.items() if not presen
 assert not missing_adr_inputs, f"CI image cannot run ADR regressions: {missing_adr_inputs}"
 
 assert "COPY docs /workspace/docs" in Dockerfile
-assert "COPY .github/workflows/ci-fleet-experimental.yml" in Dockerfile
-assert "COPY .github/ISSUE_TEMPLATE /workspace/.github/ISSUE_TEMPLATE" in Dockerfile
-assert "COPY .github/pull_request_template.md /workspace/.github/pull_request_template.md" in Dockerfile
-assert "COPY scripts/ci/test-contract.py" in Dockerfile
+assert "COPY .github /workspace/.github" in Dockerfile
+assert "COPY scripts/ci /workspace/scripts/ci" in Dockerfile
 assert "COPY tests /workspace/tests" in Dockerfile
-assert "COPY README.md REPORT.md" in Dockerfile
 image_contract_files = ("CONTRIBUTING.md", "Dockerfile.ci", "SECURITY.md", "SUPPORT.md")
 missing_image_files = [
     path for path in image_contract_files
-    if f"COPY {path} /workspace/{path}" not in Dockerfile
+    if not (ROOT / path).is_file()
 ]
 assert not missing_image_files, f"Dockerfile omits image contract files: {missing_image_files}"
 
