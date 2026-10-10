@@ -165,6 +165,40 @@ class ApplicationPlan(unittest.TestCase):
         self.assertIn('upload-artifact', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
         self.assertIn('if: always()', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
 
+    def test_slow_cleanup_preserves_payload_result_within_job_budget(self):
+        for payload_status, cleanup_status in ((0, 0), (17, 0), (0, 124), (17, 124)):
+            with self.subTest(payload_status=payload_status, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                timeout = directory / 'timeout'
+                timeout.write_text('''#!/bin/sh
+case "$*" in
+  *reap.sh*)
+    budget=${3%s}
+    if [ "$budget" -lt 25 ]; then echo 'cleanup deadline expired' >&2; exit 124; fi
+    [ "$budget" -le 50 ] || exit 17
+    echo 'cleanup probe finished'
+    exit "$MOCK_CLEANUP_STATUS";;
+esac
+printf '%s\\n' test-slow-012345abcdef > "$CI_RESOURCE_REGISTRY"
+exit "$MOCK_PAYLOAD_STATUS"
+''')
+                timeout.chmod(0o755)
+                git = directory / 'git'
+                git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo cleanup-probe; fi\n')
+                git.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='cleanup-probe',
+                           MOCK_PAYLOAD_STATUS=str(payload_status), MOCK_CLEANUP_STATUS=str(cleanup_status))
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                expected = payload_status or (1 if cleanup_status else 0)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+                self.assertEqual(json.loads(artifact.read_text())['exit_code'], expected)
+                self.assertIn('cleanup probe finished', (artifact.parent / 'cleanup.log').read_text())
+                if cleanup_status:
+                    self.assertIn('cleanup failed', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

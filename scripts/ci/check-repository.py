@@ -123,8 +123,8 @@ for required in [
     "COPY .dockerignore /workspace/.dockerignore",
     "COPY docs /workspace/docs",
     "COPY tests /workspace/tests",
-    "COPY .github/workflows/ci-fleet-experimental.yml",
-    "COPY scripts/ci/test-contract.py",
+    "COPY .github /workspace/.github",
+    "COPY scripts/ci /workspace/scripts/ci",
     "USER 65534:65534",
 ]:
     if required not in Dockerfile:

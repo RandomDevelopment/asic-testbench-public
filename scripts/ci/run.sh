@@ -69,7 +69,11 @@ cleanup() {
     done
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
-    timeout --signal=TERM --kill-after=5s 20s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" || status=1
+    if ! timeout --signal=TERM --kill-after=5s 45s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
+      cat "$artifact/cleanup.log" >&2
+      echo 'Owned project cleanup failed or exceeded its 45-second deadline' >&2
+      [[ "$status" -ne 0 ]] || status=1
+    fi
   fi
   if [[ "$source_dirty" == false ]]; then
     if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
