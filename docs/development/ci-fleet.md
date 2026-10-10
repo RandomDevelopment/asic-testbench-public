@@ -18,7 +18,7 @@ The test service initializes the shared artifact volume with writable permission
 
 Lifecycle checks use three deterministic shards for controlled failure cleanup, concurrent disposable databases, and cancellation. `./scripts/testing/lifecycle.sh` runs all three locally. Reproduce each fleet payload with `./scripts/ci/run.sh lifecycle --shard 1/3`, `2/3`, or `3/3`. Container image construction overlaps the no-database guard suite, and no database starts until that suite passes.
 
-Container checks use two deterministic shards. `containers --shard 1/2` verifies the production queue timeout, service restart, and persistence. `containers --shard 2/2` verifies proxy recovery after FPM address replacement. Each shard provisions and removes its own project and database.
+Container checks use three deterministic shards. `containers --shard 1/3` verifies the production queue timeout and worker and scheduler commands. `containers --shard 2/3` verifies service restart and database persistence after container replacement. `containers --shard 3/3` verifies proxy recovery after FPM address replacement. Each shard provisions and removes its own project and database.
 
 Nested tasks register only their newly owned Compose projects after collision guards pass. If the payload timeout kills a nested cleanup trap, the outer adapter removes those projects by label and their exact image tags in a separate 35-second cleanup window. Payload termination and cleanup each have a 5-second termination grace, leaving fifteen seconds of the five-minute job budget after both deadlines for setup and reporting. Cleanup output is retained in `cleanup.log`. Cleanup failures fail the task and preserve an already failing payload's exit code. A failed Git status records unknown source cleanliness.
 
@@ -35,3 +35,5 @@ The adapter and canonical runner share the Docker-allowlist input check. Ignored
 Repository-contract shards retain combined Docker build stdout and stderr in `build.log`, including failing or timed-out builds before the payload starts. Build failures preserve their original exit code in task metadata.
 
 The repository image groups its allowlisted inputs into fewer copy layers to reduce cold construction time on the fleet classic builder. Image-input tests still verify every required validator input is packaged and quarantined sources are excluded.
+
+The parent reaper reuses canonical cleanup metadata only when its revision matches the checkout and its cleanup exit code is zero. Missing, mismatched, or failed metadata requires resource inspection and cleanup.

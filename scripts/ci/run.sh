@@ -27,7 +27,7 @@ case "$task" in
     ;;
   repository-contract) expected=4;;
   lifecycle) expected=3;;
-  containers) expected=2;;
+  containers) expected=3;;
   application|database|format|analyse|syntax|policy|security|browser) expected=1;;
   *) usage;;
 esac
@@ -70,7 +70,7 @@ cleanup() {
     done
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
-    if ! timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
+    if ! SOURCE_REVISION="$revision" timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
       cat "$artifact/cleanup.log" >&2
       echo 'Owned project cleanup failed or exceeded its 35-second deadline' >&2
       cleanup_status=1
@@ -105,7 +105,7 @@ case "$task" in
     ;;
   application) run_bounded ./scripts/testing/run.sh test --testsuite Unit,Feature 2>&1 | tee "$artifact/output.log";;
   containers)
-    mode=runtime; [[ "$index" == 1 ]] || mode=proxy-recovery
+    case "$index" in 1) mode=runtime;; 2) mode=persistence;; 3) mode=proxy-recovery;; esac
     run_bounded ./scripts/testing/containers.sh "$mode" 2>&1 | tee "$artifact/output.log";;
   lifecycle) run_bounded ./scripts/testing/lifecycle.sh "$index/$total" 2>&1 | tee "$artifact/output.log";;
   *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;

@@ -4,6 +4,13 @@ registry=${1:?owned project registry required}
 status=0
 while IFS= read -r project; do
   [[ "$project" =~ ^test-[a-z0-9-]+-[a-f0-9]{12}$ ]] || { echo 'Refusing an invalid cleanup project' >&2; status=1; continue; }
+  result="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$project/result.json"
+  if [[ -n ${SOURCE_REVISION:-} && -f "$result" ]] \
+    && grep -Fq '"revision":"'"$SOURCE_REVISION"'"' "$result" \
+    && grep -q '"cleanup_exit_code":0[,}]' "$result"; then
+    printf 'Canonical cleanup already verified owned project %s at %s\n' "$project" "$SOURCE_REVISION"
+    continue
+  fi
   for kind in container network volume; do
     options=(-q); [[ "$kind" != container ]] || options=(-a -q)
     printf 'Checking %s resources for owned project %s\n' "$kind" "$project"

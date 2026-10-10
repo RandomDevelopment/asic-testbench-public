@@ -14,7 +14,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 4, 'application': 1, 'database': 1,
                     'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
-                    'security': 1, 'browser': 1, 'containers': 2, 'lifecycle': 3}
+                    'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -226,6 +226,46 @@ if sys.argv[2] != 'ls':
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertLessEqual(int((directory / 'elapsed').read_text()), 35)
+
+    def test_reaper_reuses_only_matching_successful_canonical_cleanup(self):
+        for revision, cleanup_status, expected_queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]:
+            with self.subTest(revision=revision, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                registry = directory / 'projects.txt'
+                projects = ['test-verified-0-012345abcdef', 'test-verified-1-012345abcdef']
+                registry.write_text('\n'.join(projects) + '\n')
+                for project in projects:
+                    artifact = directory / 'artifacts/testing' / project
+                    artifact.mkdir(parents=True)
+                    (artifact / 'result.json').write_text(json.dumps({'revision': revision, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
+                docker = directory / 'docker'
+                docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_LOG"\n')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='cleanup-probe',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_LOG=str(directory / 'docker.log'))
+                result = subprocess.run(['bash', 'scripts/testing/reap.sh', str(registry)],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                queries = (directory / 'docker.log').read_text().splitlines() if (directory / 'docker.log').exists() else []
+                self.assertEqual(len(queries), expected_queries)
+
+    def test_container_shards_route_queue_persistence_and_proxy_checks(self):
+        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery'), 1):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                for name, source in {
+                    'git': '#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo routing-probe; fi\n',
+                    'timeout': '#!/bin/sh\nprintf "%s\\n" "$*" > "$MOCK_PAYLOAD"\n',
+                }.items():
+                    script = directory / name
+                    script.write_text(source)
+                    script.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='routing-probe',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'))
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/3'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f'./scripts/testing/containers.sh {mode}', (directory / 'payload').read_text())
 
 
 if __name__ == '__main__':

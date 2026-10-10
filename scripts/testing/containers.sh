@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 mode=${1:-all}
-case "$mode" in all|runtime|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
+case "$mode" in all|runtime|persistence|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|persistence|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
 identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
@@ -73,7 +73,7 @@ if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PH
 echo "Proxy static files, Laravel routing and public URL passed.\n";
 ' 
 if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
-if [[ "$mode" != runtime ]]; then
+if [[ "$mode" == all || "$mode" == proxy-recovery ]]; then
 # Reserve the old address so the replacement must receive a different one.
 proxy_id=$("${compose[@]}" ps -q proxy)
 old_web=$("${compose[@]}" ps -q web)
@@ -97,7 +97,7 @@ docker rm -f "$reservation" >/dev/null
 reservation=''
 
 fi
-if [[ "$mode" != proxy-recovery ]]; then
+if [[ "$mode" == all || "$mode" == runtime ]]; then
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
 set +e
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php work
@@ -108,6 +108,9 @@ set -e
 "${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
+fi
+if [[ "$mode" == all || "$mode" == persistence ]]; then
+"${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" --profile coordination stop
 "${compose[@]}" rm -f -v database

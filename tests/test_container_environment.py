@@ -1,5 +1,8 @@
 """Static container safety checks precede lifecycle execution."""
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +37,36 @@ class ContainerEnvironment(unittest.TestCase):
         self.assertIn('USER 65534:65534', dockerfile)
         self.assertIn('composer install', dockerfile)
         self.assertIn('--no-dev', dockerfile)
+
+    def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
+        for mode in ('runtime', 'persistence'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text('#!/bin/sh\nexit 0\n')
+                runner.chmod(0o755)
+                docker = root / 'docker'
+                docker.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$MOCK_LOG"
+case "$*" in
+  "image inspect "*) exit 1;;
+  *"queue-timeout.php work"*) exit 137;;
+  *"ps -q database"*)
+    if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;
+esac
+''')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                           MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'))
+                result = subprocess.run(['bash', str(scripts / 'containers.sh'), mode], cwd=root,
+                                        env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                calls = (root / 'docker.log').read_text()
+                self.assertEqual('queue-timeout.php work' in calls, mode == 'runtime')
+                self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
 
 
 if __name__ == '__main__':
