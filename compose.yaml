@@ -1,0 +1,101 @@
+name: "${COMPOSE_PROJECT_NAME:?choose a project name}"
+x-application: &application
+  image: "${COMPOSE_PROJECT_NAME}-web"
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: runtime
+  environment: &application-environment
+    APP_ENV: "${APP_ENV:-production}"
+    APP_DEBUG: "false"
+    APP_KEY: "${APP_KEY:?supply an instance key}"
+    APP_URL: "${APP_URL:-http://proxy:8080}"
+    DB_CONNECTION: mariadb
+    DB_HOST: database
+    DB_PORT: "3306"
+    DB_DATABASE: "${DB_DATABASE:?supply a database name}"
+    DB_USERNAME: "${DB_USERNAME:?supply a database user}"
+    DB_PASSWORD: "${DB_PASSWORD:?supply a database password}"
+    DB_URL: ""
+    TEST_RUN_TOKEN: "${TEST_RUN_TOKEN:-}"
+    CACHE_STORE: "${CACHE_STORE:-array}"
+    SESSION_DRIVER: "${SESSION_DRIVER:-array}"
+    QUEUE_CONNECTION: "${QUEUE_CONNECTION:-sync}"
+  volumes:
+    - application-storage:/workspace/storage
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [application]
+  depends_on:
+    database:
+      condition: service_healthy
+services:
+  web:
+    <<: *application
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, php-fpm, -t]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  worker:
+    restart: unless-stopped
+    <<: *application
+    profiles: [coordination]
+    command: [php, artisan, queue:work, --sleep=1, --tries=3, --timeout=30]
+  scheduler:
+    restart: unless-stopped
+    <<: *application
+    profiles: [coordination]
+    command: [php, artisan, schedule:work]
+  database:
+    restart: unless-stopped
+    image: mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+    environment:
+      MARIADB_DATABASE: "${DB_DATABASE:?supply a database name}"
+      MARIADB_USER: "${DB_USERNAME:?supply a database user}"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?supply a database password}"
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?supply a container-local root password}"
+    volumes:
+      - database-data:/var/lib/mysql
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [application]
+  proxy:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    user: "101:101"
+    command: [nginx, -g, "daemon off;"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [application]
+  miner-agent:
+    <<: *application
+    profiles: [disabled-adapters]
+    command: [php, -r, "fwrite(STDERR, 'Miner agent is disabled.'); exit(78);"]
+  firmware-worker:
+    <<: *application
+    profiles: [disabled-adapters]
+    command: [php, -r, "fwrite(STDERR, 'Firmware worker is disabled.'); exit(78);"]
+volumes:
+  database-data:
+  application-storage:
+networks:
+  application:
+    internal: true

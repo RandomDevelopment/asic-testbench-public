@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/../.."
+mode=${1:-all}
+case "$mode" in all|runtime|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
+run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+export APP_URL=http://bench.example.invalid
+export COMPOSE_PROJECT_NAME="test-containers-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
+export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
+compose=(docker compose --env-file /dev/null -f compose.yaml)
+guard_pid=''
+reservation=''
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [[ -n "$guard_pid" ]]; then
+    wait "$guard_pid" || status=1
+  fi
+  if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || status=1; fi
+  "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
+  local image="$COMPOSE_PROJECT_NAME-web"
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker image rm "$image" >/dev/null || status=1
+  fi
+  for kind in container network volume; do
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
+    if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; status=1; fi
+  done
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for kind in container network volume; do
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+  existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [[ -n "$existing" ]]; then trap - EXIT INT TERM; echo 'Refusing existing project' >&2; exit 1; fi
+done
+printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
+./scripts/testing/run.sh unit &
+guard_pid=$!
+"${compose[@]}" build web proxy
+guard_status=0
+wait "$guard_pid" || guard_status=$?
+guard_pid=''
+[[ $guard_status -eq 0 ]] || exit "$guard_status"
+"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+"${compose[@]}" exec -T web php artisan migrate --force --no-ansi
+"${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
+"${compose[@]}" exec -T web php -r '
+if (getenv("APP_URL") !== "http://bench.example.invalid") { throw new RuntimeException("Public URL override failed."); }
+foreach (["/health" => "{\"status\":\"ok\"}", "/robots.txt" => file_get_contents("public/robots.txt"), "/favicon.ico" => file_get_contents("public/favicon.ico")] as $path => $expected) {
+    $actual = file_get_contents("http://proxy:8080".$path);
+    if ($actual !== $expected) { throw new RuntimeException("Proxy response failed: ".$path); }
+}
+$context = stream_context_create(["http" => ["ignore_errors" => true, "follow_location" => 0]]);
+$root = file_get_contents("http://proxy:8080/", false, $context);
+if (! preg_match("~^HTTP/1\\.[01] (302|404) ~", $http_response_header[0])) { throw new RuntimeException("Proxy root did not reach Laravel."); }
+if (str_contains($root, "<?php")) { throw new RuntimeException("Proxy exposed PHP source."); }
+echo "Proxy static files, Laravel routing and public URL passed.\n";
+' 
+if [[ "${1:-}" == '--fail-after-start' ]]; then exit 1; fi
+if [[ "$mode" != runtime ]]; then
+# Reserve the old address so the replacement must receive a different one.
+proxy_id=$("${compose[@]}" ps -q proxy)
+old_web=$("${compose[@]}" ps -q web)
+old_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$old_web")
+"${compose[@]}" stop web
+"${compose[@]}" rm -f web
+reservation=$(docker run -d --network "${COMPOSE_PROJECT_NAME}_application" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.service=recreation-probe --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint php "${COMPOSE_PROJECT_NAME}-web" -r 'sleep(60);')
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 30 web
+new_web=$("${compose[@]}" ps -q web)
+new_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$new_web")
+[[ "$new_ip" != "$old_ip" ]] || { echo 'Replacement did not change the FPM address' >&2; exit 1; }
+[[ "$("${compose[@]}" ps -q proxy)" == "$proxy_id" ]] || { echo 'Proxy was recreated during the recovery proof' >&2; exit 1; }
+"${compose[@]}" exec -T web php -r '
+for ($attempt = 0; $attempt < 30; $attempt++) {
+    if (@file_get_contents("http://proxy:8080/health") === "{\"status\":\"ok\"}") { echo "Proxy recovered after FPM address replacement.\n"; exit(0); }
+    usleep(250000);
+}
+throw new RuntimeException("Proxy retained the removed FPM address.");
+'
+docker rm -f "$reservation" >/dev/null
+reservation=''
+
+fi
+if [[ "$mode" != proxy-recovery ]]; then
+old_database=$("${compose[@]}" ps -q database)
+"${compose[@]}" stop
+"${compose[@]}" rm -f -v database
+"${compose[@]}" up -d --wait --wait-timeout 90 database web proxy
+[[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
+"${compose[@]}" exec -T web php scripts/testing/container-probe.php check
+fi

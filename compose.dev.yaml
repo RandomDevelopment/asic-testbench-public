@@ -1,0 +1,10 @@
+services:
+  web:
+    environment:
+      APP_ENV: local
+  worker:
+    environment:
+      APP_ENV: local
+  scheduler:
+    environment:
+      APP_ENV: local

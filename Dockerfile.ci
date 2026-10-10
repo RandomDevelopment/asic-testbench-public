@@ -17,6 +17,7 @@ COPY scripts/ci/plan.schema.json /workspace/scripts/ci/plan.schema.json
 COPY scripts/ci/run.sh /workspace/scripts/ci/run.sh
 COPY scripts/testing /workspace/scripts/testing
 COPY compose.test.yaml /workspace/compose.test.yaml
+COPY compose.yaml compose.dev.yaml Dockerfile /workspace/
 COPY compose.ci.yaml /workspace/compose.ci.yaml
 COPY .github/workflows/conventional-commits.yml /workspace/.github/workflows/conventional-commits.yml
 COPY .github/workflows/ci-fleet-experimental.yml /workspace/.github/workflows/ci-fleet-experimental.yml
@@ -33,3 +34,6 @@ RUN chmod 0555 /workspace/scripts/ci/run.sh /workspace/scripts/ci/check-reposito
 
 USER 65534:65534
 ENTRYPOINT ["/workspace/scripts/ci/check-repository.py"]
+
+COPY Dockerfile.proxy /workspace/Dockerfile.proxy
+COPY docker /workspace/docker
