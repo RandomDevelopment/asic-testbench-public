@@ -15,6 +15,14 @@
         <button type="submit">Review identity</button>
     </form>
     @if($decision)
+        @if($observation)
+            <p>Observed at {{ $observation->address }} on {{ $observation->recorded_at }}.</p>
+            <dl>
+                @foreach(json_decode($observation->observation, true) as $field => $value)
+                    <dt>{{ str_replace('_', ' ', $field) }}</dt><dd>{{ $value ?? 'Unknown' }}</dd>
+                @endforeach
+            </dl>
+        @endif
         <p role="status">Identity {{ $decision->outcome }}. {{ $decision->reason }}</p>
         @if($decision->miner_id)<p>Miner {{ $decision->miner_id }}</p>@endif
         @if(in_array($decision->outcome, ['ambiguous', 'conflicting']))

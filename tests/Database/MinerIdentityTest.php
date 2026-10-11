@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class MinerIdentityTest extends TestCase
@@ -123,6 +124,22 @@ class MinerIdentityTest extends TestCase
     {
         $this->expectException(AuthorizationException::class);
         app(MinerIdentity::class)->match(new User, 'untrusted');
+    }
+
+    public function test_concurrent_reviewers_commit_one_identity_and_one_decision(): void
+    {
+        $actor = $this->actor();
+        $candidate = $this->candidate($actor);
+        $processes = [new Process([PHP_BINARY, base_path('tests/Fixtures/match-identity.php'), (string) $actor->getKey(), $candidate]), new Process([PHP_BINARY, base_path('tests/Fixtures/match-identity.php'), (string) $actor->getKey(), $candidate])];
+        foreach ($processes as $process) {
+            $process->start();
+        }
+        foreach ($processes as $process) {
+            $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+        }
+        $this->assertSame($processes[0]->getOutput(), $processes[1]->getOutput());
+        $this->assertSame(1, DB::table('identity_decisions')->count());
+        $this->assertSame(1, DB::table('miners')->count());
     }
 
     private function actor(): User

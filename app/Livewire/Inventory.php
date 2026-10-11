@@ -62,6 +62,6 @@ class Inventory extends Component
     {
         $available = auth()->guard()->user() instanceof User;
 
-        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first()]);
+        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first()]);
     }
 }
