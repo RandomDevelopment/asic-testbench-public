@@ -215,7 +215,7 @@ class MinerIdentityTest extends TestCase
         $service = app(MinerIdentity::class);
         $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
         $original = $service->currentLinks()->first()->controller_id;
-        $replacement = $service->match($actor, $this->candidate($actor, ['controller_id' => 'controller-B']));
+        $replacement = $service->match($actor, $this->candidate($actor, ['mac_address' => null, 'serial_number' => 'replacement-serial', 'controller_id' => null]));
         $service->resolve($actor, $replacement['id'], $miner, 'Physically confirmed replacement controller B.', 'replacement');
         $returning = $service->match($actor, $this->candidate($actor));
         $service->resolve($actor, $returning['id'], $miner, 'Physically confirmed original controller reinstalled.', 'replacement');
@@ -293,7 +293,7 @@ class MinerIdentityTest extends TestCase
         $a = $service->match($actor, $this->candidate($actor))['miner_id'];
         $controller = $service->currentLinks()->first()->controller_id;
         $b = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']))['miner_id'];
-        $decision = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial']));
+        $decision = $service->match($actor, $this->candidate($actor, ['mac_address' => null, 'serial_number' => null]));
         $service->resolve($actor, $decision['id'], $b, 'Controller transferred from the first chassis.', 'replacement');
         $this->assertSame($controller, $service->currentLinks()->firstWhere('miner_id', $b)->controller_id);
         $this->assertSame(2, DB::table('controllers')->count());
@@ -331,6 +331,51 @@ class MinerIdentityTest extends TestCase
         }
         $this->assertSame($before, DB::table('identity_decisions')->count());
         $this->assertSame(3, DB::table('controllers')->count());
+    }
+
+    public function test_split_retained_controller_signals_cannot_commit_a_replacement(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $a = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $b = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']))['miner_id'];
+        $target = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000004', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $before = $service->currentLinks()->firstWhere('miner_id', $target);
+        foreach ([
+            ['mac_address' => '020000000001', 'serial_number' => null, 'controller_id' => 'other-controller'],
+            ['mac_address' => null, 'serial_number' => 'synthetic-serial', 'controller_id' => 'other-controller'],
+            ['mac_address' => '020000000001', 'serial_number' => 'other-serial', 'controller_id' => null],
+        ] as $facts) {
+            $decision = $service->match($actor, $this->candidate($actor, $facts));
+            $this->assertSame('conflicting', $decision['outcome']);
+            $this->assertEqualsCanonicalizing([$a, $b], json_decode($decision['candidates'], true));
+            $count = DB::table('identity_decisions')->count();
+            try {
+                $service->resolve($actor, $decision['id'], $target, 'Synthetic replacement with inconsistent retained signals.', 'replacement');
+                $this->fail('Conflicting component signals were accepted.');
+            } catch (ValidationException $failure) {
+                $this->assertArrayHasKey('resolutionType', $failure->errors());
+            }
+            $this->assertSame($count, DB::table('identity_decisions')->count());
+            $this->assertSame(3, DB::table('controllers')->count());
+            $this->assertSame(3, DB::table('miner_identity_links')->count());
+            $this->assertEquals($before, $service->currentLinks()->firstWhere('miner_id', $target));
+        }
+    }
+
+    public function test_transfers_can_reuse_a_controller_from_a_single_retained_mac_or_serial(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $service->match($actor, $this->candidate($actor));
+        $controller = $service->currentLinks()->first()->controller_id;
+        foreach ([['mac_address' => '020000000001', 'serial_number' => null], ['mac_address' => null, 'serial_number' => 'synthetic-serial']] as $index => $facts) {
+            $target = $service->match($actor, $this->candidate($actor, ['mac_address' => '02000000000'.($index + 2), 'serial_number' => 'target-serial-'.$index, 'controller_id' => 'target-controller-'.$index]))['miner_id'];
+            $decision = $service->match($actor, $this->candidate($actor, array_replace($facts, ['controller_id' => null])));
+            $service->resolve($actor, $decision['id'], $target, 'Physical transfer confirmed using partial retained component evidence.', 'replacement');
+            $this->assertSame($controller, $service->currentLinks()->firstWhere('miner_id', $target)->controller_id);
+            $this->assertSame($index + 2, DB::table('controllers')->count());
+        }
     }
 
     private function actor(): User

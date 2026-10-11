@@ -127,13 +127,17 @@ class MinerIdentity
             $controller = $previous->controller_id ?? null;
             if ($resolutionType === 'replacement') {
                 $historical = collect();
-                if ($facts['controller_id'] !== null && $facts['controller_id'] !== ($oldFacts['controller_id'] ?? null)) {
-                    $historical = DB::table('miner_identity_links')->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.controller_id')) = ?", [$facts['controller_id']])->distinct()->pluck('controller_id');
+                foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
+                    if ($facts[$field] !== null) {
+                        $historical = $historical->merge(DB::table('miner_identity_links')->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.$field')) = ?", [$facts[$field]])->distinct()->pluck('controller_id'));
+                    }
                 }
+                $historical = $historical->unique();
                 if ($historical->count() > 1) {
-                    throw ValidationException::withMessages(['resolutionType' => 'This controller identifier belongs to multiple retained controllers. Correct the evidence before recording a transfer.']);
+                    throw ValidationException::withMessages(['resolutionType' => 'These identifiers match multiple retained controllers. Correct the evidence before recording a transfer.']);
                 }
-                $controller = $historical->first() ?? $this->component('controllers');
+                $retained = $historical->first();
+                $controller = $retained !== null && $retained !== $controller ? $retained : $this->component('controllers');
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     unset($oldFacts[$field]);
                 }
