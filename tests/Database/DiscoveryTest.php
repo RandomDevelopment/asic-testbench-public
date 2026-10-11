@@ -286,6 +286,38 @@ class DiscoveryTest extends TestCase
         $this->assertSame(1, DB::table('jobs')->count());
     }
 
+    public function test_reopened_terminal_runs_display_their_persisted_duration(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        Carbon::setTestNow('2026-10-11 10:00:00');
+        try {
+            foreach (['completed', 'cancelled', 'timed_out', 'failed'] as $state) {
+                $id = $service->start($actor, '198.51.100.0/31', 30000);
+                $service->advance($id);
+                Carbon::setTestNow(now()->addSeconds($state === 'timed_out' ? 31 : 2));
+                if ($state === 'cancelled') {
+                    $service->cancel($actor, $id);
+                } elseif ($state === 'failed') {
+                    (new DiscoverAddress($id))->failed(null);
+                } else {
+                    $service->advance($id);
+                }
+                $expected = $state === 'timed_out' ? '31.000' : '2.000';
+                $this->assertSame($state, DB::table('discovery_runs')->where('id', $id)->value('state'));
+                Carbon::setTestNow(now()->addMinute());
+                Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $id)->call('loadDiscovery')
+                    ->assertSee('Discovery '.$state)->assertSee('Duration '.$expected.' seconds.');
+            }
+            $id = $service->start($actor, '198.51.100.1', 30000);
+            $service->cancel($actor, $id);
+            Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $id)->call('loadDiscovery')
+                ->assertSee('Duration unavailable. Discovery did not start.');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'discovery-operator@example.invalid', 'password' => 'synthetic-password-42']);
