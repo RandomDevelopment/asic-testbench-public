@@ -4,10 +4,16 @@ namespace Tests\Database;
 
 use App\Application\Discovery;
 use App\Application\MinerIdentity;
+use App\Livewire\Inventory;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class MinerIdentityTest extends TestCase
@@ -39,5 +45,100 @@ class MinerIdentityTest extends TestCase
         $this->assertSame(1, DB::table('chassis')->count());
         $this->assertSame(1, DB::table('controllers')->count());
         $this->assertSame(2, DB::table('identity_decisions')->count());
+    }
+
+    public function test_controller_swap_requires_review_and_preserves_chassis_and_original_decision(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $a = $service->match($actor, $this->candidate($actor));
+        $before = DB::table('miner_identity_links')->first();
+        $candidate = $this->candidate($actor, ['controller_id' => 'replacement-controller']);
+        $conflict = $service->match($actor, $candidate);
+        $this->assertSame('conflicting', $conflict['outcome']);
+        $this->assertNull($conflict['miner_id']);
+        $resolved = $service->resolve($actor, $conflict['id'], $a['miner_id'], 'Operator confirmed the same physical chassis after controller repair.');
+        $after = DB::table('miner_identity_links')->orderByDesc('id')->first();
+        $this->assertSame($before->chassis_id, $after->chassis_id);
+        $this->assertNotSame($before->controller_id, $after->controller_id);
+        $this->assertSame($conflict['id'], $resolved['supersedes_id']);
+        $this->assertSame('conflicting', DB::table('identity_decisions')->where('id', $conflict['id'])->value('outcome'));
+        $this->expectException(ValidationException::class);
+        $service->resolve($actor, $conflict['id'], null, 'A stale second resolution.');
+    }
+
+    public function test_reused_ip_and_split_identifiers_do_not_merge_distinct_miners(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $a = $service->match($actor, $this->candidate($actor));
+        $b = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']));
+        $this->assertNotSame($a['miner_id'], $b['miner_id']);
+        $decision = $service->match($actor, $this->candidate($actor, ['serial_number' => 'other-serial']));
+        $this->assertSame('conflicting', $decision['outcome']);
+        $this->assertSame(2, count(json_decode($decision['candidates'], true)));
+        $this->assertSame(2, DB::table('miners')->count());
+    }
+
+    public function test_unknown_facts_need_attributed_resolution_and_browser_rejects_changed_selection(): void
+    {
+        $actor = $this->actor();
+        $candidate = $this->candidate($actor, ['model' => null, 'mac_address' => null, 'serial_number' => null, 'controller_id' => null]);
+        $component = Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review')->assertSee('Identity ambiguous');
+        $decision = DB::table('identity_decisions')->first();
+        $this->assertSame(0, DB::table('miners')->count());
+        $component->call('resolve')->assertHasErrors('reason');
+        $component->set('candidate', 'changed-selection')->set('reason', 'Synthetic physical inspection.')->call('resolve')->assertHasErrors('candidate');
+        $component->set('candidate', $candidate)->call('resolve')->assertHasNoErrors()->assertSee('Identity new');
+        $resolved = DB::table('identity_decisions')->orderByDesc('id')->first();
+        $this->assertSame($actor->getKey(), $resolved->actor_id);
+        $this->assertSame($decision->id, $resolved->supersedes_id);
+        $this->assertNull(DB::table('miners')->value('model'));
+    }
+
+    public function test_missing_values_do_not_erase_last_known_identity_and_evidence_cannot_be_rewritten(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $service->match($actor, $this->candidate($actor));
+        $service->match($actor, $this->candidate($actor, ['model' => null]));
+        $link = DB::table('miner_identity_links')->orderByDesc('id')->first();
+        $this->assertSame('S21', json_decode($link->facts, true)['model']);
+        $migration = require database_path('migrations/2026_10_11_010000_create_miner_identity.php');
+        $migration->up();
+        foreach (['identity_decisions', 'miner_identity_links'] as $table) {
+            try {
+                DB::table($table)->delete();
+                $this->fail('Identity evidence was deleted.');
+            } catch (QueryException $exception) {
+                $this->assertSame('45000', $exception->errorInfo[0]);
+            }
+        }
+        $migration->down();
+        $migration->up();
+        $this->assertSame(0, DB::table('identity_decisions')->count());
+    }
+
+    public function test_only_persisted_operators_can_match_identity(): void
+    {
+        $this->expectException(AuthorizationException::class);
+        app(MinerIdentity::class)->match(new User, 'untrusted');
+    }
+
+    private function actor(): User
+    {
+        return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
+    }
+
+    /** @param array<string, string|null> $changes */
+    private function candidate(User $actor, array $changes = []): string
+    {
+        $run = app(Discovery::class)->start($actor, '192.0.2.1', 30000);
+        $facts = array_replace(['model' => 'S21', 'mac_address' => '020000000001', 'serial_number' => 'synthetic-serial', 'controller_id' => 'synthetic-controller'], $changes);
+        $id = (string) Str::ulid();
+        $document = json_encode($facts, JSON_THROW_ON_ERROR);
+        DB::table('discovery_candidates')->insert(['id' => $id, 'run_id' => $run, 'address' => '192.0.2.1', 'correlation_id' => (string) Str::uuid(), 'observation' => $document, 'artifact' => json_encode(['source_class' => 'synthetic', 'parser_version' => 'identity-test-1.0', 'sha256' => hash('sha256', $document), 'ref' => 'identity-test']), 'replay_time_ms' => 0, 'recorded_at' => now()]);
+
+        return $id;
     }
 }

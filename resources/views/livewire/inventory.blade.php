@@ -1,0 +1,34 @@
+<div>
+    <x-feedback />
+    <h2>Inventory</h2>
+    @if(count($miners) === 0)<p>No miners recorded.</p>@endif
+    @foreach($miners as $record)
+        <p>{{ $record->id }}. {{ $record->model ?? 'Unknown model' }}</p>
+    @endforeach
+    <h3>Identity review</h3>
+    <form wire:submit="review">
+        <label for="identity-candidate">Discovery candidate</label>
+        <select id="identity-candidate" wire:model="candidate" required>
+            <option value="">Select a candidate</option>
+            @foreach($candidates as $item)<option value="{{ $item->id }}">{{ $item->recorded_at }} {{ $item->address }}</option>@endforeach
+        </select>
+        <button type="submit">Review identity</button>
+    </form>
+    @if($decision)
+        <p role="status">Identity {{ $decision->outcome }}. {{ $decision->reason }}</p>
+        @if($decision->miner_id)<p>Miner {{ $decision->miner_id }}</p>@endif
+        @if(in_array($decision->outcome, ['ambiguous', 'conflicting']))
+            <p>This identity requires operator review before any miner operation.</p>
+            <form wire:submit="resolve">
+                <label for="identity-miner">Resolved miner</label>
+                <select id="identity-miner" wire:model="miner">
+                    <option value="">Create a separate miner record</option>
+                    @foreach($miners as $record)<option value="{{ $record->id }}">{{ $record->id }} {{ $record->model ?? 'Unknown model' }}</option>@endforeach
+                </select>
+                <label for="identity-reason">Physical evidence and resolution reason</label>
+                <input id="identity-reason" wire:model="reason" maxlength="1000" required>
+                <button type="submit">Record identity resolution</button>
+            </form>
+        @endif
+    @endif
+</div>

@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Application;
+
+use App\Domain\IdentityMatcher;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class MinerIdentity
+{
+    /** @return array<string, mixed> */
+    public function match(User $actor, string $candidateId): array
+    {
+        Gate::forUser($actor)->authorize('operator-facts');
+
+        return DB::transaction(function () use ($actor, $candidateId): array {
+            $this->lockRegistry();
+            $previous = DB::table('identity_decisions')->where('candidate_id', $candidateId)->orderByDesc('id')->first();
+            if ($previous !== null) {
+                return (array) $previous;
+            }
+            $candidate = DB::table('discovery_candidates')->where('id', $candidateId)->first();
+            abort_unless($candidate !== null, 404);
+            $facts = IdentityMatcher::normalize(json_decode($candidate->observation, true, flags: JSON_THROW_ON_ERROR));
+            $known = [];
+            foreach ($this->currentLinks() as $link) {
+                $known[] = ['id' => $link->miner_id, 'facts' => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)];
+            }
+            $result = IdentityMatcher::decide($facts, $known);
+            $minerId = $result['outcome'] === 'matched' ? $result['candidates'][0] : null;
+            if ($result['outcome'] === 'new') {
+                $minerId = $this->newMiner($facts);
+            }
+
+            return $this->record($actor, $candidateId, $minerId, $facts, $result['outcome'], $result['reason'], $result['candidates']);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function resolve(User $actor, string $decisionId, ?string $minerId, string $reason): array
+    {
+        Gate::forUser($actor)->authorize('operator-facts');
+        if (trim($reason) === '' || mb_strlen($reason) > 1000) {
+            throw ValidationException::withMessages(['reason' => 'Explain the physical evidence used to resolve this identity.']);
+        }
+
+        return DB::transaction(function () use ($actor, $decisionId, $minerId, $reason): array {
+            $this->lockRegistry();
+            $decision = DB::table('identity_decisions')->where('id', $decisionId)->first();
+            abort_unless($decision !== null, 404);
+            $latest = DB::table('identity_decisions')->where('candidate_id', $decision->candidate_id)->orderByDesc('id')->value('id');
+            if ($latest !== $decisionId || ! in_array($decision->outcome, ['ambiguous', 'conflicting'], true)) {
+                throw ValidationException::withMessages(['decision' => 'Reload the current unresolved decision before resolving it.']);
+            }
+            $candidate = DB::table('discovery_candidates')->where('id', $decision->candidate_id)->first();
+            $facts = IdentityMatcher::normalize(json_decode($candidate->observation, true, flags: JSON_THROW_ON_ERROR));
+            if ($minerId !== null && ! DB::table('miners')->where('id', $minerId)->exists()) {
+                throw ValidationException::withMessages(['miner' => 'Choose an existing miner or create a new record.']);
+            }
+            $outcome = $minerId === null ? 'new' : 'matched';
+            $minerId ??= $this->newMiner($facts);
+
+            return $this->record($actor, $decision->candidate_id, $minerId, $facts, $outcome, 'Operator resolution: '.trim($reason), json_decode($decision->candidates, true), $decisionId);
+        });
+    }
+
+    /** @return Collection<int, \stdClass> */
+    public function currentLinks(): Collection
+    {
+        return DB::table('miner_identity_links as current')->whereNotExists(function ($query): void {
+            $query->selectRaw('1')->from('miner_identity_links as newer')->whereColumn('newer.miner_id', 'current.miner_id')->whereColumn('newer.id', '>', 'current.id');
+        })->orderBy('current.miner_id')->get();
+    }
+
+    private function lockRegistry(): void
+    {
+        if (DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first() === null) {
+            throw new \RuntimeException('Identity registry is unavailable.');
+        }
+    }
+
+    /** @param array<string, string|null> $facts */
+    private function newMiner(array $facts): string
+    {
+        $id = (string) Str::ulid();
+        DB::table('miners')->insert(['id' => $id, 'model' => $facts['model'], 'source' => 'identity-'.IdentityMatcher::VERSION, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
+    /** @param array<string, string|null> $facts
+     * @param  list<string>  $candidates
+     * @return array<string, mixed>
+     */
+    private function record(User $actor, string $candidateId, ?string $minerId, array $facts, string $outcome, string $reason, array $candidates, ?string $supersedes = null): array
+    {
+        $id = (string) Str::ulid();
+        DB::table('identity_decisions')->insert(['id' => $id, 'candidate_id' => $candidateId, 'miner_id' => $minerId, 'outcome' => $outcome, 'rules_version' => IdentityMatcher::VERSION, 'reason' => $reason, 'candidates' => json_encode($candidates, JSON_THROW_ON_ERROR), 'supersedes_id' => $supersedes, 'actor_id' => $actor->getKey(), 'created_at' => now()]);
+        if ($minerId !== null) {
+            $previous = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('id')->first();
+            $chassis = $previous?->chassis_id ?? $this->component('chassis');
+            $oldFacts = $previous === null ? [] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
+            $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== $facts['controller_id'];
+            $controller = $previous === null || $controllerChanged ? $this->component('controllers') : $previous->controller_id;
+            foreach ($facts as $field => $value) {
+                $facts[$field] = $value ?? ($oldFacts[$field] ?? null);
+            }
+            DB::table('miner_identity_links')->insert(['id' => (string) Str::ulid(), 'miner_id' => $minerId, 'chassis_id' => $chassis, 'controller_id' => $controller, 'decision_id' => $id, 'facts' => json_encode($facts, JSON_THROW_ON_ERROR), 'effective_from' => now()]);
+        }
+
+        return (array) DB::table('identity_decisions')->where('id', $id)->first();
+    }
+
+    private function component(string $table): string
+    {
+        $id = (string) Str::ulid();
+        DB::table($table)->insert(['id' => $id, 'created_at' => now()]);
+
+        return $id;
+    }
+}
