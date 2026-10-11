@@ -120,7 +120,7 @@ class MinerIdentity
             $previous = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
             $chassis = $previous->chassis_id ?? $this->component('chassis');
             $oldFacts = $previous === null ? [] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
-            $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== $facts['controller_id'];
+            $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== null && $oldFacts['controller_id'] !== $facts['controller_id'];
             $controller = $previous->controller_id ?? null;
             if ($previous === null || $controllerChanged) {
                 $historical = DB::table('miner_identity_links')->where('miner_id', $minerId)->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.controller_id')) = ?", [$facts['controller_id']])->orderBy('sequence')->value('controller_id');
