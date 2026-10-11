@@ -57,6 +57,9 @@ class WorkflowLeases
                     DB::table('workflow_leases')->where('key', $key)->update(['claim_id' => $id, 'fencing_token' => $fence, 'expires_at' => $expires]);
                 }
                 $claim = DB::table('workflow_lease_claims')->where('id', $id)->first();
+                if ($claim === null) {
+                    throw new LeaseFailure('registry_unavailable');
+                }
                 $this->event($claim, 'acquired', $actor->getKey());
 
                 return (array) $claim;
@@ -73,7 +76,10 @@ class WorkflowLeases
             $this->lockRegistry();
             $this->guard($claimId, $macFence, $slotFence);
 
-            return $stage();
+            $result = $stage();
+            $this->guard($claimId, $macFence, $slotFence);
+
+            return $result;
         });
     }
 
@@ -164,6 +170,9 @@ class WorkflowLeases
 
     private function expire(\stdClass $claim, string $state, ?int $actorId = null, ?string $reason = null): void
     {
+        if ($claim->state !== 'active') {
+            return;
+        }
         DB::table('workflow_leases')->where('claim_id', $claim->id)->update(['claim_id' => null, 'expires_at' => null]);
         DB::table('workflow_lease_claims')->where('id', $claim->id)->update(['state' => $state]);
         $this->event($claim, $state, $actorId, $reason);

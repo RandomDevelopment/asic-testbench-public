@@ -3,10 +3,13 @@
 namespace App\Livewire;
 
 use App\Application\Discovery;
+use App\Application\WorkflowLeases;
+use App\Domain\LeaseFailure;
 use App\Jobs\DiscoverAddress;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -21,6 +24,22 @@ class Bench extends Component
     public int $timeoutMs = 30000;
 
     public string $selectedRun = '';
+
+    public string $leaseClaim = '';
+
+    public string $leaseReason = '';
+
+    public function recoverLease(WorkflowLeases $leases): void
+    {
+        $this->resetErrorBag();
+        try {
+            $leases->recover($this->actor(), $this->leaseClaim, $this->leaseReason);
+        } catch (LeaseFailure) {
+            throw ValidationException::withMessages(['leaseClaim' => 'Only an expired current lease can be recovered.']);
+        }
+        $this->leaseReason = '';
+        session()->flash('status', 'Expired workflow lease recovered.');
+    }
 
     #[Locked]
     public string $runId = '';
@@ -64,6 +83,6 @@ class Bench extends Component
 
     public function render(): View
     {
-        return view('livewire.bench', ['history' => auth()->guard()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get()]);
+        return view('livewire.bench', ['history' => auth()->guard()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => auth()->guard()->user() instanceof User ? DB::table('workflow_lease_claims')->join('users', 'users.id', '=', 'workflow_lease_claims.actor_id')->join('bench_slots', 'bench_slots.id', '=', 'workflow_lease_claims.slot_id')->select('workflow_lease_claims.*', 'users.name as actor_name', 'bench_slots.name as slot_name')->orderByDesc('workflow_lease_claims.id')->limit(20)->get() : []]);
     }
 }
