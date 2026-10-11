@@ -51,6 +51,13 @@
     @if($run)
         <section @if(in_array($run->state, ['pending', 'running'])) wire:poll.2s="refreshProgress" @endif aria-label="Discovery progress">
             <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ count(json_decode($run->addresses, true)) }} addresses checked.</p>
+            @if($run->finished_at !== null)
+                @if($run->started_at !== null)
+                    <p>Duration {{ number_format(max(0, \Carbon\Carbon::parse($run->started_at)->diffInMilliseconds(\Carbon\Carbon::parse($run->finished_at))) / 1000, 3, '.', '') }} seconds.</p>
+                @else
+                    <p>Duration unavailable. Discovery did not start.</p>
+                @endif
+            @endif
             @if(in_array($run->state, ['pending', 'running']))<button wire:click="cancelDiscovery">Cancel discovery</button>@endif
             @foreach($candidates as $candidate)
                 @php($observation = json_decode($candidate->observation, true))
