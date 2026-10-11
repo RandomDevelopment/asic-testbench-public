@@ -109,6 +109,8 @@ The manual `.github/workflows/ci-fleet-experimental.yml` workflow uses the revie
 
 See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/application.md).
 
+The [read-only miner-agent contract](docs/development/miner-agent.md) runs an authenticated replay service on the private container network. Its tests use the approved synthetic corpus and fake transports. Live ASIC.rs access and mutations require later implementation and separate authorization.
+
 ### Rollback
 
 Before cutover, revert the merge commit for this PR. That restores the previous README and removes every additive contract file together:

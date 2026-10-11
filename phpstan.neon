@@ -2,4 +2,5 @@ parameters:
     level: 6
     paths:
         - app
+        - miner-agent
     tmpDir: /tmp/phpstan

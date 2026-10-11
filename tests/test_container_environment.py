@@ -38,6 +38,23 @@ class ContainerEnvironment(unittest.TestCase):
         self.assertIn('composer install', dockerfile)
         self.assertIn('--no-dev', dockerfile)
 
+    def test_replay_agent_has_its_own_secret_free_read_only_package(self):
+        compose = (ROOT / 'compose.yaml').read_text().split('  miner-agent:\n', 1)[1].split('  firmware-worker:\n', 1)[0]
+        for required in ('dockerfile: Dockerfile.agent', 'profiles: [replay-agent]', 'user: "65534:65534"',
+                         'read_only: true', 'cap_drop: [ALL]', 'no-new-privileges:true', 'networks: [application]'):
+            self.assertIn(required, compose)
+        for forbidden in ('DB_PASSWORD', 'APP_KEY', 'volumes:', 'ports:', 'devices:', 'privileged:', 'host'):
+            self.assertNotIn(forbidden, compose)
+        dockerfile = (ROOT / 'Dockerfile.agent').read_text()
+        self.assertIn('@sha256:', dockerfile)
+        self.assertIn('USER 65534:65534', dockerfile)
+        self.assertIn('COPY tests/fixtures/s21/healthy-pass.json', dockerfile)
+        self.assertNotIn('COPY . .', dockerfile)
+        self.assertNotIn('vendor', dockerfile)
+        for path in ['!Dockerfile.agent', '!miner-agent/**']:
+            self.assertIn(path, (ROOT / '.dockerignore').read_text())
+        self.assertIn('php scripts/testing/agent-probe.php', (ROOT / 'scripts/testing/containers.sh').read_text())
+
     def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
         for mode in ('runtime', 'persistence'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:

@@ -2,15 +2,59 @@
 
 namespace App\Providers;
 
+use App\Infrastructure\MinerAgent\Client;
+use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
 use App\Models\User;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->singleton(Client::class, fn () => new Client(
+            function (string $body, string $authorization, int $timeoutMs): string {
+                $buffer = Utils::streamFor('');
+                $oversized = false;
+                $sink = FnStream::decorate($buffer, ['write' => function (string $chunk) use ($buffer, &$oversized): int {
+                    if ($buffer->tell() + strlen($chunk) > 65536) {
+                        $oversized = true;
+                        throw new Failure('malformed_result');
+                    }
+
+                    return $buffer->write($chunk);
+                }]);
+                try {
+                    // Buffered transport keeps Guzzle's deadline active through the body.
+                    $response = Http::withHeaders(['Authorization' => $authorization])
+                        ->withoutRedirecting()
+                        ->connectTimeout(min(1, $timeoutMs / 1000))
+                        ->timeout($timeoutMs / 1000)
+                        ->withOptions(['stream' => false, 'sink' => $sink, 'read_timeout' => $timeoutMs / 1000])
+                        ->withBody($body, 'application/json')
+                        ->post('http://miner-agent:8081/v1/read');
+
+                    return $response->body();
+                } catch (\Throwable $failure) {
+                    if ($oversized) {
+                        throw new Failure('malformed_result');
+                    }
+                    throw $failure;
+                } finally {
+                    $sink->close();
+                }
+            },
+            (string) config('miner-agent.token'),
+            fn () => (int) floor(microtime(true) * 1000),
+        ));
+    }
+
     public function boot(Application $app): void
     {
         Gate::define('administrative-configuration', fn (User $user) => $user->getAttribute('administrator'));

@@ -19,7 +19,7 @@ The coordination profile stays active for lifecycle operations: use `COMPOSE_PRO
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
 
-The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `disabled-adapters` profile names the miner-agent and firmware-worker boundaries. If explicitly started, those containers exit with code 78 and explain that the adapter is disabled. No vendor tools or live network behavior exist in these services.
+The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `replay-agent` profile starts the [authenticated read-only miner-agent](miner-agent.md) against the approved synthetic corpus. The `disabled-adapters` profile still names the firmware-worker boundary, which exits with code 78 if started. Neither service includes vendor tools or live miner access.
 
 ## Disposable lifecycle verification
 

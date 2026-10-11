@@ -21,7 +21,7 @@ $tags = new class([], [], $blade) extends ComponentTagCompiler
     }
 };
 $blade->precompiler(fn (string $value) => $tags->compile($value));
-foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resources/views'] as $directory) {
+foreach (['app', 'database', 'routes', 'bootstrap', 'config', 'public', 'resources/views', 'miner-agent'] as $directory) {
     if (! is_dir($root.'/'.$directory)) {
         continue;
     }
