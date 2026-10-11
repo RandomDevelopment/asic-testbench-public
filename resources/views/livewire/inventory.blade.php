@@ -14,7 +14,7 @@
         </select>
         @foreach($conflicts as $conflict)<p role="alert">Unresolved identity {{ $conflict->outcome }}: {{ $conflict->reason }}</p>@endforeach
         @foreach($identifiers as $fact)
-            <p>{{ str_replace('_', ' ', $fact['field']) }}: {{ $fact['value'] }}. {{ $fact['current'] ? 'Current observation' : 'Historical' }}. First seen {{ $fact['first_seen'] }}, last seen {{ $fact['last_seen'] }}. {{ $fact['source'] }}.</p>
+            <p>{{ str_replace('_', ' ', $fact['field']) }}: {{ $fact['value'] }}. {{ $fact['current'] ? 'Current observation' : 'Historical' }}. First seen {{ $fact['first_seen'] }}, last seen {{ $fact['last_seen'] }}. Latest accepted source {{ $fact['source'] }}. Confidence {{ $fact['confidence'] }}.</p>
         @endforeach
         @foreach($history as $entry)
             <article>
@@ -23,6 +23,7 @@
                 <p>Model {{ $entry->model ?? 'Unknown' }}. MAC {{ $entry->mac_address ?? 'Unknown' }}. Serial {{ $entry->serial_number ?? 'Unknown' }}.</p>
                 <p>Firmware {{ $entry->firmware_family ?? 'Unknown' }} {{ $entry->firmware_version ?? 'Unknown' }}. Board identifiers {{ $entry->board_identifiers === null ? 'Unknown' : (implode(', ', json_decode($entry->board_identifiers, true)) ?: 'None reported') }}.</p>
                 <p>Source {{ $entry->source }}. Confidence {{ $entry->confidence }}. Parser {{ $entry->parser_version }}.</p>
+                <p>Identity decision by {{ $entry->actor_name }} at {{ $entry->decided_at }}. {{ $entry->decision_reason }}</p>
             </article>
         @endforeach
     @endif
