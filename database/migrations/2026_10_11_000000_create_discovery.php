@@ -9,6 +9,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (! Schema::hasTable('discovery_registry')) {
+            Schema::create('discovery_registry', function (Blueprint $table): void {
+                $table->unsignedTinyInteger('id')->primary();
+            });
+        }
+        DB::table('discovery_registry')->insertOrIgnore(['id' => 1]);
         if (! Schema::hasTable('discovery_runs')) {
             Schema::create('discovery_runs', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
@@ -65,5 +71,6 @@ return new class extends Migration
         Schema::dropIfExists('discovery_errors');
         Schema::dropIfExists('discovery_candidates');
         Schema::dropIfExists('discovery_runs');
+        Schema::dropIfExists('discovery_registry');
     }
 };
