@@ -28,8 +28,21 @@ class Discovery
             throw ValidationException::withMessages(['scope' => $failure->getMessage()]);
         }
         $id = (string) Str::ulid();
-        DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()]);
-        DiscoverAddress::dispatch($id)->afterCommit();
+        DB::transaction(function () use ($actor, $scope, $timeoutMs, $validated, $id): void {
+            if (DB::table('discovery_registry')->where('id', 1)->lockForUpdate()->first() === null) {
+                throw new \RuntimeException('Discovery registry is unavailable.');
+            }
+            $overlap = DB::table('discovery_runs')->whereIn('state', ['pending', 'running'])->where(function ($query) use ($validated): void {
+                foreach ($validated->addresses as $address) {
+                    $query->orWhereJsonContains('addresses', $address);
+                }
+            })->lockForUpdate()->first() !== null;
+            if ($overlap) {
+                throw ValidationException::withMessages(['scope' => 'An overlapping discovery scan is already active.']);
+            }
+            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()]);
+            DiscoverAddress::dispatch($id)->afterCommit();
+        });
 
         return $id;
     }
@@ -42,6 +55,16 @@ class Discovery
             abort_unless($run !== null, 404);
             if (in_array($run->state, ['pending', 'running'], true)) {
                 DB::table('discovery_runs')->where('id', $id)->update(['state' => 'cancelled', 'cancelled_by' => $actor->getKey(), 'cancelled_at' => now(), 'finished_at' => now()]);
+            }
+        });
+    }
+
+    public function fail(string $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
+            if ($run !== null && in_array($run->state, ['pending', 'running'], true)) {
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()]);
             }
         });
     }
