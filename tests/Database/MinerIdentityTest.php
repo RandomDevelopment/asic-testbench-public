@@ -142,6 +142,24 @@ class MinerIdentityTest extends TestCase
         $this->assertSame(1, DB::table('miners')->count());
     }
 
+    public function test_later_approval_is_current_even_when_its_ulid_timestamp_is_older(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $first = $service->match($actor, $this->candidate($actor));
+        $candidate = $this->candidate($actor, ['model' => 'Corrected-model']);
+        $conflict = $service->match($actor, $candidate);
+        Str::createUlidsUsing(fn () => new \Symfony\Component\Uid\Ulid('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+        try {
+            $service->resolve($actor, $conflict['id'], $first['miner_id'], 'Later physical approval with a backdated identifier timestamp.');
+        } finally {
+            Str::createUlidsUsing(null);
+        }
+        $this->assertSame('matched', $service->match($actor, $candidate)['outcome']);
+        $current = $service->currentLinks()->first();
+        $this->assertSame('Corrected-model', json_decode($current->facts, true)['model']);
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
