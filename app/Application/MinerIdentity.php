@@ -129,7 +129,7 @@ class MinerIdentity
                 $historical = collect();
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     if ($facts[$field] !== null) {
-                        $historical = $historical->merge(DB::table('miner_identity_links')->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.$field')) = ?", [$facts[$field]])->distinct()->pluck('controller_id'));
+                        $historical = $historical->merge(DB::table('miner_identity_links')->whereRaw("JSON_TYPE(JSON_EXTRACT(facts, '$.$field')) = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(facts, '$.$field')) = ?", [$facts[$field]])->distinct()->pluck('controller_id'));
                     }
                 }
                 $historical = $historical->unique();
