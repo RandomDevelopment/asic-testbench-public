@@ -22,8 +22,8 @@ final class Client
             $json = ($this->transport)(json_encode($request, JSON_THROW_ON_ERROR), 'Bearer '.$this->credential, $timeoutMs);
         } catch (\Throwable $failure) {
             Contract::checkpoint($request, ($this->clock)(), $cancelled !== null && $cancelled());
-            if ($failure instanceof Failure && $failure->getMessage() === 'timeout') {
-                throw new Failure('timeout');
+            if ($failure instanceof Failure && in_array($failure->getMessage(), ['timeout', 'malformed_result'], true)) {
+                throw new Failure($failure->getMessage());
             }
             throw new Failure('transport_error');
         }

@@ -6,6 +6,8 @@ use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
 use App\Models\User;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -18,32 +20,35 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Client::class, fn () => new Client(
             function (string $body, string $authorization, int $timeoutMs): string {
-                $deadline = hrtime(true) + $timeoutMs * 1000000;
-                $response = Http::withHeaders(['Authorization' => $authorization])
-                    ->withoutRedirecting()
-                    ->connectTimeout(min(1, $timeoutMs / 1000))
-                    ->timeout($timeoutMs / 1000)
-                    ->withOptions(['stream' => true, 'read_timeout' => $timeoutMs / 1000])
-                    ->withBody($body, 'application/json')
-                    ->post('http://miner-agent:8081/v1/read');
-                $stream = $response->toPsrResponse()->getBody();
-                $json = '';
-                try {
-                    while (! $stream->eof() && strlen($json) <= 65536) {
-                        if (hrtime(true) >= $deadline) {
-                            throw new Failure('timeout');
-                        }
-                        $chunk = $stream->read(min(8192, 65537 - strlen($json)));
-                        if ($chunk === '') {
-                            throw new Failure('transport_error');
-                        }
-                        $json .= $chunk;
+                $buffer = Utils::streamFor('');
+                $oversized = false;
+                $sink = FnStream::decorate($buffer, ['write' => function (string $chunk) use ($buffer, &$oversized): int {
+                    if ($buffer->tell() + strlen($chunk) > 65536) {
+                        $oversized = true;
+                        throw new Failure('malformed_result');
                     }
-                } finally {
-                    $stream->close();
-                }
 
-                return $json;
+                    return $buffer->write($chunk);
+                }]);
+                try {
+                    // Buffered transport keeps Guzzle's deadline active through the body.
+                    $response = Http::withHeaders(['Authorization' => $authorization])
+                        ->withoutRedirecting()
+                        ->connectTimeout(min(1, $timeoutMs / 1000))
+                        ->timeout($timeoutMs / 1000)
+                        ->withOptions(['stream' => false, 'sink' => $sink, 'read_timeout' => $timeoutMs / 1000])
+                        ->withBody($body, 'application/json')
+                        ->post('http://miner-agent:8081/v1/read');
+
+                    return $response->body();
+                } catch (\Throwable $failure) {
+                    if ($oversized) {
+                        throw new Failure('malformed_result');
+                    }
+                    throw $failure;
+                } finally {
+                    $sink->close();
+                }
             },
             (string) config('miner-agent.token'),
             fn () => (int) floor(microtime(true) * 1000),

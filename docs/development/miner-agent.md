@@ -4,7 +4,7 @@ Issue [#16](https://github.com/RandomDevelopment/asic-testbench/issues/16) adds 
 
 ## Transport and authentication
 
-Resolve `App\Infrastructure\MinerAgent\Client` from Laravel's container. It sends JSON by `POST` to the fixed internal URL `http://miner-agent:8081/v1/read`. It disables redirects, bounds connection and total request time, and reads at most 65,537 response bytes before rejecting oversize data. The service accepts only that method, path, and `application/json` content type. There are no browser routes or public ports.
+Resolve `App\Infrastructure\MinerAgent\Client` from Laravel's container. It sends JSON by `POST` to the fixed internal URL `http://miner-agent:8081/v1/read`. It disables redirects and bounds connection and total request time. Guzzle drains the response under its transport deadline into a sink that rejects writes beyond 65,536 bytes. The service accepts only that method, path, and `application/json` content type. There are no browser routes or public ports.
 
 Set the same randomly generated `MINER_AGENT_TOKEN` in the instance environment for Laravel and the agent. At least 32 bytes are required. The header is `Authorization: Bearer <token>`. Empty or short configuration fails closed. There is no committed credential or default password. Rotate the token by replacing the instance value and recreating the agent and application processes together. There is no overlap window for old tokens.
 
@@ -74,7 +74,7 @@ Keep contract 1.0 stable. Adding a fixture, changing normalization, or widening 
 
 ## Verification
 
-The shared tests exercise the same service and client schemas in process. Laravel integration tests use `Http::preventStrayRequests` and a fake only for the fixed agent URL, so no test contacts a miner or external network. The package probe also uses an in-process transport. Existing container lifecycle tests still use their private container network for application and database checks.
+The shared tests exercise the same service and client schemas in process. Laravel integration tests replace the HTTP handler with an in-process replay and check the fixed agent URL, transport options, and bounded sink. The unconfigured-client test prevents stray requests and verifies that nothing is sent. No agent test contacts a miner or external network. The package probe also uses an in-process transport. Existing container lifecycle tests still use their private container network for application and database checks.
 
 ```bash
 ./scripts/testing/run.sh unit --filter MinerAgentContractTest
