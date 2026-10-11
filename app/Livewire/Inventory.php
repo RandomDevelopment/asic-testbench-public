@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Application\ChassisFacts;
 use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
 use App\Models\User;
@@ -30,6 +31,58 @@ class Inventory extends Component
     public string $reason = '';
 
     public string $historyMiner = '';
+
+    #[Locked]
+    public string $loadedFactMiner = '';
+
+    #[Locked]
+    public string $loadedChassis = '';
+
+    #[Locked]
+    public ?string $loadedFactId = null;
+
+    public string $stickerModel = '';
+
+    public string $stickerRating = '';
+
+    public string $owner = '';
+
+    public string $condition = '';
+
+    public string $factReason = '';
+
+    public bool $physicalConfirmed = false;
+
+    public function loadFacts(ChassisFacts $facts): void
+    {
+        $this->actor();
+        $this->resetErrorBag();
+        $this->loadedChassis = $facts->chassisForMiner($this->historyMiner);
+        $this->loadedFactMiner = $this->historyMiner;
+        $current = $facts->current($this->loadedChassis);
+        $this->loadedFactId = $current->id ?? null;
+        $data = $current === null ? [] : json_decode($current->facts, true, flags: JSON_THROW_ON_ERROR);
+        $this->stickerModel = $data['sticker_model'] ?? '';
+        $this->stickerRating = isset($data['sticker_hashrate_ths']) ? (string) $data['sticker_hashrate_ths'] : '';
+        $this->owner = $data['owner'] ?? '';
+        $this->condition = $data['visual_condition'] ?? '';
+        $this->factReason = '';
+        $this->physicalConfirmed = false;
+    }
+
+    public function saveFacts(ChassisFacts $facts): void
+    {
+        $this->resetErrorBag();
+        if ($this->loadedFactMiner === '' || $this->loadedFactMiner !== $this->historyMiner || $this->loadedChassis !== $facts->chassisForMiner($this->historyMiner)) {
+            throw ValidationException::withMessages(['facts' => 'Load the selected miner chassis facts before saving.']);
+        }
+        $this->validate(['physicalConfirmed' => 'accepted', 'stickerRating' => ['nullable', 'regex:/^\d{1,7}(\.\d{1,6})?$/D']]);
+        $data = ['sticker_model' => trim($this->stickerModel) === '' ? null : trim($this->stickerModel), 'sticker_hashrate_ths' => $this->stickerRating === '' ? null : (float) $this->stickerRating, 'owner' => trim($this->owner) === '' ? null : trim($this->owner), 'visual_condition' => trim($this->condition) === '' ? null : trim($this->condition)];
+        $this->loadedFactId = $facts->record($this->actor(), $this->loadedChassis, $data, $this->factReason, $this->loadedFactId);
+        $this->physicalConfirmed = false;
+        $this->factReason = '';
+        session()->flash('status', 'Chassis facts recorded. Previous entries remain in history.');
+    }
 
     public function review(MinerIdentity $identity): void
     {
@@ -65,6 +118,6 @@ class Inventory extends Component
     {
         $available = auth()->guard()->user() instanceof User;
 
-        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first(), 'history' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->timeline($this->historyMiner) : [], 'identifiers' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->identifiers($this->historyMiner) : [], 'conflicts' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->conflicts($this->historyMiner) : []]);
+        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first(), 'history' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->timeline($this->historyMiner) : [], 'identifiers' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->identifiers($this->historyMiner) : [], 'conflicts' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->conflicts($this->historyMiner) : [], 'factHistory' => $available && $this->loadedChassis !== '' && $this->loadedFactMiner === $this->historyMiner ? app(ChassisFacts::class)->history($this->loadedChassis) : []]);
     }
 }

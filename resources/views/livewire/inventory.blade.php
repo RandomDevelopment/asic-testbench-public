@@ -25,6 +25,29 @@
                 <p>Source {{ $entry->source }}. Confidence {{ $entry->confidence }}. Parser {{ $entry->parser_version }}.</p>
             </article>
         @endforeach
+        @if($historyMiner !== '')
+            <h3>Chassis facts</h3>
+            <button wire:click="loadFacts">Load chassis facts</button>
+            @if($loadedChassis !== '' && $loadedFactMiner === $historyMiner)
+                <p>Leave fields empty when unknown. Sticker rating belongs to this chassis.</p>
+                <form wire:submit="saveFacts">
+                    <label for="sticker-model">Sticker model</label><input id="sticker-model" wire:model="stickerModel" maxlength="255">
+                    <label for="sticker-rating">Sticker rating in TH/s</label><input id="sticker-rating" type="number" step="0.000001" min="0" max="1000000" wire:model="stickerRating">
+                    <label for="chassis-owner">Owner or customer</label><input id="chassis-owner" wire:model="owner" maxlength="255">
+                    <label for="chassis-condition">Visual condition</label><input id="chassis-condition" wire:model="condition" maxlength="1000">
+                    <label for="fact-reason">Evidence and correction reason</label><input id="fact-reason" wire:model="factReason" maxlength="1000" required>
+                    <label><input type="checkbox" wire:model="physicalConfirmed"> I confirm these facts from the physical unit or owner record.</label>
+                    <button type="submit">Record chassis facts</button>
+                </form>
+                @foreach($factHistory as $entry)
+                    <article>
+                        <h4>Chassis facts recorded {{ $entry->recorded_at }}</h4>
+                        @foreach(json_decode($entry->facts, true) as $field => $value)<p>{{ str_replace('_', ' ', $field) }}: {{ $value ?? 'Unknown' }}</p>@endforeach
+                        <p>Entered by {{ $entry->actor_name }}. {{ $entry->verification_method }}. {{ $entry->reason }}</p>
+                    </article>
+                @endforeach
+            @endif
+        @endif
     @endif
     <h3>Identity review</h3>
     <form wire:submit="review">
