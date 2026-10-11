@@ -40,7 +40,7 @@ class Discovery
             if ($overlap) {
                 throw ValidationException::withMessages(['scope' => 'An overlapping discovery scan is already active.']);
             }
-            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()]);
+            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()->format('Y-m-d H:i:s.v')]);
             DiscoverAddress::dispatch($id)->afterCommit();
         });
 
@@ -54,7 +54,7 @@ class Discovery
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             abort_unless($run !== null, 404);
             if (in_array($run->state, ['pending', 'running'], true)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'cancelled', 'cancelled_by' => $actor->getKey(), 'cancelled_at' => now(), 'finished_at' => now()]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'cancelled', 'cancelled_by' => $actor->getKey(), 'cancelled_at' => now()->format('Y-m-d H:i:s.v'), 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
             }
         });
     }
@@ -64,7 +64,7 @@ class Discovery
         DB::transaction(function () use ($id): void {
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run !== null && in_array($run->state, ['pending', 'running'], true)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
             }
         });
     }
@@ -75,7 +75,7 @@ class Discovery
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run !== null && in_array($run->state, ['pending', 'running'], true) && $run->started_at === null) {
                 $started = now();
-                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => $started, 'deadline_at' => $started->copy()->addMilliseconds($run->timeout_ms), 'state' => 'running']);
+                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => $started->format('Y-m-d H:i:s.v'), 'deadline_at' => $started->copy()->addMilliseconds($run->timeout_ms)->format('Y-m-d H:i:s.v'), 'state' => 'running']);
             }
         });
         $more = DB::transaction(function () use ($id): bool {
@@ -86,13 +86,13 @@ class Discovery
             $addresses = json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR);
             $scope = new DiscoveryScope($run->scope, $run->timeout_ms);
             if ($addresses !== $scope->addresses || $run->processed < 0 || $run->processed >= count($addresses)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
 
                 return false;
             }
             $deadline = Carbon::parse($run->deadline_at);
             if (now()->greaterThanOrEqualTo($deadline)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'timed_out', 'finished_at' => now()]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'timed_out', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
 
                 return false;
             }
@@ -104,15 +104,15 @@ class Discovery
                 if ($response !== null) {
                     $request = ['operation' => 'observation', 'correlation_id' => $correlation, 'replay_time_ms' => 366000, 'max_age_ms' => 30000];
                     $result = Contract::response(json_encode($response, JSON_THROW_ON_ERROR), $request);
-                    DB::table('discovery_candidates')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'observation' => Contract::canonicalJson($result['data']), 'artifact' => Contract::canonicalJson($result['artifact']), 'replay_time_ms' => $result['observed_at_ms'], 'recorded_at' => now()]);
+                    DB::table('discovery_candidates')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'observation' => Contract::canonicalJson($result['data']), 'artifact' => Contract::canonicalJson($result['artifact']), 'replay_time_ms' => $result['observed_at_ms'], 'recorded_at' => now()->format('Y-m-d H:i:s.v')]);
                 }
             } catch (Failure $failure) {
-                DB::table('discovery_errors')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'code' => in_array($failure->getMessage(), Contract::ERRORS, true) ? $failure->getMessage() : 'malformed_result', 'recorded_at' => now()]);
+                DB::table('discovery_errors')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'code' => in_array($failure->getMessage(), Contract::ERRORS, true) ? $failure->getMessage() : 'malformed_result', 'recorded_at' => now()->format('Y-m-d H:i:s.v')]);
             }
             $processed = $run->processed + 1;
             $finishedAt = Carbon::now();
             $state = $finishedAt->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === count($addresses) ? 'completed' : 'running');
-            DB::table('discovery_runs')->where('id', $id)->update(['processed' => $processed, 'state' => $state, 'finished_at' => $state === 'running' ? null : now()]);
+            DB::table('discovery_runs')->where('id', $id)->update(['processed' => $processed, 'state' => $state, 'finished_at' => $state === 'running' ? null : $finishedAt->format('Y-m-d H:i:s.v')]);
 
             return $state === 'running';
         });

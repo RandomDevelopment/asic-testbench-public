@@ -400,6 +400,39 @@ class MinerIdentityTest extends TestCase
         $this->assertSame(5, DB::table('controllers')->count());
     }
 
+    public function test_legacy_models_do_not_prevent_independent_intake(): void
+    {
+        $actor = $this->actor();
+        $legacy = (string) Str::ulid();
+        DB::table('miners')->insert(['id' => $legacy, 'model' => 'Retained legacy model', 'source' => 'legacy', 'created_at' => now(), 'updated_at' => now()]);
+        $identity = app(MinerIdentity::class);
+        $unknown = $identity->match($actor, $this->candidate($actor, ['model' => null, 'mac_address' => null, 'serial_number' => null, 'controller_id' => null]));
+        $identity->resolve($actor, $unknown['id'], $legacy, 'Physically confirmed the retained legacy chassis.', 'correction');
+        $next = $identity->match($actor, $this->candidate($actor));
+        $this->assertSame('new', $next['outcome']);
+        $this->assertNotSame($legacy, $next['miner_id']);
+        $this->assertSame('Retained legacy model', DB::table('miners')->where('id', $legacy)->value('model'));
+        $this->assertSame('Retained legacy model', json_decode($identity->currentLinks()->firstWhere('miner_id', $legacy)->facts, true)['model']);
+    }
+
+    public function test_unresolved_identity_remains_selectable_after_fifty_newer_accepted_candidates(): void
+    {
+        $actor = $this->actor();
+        $identity = app(MinerIdentity::class);
+        $miner = $identity->match($actor, $this->candidate($actor))['miner_id'];
+        $old = $this->candidate($actor, ['controller_id' => 'corrected-controller']);
+        $conflict = $identity->match($actor, $old);
+        for ($index = 0; $index < 50; $index++) {
+            $identity->match($actor, $this->candidate($actor));
+        }
+        Livewire::actingAs($actor)->test(Inventory::class)->assertSeeHtml('value="'.$old.'"')
+            ->set('candidate', $old)->call('review')->set('miner', $miner)->set('resolutionType', 'correction')
+            ->set('reason', 'Physically confirmed the reported controller correction.')->call('resolve')->assertHasNoErrors();
+        $this->assertTrue(DB::table('identity_decisions')->where('supersedes_id', $conflict['id'])->exists());
+        Livewire::actingAs($actor)->test(Inventory::class)->assertDontSeeHtml('value="'.$old.'"')
+            ->assertViewHas('candidates', fn ($candidates) => $candidates->count() === 50 && $candidates->pluck('id')->unique()->count() === 50);
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
