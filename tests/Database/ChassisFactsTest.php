@@ -11,8 +11,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\Uid\Ulid;
 use Tests\Support\InventoryFixtures;
 use Tests\TestCase;
 
@@ -68,6 +70,24 @@ class ChassisFactsTest extends TestCase
         $facts->record($actor, $chassis, $data, 'Unknown at intake.', null);
         $this->expectException(ValidationException::class);
         $facts->record($actor, $chassis, $data, 'Concurrent stale edit.', null);
+    }
+
+    public function test_backdated_identifiers_do_not_hide_later_fact_corrections(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor);
+        $service = app(ChassisFacts::class);
+        $chassis = $service->chassisForMiner($miner['miner_id']);
+        $data = ['sticker_model' => null, 'sticker_hashrate_ths' => 188, 'owner' => null, 'visual_condition' => null];
+        $first = $service->record($actor, $chassis, $data, 'First synthetic label.', null);
+        Str::createUlidsUsing(fn () => new Ulid('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+        try {
+            $second = $service->record($actor, $chassis, array_replace($data, ['sticker_hashrate_ths' => 200]), 'Later label correction with a backdated identifier.', $first);
+        } finally {
+            Str::createUlidsUsing(null);
+        }
+        $this->assertSame($second, $service->current($chassis)->id);
+        $this->assertSame($second, $service->history($chassis)->last()->id);
     }
 
     public function test_browser_requires_physical_confirmation_and_preserves_html_as_text(): void
