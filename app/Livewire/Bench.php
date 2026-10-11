@@ -54,7 +54,7 @@ class Bench extends Component
 
     private function actor(): User
     {
-        $user = auth()->user();
+        $user = auth()->guard()->user();
         abort_unless($user instanceof User, 403);
 
         return $user;
@@ -62,6 +62,6 @@ class Bench extends Component
 
     public function render(): View
     {
-        return view('livewire.bench', ['history' => auth()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get()]);
+        return view('livewire.bench', ['history' => auth()->guard()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get()]);
     }
 }

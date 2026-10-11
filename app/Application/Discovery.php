@@ -83,7 +83,8 @@ class Discovery
                 DB::table('discovery_errors')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'code' => in_array($failure->getMessage(), Contract::ERRORS, true) ? $failure->getMessage() : 'malformed_result', 'recorded_at' => now()]);
             }
             $processed = $run->processed + 1;
-            $state = now()->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === count($addresses) ? 'completed' : 'running');
+            $finishedAt = Carbon::now();
+            $state = $finishedAt->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === count($addresses) ? 'completed' : 'running');
             DB::table('discovery_runs')->where('id', $id)->update(['processed' => $processed, 'state' => $state, 'finished_at' => $state === 'running' ? null : now()]);
 
             return $state === 'running';
