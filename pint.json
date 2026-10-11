@@ -1,1 +1,1 @@
-{"preset":"laravel","paths":["app","bootstrap","config","routes","database","tests/Unit","tests/Feature","tests/Database","tests/Support","tests/Fixtures","scripts/testing"]}
+{"preset":"laravel","paths":["app","bootstrap","config","routes","database","miner-agent","tests/Unit","tests/Feature","tests/Database","tests/Support","tests/Fixtures","scripts/testing"]}

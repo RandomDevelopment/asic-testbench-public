@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Infrastructure\MinerAgent;
+
+use Closure;
+
+final class Client
+{
+    public function __construct(private Closure $transport, private string $credential, private Closure $clock) {}
+
+    /** @return array<string, mixed> */
+    public function read(string $operation, ?string $target, string $correlationId, int $replayTimeMs = 366000, int $timeoutMs = 5000, ?Closure $cancelled = null): array
+    {
+        $now = ($this->clock)();
+        $request = ['api_version' => Contract::VERSION, 'correlation_id' => $correlationId, 'operation' => $operation, 'target' => $target, 'deadline_ms' => $now + $timeoutMs, 'timeout_ms' => $timeoutMs, 'cancelled' => false, 'replay_time_ms' => $replayTimeMs, 'max_age_ms' => 30000];
+        Contract::request($request, $now);
+        Contract::checkpoint($request, $now, $cancelled !== null && $cancelled());
+        if (strlen($this->credential) < 32) {
+            throw new Failure('unauthenticated');
+        }
+        try {
+            $json = ($this->transport)(json_encode($request, JSON_THROW_ON_ERROR), 'Bearer '.$this->credential, $timeoutMs);
+        } catch (\Throwable $failure) {
+            Contract::checkpoint($request, ($this->clock)(), $cancelled !== null && $cancelled());
+            if ($failure instanceof Failure && $failure->getMessage() === 'timeout') {
+                throw new Failure('timeout');
+            }
+            throw new Failure('transport_error');
+        }
+        Contract::checkpoint($request, ($this->clock)(), $cancelled !== null && $cancelled());
+        if (! is_string($json)) {
+            throw new Failure('malformed_result');
+        }
+
+        return Contract::response($json, $request);
+    }
+}

@@ -1,0 +1,9 @@
+FROM php:8.5.11-fpm-alpine@sha256:fa01fb1645cd0fc566a5f146b099adace33b906571f972f71f2182a7c12d1cd7
+WORKDIR /workspace
+COPY app/Infrastructure/MinerAgent app/Infrastructure/MinerAgent
+COPY miner-agent miner-agent
+COPY tests/fixtures/s21/healthy-pass.json tests/fixtures/s21/healthy-pass.json
+COPY scripts/testing/agent-probe.php scripts/testing/agent-probe.php
+USER 65534:65534
+# Discard the built-in server's request log. The router emits only safe JSON logs.
+CMD ["sh", "-c", "exec php -d display_errors=0 -d log_errors=0 -d memory_limit=64M -d max_execution_time=5 -d post_max_size=32K -S 0.0.0.0:8081 miner-agent/router.php 2>/dev/null"]

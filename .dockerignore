@@ -75,6 +75,9 @@
 !package-lock.json
 !playwright.config.cjs
 !Dockerfile.proxy
+!Dockerfile.agent
+!miner-agent/
+!miner-agent/**
 
 !resources/
 !resources/**

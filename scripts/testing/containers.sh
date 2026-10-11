@@ -24,10 +24,14 @@ cleanup() {
   fi
   if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || status=1; fi
   "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
-  local image="$COMPOSE_PROJECT_NAME-web"
-  if docker image inspect "$image" >/dev/null 2>&1; then
-    docker image rm "$image" >/dev/null || status=1
-  fi
+  local service image
+  for service in web miner-agent; do
+    image="$COMPOSE_PROJECT_NAME-$service"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      docker image rm "$image" >/dev/null || status=1
+      if docker image inspect "$image" >/dev/null 2>&1; then status=1; fi
+    fi
+  done
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
@@ -98,6 +102,8 @@ reservation=''
 
 fi
 if [[ "$mode" == all || "$mode" == runtime ]]; then
+"${compose[@]}" --profile replay-agent build miner-agent
+"${compose[@]}" --profile replay-agent run --rm --no-deps -T miner-agent php scripts/testing/agent-probe.php
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
 set +e
 "${compose[@]}" exec -T web php scripts/testing/queue-timeout.php work

@@ -23,6 +23,7 @@ x-application: &application
     SESSION_DRIVER: "${SESSION_DRIVER:-database}"
     TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
     QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
+    MINER_AGENT_TOKEN: "${MINER_AGENT_TOKEN:-}"
   volumes:
     - application-storage:/workspace/storage
   cap_drop: [ALL]
@@ -88,9 +89,19 @@ services:
         condition: service_healthy
     networks: [application]
   miner-agent:
-    <<: *application
-    profiles: [disabled-adapters]
-    command: [php, -r, "fwrite(STDERR, 'Miner agent is disabled.'); exit(78);"]
+    image: "${COMPOSE_PROJECT_NAME}-miner-agent"
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    profiles: [replay-agent]
+    environment:
+      MINER_AGENT_TOKEN: "${MINER_AGENT_TOKEN:-}"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [application]
+    restart: unless-stopped
   firmware-worker:
     <<: *application
     profiles: [disabled-adapters]

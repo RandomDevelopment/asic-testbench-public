@@ -4,7 +4,7 @@ WORKDIR /workspace
 ENV PYTHONUNBUFFERED=1
 
 COPY .dockerignore /workspace/.dockerignore
-COPY Dockerfile.ci Dockerfile.proxy Dockerfile compose.test.yaml compose.yaml compose.dev.yaml compose.ci.yaml CONTRIBUTING.md SECURITY.md SUPPORT.md README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
+COPY Dockerfile.ci Dockerfile.proxy Dockerfile.agent Dockerfile compose.test.yaml compose.yaml compose.dev.yaml compose.ci.yaml CONTRIBUTING.md SECURITY.md SUPPORT.md README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
 COPY scripts/ci /workspace/scripts/ci
 COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py
 COPY scripts/testing /workspace/scripts/testing
