@@ -53,7 +53,7 @@ class MinerHistoryTest extends TestCase
         $history = app(MinerHistory::class);
         $this->assertSame(1, count($history->conflicts($first['miner_id'])));
         $this->assertSame(1, count($history->timeline($first['miner_id'])));
-        $identity->resolve($actor, $conflict['id'], $first['miner_id'], 'Same chassis, replacement controller confirmed physically.');
+        $identity->resolve($actor, $conflict['id'], $first['miner_id'], 'Same chassis, replacement controller confirmed physically.', 'replacement');
         $new = $history->timeline($first['miner_id'])->last();
         $this->assertSame($old->chassis_id, $new->chassis_id);
         $this->assertNotSame($old->controller_id, $new->controller_id);
@@ -147,7 +147,7 @@ class MinerHistoryTest extends TestCase
         $miner = $this->identifiedMiner($actor)['miner_id'];
         $conflict = $identity->match($actor, $this->observation($actor, ['controller_id' => 'replacement-controller']));
         $reason = 'Physically confirmed the replacement on this same chassis.';
-        $identity->resolve($reviewer, $conflict['id'], $miner, $reason);
+        $identity->resolve($reviewer, $conflict['id'], $miner, $reason, 'correction');
         Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $miner)
             ->assertSee('Synthetic repair reviewer')->assertSee($reason)->assertSee('Operator resolution:');
     }
