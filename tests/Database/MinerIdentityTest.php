@@ -273,6 +273,8 @@ class MinerIdentityTest extends TestCase
         $document = json_encode($facts, JSON_THROW_ON_ERROR);
         DB::table('discovery_candidates')->insert(['id' => $id, 'run_id' => $run, 'address' => '192.0.2.1', 'correlation_id' => (string) Str::uuid(), 'observation' => $document, 'artifact' => json_encode(['source_class' => 'synthetic', 'parser_version' => 'identity-test-1.0', 'sha256' => hash('sha256', $document), 'ref' => 'identity-test']), 'replay_time_ms' => 0, 'recorded_at' => now()]);
 
+        DB::table('discovery_runs')->where('id', $run)->update(['state' => 'completed', 'processed' => 1, 'started_at' => now(), 'deadline_at' => now()->addSeconds(30), 'finished_at' => now()]);
+
         return $id;
     }
 }
