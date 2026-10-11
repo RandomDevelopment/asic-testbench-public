@@ -55,7 +55,9 @@ class Bench extends Component
     private function actor(): User
     {
         $user = auth()->guard()->user();
-        abort_unless($user instanceof User, 403);
+        if (! $user instanceof User) {
+            abort(403);
+        }
 
         return $user;
     }
