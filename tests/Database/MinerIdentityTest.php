@@ -59,14 +59,14 @@ class MinerIdentityTest extends TestCase
         $conflict = $service->match($actor, $candidate);
         $this->assertSame('conflicting', $conflict['outcome']);
         $this->assertNull($conflict['miner_id']);
-        $resolved = $service->resolve($actor, $conflict['id'], $a['miner_id'], 'Operator confirmed the same physical chassis after controller repair.');
+        $resolved = $service->resolve($actor, $conflict['id'], $a['miner_id'], 'Operator confirmed the same physical chassis after controller repair.', 'replacement');
         $after = DB::table('miner_identity_links')->orderByDesc('id')->first();
         $this->assertSame($before->chassis_id, $after->chassis_id);
         $this->assertNotSame($before->controller_id, $after->controller_id);
         $this->assertSame($conflict['id'], $resolved['supersedes_id']);
         $this->assertSame('conflicting', DB::table('identity_decisions')->where('id', $conflict['id'])->value('outcome'));
         $this->expectException(ValidationException::class);
-        $service->resolve($actor, $conflict['id'], null, 'A stale second resolution.');
+        $service->resolve($actor, $conflict['id'], null, 'A stale second resolution.', 'separate');
     }
 
     public function test_reused_ip_and_split_identifiers_do_not_merge_distinct_miners(): void
@@ -91,7 +91,7 @@ class MinerIdentityTest extends TestCase
         $this->assertSame(0, DB::table('miners')->count());
         $component->call('resolve')->assertHasErrors('reason');
         $component->set('candidate', 'changed-selection')->set('reason', 'Synthetic physical inspection.')->call('resolve')->assertHasErrors('candidate');
-        $component->set('candidate', $candidate)->call('resolve')->assertHasNoErrors()->assertSee('Identity new');
+        $component->set('candidate', $candidate)->set('resolutionType', 'separate')->call('resolve')->assertHasNoErrors()->assertSee('Identity new');
         $resolved = DB::table('identity_decisions')->orderByDesc('id')->first();
         $this->assertSame($actor->getKey(), $resolved->actor_id);
         $this->assertSame($decision->id, $resolved->supersedes_id);
@@ -152,7 +152,7 @@ class MinerIdentityTest extends TestCase
         $conflict = $service->match($actor, $candidate);
         Str::createUlidsUsing(fn () => new Ulid('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
         try {
-            $service->resolve($actor, $conflict['id'], $first['miner_id'], 'Later physical approval with a backdated identifier timestamp.');
+            $service->resolve($actor, $conflict['id'], $first['miner_id'], 'Later physical approval with a backdated identifier timestamp.', 'correction');
         } finally {
             Str::createUlidsUsing(null);
         }
@@ -168,15 +168,15 @@ class MinerIdentityTest extends TestCase
         $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
         $replacement = ['serial_number' => 'replacement-serial', 'controller_id' => 'replacement-controller'];
         $decision = $service->match($actor, $this->candidate($actor, $replacement));
-        $service->resolve($actor, $decision['id'], $miner, 'Same physical chassis after its controller was replaced.');
+        $service->resolve($actor, $decision['id'], $miner, 'Same physical chassis after its controller was replaced.', 'replacement');
         $decision = $service->match($actor, $this->candidate($actor, array_replace($replacement, ['mac_address' => '020000000002'])));
-        $service->resolve($actor, $decision['id'], $miner, 'Replacement network identifier on the same chassis.');
+        $service->resolve($actor, $decision['id'], $miner, 'Replacement network identifier on the same chassis.', 'correction');
         $returning = $service->match($actor, $this->candidate($actor));
         $this->assertSame('ambiguous', $returning['outcome']);
         $this->assertSame([$miner], json_decode($returning['candidates'], true));
         $this->assertSame(1, DB::table('miners')->count());
         $this->assertSame(1, DB::table('chassis')->count());
-        $separate = $service->resolve($actor, $returning['id'], null, 'Physical inspection proves a separate unit with reused identifiers.');
+        $separate = $service->resolve($actor, $returning['id'], null, 'Physical inspection proves a separate unit with reused identifiers.', 'separate');
         $again = $service->match($actor, $this->candidate($actor));
         $this->assertSame('conflicting', $again['outcome']);
         $this->assertEqualsCanonicalizing([$miner, $separate['miner_id']], json_decode($again['candidates'], true));
@@ -190,8 +190,8 @@ class MinerIdentityTest extends TestCase
         $a = $this->candidate($actor, $unknown);
         $b = $this->candidate($actor, $unknown);
         $component = Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $a)->call('review')
-            ->set('miner', $miner)->set('reason', 'Physical evidence for candidate A only.');
-        $component->set('candidate', $b)->call('review')->assertSet('miner', '')->assertSet('reason', '')
+            ->set('miner', $miner)->set('resolutionType', 'correction')->set('reason', 'Physical evidence for candidate A only.');
+        $component->set('candidate', $b)->call('review')->assertSet('miner', '')->assertSet('reason', '')->assertSet('resolutionType', '')
             ->call('resolve')->assertHasErrors('reason');
         $this->assertNull(DB::table('identity_decisions')->where('candidate_id', $b)->value('miner_id'));
     }
@@ -202,7 +202,7 @@ class MinerIdentityTest extends TestCase
         $service = app(MinerIdentity::class);
         $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
         $decision = $service->match($actor, $this->candidate($actor, ['model' => 'Corrected-model']));
-        $service->resolve($actor, $decision['id'], $miner, 'The operator verified the corrected chassis model.');
+        $service->resolve($actor, $decision['id'], $miner, 'The operator verified the corrected chassis model.', 'correction');
         $this->assertSame('Corrected-model', DB::table('miners')->where('id', $miner)->value('model'));
         $service->match($actor, $this->candidate($actor, ['model' => null]));
         $this->assertSame('Corrected-model', DB::table('miners')->where('id', $miner)->value('model'));
@@ -216,9 +216,9 @@ class MinerIdentityTest extends TestCase
         $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
         $original = $service->currentLinks()->first()->controller_id;
         $replacement = $service->match($actor, $this->candidate($actor, ['controller_id' => 'controller-B']));
-        $service->resolve($actor, $replacement['id'], $miner, 'Physically confirmed replacement controller B.');
+        $service->resolve($actor, $replacement['id'], $miner, 'Physically confirmed replacement controller B.', 'replacement');
         $returning = $service->match($actor, $this->candidate($actor));
-        $service->resolve($actor, $returning['id'], $miner, 'Physically confirmed original controller reinstalled.');
+        $service->resolve($actor, $returning['id'], $miner, 'Physically confirmed original controller reinstalled.', 'replacement');
         $this->assertSame($original, $service->currentLinks()->first()->controller_id);
         $this->assertSame(2, DB::table('controllers')->count());
         $this->assertSame(3, DB::table('miner_identity_links')->count());
@@ -235,7 +235,7 @@ class MinerIdentityTest extends TestCase
         $candidate = $this->candidate($actor, ['controller_id' => 'replacement-controller']);
         Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review')
             ->assertViewHas('miners', fn ($miners) => $miners->contains('id', $miner))
-            ->set('miner', $miner)->set('reason', 'Operator verified the older chassis with a replaced controller.')
+            ->set('miner', $miner)->set('resolutionType', 'replacement')->set('reason', 'Operator verified the older chassis with a replaced controller.')
             ->call('resolve')->assertHasNoErrors()->assertSee('Identity matched');
         $this->assertSame($miner, DB::table('identity_decisions')->where('candidate_id', $candidate)->orderByDesc('sequence')->value('miner_id'));
     }
@@ -254,9 +254,83 @@ class MinerIdentityTest extends TestCase
         $this->assertSame('synthetic-controller', json_decode($service->currentLinks()->first()->facts, true)['controller_id']);
         $replacement = $service->match($actor, $this->candidate($actor, ['controller_id' => 'different-controller']));
         $this->assertSame('conflicting', $replacement['outcome']);
-        $service->resolve($actor, $replacement['id'], $miner, 'Operator confirmed an actual replacement controller.');
+        $service->resolve($actor, $replacement['id'], $miner, 'Operator confirmed an actual replacement controller.', 'replacement');
         $this->assertNotSame($before->controller_id, $service->currentLinks()->first()->controller_id);
         $this->assertSame(2, DB::table('controllers')->count());
+    }
+
+    public function test_controller_correction_keeps_the_canonical_controller(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $before = $service->currentLinks()->first();
+        $candidate = $this->candidate($actor, ['controller_id' => 'corrected-controller']);
+        $component = Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review')
+            ->set('miner', $miner)->set('reason', 'The old controller identifier was recorded incorrectly.')
+            ->call('resolve')->assertHasErrors('resolutionType')->set('resolutionType', 'correction')->call('resolve')->assertHasNoErrors();
+        $this->assertSame($before->controller_id, $service->currentLinks()->first()->controller_id);
+        $this->assertSame('correction', DB::table('identity_decisions')->where('id', $component->get('decisionId'))->value('resolution_type'));
+        $this->assertSame(1, DB::table('controllers')->count());
+    }
+
+    public function test_serial_only_controller_replacement_creates_a_new_controller(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $before = $service->currentLinks()->first();
+        $decision = $service->match($actor, $this->candidate($actor, ['serial_number' => 'replacement-serial']));
+        $service->resolve($actor, $decision['id'], $miner, 'Physical controller replacement confirmed.', 'replacement');
+        $this->assertNotSame($before->controller_id, $service->currentLinks()->first()->controller_id);
+        $this->assertSame($before->chassis_id, $service->currentLinks()->first()->chassis_id);
+    }
+
+    public function test_transferred_controller_reuses_its_identity_across_miners(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $a = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $controller = $service->currentLinks()->first()->controller_id;
+        $b = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']))['miner_id'];
+        $decision = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial']));
+        $service->resolve($actor, $decision['id'], $b, 'Controller transferred from the first chassis.', 'replacement');
+        $this->assertSame($controller, $service->currentLinks()->firstWhere('miner_id', $b)->controller_id);
+        $this->assertSame(2, DB::table('controllers')->count());
+        $this->assertSame(2, DB::table('miners')->count());
+        $this->assertNotSame($service->currentLinks()->firstWhere('miner_id', $a)->chassis_id, $service->currentLinks()->firstWhere('miner_id', $b)->chassis_id);
+    }
+
+    public function test_first_identity_link_preserves_a_legacy_model_when_the_observation_is_unknown(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $miner = (string) Str::ulid();
+        DB::table('miners')->insert(['id' => $miner, 'model' => 'Retained legacy model', 'source' => 'legacy', 'created_at' => now(), 'updated_at' => now()]);
+        $decision = $service->match($actor, $this->candidate($actor, ['model' => null, 'mac_address' => null, 'serial_number' => null, 'controller_id' => null]));
+        $service->resolve($actor, $decision['id'], $miner, 'Physically attributed to the retained miner.', 'correction');
+        $this->assertSame('Retained legacy model', DB::table('miners')->where('id', $miner)->value('model'));
+        $this->assertSame('Retained legacy model', json_decode($service->currentLinks()->first()->facts, true)['model']);
+    }
+
+    public function test_ambiguous_controller_transfers_do_not_choose_an_arbitrary_retained_component(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $service->match($actor, $this->candidate($actor));
+        $reused = $service->match($actor, $this->candidate($actor, ['mac_address' => null, 'serial_number' => null]));
+        $service->resolve($actor, $reused['id'], null, 'Separate physical controller with a reused identifier.', 'separate');
+        $miner = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']))['miner_id'];
+        $decision = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial']));
+        $before = DB::table('identity_decisions')->count();
+        try {
+            $service->resolve($actor, $decision['id'], $miner, 'Transfer with ambiguous retained component evidence.', 'replacement');
+            $this->fail('An arbitrary controller was selected.');
+        } catch (ValidationException $failure) {
+            $this->assertArrayHasKey('resolutionType', $failure->errors());
+        }
+        $this->assertSame($before, DB::table('identity_decisions')->count());
+        $this->assertSame(3, DB::table('controllers')->count());
     }
 
     private function actor(): User

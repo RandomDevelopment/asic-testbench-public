@@ -38,6 +38,11 @@ return new class extends Migration
                 $table->timestamp('created_at', 3);
             });
         }
+        if (! Schema::hasColumn('identity_decisions', 'resolution_type')) {
+            Schema::table('identity_decisions', function (Blueprint $table): void {
+                $table->string('resolution_type')->nullable();
+            });
+        }
         if (! Schema::hasTable('miner_identity_links')) {
             Schema::create('miner_identity_links', function (Blueprint $table): void {
                 $table->ulid('id')->primary();

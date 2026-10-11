@@ -28,6 +28,8 @@ class Inventory extends Component
 
     public string $reason = '';
 
+    public string $resolutionType = '';
+
     public function review(MinerIdentity $identity): void
     {
         $this->resetErrorBag();
@@ -36,6 +38,7 @@ class Inventory extends Component
         $this->decisionId = $decision['id'];
         $this->reviewedCandidate = $this->candidate;
         $this->miner = '';
+        $this->resolutionType = '';
         $this->reason = '';
     }
 
@@ -45,7 +48,7 @@ class Inventory extends Component
         if ($this->candidate !== $this->reviewedCandidate || $this->reviewedCandidate === '') {
             throw ValidationException::withMessages(['candidate' => 'Review the selected candidate before resolving it.']);
         }
-        $decision = $identity->resolve($this->actor(), $this->decisionId, $this->miner === '' ? null : $this->miner, $this->reason);
+        $decision = $identity->resolve($this->actor(), $this->decisionId, $this->miner === '' ? null : $this->miner, $this->reason, $this->resolutionType);
         $this->decisionId = $decision['id'];
         $this->reason = '';
     }
