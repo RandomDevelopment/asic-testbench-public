@@ -102,7 +102,7 @@ class MinerIdentity
         DB::table('identity_decisions')->insert(['id' => $id, 'candidate_id' => $candidateId, 'miner_id' => $minerId, 'outcome' => $outcome, 'rules_version' => IdentityMatcher::VERSION, 'reason' => $reason, 'candidates' => json_encode($candidates, JSON_THROW_ON_ERROR), 'supersedes_id' => $supersedes, 'actor_id' => $actor->getKey(), 'created_at' => now()]);
         if ($minerId !== null) {
             $previous = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('id')->first();
-            $chassis = $previous?->chassis_id ?? $this->component('chassis');
+            $chassis = $previous->chassis_id ?? $this->component('chassis');
             $oldFacts = $previous === null ? [] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
             $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== $facts['controller_id'];
             $controller = $previous === null || $controllerChanged ? $this->component('controllers') : $previous->controller_id;
