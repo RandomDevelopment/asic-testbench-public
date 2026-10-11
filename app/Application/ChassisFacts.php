@@ -40,7 +40,7 @@ class ChassisFacts
 
     public function chassisForMiner(string $minerId): string
     {
-        $chassis = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('id')->value('chassis_id');
+        $chassis = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->value('chassis_id');
         if (! is_string($chassis)) {
             throw ValidationException::withMessages(['historyMiner' => 'Choose a miner with a reviewed chassis identity.']);
         }
@@ -50,12 +50,12 @@ class ChassisFacts
 
     public function current(string $chassisId): ?\stdClass
     {
-        return DB::table('chassis_facts')->where('chassis_id', $chassisId)->orderByDesc('id')->first();
+        return DB::table('chassis_facts')->where('chassis_id', $chassisId)->orderByDesc('sequence')->first();
     }
 
     /** @return Collection<int, \stdClass> */
     public function history(string $chassisId): Collection
     {
-        return DB::table('chassis_facts')->join('users', 'users.id', '=', 'chassis_facts.actor_id')->where('chassis_id', $chassisId)->select('chassis_facts.*', 'users.name as actor_name')->orderBy('chassis_facts.id')->get();
+        return DB::table('chassis_facts')->join('users', 'users.id', '=', 'chassis_facts.actor_id')->where('chassis_id', $chassisId)->select('chassis_facts.*', 'users.name as actor_name')->orderBy('chassis_facts.sequence')->get();
     }
 }

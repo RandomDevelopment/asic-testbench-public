@@ -12,6 +12,7 @@ return new class extends Migration
         if (! Schema::hasTable('chassis_facts')) {
             Schema::create('chassis_facts', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
+                $table->unsignedBigInteger('sequence', true)->unique();
                 $table->foreignUlid('chassis_id')->constrained('chassis')->restrictOnDelete();
                 $table->json('facts');
                 $table->string('schema_version');
