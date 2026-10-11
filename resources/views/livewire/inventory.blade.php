@@ -42,8 +42,9 @@
                 @foreach($factHistory as $entry)
                     <article>
                         <h4>Chassis facts recorded {{ $entry->recorded_at }}</h4>
-                        @foreach(json_decode($entry->facts, true) as $field => $value)<p>{{ str_replace('_', ' ', $field) }}: {{ $value ?? 'Unknown' }}</p>@endforeach
-                        <p>Entered by {{ $entry->actor_name }}. {{ $entry->verification_method }}. {{ $entry->reason }}</p>
+                        <p>{{ $entry->id === $loadedFactId ? 'Current chassis facts' : 'Historical chassis facts' }}</p>
+                        @foreach(json_decode($entry->facts, true) as $field => $value)<p>{{ ['sticker_model' => 'Sticker model', 'sticker_hashrate_ths' => 'Sticker rating in TH/s', 'owner' => 'Owner or customer', 'visual_condition' => 'Visual condition'][$field] }}: {{ $value ?? 'Unknown' }}</p>@endforeach
+                        <p>Confirmed by {{ $entry->actor_name }}. {{ $entry->reason }}</p>
                     </article>
                 @endforeach
             @endif
