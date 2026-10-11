@@ -378,6 +378,28 @@ class MinerIdentityTest extends TestCase
         }
     }
 
+    public function test_replacements_distinguish_unknown_identifiers_from_literal_null_and_zero(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $service->match($actor, $this->candidate($actor, ['serial_number' => null]));
+        $target = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $unknown = ['mac_address' => null, 'serial_number' => null, 'controller_id' => null];
+        $decision = $service->match($actor, $this->candidate($actor, array_replace($unknown, ['serial_number' => 'null'])));
+        $service->resolve($actor, $decision['id'], $target, 'Replacement has a literal synthetic null serial.', 'replacement');
+        $this->assertSame(3, DB::table('controllers')->count());
+        $zero = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000004', 'serial_number' => '0', 'controller_id' => 'zero-controller']))['miner_id'];
+        $controller = $service->currentLinks()->firstWhere('miner_id', $zero)->controller_id;
+        $decision = $service->match($actor, $this->candidate($actor, array_replace($unknown, ['serial_number' => '0'])));
+        $service->resolve($actor, $decision['id'], $target, 'Transferred controller has a literal synthetic zero serial.', 'replacement');
+        $this->assertSame($controller, $service->currentLinks()->firstWhere('miner_id', $target)->controller_id);
+        $this->assertSame(4, DB::table('controllers')->count());
+        $decision = $service->match($actor, $this->candidate($actor, $unknown));
+        $service->resolve($actor, $decision['id'], $target, 'Physical replacement confirmed without reported identifiers.', 'replacement');
+        $this->assertNotSame($controller, $service->currentLinks()->firstWhere('miner_id', $target)->controller_id);
+        $this->assertSame(5, DB::table('controllers')->count());
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
