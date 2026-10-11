@@ -240,6 +240,25 @@ class MinerIdentityTest extends TestCase
         $this->assertSame($miner, DB::table('identity_decisions')->where('candidate_id', $candidate)->orderByDesc('sequence')->value('miner_id'));
     }
 
+    public function test_learning_a_controller_identifier_preserves_its_existing_canonical_identity(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $miner = $service->match($actor, $this->candidate($actor, ['controller_id' => null]))['miner_id'];
+        $before = $service->currentLinks()->first();
+        $learned = $service->match($actor, $this->candidate($actor));
+        $this->assertSame('matched', $learned['outcome']);
+        $this->assertSame($before->controller_id, $service->currentLinks()->first()->controller_id);
+        $this->assertSame(1, DB::table('controllers')->count());
+        $this->assertNull(json_decode($before->facts, true)['controller_id']);
+        $this->assertSame('synthetic-controller', json_decode($service->currentLinks()->first()->facts, true)['controller_id']);
+        $replacement = $service->match($actor, $this->candidate($actor, ['controller_id' => 'different-controller']));
+        $this->assertSame('conflicting', $replacement['outcome']);
+        $service->resolve($actor, $replacement['id'], $miner, 'Operator confirmed an actual replacement controller.');
+        $this->assertNotSame($before->controller_id, $service->currentLinks()->first()->controller_id);
+        $this->assertSame(2, DB::table('controllers')->count());
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
