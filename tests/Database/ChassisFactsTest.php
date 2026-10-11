@@ -115,4 +115,26 @@ class ChassisFactsTest extends TestCase
         $this->expectException(AuthorizationException::class);
         app(ChassisFacts::class)->record(new User, 'untrusted', [], '', null);
     }
+
+    public function test_refresh_labels_the_database_current_facts_without_changing_the_edit_token(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $facts = app(ChassisFacts::class);
+        $chassis = $facts->chassisForMiner($miner);
+        $data = ['sticker_model' => null, 'sticker_hashrate_ths' => null, 'owner' => 'Old synthetic owner', 'visual_condition' => null];
+        $old = $facts->record($actor, $chassis, $data, 'First physical record.', null);
+        $component = Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $miner)->call('loadFacts');
+        $fresh = $facts->record($actor, $chassis, array_replace($data, ['owner' => 'Fresh synthetic owner']), 'Another operator corrected ownership.', $old);
+        $component->call('$refresh')->assertSet('loadedFactId', $old);
+        preg_match_all('/<article[^>]*>(.*?)<\/article>/s', $component->html(), $articles);
+        $current = array_values(array_filter($articles[1], fn ($article) => str_contains($article, 'Fresh synthetic owner')));
+        $historical = array_values(array_filter($articles[1], fn ($article) => str_contains($article, 'Old synthetic owner')));
+        $this->assertCount(1, $current);
+        $this->assertStringContainsString('Current chassis facts', $current[0]);
+        $this->assertCount(1, $historical);
+        $this->assertStringContainsString('Historical chassis facts', $historical[0]);
+        $component->set('physicalConfirmed', true)->set('factReason', 'Stale editor correction.')->call('saveFacts')->assertHasErrors('facts');
+        $this->assertSame($fresh, $facts->current($chassis)->id);
+    }
 }

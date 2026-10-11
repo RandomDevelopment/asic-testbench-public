@@ -4,7 +4,7 @@ Issue [#20](https://github.com/RandomDevelopment/asic-testbench/issues/20) recor
 
 The Inventory page loads facts for the selected miner's current chassis. An operator enters or corrects fields, records the evidence/reason, and confirms the physical unit or owner record. Loading a different miner or a changed chassis invalidates the edit. Empty inputs deliberately record unknown. Fields have type, length, and finite rating bounds. The service rejects extra fields. Blade escapes operator-entered text.
 
-Each publication appends a `chassis-facts-1.0` snapshot with actor, source `operator`, verification method `operator-confirmation`, time, reason, and superseded version. The interface labels current and historical snapshots and identifies the confirming operator. This is an attributed operator statement, not independent hardware verification.
+Each publication appends a `chassis-facts-1.0` snapshot with actor, source `operator`, verification method `operator-confirmation`, time, reason, and superseded version. The interface labels current and historical snapshots from the latest database sequence and identifies the confirming operator. Refreshing a stale editor shows the latest correction as current while retaining its loaded version token for stale-write rejection. This is an attributed operator statement, not independent hardware verification.
 
 The service locks the chassis row and compares the expected current fact version. A stale concurrent editor must reload rather than silently replacing newer facts. MariaDB rejects updates/deletes of snapshots. A controller replacement retains the chassis and its facts. Unknown sticker rating does not affect discovery, matching, or the ability to record evidence.
 
