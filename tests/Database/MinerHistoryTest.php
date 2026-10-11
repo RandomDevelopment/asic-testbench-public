@@ -4,9 +4,13 @@ namespace Tests\Database;
 
 use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
+use App\Livewire\Inventory;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
 use Tests\Support\InventoryFixtures;
 use Tests\TestCase;
 
@@ -36,5 +40,58 @@ class MinerHistoryTest extends TestCase
         $this->assertSame('inventory-test-1.0', $history[1]->parser_version);
         $this->assertSame('synthetic', $history[1]->source);
         $this->assertSame(2, DB::table('miner_observations')->count());
+    }
+
+    public function test_controller_and_serial_conflicts_preserve_evidence_until_resolution(): void
+    {
+        $actor = $this->operator();
+        $identity = app(MinerIdentity::class);
+        $first = $this->identifiedMiner($actor);
+        $old = DB::table('miner_observations')->first();
+        $conflict = $identity->match($actor, $this->observation($actor, ['controller_id' => 'replacement', 'serial_number' => 'replacement-serial']));
+        $history = app(MinerHistory::class);
+        $this->assertSame(1, count($history->conflicts($first['miner_id'])));
+        $this->assertSame(1, count($history->timeline($first['miner_id'])));
+        $identity->resolve($actor, $conflict['id'], $first['miner_id'], 'Same chassis, replacement controller confirmed physically.');
+        $new = $history->timeline($first['miner_id'])->last();
+        $this->assertSame($old->chassis_id, $new->chassis_id);
+        $this->assertNotSame($old->controller_id, $new->controller_id);
+        $this->assertSame('replacement-serial', $new->serial_number);
+        $this->assertSame(0, count($history->conflicts($first['miner_id'])));
+        Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $first['miner_id'])->assertSee('replacement-serial')->assertSee('Historical')->assertSee('Current observation');
+    }
+
+    public function test_first_last_seen_and_unknown_current_facts_are_explicit(): void
+    {
+        $actor = $this->operator();
+        $first = $this->identifiedMiner($actor);
+        Carbon::setTestNow(now()->addMinutes(1));
+        try {
+            app(MinerIdentity::class)->match($actor, $this->observation($actor, ['model' => null]));
+        } finally {
+            Carbon::setTestNow();
+        }
+        $history = app(MinerHistory::class);
+        $facts = $history->identifiers($first['miner_id']);
+        $model = array_values(array_filter($facts, fn ($fact) => $fact['field'] === 'model'))[0];
+        $mac = array_values(array_filter($facts, fn ($fact) => $fact['field'] === 'mac_address'))[0];
+        $this->assertFalse($model['current']);
+        $this->assertTrue($mac['current']);
+        $this->assertGreaterThan($mac['first_seen'], $mac['last_seen']);
+        $this->assertNull($history->timeline($first['miner_id'])->last()->model);
+    }
+
+    public function test_history_migration_backfills_without_guessing_old_slots_and_rejects_rewrites(): void
+    {
+        $actor = $this->operator();
+        $first = $this->identifiedMiner($actor);
+        $migration = require database_path('migrations/2026_10_11_020000_create_miner_history.php');
+        $migration->down();
+        $migration->up();
+        $migration->up();
+        $this->assertSame(1, DB::table('miner_observations')->where('miner_id', $first['miner_id'])->count());
+        $this->assertNull(DB::table('miner_observations')->value('bench_slot_id'));
+        $this->expectException(QueryException::class);
+        DB::table('miner_observations')->update(['source' => 'rewritten']);
     }
 }
