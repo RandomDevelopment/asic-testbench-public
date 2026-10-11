@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class DiscoveryTest extends TestCase
@@ -189,6 +191,99 @@ class DiscoveryTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_active_overlapping_scopes_are_rejected_but_disjoint_scopes_are_allowed(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $id = $service->start($actor, '192.0.2.0/30', 30000);
+        foreach (['192.0.2.0/30', '192.0.2.1', '192.0.2.0/28'] as $scope) {
+            try {
+                $service->start($actor, $scope, 30000);
+                $this->fail('An overlapping scan was allowed.');
+            } catch (ValidationException $failure) {
+                $this->assertArrayHasKey('scope', $failure->errors());
+            }
+        }
+        $service->start($actor, '192.0.2.4/30', 30000);
+        $this->assertSame(2, DB::table('discovery_runs')->count());
+        Queue::assertPushed(DiscoverAddress::class, 2);
+        $service->advance($id);
+        $this->expectException(ValidationException::class);
+        $service->start($actor, '192.0.2.1', 30000);
+    }
+
+    public function test_terminal_runs_release_their_scopes_and_failure_callbacks_preserve_terminal_states(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        foreach (['completed', 'cancelled', 'timed_out', 'failed'] as $state) {
+            $id = $service->start($actor, '192.0.2.1', 30000);
+            if ($state === 'completed') {
+                $service->advance($id);
+            } elseif ($state === 'cancelled') {
+                $service->cancel($actor, $id);
+            } elseif ($state === 'timed_out') {
+                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => now()->subMinute(), 'deadline_at' => now()->subSecond()]);
+                $service->advance($id);
+            } else {
+                (new DiscoverAddress($id))->failed(null);
+            }
+            $before = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame($state, $before->state);
+            $this->assertNotNull($before->finished_at);
+            (new DiscoverAddress($id))->failed(new \RuntimeException('Synthetic failure'));
+            $this->assertEquals($before, DB::table('discovery_runs')->where('id', $id)->first());
+        }
+        $this->assertNotEmpty($service->start($actor, '192.0.2.1', 30000));
+    }
+
+    public function test_exhausted_retries_mark_the_run_failed_and_retain_partial_evidence(): void
+    {
+        $backend = \Mockery::mock(ReplayDiscovery::class);
+        $backend->shouldReceive('read')->twice()->andReturnUsing(fn ($address, $correlation, $timeout, $cancelled) => (new ReplayDiscovery)->read($address, $correlation, $timeout, $cancelled));
+        $backend->shouldReceive('read')->times(3)->andThrow(new \RuntimeException('Synthetic private failure'));
+        $service = new Discovery($backend);
+        $id = $service->start($this->actor(), '192.0.2.0/30', 30000);
+        $service->advance($id);
+        $service->advance($id);
+        $job = new DiscoverAddress($id);
+        for ($attempt = 0; $attempt < $job->tries; $attempt++) {
+            try {
+                $job->handle($service);
+                $this->fail('The synthetic queue attempt did not fail.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('Synthetic private failure', $failure->getMessage());
+            }
+        }
+        $job->failed($failure);
+        $run = DB::table('discovery_runs')->where('id', $id)->first();
+        $this->assertSame('failed', $run->state);
+        $this->assertNotNull($run->finished_at);
+        $this->assertSame(2, $run->processed);
+        $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
+        $this->assertSame(0, DB::table('discovery_errors')->count());
+        $service->advance($id);
+        $this->assertEquals($run, DB::table('discovery_runs')->where('id', $id)->first());
+    }
+
+    public function test_concurrent_overlapping_starts_create_only_one_run(): void
+    {
+        $actor = $this->actor();
+        $processes = [new Process([PHP_BINARY, base_path('tests/Fixtures/start-discovery.php'), (string) $actor->getKey()]), new Process([PHP_BINARY, base_path('tests/Fixtures/start-discovery.php'), (string) $actor->getKey()])];
+        foreach ($processes as $process) {
+            $process->start();
+        }
+        $codes = [];
+        foreach ($processes as $process) {
+            $codes[] = $process->wait();
+            $this->assertContains($process->getExitCode(), [0, 3], $process->getErrorOutput());
+        }
+        sort($codes);
+        $this->assertSame([0, 3], $codes);
+        $this->assertSame(1, DB::table('discovery_runs')->count());
+        $this->assertSame(1, DB::table('jobs')->count());
     }
 
     private function actor(): User
