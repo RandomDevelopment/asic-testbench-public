@@ -26,7 +26,7 @@ return new class extends Migration
         if (! Schema::hasTable('identity_decisions')) {
             Schema::create('identity_decisions', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
-                $table->unsignedBigInteger('sequence', true)->unique();
+                $table->unsignedBigInteger('sequence')->unique();
                 $table->foreignUlid('candidate_id')->constrained('discovery_candidates')->restrictOnDelete();
                 $table->foreignUlid('miner_id')->nullable()->constrained('miners')->restrictOnDelete();
                 $table->string('outcome');
@@ -41,7 +41,7 @@ return new class extends Migration
         if (! Schema::hasTable('miner_identity_links')) {
             Schema::create('miner_identity_links', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
-                $table->unsignedBigInteger('sequence', true)->unique();
+                $table->unsignedBigInteger('sequence')->unique();
                 $table->foreignUlid('miner_id')->constrained('miners')->restrictOnDelete();
                 $table->foreignUlid('chassis_id')->constrained('chassis')->restrictOnDelete();
                 $table->foreignUlid('controller_id')->constrained('controllers')->restrictOnDelete();
@@ -51,6 +51,7 @@ return new class extends Migration
             });
         }
         foreach (['identity_decisions', 'miner_identity_links'] as $table) {
+            DB::statement("ALTER TABLE {$table} MODIFY sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
             foreach (['UPDATE', 'DELETE'] as $operation) {
                 DB::unprepared("CREATE OR REPLACE TRIGGER immutable_{$table}_{$operation} BEFORE {$operation} ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Identity evidence is immutable'");
             }
