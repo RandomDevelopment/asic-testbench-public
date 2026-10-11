@@ -58,8 +58,9 @@ class WorkflowLeases
                 $macFence = $macCounter + 1;
                 $slotFence = $slotCounter + 1;
                 $id = (string) Str::ulid();
-                $expires = now()->addSeconds($target->ttlSeconds);
-                DB::table('workflow_lease_claims')->insert(['id' => $id, 'workflow_id' => $target->workflowId, 'miner_id' => $minerId, 'slot_id' => $slotId, 'mac_address' => $target->mac, 'mac_fence' => $macFence, 'slot_fence' => $slotFence, 'state' => 'active', 'actor_id' => $actor->getKey(), 'acquired_at' => now(), 'renewed_at' => now(), 'expires_at' => $expires]);
+                $timestamp = now();
+                $expires = $timestamp->copy()->addSeconds($target->ttlSeconds)->format('Y-m-d H:i:s.v');
+                DB::table('workflow_lease_claims')->insert(['id' => $id, 'workflow_id' => $target->workflowId, 'miner_id' => $minerId, 'slot_id' => $slotId, 'mac_address' => $target->mac, 'mac_fence' => $macFence, 'slot_fence' => $slotFence, 'state' => 'active', 'actor_id' => $actor->getKey(), 'acquired_at' => $timestamp->format('Y-m-d H:i:s.v'), 'renewed_at' => $timestamp->format('Y-m-d H:i:s.v'), 'expires_at' => $expires]);
                 foreach ([$keys[0] => $macFence, $keys[1] => $slotFence] as $key => $fence) {
                     DB::table('workflow_leases')->where('key', $key)->update(['claim_id' => $id, 'fencing_token' => $fence, 'expires_at' => $expires]);
                 }
@@ -98,9 +99,10 @@ class WorkflowLeases
             $this->lockRegistry();
             $claim = $this->guard($claimId, $macFence, $slotFence);
             $target = new LeaseTarget($claim->mac_address, $claim->workflow_id, $ttlSeconds);
-            $expires = now()->addSeconds($target->ttlSeconds);
+            $timestamp = now();
+            $expires = $timestamp->copy()->addSeconds($target->ttlSeconds)->format('Y-m-d H:i:s.v');
             DB::table('workflow_leases')->where('claim_id', $claimId)->update(['expires_at' => $expires]);
-            DB::table('workflow_lease_claims')->where('id', $claimId)->update(['renewed_at' => now(), 'expires_at' => $expires]);
+            DB::table('workflow_lease_claims')->where('id', $claimId)->update(['renewed_at' => $timestamp->format('Y-m-d H:i:s.v'), 'expires_at' => $expires]);
             $this->event($claim, 'renewed');
         });
     }

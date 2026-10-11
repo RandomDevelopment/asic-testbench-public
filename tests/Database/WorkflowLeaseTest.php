@@ -265,6 +265,36 @@ class WorkflowLeaseTest extends TestCase
         }
     }
 
+    public function test_lease_acquisition_and_renewal_keep_the_requested_lifetime(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $slot = $this->slot($miner);
+        Carbon::setTestNow('2026-10-11 10:00:00.250');
+        try {
+            $service = app(WorkflowLeases::class);
+            $claim = $service->acquire($actor, $miner, $slot, '020000000001', (string) Str::ulid(), 1);
+            $this->assertSame('2026-10-11 10:00:00.250', $claim['acquired_at']);
+            $this->assertSame($claim['acquired_at'], $claim['renewed_at']);
+            $this->assertSame('2026-10-11 10:00:01.250', $claim['expires_at']);
+            $this->assertSame([$claim['expires_at'], $claim['expires_at']], DB::table('workflow_leases')->where('claim_id', $claim['id'])->pluck('expires_at')->all());
+            Carbon::setTestNow('2026-10-11 10:00:01.000');
+            $this->assertSame('performed', $service->run($claim['id'], 1, 1, fn () => 'performed'));
+            Carbon::setTestNow('2026-10-11 10:00:01.125');
+            $service->renew($claim['id'], 1, 1, 1);
+            $this->assertSame('2026-10-11 10:00:02.125', DB::table('workflow_lease_claims')->where('id', $claim['id'])->value('expires_at'));
+            $this->assertSame('2026-10-11 10:00:01.125', DB::table('workflow_lease_claims')->where('id', $claim['id'])->value('renewed_at'));
+            $this->assertSame(['2026-10-11 10:00:02.125', '2026-10-11 10:00:02.125'], DB::table('workflow_leases')->where('claim_id', $claim['id'])->pluck('expires_at')->all());
+            Carbon::setTestNow('2026-10-11 10:00:02.000');
+            $this->assertSame('performed', $service->run($claim['id'], 1, 1, fn () => 'performed'));
+            Carbon::setTestNow('2026-10-11 10:00:02.125');
+            $this->expectException(LeaseFailure::class);
+            $service->run($claim['id'], 1, 1, fn () => $this->fail('Expired lease executed.'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     private function slot(string $miner): string
     {
         $site = (string) Str::ulid();
