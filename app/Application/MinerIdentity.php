@@ -57,14 +57,18 @@ class MinerIdentity
     }
 
     /** @return array<string, mixed> */
-    public function resolve(User $actor, string $decisionId, ?string $minerId, string $reason): array
+    public function resolve(User $actor, string $decisionId, ?string $minerId, string $reason, string $resolutionType): array
     {
         Gate::forUser($actor)->authorize('operator-facts');
         if (trim($reason) === '' || mb_strlen($reason) > 1000) {
             throw ValidationException::withMessages(['reason' => 'Explain the physical evidence used to resolve this identity.']);
         }
 
-        return DB::transaction(function () use ($actor, $decisionId, $minerId, $reason): array {
+        if (! in_array($resolutionType, ['correction', 'replacement', 'separate'], true) || ($minerId === null) !== ($resolutionType === 'separate')) {
+            throw ValidationException::withMessages(['resolutionType' => 'Choose a correction or controller replacement for an existing miner, or a separate physical miner.']);
+        }
+
+        return DB::transaction(function () use ($actor, $decisionId, $minerId, $reason, $resolutionType): array {
             $this->lockRegistry();
             $decision = DB::table('identity_decisions')->where('id', $decisionId)->first();
             abort_unless($decision !== null, 404);
@@ -80,7 +84,7 @@ class MinerIdentity
             $outcome = $minerId === null ? 'new' : 'matched';
             $minerId ??= $this->newMiner($facts);
 
-            return $this->record($actor, $decision->candidate_id, $minerId, $facts, $outcome, 'Operator resolution: '.trim($reason), json_decode($decision->candidates, true), $decisionId);
+            return $this->record($actor, $decision->candidate_id, $minerId, $facts, $outcome, 'Operator resolution: '.trim($reason), json_decode($decision->candidates, true), $decisionId, $resolutionType);
         });
     }
 
@@ -112,19 +116,29 @@ class MinerIdentity
      * @param  list<string>  $candidates
      * @return array<string, mixed>
      */
-    private function record(User $actor, string $candidateId, ?string $minerId, array $facts, string $outcome, string $reason, array $candidates, ?string $supersedes = null): array
+    private function record(User $actor, string $candidateId, ?string $minerId, array $facts, string $outcome, string $reason, array $candidates, ?string $supersedes = null, ?string $resolutionType = null): array
     {
         $id = (string) Str::ulid();
-        DB::table('identity_decisions')->insert(['id' => $id, 'candidate_id' => $candidateId, 'miner_id' => $minerId, 'outcome' => $outcome, 'rules_version' => IdentityMatcher::VERSION, 'reason' => $reason, 'candidates' => json_encode($candidates, JSON_THROW_ON_ERROR), 'supersedes_id' => $supersedes, 'actor_id' => $actor->getKey(), 'created_at' => now()]);
+        DB::table('identity_decisions')->insert(['id' => $id, 'candidate_id' => $candidateId, 'miner_id' => $minerId, 'outcome' => $outcome, 'rules_version' => IdentityMatcher::VERSION, 'reason' => $reason, 'candidates' => json_encode($candidates, JSON_THROW_ON_ERROR), 'supersedes_id' => $supersedes, 'resolution_type' => $resolutionType, 'actor_id' => $actor->getKey(), 'created_at' => now()]);
         if ($minerId !== null) {
             $previous = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
             $chassis = $previous->chassis_id ?? $this->component('chassis');
-            $oldFacts = $previous === null ? [] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
-            $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== null && $oldFacts['controller_id'] !== $facts['controller_id'];
+            $oldFacts = $previous === null ? ['model' => DB::table('miners')->where('id', $minerId)->value('model')] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
             $controller = $previous->controller_id ?? null;
-            if ($previous === null || $controllerChanged) {
-                $historical = DB::table('miner_identity_links')->where('miner_id', $minerId)->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.controller_id')) = ?", [$facts['controller_id']])->orderBy('sequence')->value('controller_id');
-                $controller = $historical ?? $this->component('controllers');
+            if ($resolutionType === 'replacement') {
+                $historical = collect();
+                if ($facts['controller_id'] !== null && $facts['controller_id'] !== ($oldFacts['controller_id'] ?? null)) {
+                    $historical = DB::table('miner_identity_links')->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.controller_id')) = ?", [$facts['controller_id']])->distinct()->pluck('controller_id');
+                }
+                if ($historical->count() > 1) {
+                    throw ValidationException::withMessages(['resolutionType' => 'This controller identifier belongs to multiple retained controllers. Correct the evidence before recording a transfer.']);
+                }
+                $controller = $historical->first() ?? $this->component('controllers');
+                foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
+                    unset($oldFacts[$field]);
+                }
+            } elseif ($previous === null) {
+                $controller = $this->component('controllers');
             }
             foreach ($facts as $field => $value) {
                 $facts[$field] = $value ?? ($oldFacts[$field] ?? null);
