@@ -162,6 +162,35 @@ class DiscoveryTest extends TestCase
         app(Discovery::class)->start(new User, '192.0.2.1', 30000);
     }
 
+    public function test_interrupted_first_read_retains_the_total_deadline_on_retry(): void
+    {
+        $backend = \Mockery::mock(ReplayDiscovery::class);
+        $backend->shouldReceive('read')->once()->andThrow(new \RuntimeException('Synthetic interruption'));
+        $service = new Discovery($backend);
+        $id = $service->start($this->actor(), '192.0.2.1', 1000);
+        try {
+            $service->advance($id);
+            $this->fail('The first attempt did not interrupt.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('Synthetic interruption', $failure->getMessage());
+        }
+        $run = DB::table('discovery_runs')->where('id', $id)->first();
+        $this->assertNotNull($run->started_at);
+        $this->assertNotNull($run->deadline_at);
+        $this->assertSame(0, $run->processed);
+        Carbon::setTestNow(Carbon::parse($run->deadline_at)->addMillisecond());
+        try {
+            $service->advance($id);
+            $retried = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame('timed_out', $retried->state);
+            $this->assertSame($run->deadline_at, $retried->deadline_at);
+            $this->assertSame(0, $retried->processed);
+            $this->assertSame(0, DB::table('discovery_candidates')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'discovery-operator@example.invalid', 'password' => 'synthetic-password-42']);
