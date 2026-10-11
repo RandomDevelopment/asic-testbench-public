@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Application;
+
+use App\Domain\DiscoveryScope;
+use App\Infrastructure\MinerAgent\Contract;
+use App\Infrastructure\MinerAgent\Failure;
+use App\Infrastructure\MinerAgent\ReplayDiscovery;
+use App\Jobs\DiscoverAddress;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+class Discovery
+{
+    public function __construct(private ReplayDiscovery $backend) {}
+
+    public function start(User $actor, string $scope, int $timeoutMs): string
+    {
+        Gate::forUser($actor)->authorize('discovery');
+        try {
+            $validated = new DiscoveryScope($scope, $timeoutMs);
+        } catch (InvalidArgumentException $failure) {
+            throw ValidationException::withMessages(['scope' => $failure->getMessage()]);
+        }
+        $id = (string) Str::ulid();
+        DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()]);
+        DiscoverAddress::dispatch($id)->afterCommit();
+
+        return $id;
+    }
+
+    public function cancel(User $actor, string $id): void
+    {
+        Gate::forUser($actor)->authorize('discovery');
+        DB::transaction(function () use ($actor, $id): void {
+            $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($run !== null, 404);
+            if (in_array($run->state, ['pending', 'running'], true)) {
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'cancelled', 'cancelled_by' => $actor->getKey(), 'cancelled_at' => now(), 'finished_at' => now()]);
+            }
+        });
+    }
+
+    public function advance(string $id): void
+    {
+        $more = DB::transaction(function () use ($id): bool {
+            $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
+            if ($run === null || ! in_array($run->state, ['pending', 'running'], true)) {
+                return false;
+            }
+            $addresses = json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR);
+            $scope = new DiscoveryScope($run->scope, $run->timeout_ms);
+            if ($addresses !== $scope->addresses || $run->processed < 0 || $run->processed >= count($addresses)) {
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()]);
+
+                return false;
+            }
+            $deadline = $run->deadline_at === null ? now()->addMilliseconds($run->timeout_ms) : Carbon::parse($run->deadline_at);
+            if ($run->started_at === null) {
+                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => now(), 'deadline_at' => $deadline, 'state' => 'running']);
+            }
+            if (now()->greaterThanOrEqualTo($deadline)) {
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'timed_out', 'finished_at' => now()]);
+
+                return false;
+            }
+            $address = $addresses[$run->processed];
+            $correlation = (string) Str::uuid();
+            $timeout = max(1, min(5000, (int) now()->diffInMilliseconds($deadline)));
+            try {
+                $response = $this->backend->read($address, $correlation, $timeout, fn () => false);
+                if ($response !== null) {
+                    $request = ['operation' => 'observation', 'correlation_id' => $correlation, 'replay_time_ms' => 366000, 'max_age_ms' => 30000];
+                    $result = Contract::response(json_encode($response, JSON_THROW_ON_ERROR), $request);
+                    DB::table('discovery_candidates')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'observation' => Contract::canonicalJson($result['data']), 'artifact' => Contract::canonicalJson($result['artifact']), 'replay_time_ms' => $result['observed_at_ms'], 'recorded_at' => now()]);
+                }
+            } catch (Failure $failure) {
+                DB::table('discovery_errors')->insert(['id' => (string) Str::ulid(), 'run_id' => $id, 'address' => $address, 'correlation_id' => $correlation, 'code' => in_array($failure->getMessage(), Contract::ERRORS, true) ? $failure->getMessage() : 'malformed_result', 'recorded_at' => now()]);
+            }
+            $processed = $run->processed + 1;
+            $state = now()->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === count($addresses) ? 'completed' : 'running');
+            DB::table('discovery_runs')->where('id', $id)->update(['processed' => $processed, 'state' => $state, 'finished_at' => $state === 'running' ? null : now()]);
+
+            return $state === 'running';
+        });
+        if ($more) {
+            DiscoverAddress::dispatch($id)->afterCommit();
+        }
+    }
+}

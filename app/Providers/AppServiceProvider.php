@@ -58,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(Application $app): void
     {
         Gate::define('administrative-configuration', fn (User $user) => $user->getAttribute('administrator'));
-        foreach (['operator-facts', 'workflow-approval', 'report-correction'] as $ability) {
+        foreach (['operator-facts', 'workflow-approval', 'report-correction', 'discovery'] as $ability) {
             Gate::define($ability, fn (User $user) => $user->exists);
         }
         Gate::define('safety-mutation', fn (User $user) => false);
