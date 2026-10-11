@@ -45,6 +45,9 @@ class CoreSchemaTest extends TestCase
 
     public function test_retry_after_partial_creation_preserves_existing_records(): void
     {
+        Artisan::call('migrate:rollback', ['--force' => true]);
+        $migration = require database_path('migrations/2026_10_08_010000_create_core_records.php');
+        $migration->up();
         $site = (string) Str::ulid();
         DB::table('sites')->insert(['id' => $site, 'name' => 'Migration recovery probe']);
         Schema::drop('bench_slots');

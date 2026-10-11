@@ -110,6 +110,7 @@ class MinerIdentity
                 $facts[$field] = $value ?? ($oldFacts[$field] ?? null);
             }
             DB::table('miner_identity_links')->insert(['id' => (string) Str::ulid(), 'miner_id' => $minerId, 'chassis_id' => $chassis, 'controller_id' => $controller, 'decision_id' => $id, 'facts' => json_encode($facts, JSON_THROW_ON_ERROR), 'effective_from' => now()]);
+            app(MinerHistory::class)->capture($id);
         }
 
         return (array) DB::table('identity_decisions')->where('id', $id)->first();

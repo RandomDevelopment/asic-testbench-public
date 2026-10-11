@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -27,6 +28,8 @@ class Inventory extends Component
     public string $miner = '';
 
     public string $reason = '';
+
+    public string $historyMiner = '';
 
     public function review(MinerIdentity $identity): void
     {
@@ -62,6 +65,6 @@ class Inventory extends Component
     {
         $available = auth()->guard()->user() instanceof User;
 
-        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first()]);
+        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->limit(50)->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first(), 'history' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->timeline($this->historyMiner) : [], 'identifiers' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->identifiers($this->historyMiner) : [], 'conflicts' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->conflicts($this->historyMiner) : []]);
     }
 }
