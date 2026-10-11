@@ -73,3 +73,22 @@ test('administrator can publish and clone an independent profile version', async
   await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/synthetic-\{\{miner\}\}/);
   await expect(page.getByLabel('Non-secret configuration JSON')).not.toHaveValue(/clone-only/);
 });
+
+test('operator can validate, cancel, and reopen a persisted replay discovery', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByLabel('Discovery address or CIDR range').fill('0.0.0.0/0');
+  await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('at most');
+  await page.getByLabel('Discovery address or CIDR range').fill('192.0.2.0/30');
+  await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discovery pending' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel discovery', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discovery cancelled' })).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Recent discovery run').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'View discovery', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discovery cancelled' })).toBeVisible();
+});
