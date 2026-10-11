@@ -210,6 +210,30 @@ class WorkflowLeaseTest extends TestCase
         DB::table('workflow_leases')->where('claim_id', $claim['id'])->update(['fencing_token' => 0]);
     }
 
+    public function test_expired_active_claim_remains_recoverable_beyond_twenty_released_claims(): void
+    {
+        $actor = $this->operator(true);
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $service = app(WorkflowLeases::class);
+        $old = $service->acquire($actor, $miner, $this->slot($miner), '020000000001', (string) Str::ulid(), 1);
+        Carbon::setTestNow(now()->addSeconds(2));
+        try {
+            $other = app(MinerIdentity::class)->match($actor, $this->observation($actor, ['mac_address' => '020000000002', 'serial_number' => 'other-serial', 'controller_id' => 'other-controller']))['miner_id'];
+            $slot = $this->slot($other);
+            for ($index = 0; $index < 20; $index++) {
+                $claim = $service->acquire($actor, $other, $slot, '020000000002', (string) Str::ulid(), 30);
+                $service->release($claim['id'], $claim['mac_fence'], $claim['slot_fence']);
+            }
+            Livewire::actingAs($actor)->test(Bench::class)->assertViewHas('leases', fn ($leases) => $leases->contains('id', $old['id']))
+                ->assertSeeHtml('value="'.$old['id'].'"')->set('leaseClaim', $old['id'])
+                ->set('leaseReason', 'Worker disappeared while newer workflows completed.')->call('recoverLease')->assertHasNoErrors();
+            $this->assertSame('recovered', DB::table('workflow_lease_claims')->where('id', $old['id'])->value('state'));
+            $this->assertSame(0, DB::table('workflow_leases')->where('claim_id', $old['id'])->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     private function slot(string $miner): string
     {
         $site = (string) Str::ulid();
