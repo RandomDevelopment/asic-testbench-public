@@ -26,6 +26,7 @@ return new class extends Migration
         if (! Schema::hasTable('identity_decisions')) {
             Schema::create('identity_decisions', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
+                $table->unsignedBigInteger('sequence', true)->unique();
                 $table->foreignUlid('candidate_id')->constrained('discovery_candidates')->restrictOnDelete();
                 $table->foreignUlid('miner_id')->nullable()->constrained('miners')->restrictOnDelete();
                 $table->string('outcome');
@@ -40,6 +41,7 @@ return new class extends Migration
         if (! Schema::hasTable('miner_identity_links')) {
             Schema::create('miner_identity_links', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
+                $table->unsignedBigInteger('sequence', true)->unique();
                 $table->foreignUlid('miner_id')->constrained('miners')->restrictOnDelete();
                 $table->foreignUlid('chassis_id')->constrained('chassis')->restrictOnDelete();
                 $table->foreignUlid('controller_id')->constrained('controllers')->restrictOnDelete();

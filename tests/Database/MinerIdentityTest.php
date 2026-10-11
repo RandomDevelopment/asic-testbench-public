@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Uid\Ulid;
 use Tests\TestCase;
 
 class MinerIdentityTest extends TestCase
@@ -149,7 +150,7 @@ class MinerIdentityTest extends TestCase
         $first = $service->match($actor, $this->candidate($actor));
         $candidate = $this->candidate($actor, ['model' => 'Corrected-model']);
         $conflict = $service->match($actor, $candidate);
-        Str::createUlidsUsing(fn () => new \Symfony\Component\Uid\Ulid('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+        Str::createUlidsUsing(fn () => new Ulid('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
         try {
             $service->resolve($actor, $conflict['id'], $first['miner_id'], 'Later physical approval with a backdated identifier timestamp.');
         } finally {
