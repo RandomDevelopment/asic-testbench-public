@@ -54,7 +54,7 @@ class ChassisFactsTest extends TestCase
         $id = $facts->record($actor, $chassis, ['sticker_model' => null, 'sticker_hashrate_ths' => 0, 'owner' => '0', 'visual_condition' => null], 'Synthetic zero-valued label observation.', null);
         $identity = app(MinerIdentity::class);
         $conflict = $identity->match($actor, $this->observation($actor, ['controller_id' => 'replacement']));
-        $identity->resolve($actor, $conflict['id'], $miner['miner_id'], 'Same physical chassis after controller replacement.');
+        $identity->resolve($actor, $conflict['id'], $miner['miner_id'], 'Same physical chassis after controller replacement.', 'replacement');
         $this->assertSame($chassis, $facts->chassisForMiner($miner['miner_id']));
         $this->assertSame($id, $facts->current($chassis)->id);
         $this->assertSame(0, json_decode($facts->current($chassis)->facts, true)['sticker_hashrate_ths']);
