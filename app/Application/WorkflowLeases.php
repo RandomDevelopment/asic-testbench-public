@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class WorkflowLeases
 {
@@ -18,8 +19,9 @@ class WorkflowLeases
     public function acquire(User $actor, string $minerId, string $slotId, string $mac, string $workflowId, int $ttlSeconds): array
     {
         Gate::forUser($actor)->authorize('workflow-approval');
-        $target = new LeaseTarget($mac, $workflowId, $ttlSeconds);
         try {
+            $target = new LeaseTarget($mac, $workflowId, $ttlSeconds);
+
             return DB::transaction(function () use ($actor, $minerId, $slotId, $target): array {
                 $this->lockRegistry();
                 $this->identity($minerId, $slotId, $target->mac);
@@ -69,8 +71,10 @@ class WorkflowLeases
 
                 return (array) $claim;
             });
-        } catch (LeaseFailure $failure) {
-            DB::table('workflow_lease_events')->insert(['id' => (string) Str::ulid(), 'workflow_id' => $target->workflowId, 'action' => 'rejected', 'reason' => $failure->getMessage(), 'actor_id' => $actor->getKey(), 'recorded_at' => now()]);
+        } catch (LeaseFailure|InvalidArgumentException $failure) {
+            if (preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D', $workflowId)) {
+                DB::table('workflow_lease_events')->insert(['id' => (string) Str::ulid(), 'workflow_id' => $workflowId, 'action' => 'rejected', 'reason' => $failure instanceof LeaseFailure ? $failure->getMessage() : 'invalid_target', 'actor_id' => $actor->getKey(), 'recorded_at' => now()]);
+            }
             throw $failure;
         }
     }

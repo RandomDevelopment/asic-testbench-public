@@ -30,6 +30,37 @@ class WorkflowLeaseTest extends TestCase
         Queue::fake();
     }
 
+    public function test_invalid_acquisition_targets_are_audited_without_storing_raw_input(): void
+    {
+        $actor = $this->operator();
+        $service = app(WorkflowLeases::class);
+        $workflow = (string) Str::ulid();
+        foreach ([['private-invalid-mac', 30], ['02:00:00:00:00:01', 121]] as [$mac, $ttl]) {
+            try {
+                $service->acquire($actor, 'unused-miner', 'unused-slot', $mac, $workflow, $ttl);
+                $this->fail('An invalid target was accepted.');
+            } catch (\InvalidArgumentException $failure) {
+                $this->assertStringContainsString('Leases require', $failure->getMessage());
+            }
+        }
+        $events = DB::table('workflow_lease_events')->where('workflow_id', $workflow)->get();
+        $this->assertCount(2, $events);
+        foreach ($events as $event) {
+            $this->assertSame('rejected', $event->action);
+            $this->assertSame('invalid_target', $event->reason);
+            $this->assertSame($actor->getKey(), $event->actor_id);
+            $this->assertNull($event->claim_id);
+        }
+        $this->assertSame(0, DB::table('workflow_lease_claims')->count());
+        $this->assertSame(0, DB::table('workflow_leases')->count());
+        try {
+            $service->acquire($actor, 'unused-miner', 'unused-slot', '02:00:00:00:00:01', 'invalid-private-workflow', 30);
+            $this->fail('An invalid workflow reference was accepted.');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(2, DB::table('workflow_lease_events')->count());
+        }
+    }
+
     public function test_both_leases_are_required_and_duplicate_dispatch_keeps_the_same_fences(): void
     {
         $actor = $this->operator();
