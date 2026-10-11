@@ -110,6 +110,19 @@ class ChassisFactsTest extends TestCase
         DB::table('chassis_facts')->delete();
     }
 
+    public function test_small_stored_ratings_remain_editable_after_reloading(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $component = Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $miner)->call('loadFacts')
+            ->set('stickerRating', '0.000001')->set('physicalConfirmed', true)->set('factReason', 'Synthetic small rating.')
+            ->call('saveFacts')->assertHasNoErrors()->call('loadFacts')->assertSet('stickerRating', '0.000001')
+            ->set('owner', 'Corrected owner')->set('physicalConfirmed', true)->set('factReason', 'Corrected ownership only.')
+            ->call('saveFacts')->assertHasNoErrors();
+        $this->assertSame(2, DB::table('chassis_facts')->count());
+        $this->assertSame(0.000001, json_decode(DB::table('chassis_facts')->orderByDesc('sequence')->value('facts'), true)['sticker_hashrate_ths']);
+    }
+
     public function test_unpersisted_users_cannot_amend_physical_facts(): void
     {
         $this->expectException(AuthorizationException::class);

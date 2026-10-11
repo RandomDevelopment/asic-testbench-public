@@ -63,7 +63,7 @@ class Inventory extends Component
         $this->loadedFactId = $current->id ?? null;
         $data = $current === null ? [] : json_decode($current->facts, true, flags: JSON_THROW_ON_ERROR);
         $this->stickerModel = $data['sticker_model'] ?? '';
-        $this->stickerRating = isset($data['sticker_hashrate_ths']) ? (string) $data['sticker_hashrate_ths'] : '';
+        $this->stickerRating = isset($data['sticker_hashrate_ths']) ? rtrim(rtrim(number_format($data['sticker_hashrate_ths'], 6, '.', ''), '0'), '.') : '';
         $this->owner = $data['owner'] ?? '';
         $this->condition = $data['visual_condition'] ?? '';
         $this->factReason = '';
