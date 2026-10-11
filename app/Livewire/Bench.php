@@ -87,6 +87,9 @@ class Bench extends Component
         $claims = DB::table('workflow_lease_claims')->join('users', 'users.id', '=', 'workflow_lease_claims.actor_id')->join('bench_slots', 'bench_slots.id', '=', 'workflow_lease_claims.slot_id')->select('workflow_lease_claims.*', 'users.name as actor_name', 'bench_slots.name as slot_name')->orderByDesc('workflow_lease_claims.id');
         $leases = $available ? (clone $claims)->where('workflow_lease_claims.state', 'active')->get()->merge((clone $claims)->where('workflow_lease_claims.state', '!=', 'active')->limit(20)->get())->sortByDesc('id') : collect();
 
-        return view('livewire.bench', ['history' => auth()->guard()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
+        $runs = DB::table('discovery_runs')->orderByDesc('id');
+        $history = $available ? (clone $runs)->whereIn('state', ['pending', 'running'])->get()->merge((clone $runs)->whereNotIn('state', ['pending', 'running'])->limit(20)->get())->sortByDesc('id') : collect();
+
+        return view('livewire.bench', ['history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
     }
 }

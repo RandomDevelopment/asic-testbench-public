@@ -37,7 +37,9 @@ final class IdentityMatcher
         $hits = [];
         $changes = [];
         foreach ($known as $miner) {
-            $previous = self::normalize($miner['facts']);
+            // Retained legacy model labels need not follow the incoming identifier grammar.
+            $previous = self::normalize(array_replace($miner['facts'], ['model' => null]));
+            $previous['model'] = $miner['facts']['model'] ?? null;
             $matches = 0;
             $changed = false;
             foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
