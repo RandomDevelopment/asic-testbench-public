@@ -31,6 +31,22 @@ class MinerIdentity
                 $known[] = ['id' => $link->miner_id, 'facts' => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)];
             }
             $result = IdentityMatcher::decide($facts, $known);
+            $historicalIds = [];
+            foreach (DB::table('miner_identity_links')->orderBy('sequence')->get() as $link) {
+                $previous = json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
+                foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
+                    if ($facts[$field] !== null && $facts[$field] === ($previous[$field] ?? null)) {
+                        $historicalIds[] = $link->miner_id;
+                        break;
+                    }
+                }
+            }
+            $historicalIds = array_values(array_unique($historicalIds));
+            if (array_diff($historicalIds, $result['candidates']) !== []) {
+                $candidates = array_values(array_unique(array_merge($result['candidates'], $historicalIds)));
+                sort($candidates);
+                $result = ['outcome' => count($candidates) > 1 ? 'conflicting' : 'ambiguous', 'reason' => 'Identifiers also match retained component history. Operator review is required.', 'candidates' => $candidates];
+            }
             $minerId = $result['outcome'] === 'matched' ? $result['candidates'][0] : null;
             if ($result['outcome'] === 'new') {
                 $minerId = $this->newMiner($facts);
@@ -105,10 +121,15 @@ class MinerIdentity
             $chassis = $previous->chassis_id ?? $this->component('chassis');
             $oldFacts = $previous === null ? [] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
             $controllerChanged = $facts['controller_id'] !== null && ($oldFacts['controller_id'] ?? null) !== $facts['controller_id'];
-            $controller = $previous === null || $controllerChanged ? $this->component('controllers') : $previous->controller_id;
+            $controller = $previous->controller_id ?? null;
+            if ($previous === null || $controllerChanged) {
+                $historical = DB::table('miner_identity_links')->where('miner_id', $minerId)->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(facts, '$.controller_id')) = ?", [$facts['controller_id']])->orderBy('sequence')->value('controller_id');
+                $controller = $historical ?? $this->component('controllers');
+            }
             foreach ($facts as $field => $value) {
                 $facts[$field] = $value ?? ($oldFacts[$field] ?? null);
             }
+            DB::table('miners')->where('id', $minerId)->update(['model' => $facts['model'], 'updated_at' => now()]);
             DB::table('miner_identity_links')->insert(['id' => (string) Str::ulid(), 'miner_id' => $minerId, 'chassis_id' => $chassis, 'controller_id' => $controller, 'decision_id' => $id, 'facts' => json_encode($facts, JSON_THROW_ON_ERROR), 'effective_from' => now()]);
             app(MinerHistory::class)->capture($id);
         }

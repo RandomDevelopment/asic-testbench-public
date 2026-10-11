@@ -48,6 +48,13 @@ class Discovery
 
     public function advance(string $id): void
     {
+        DB::transaction(function () use ($id): void {
+            $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
+            if ($run !== null && in_array($run->state, ['pending', 'running'], true) && $run->started_at === null) {
+                $started = now();
+                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => $started, 'deadline_at' => $started->copy()->addMilliseconds($run->timeout_ms), 'state' => 'running']);
+            }
+        });
         $more = DB::transaction(function () use ($id): bool {
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run === null || ! in_array($run->state, ['pending', 'running'], true)) {
@@ -60,10 +67,7 @@ class Discovery
 
                 return false;
             }
-            $deadline = $run->deadline_at === null ? now()->addMilliseconds($run->timeout_ms) : Carbon::parse($run->deadline_at);
-            if ($run->started_at === null) {
-                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => now(), 'deadline_at' => $deadline, 'state' => 'running']);
-            }
+            $deadline = Carbon::parse($run->deadline_at);
             if (now()->greaterThanOrEqualTo($deadline)) {
                 DB::table('discovery_runs')->where('id', $id)->update(['state' => 'timed_out', 'finished_at' => now()]);
 
