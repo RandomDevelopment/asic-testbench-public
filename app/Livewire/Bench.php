@@ -64,6 +64,9 @@ class Bench extends Component
 
     public function render(): View
     {
-        return view('livewire.bench', ['history' => auth()->guard()->user() instanceof User ? DB::table('discovery_runs')->orderByDesc('id')->limit(20)->get() : [], 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get()]);
+        $runs = DB::table('discovery_runs')->orderByDesc('id');
+        $history = auth()->guard()->user() instanceof User ? (clone $runs)->whereIn('state', ['pending', 'running'])->get()->merge((clone $runs)->whereNotIn('state', ['pending', 'running'])->limit(20)->get())->sortByDesc('id') : collect();
+
+        return view('livewire.bench', ['history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get()]);
     }
 }
