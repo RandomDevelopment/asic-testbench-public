@@ -115,7 +115,7 @@ class WorkflowLeaseTest extends TestCase
         }
     }
 
-    public function test_identity_conflicts_and_changed_slot_associations_block_the_stage(): void
+    public function test_identity_conflicts_block_the_stage(): void
     {
         $actor = $this->operator();
         $miner = $this->identifiedMiner($actor)['miner_id'];
@@ -125,6 +125,18 @@ class WorkflowLeaseTest extends TestCase
         app(MinerIdentity::class)->match($actor, $this->observation($actor, ['controller_id' => 'replacement']));
         $this->expectException(LeaseFailure::class);
         $service->run($claim['id'], 1, 1, fn () => $this->fail('Conflicting identity reached a stage.'));
+    }
+
+    public function test_a_changed_slot_association_blocks_a_previously_valid_lease(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $slot = $this->slot($miner);
+        $service = app(WorkflowLeases::class);
+        $claim = $service->acquire($actor, $miner, $slot, '020000000001', (string) Str::ulid(), 30);
+        DB::table('bench_slots')->where('id', $slot)->update(['active_miner_id' => null]);
+        $this->expectException(LeaseFailure::class);
+        $service->run($claim['id'], 1, 1, fn () => $this->fail('A reassigned slot reached a stage.'));
     }
 
     public function test_administrator_recovery_is_expired_only_and_never_grants_mutation_authority(): void

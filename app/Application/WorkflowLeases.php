@@ -48,8 +48,13 @@ class WorkflowLeases
                         $this->expire($claim, 'expired');
                     }
                 }
-                $macFence = (int) DB::table('workflow_leases')->where('key', $keys[0])->value('fencing_token') + 1;
-                $slotFence = (int) DB::table('workflow_leases')->where('key', $keys[1])->value('fencing_token') + 1;
+                $macCounter = (int) DB::table('workflow_leases')->where('key', $keys[0])->value('fencing_token');
+                $slotCounter = (int) DB::table('workflow_leases')->where('key', $keys[1])->value('fencing_token');
+                if ($macCounter >= PHP_INT_MAX || $slotCounter >= PHP_INT_MAX) {
+                    throw new LeaseFailure('counter_exhausted');
+                }
+                $macFence = $macCounter + 1;
+                $slotFence = $slotCounter + 1;
                 $id = (string) Str::ulid();
                 $expires = now()->addSeconds($target->ttlSeconds);
                 DB::table('workflow_lease_claims')->insert(['id' => $id, 'workflow_id' => $target->workflowId, 'miner_id' => $minerId, 'slot_id' => $slotId, 'mac_address' => $target->mac, 'mac_fence' => $macFence, 'slot_fence' => $slotFence, 'state' => 'active', 'actor_id' => $actor->getKey(), 'acquired_at' => now(), 'renewed_at' => now(), 'expires_at' => $expires]);
@@ -154,7 +159,7 @@ class WorkflowLeases
         if ($slot === null || $slot->active_miner_id !== $minerId) {
             throw new LeaseFailure('slot_mismatch');
         }
-        $link = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('id')->first();
+        $link = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
         $facts = $link === null ? [] : json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
         if (($facts['mac_address'] ?? null) !== $mac || app(MinerHistory::class)->conflicts($minerId)->isNotEmpty()) {
             throw new LeaseFailure('identity_conflict');

@@ -17,7 +17,7 @@ class LeaseTargetTest extends TestCase
 
     public function test_ranges_unknown_synthetic_and_invalid_leases_fail_closed(): void
     {
-        foreach (['192.0.2.0/24', 'synthetic-mac-000', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff', '03:00:00:00:00:01'] as $mac) {
+        foreach (['192.0.2.0/24', 'synthetic-mac-000', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff', '03:00:00:00:00:01', '020000000001:', '02::::0000000001'] as $mac) {
             try {
                 new LeaseTarget($mac, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 30);
                 $this->fail('An unsafe MAC was accepted.');
