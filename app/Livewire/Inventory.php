@@ -67,6 +67,11 @@ class Inventory extends Component
     {
         $available = auth()->guard()->user() instanceof User;
 
-        return view('livewire.inventory', ['candidates' => $available ? DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get() : [], 'miners' => $available ? DB::table('miners')->orderByDesc('id')->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first()]);
+        $outstanding = DB::table('identity_decisions as current')->whereIn('current.outcome', ['ambiguous', 'conflicting'])->whereNotExists(function ($query): void {
+            $query->selectRaw('1')->from('identity_decisions as newer')->whereColumn('newer.candidate_id', 'current.candidate_id')->whereColumn('newer.sequence', '>', 'current.sequence');
+        })->select('current.candidate_id');
+        $candidates = $available ? DB::table('discovery_candidates')->whereIn('id', $outstanding)->get()->merge(DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get())->unique('id')->sortByDesc('id') : collect();
+
+        return view('livewire.inventory', ['candidates' => $candidates, 'miners' => $available ? DB::table('miners')->orderByDesc('id')->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first()]);
     }
 }
