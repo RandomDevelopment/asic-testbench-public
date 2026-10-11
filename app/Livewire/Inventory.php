@@ -30,6 +30,8 @@ class Inventory extends Component
 
     public string $reason = '';
 
+    public string $resolutionType = '';
+
     public string $historyMiner = '';
 
     #[Locked]
@@ -63,7 +65,7 @@ class Inventory extends Component
         $this->loadedFactId = $current->id ?? null;
         $data = $current === null ? [] : json_decode($current->facts, true, flags: JSON_THROW_ON_ERROR);
         $this->stickerModel = $data['sticker_model'] ?? '';
-        $this->stickerRating = isset($data['sticker_hashrate_ths']) ? (string) $data['sticker_hashrate_ths'] : '';
+        $this->stickerRating = isset($data['sticker_hashrate_ths']) ? rtrim(rtrim(number_format($data['sticker_hashrate_ths'], 6, '.', ''), '0'), '.') : '';
         $this->owner = $data['owner'] ?? '';
         $this->condition = $data['visual_condition'] ?? '';
         $this->factReason = '';
@@ -92,6 +94,7 @@ class Inventory extends Component
         $this->decisionId = $decision['id'];
         $this->reviewedCandidate = $this->candidate;
         $this->miner = '';
+        $this->resolutionType = '';
         $this->reason = '';
     }
 
@@ -101,7 +104,7 @@ class Inventory extends Component
         if ($this->candidate !== $this->reviewedCandidate || $this->reviewedCandidate === '') {
             throw ValidationException::withMessages(['candidate' => 'Review the selected candidate before resolving it.']);
         }
-        $decision = $identity->resolve($this->actor(), $this->decisionId, $this->miner === '' ? null : $this->miner, $this->reason);
+        $decision = $identity->resolve($this->actor(), $this->decisionId, $this->miner === '' ? null : $this->miner, $this->reason, $this->resolutionType);
         $this->decisionId = $decision['id'];
         $this->reason = '';
     }

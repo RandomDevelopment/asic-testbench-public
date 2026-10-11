@@ -24,6 +24,7 @@
                 <p>Firmware {{ $entry->firmware_family ?? 'Unknown' }} {{ $entry->firmware_version ?? 'Unknown' }}. Board identifiers {{ $entry->board_identifiers === null ? 'Unknown' : (implode(', ', json_decode($entry->board_identifiers, true)) ?: 'None reported') }}.</p>
                 <p>Source {{ $entry->source }}. Confidence {{ $entry->confidence }}. Parser {{ $entry->parser_version }}.</p>
                 <p>Identity decision by {{ $entry->actor_name }} at {{ $entry->decided_at }}. {{ $entry->decision_reason }}</p>
+                @if($entry->resolution_type)<p>Physical resolution: {{ $entry->resolution_type }}</p>@endif
             </article>
         @endforeach
         @if($historyMiner !== '')
@@ -70,6 +71,7 @@
             </dl>
         @endif
         <p role="status">Identity {{ $decision->outcome }}. {{ $decision->reason }}</p>
+        @if($decision->resolution_type)<p>Physical resolution: {{ $decision->resolution_type }}</p>@endif
         @if($decision->miner_id)<p>Miner {{ $decision->miner_id }}</p>@endif
         @if(in_array($decision->outcome, ['ambiguous', 'conflicting']))
             <p>This identity requires operator review before any miner operation.</p>
@@ -78,6 +80,13 @@
                 <select id="identity-miner" wire:model="miner">
                     <option value="">Create a separate miner record</option>
                     @foreach($miners as $record)<option value="{{ $record->id }}">{{ $record->id }} {{ $record->model ?? 'Unknown model' }}</option>@endforeach
+                </select>
+                <label for="identity-resolution-type">Physical resolution</label>
+                <select id="identity-resolution-type" wire:model="resolutionType" required>
+                    <option value="">Select the physical resolution</option>
+                    <option value="correction">Correct identity evidence for the same equipment</option>
+                    <option value="replacement">Controller replaced or transferred</option>
+                    <option value="separate">Separate physical miner</option>
                 </select>
                 <label for="identity-reason">Physical evidence and resolution reason</label>
                 <input id="identity-reason" wire:model="reason" maxlength="1000" required>

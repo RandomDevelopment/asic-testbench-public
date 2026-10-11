@@ -33,7 +33,7 @@ class MinerHistory
     /** @return Collection<int, \stdClass> */
     public function timeline(string $minerId): Collection
     {
-        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->join('users', 'users.id', '=', 'identity_decisions.actor_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*', 'identity_decisions.actor_id', 'identity_decisions.reason as decision_reason', 'identity_decisions.created_at as decided_at', 'users.name as actor_name')->orderBy('identity_decisions.sequence')->get();
+        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->join('users', 'users.id', '=', 'identity_decisions.actor_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*', 'identity_decisions.actor_id', 'identity_decisions.resolution_type', 'identity_decisions.reason as decision_reason', 'identity_decisions.created_at as decided_at', 'users.name as actor_name')->orderBy('identity_decisions.sequence')->get();
     }
 
     /** @return list<array<string, mixed>> */
