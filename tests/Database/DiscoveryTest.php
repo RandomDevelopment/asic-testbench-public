@@ -290,12 +290,12 @@ class DiscoveryTest extends TestCase
     {
         $actor = $this->actor();
         $service = app(Discovery::class);
-        Carbon::setTestNow('2026-10-11 10:00:00');
+        Carbon::setTestNow('2026-10-11 10:00:00.125');
         try {
             foreach (['completed', 'cancelled', 'timed_out', 'failed'] as $state) {
                 $id = $service->start($actor, '198.51.100.0/31', 30000);
                 $service->advance($id);
-                Carbon::setTestNow(now()->addSeconds($state === 'timed_out' ? 31 : 2));
+                Carbon::setTestNow(now()->addMilliseconds($state === 'timed_out' ? 31125 : 2125));
                 if ($state === 'cancelled') {
                     $service->cancel($actor, $id);
                 } elseif ($state === 'failed') {
@@ -303,7 +303,7 @@ class DiscoveryTest extends TestCase
                 } else {
                     $service->advance($id);
                 }
-                $expected = $state === 'timed_out' ? '31.000' : '2.000';
+                $expected = $state === 'timed_out' ? '31.125' : '2.125';
                 $this->assertSame($state, DB::table('discovery_runs')->where('id', $id)->value('state'));
                 Carbon::setTestNow(now()->addMinute());
                 Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $id)->call('loadDiscovery')
@@ -316,6 +316,52 @@ class DiscoveryTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_discovery_keeps_its_fractional_total_deadline(): void
+    {
+        $actor = $this->actor();
+        Carbon::setTestNow('2026-10-11 10:00:00.125');
+        try {
+            $service = app(Discovery::class);
+            $run = $service->start($actor, '198.51.100.0/30', 1500);
+            $service->advance($run);
+            Carbon::setTestNow(now()->addMilliseconds(1400));
+            $service->advance($run);
+            $this->assertSame('running', DB::table('discovery_runs')->where('id', $run)->value('state'));
+            $this->assertSame(2, DB::table('discovery_runs')->where('id', $run)->value('processed'));
+            Carbon::setTestNow(now()->addMilliseconds(100));
+            $service->advance($run);
+            $this->assertSame('timed_out', DB::table('discovery_runs')->where('id', $run)->value('state'));
+            $this->assertSame('2026-10-11 10:00:01.625', DB::table('discovery_runs')->where('id', $run)->value('finished_at'));
+            $this->assertSame('2026-10-11 10:00:00.125', DB::table('discovery_runs')->where('id', $run)->value('started_at'));
+            $this->assertSame('2026-10-11 10:00:01.625', DB::table('discovery_runs')->where('id', $run)->value('deadline_at'));
+            $short = $service->start($actor, '198.51.100.1', 1);
+            $service->advance($short);
+            $this->assertSame('completed', DB::table('discovery_runs')->where('id', $short)->value('state'));
+            $this->assertSame('2026-10-11 10:00:01.626', DB::table('discovery_runs')->where('id', $short)->value('deadline_at'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_active_discovery_remains_selectable_after_twenty_newer_terminal_runs(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $old = $service->start($actor, '192.0.2.1', 30000);
+        $running = $service->start($actor, '192.0.2.2/31', 30000);
+        $service->advance($running);
+        for ($index = 0; $index < 20; $index++) {
+            $new = $service->start($actor, '198.51.100.1', 30000);
+            $service->advance($new);
+        }
+        Livewire::actingAs($actor)->test(Bench::class)->assertSeeHtml('value="'.$old.'"')
+            ->set('selectedRun', $old)->call('loadDiscovery')->call('cancelDiscovery')->assertSee('Discovery cancelled');
+        Livewire::actingAs($actor)->test(Bench::class)->assertSeeHtml('value="'.$running.'"')
+            ->set('selectedRun', $running)->call('loadDiscovery')->call('cancelDiscovery')->assertSee('Discovery cancelled');
+        $this->assertNotEmpty($service->start($actor, '192.0.2.1', 30000));
+        $this->assertNotEmpty($service->start($actor, '192.0.2.2/31', 30000));
     }
 
     private function actor(): User
