@@ -4,7 +4,7 @@ namespace App\Domain;
 
 final class IdentityMatcher
 {
-    public const VERSION = 'identity-1.0';
+    public const VERSION = 'identity-1.1';
 
     /** @param array<string, mixed> $facts
      * @return array<string, string|null>

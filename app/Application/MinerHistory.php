@@ -33,7 +33,7 @@ class MinerHistory
     /** @return Collection<int, \stdClass> */
     public function timeline(string $minerId): Collection
     {
-        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*')->orderBy('identity_decisions.sequence')->get();
+        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->join('users', 'users.id', '=', 'identity_decisions.actor_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*', 'identity_decisions.actor_id', 'identity_decisions.reason as decision_reason', 'identity_decisions.created_at as decided_at', 'users.name as actor_name')->orderBy('identity_decisions.sequence')->get();
     }
 
     /** @return list<array<string, mixed>> */
@@ -48,12 +48,18 @@ class MinerHistory
                 if ($value === null) {
                     continue;
                 }
-                $key = $field.'|'.$value;
-                if (! isset($facts[$key])) {
-                    $facts[$key] = ['field' => $field, 'value' => $value, 'first_seen' => $observation->observed_at, 'last_seen' => $observation->observed_at, 'source' => $observation->source, 'confidence' => $observation->confidence, 'current' => $current !== null && $current->{$field} === $value];
+                $values = $field === 'board_identifiers' ? json_decode($value, true, flags: JSON_THROW_ON_ERROR) : [$value];
+                $currentValues = $field === 'board_identifiers' ? json_decode($current->{$field} ?? '[]', true, flags: JSON_THROW_ON_ERROR) : [$current->{$field} ?? null];
+                foreach (array_unique($values) as $value) {
+                    $key = $field.'|'.$value;
+                    if (! isset($facts[$key])) {
+                        $facts[$key] = ['field' => $field, 'value' => $value, 'first_seen' => $observation->observed_at, 'last_seen' => $observation->observed_at, 'current' => in_array($value, $currentValues, true)];
+                    }
+                    $facts[$key]['first_seen'] = min($facts[$key]['first_seen'], $observation->observed_at);
+                    $facts[$key]['last_seen'] = max($facts[$key]['last_seen'], $observation->observed_at);
+                    $facts[$key]['source'] = $observation->source;
+                    $facts[$key]['confidence'] = $observation->confidence;
                 }
-                $facts[$key]['first_seen'] = min($facts[$key]['first_seen'], $observation->observed_at);
-                $facts[$key]['last_seen'] = max($facts[$key]['last_seen'], $observation->observed_at);
             }
         }
 

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\InventoryFixtures;
 use Tests\TestCase;
@@ -93,5 +94,72 @@ class MinerHistoryTest extends TestCase
         $this->assertNull(DB::table('miner_observations')->value('bench_slot_id'));
         $this->expectException(QueryException::class);
         DB::table('miner_observations')->update(['source' => 'rewritten']);
+    }
+
+    public function test_each_board_retains_its_own_history_across_list_changes(): void
+    {
+        $actor = $this->operator();
+        $identity = app(MinerIdentity::class);
+        $first = $identity->match($actor, $this->observation($actor, ['board_identifiers' => ['A', 'B']]));
+        Carbon::setTestNow(now()->addMinute());
+        try {
+            $identity->match($actor, $this->observation($actor, ['board_identifiers' => ['A', 'C']]));
+            $facts = array_column(array_filter(app(MinerHistory::class)->identifiers($first['miner_id']), fn ($fact) => $fact['field'] === 'board_identifiers'), null, 'value');
+            $this->assertCount(3, $facts);
+            $this->assertTrue($facts['A']['current']);
+            $this->assertGreaterThan($facts['A']['first_seen'], $facts['A']['last_seen']);
+            $this->assertFalse($facts['B']['current']);
+            $this->assertTrue($facts['C']['current']);
+            $identity->match($actor, $this->observation($actor, ['board_identifiers' => null]));
+            $boards = array_filter(app(MinerHistory::class)->identifiers($first['miner_id']), fn ($fact) => $fact['field'] === 'board_identifiers');
+            $this->assertSame([], array_values(array_filter($boards, fn ($fact) => $fact['current'])));
+            $this->assertSame(['A', 'B'], json_decode(app(MinerHistory::class)->timeline($first['miner_id'])->first()->board_identifiers, true));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_identifier_summary_uses_the_latest_accepted_occurrence_provenance(): void
+    {
+        $actor = $this->operator();
+        $first = $this->identifiedMiner($actor);
+        Carbon::setTestNow(now()->addMinute());
+        try {
+            app(MinerIdentity::class)->match($actor, $this->observation($actor, source: 'sanitized-capture'));
+            $history = app(MinerHistory::class);
+            $mac = array_values(array_filter($history->identifiers($first['miner_id']), fn ($fact) => $fact['field'] === 'mac_address'))[0];
+            $this->assertSame('sanitized-capture', $mac['source']);
+            $this->assertSame('observed', $mac['confidence']);
+            $this->assertGreaterThan($mac['first_seen'], $mac['last_seen']);
+            $this->assertSame('synthetic', $history->timeline($first['miner_id'])->first()->source);
+            $this->assertSame('replay', $history->timeline($first['miner_id'])->first()->confidence);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_resolved_history_shows_the_approving_actor_and_reason(): void
+    {
+        $actor = $this->operator();
+        $reviewer = $this->operator();
+        $reviewer->update(['name' => 'Synthetic repair reviewer']);
+        $identity = app(MinerIdentity::class);
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $conflict = $identity->match($actor, $this->observation($actor, ['controller_id' => 'replacement-controller']));
+        $reason = 'Physically confirmed the replacement on this same chassis.';
+        $identity->resolve($reviewer, $conflict['id'], $miner, $reason);
+        Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $miner)
+            ->assertSee('Synthetic repair reviewer')->assertSee($reason)->assertSee('Operator resolution:');
+    }
+
+    public function test_history_selector_keeps_older_miners_accessible(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        for ($index = 0; $index < 50; $index++) {
+            DB::table('miners')->insert(['id' => (string) Str::ulid(), 'model' => 'Synthetic newer miner', 'source' => 'test', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        Livewire::actingAs($actor)->test(Inventory::class)->assertViewHas('miners', fn ($miners) => $miners->contains('id', $miner))
+            ->set('historyMiner', $miner)->assertSee('synthetic-controller');
     }
 }

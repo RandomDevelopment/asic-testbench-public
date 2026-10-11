@@ -16,13 +16,13 @@ trait InventoryFixtures
     }
 
     /** @param array<string, mixed> $changes */
-    protected function observation(User $actor, array $changes = [], string $address = '192.0.2.1'): string
+    protected function observation(User $actor, array $changes = [], string $address = '192.0.2.1', string $source = 'synthetic'): string
     {
         $run = app(Discovery::class)->start($actor, $address, 30000);
         $facts = array_replace(['model' => 'S21', 'mac_address' => '020000000001', 'serial_number' => 'synthetic-serial', 'controller_id' => 'synthetic-controller'], $changes);
         $id = (string) Str::ulid();
         $document = json_encode($facts, JSON_THROW_ON_ERROR);
-        DB::table('discovery_candidates')->insert(['id' => $id, 'run_id' => $run, 'address' => $address, 'correlation_id' => (string) Str::uuid(), 'observation' => $document, 'artifact' => json_encode(['source_class' => 'synthetic', 'parser_version' => 'inventory-test-1.0', 'sha256' => hash('sha256', $document), 'ref' => 'inventory-test']), 'replay_time_ms' => 0, 'recorded_at' => now()]);
+        DB::table('discovery_candidates')->insert(['id' => $id, 'run_id' => $run, 'address' => $address, 'correlation_id' => (string) Str::uuid(), 'observation' => $document, 'artifact' => json_encode(['source_class' => $source, 'parser_version' => 'inventory-test-1.0', 'sha256' => hash('sha256', $document), 'ref' => 'inventory-test']), 'replay_time_ms' => 0, 'recorded_at' => now()]);
 
         return $id;
     }
