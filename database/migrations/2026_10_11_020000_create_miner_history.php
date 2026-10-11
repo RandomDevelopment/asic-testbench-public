@@ -35,7 +35,7 @@ return new class extends Migration
         foreach (['UPDATE', 'DELETE'] as $operation) {
             DB::unprepared("CREATE OR REPLACE TRIGGER immutable_miner_observations_{$operation} BEFORE {$operation} ON miner_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Miner history is immutable'");
         }
-        foreach (DB::table('identity_decisions')->whereNotNull('miner_id')->orderBy('id')->cursor() as $decision) {
+        foreach (DB::table('identity_decisions')->whereNotNull('miner_id')->orderBy('sequence')->cursor() as $decision) {
             app(MinerHistory::class)->capture($decision->id, backfill: true);
         }
     }
