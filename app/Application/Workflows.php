@@ -104,8 +104,13 @@ class Workflows
             }
             if ($rejection === null) {
                 try {
-                    app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, function () use ($run, $to, $outcome, $safety): void {
-                        DB::table('workflow_runs')->where('id', $run->id)->update(['state' => $to, 'version' => $run->version + 1, 'outcome' => $outcome ?? $run->outcome, 'safety_state' => $to === 'safety_attention' ? 'attention_required' : $safety, 'result_at' => $run->result_at ?? ($to === 'finalizing' ? now() : null), 'completed_at' => $to === 'complete' ? now() : null, 'updated_at' => now()]);
+                    DB::transaction(function () use ($run, $to, $outcome, $safety): void {
+                        app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, function () use ($run, $to, $outcome, $safety): void {
+                            DB::table('workflow_runs')->where('id', $run->id)->update(['state' => $to, 'version' => $run->version + 1, 'outcome' => $outcome ?? $run->outcome, 'safety_state' => $to === 'safety_attention' ? 'attention_required' : $safety, 'result_at' => $run->result_at ?? ($to === 'finalizing' ? now() : null), 'completed_at' => $to === 'complete' ? now() : null, 'updated_at' => now()]);
+                        });
+                        if ($to === 'complete') {
+                            app(WorkflowLeases::class)->release($run->lease_claim_id, $run->mac_fence, $run->slot_fence);
+                        }
                     });
                 } catch (LeaseFailure) {
                     $rejection = 'stale_lease';
