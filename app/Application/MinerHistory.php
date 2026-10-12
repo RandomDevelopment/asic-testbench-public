@@ -13,7 +13,7 @@ class MinerHistory
     {
         DB::transaction(function () use ($decisionId, $backfill): void {
             $decision = DB::table('identity_decisions')->where('id', $decisionId)->lockForUpdate()->first();
-            if ($decision === null || $decision->miner_id === null || DB::table('miner_observations')->where('decision_id', $decisionId)->exists()) {
+            if ($decision === null || $decision->miner_id === null || DB::table('miner_observations')->where('decision_id', $decisionId)->where('schema_version', HistoryFacts::VERSION)->exists()) {
                 return;
             }
             $candidate = DB::table('discovery_candidates')->where('id', $decision->candidate_id)->first();
@@ -33,14 +33,15 @@ class MinerHistory
     /** @return Collection<int, \stdClass> */
     public function timeline(string $minerId): Collection
     {
-        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->join('users', 'users.id', '=', 'identity_decisions.actor_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*', 'identity_decisions.actor_id', 'identity_decisions.resolution_type', 'identity_decisions.reason as decision_reason', 'identity_decisions.created_at as decided_at', 'users.name as actor_name')->orderBy('identity_decisions.sequence')->get();
+        return DB::table('miner_observations')->join('identity_decisions', 'identity_decisions.id', '=', 'miner_observations.decision_id')->join('users', 'users.id', '=', 'identity_decisions.actor_id')->where('miner_observations.miner_id', $minerId)->select('miner_observations.*', 'identity_decisions.actor_id', 'identity_decisions.resolution_type', 'identity_decisions.reason as decision_reason', 'identity_decisions.created_at as decided_at', 'users.name as actor_name')->orderBy('identity_decisions.sequence')->orderByRaw('schema_version = ?', [HistoryFacts::VERSION])->orderBy('schema_version')->get();
     }
 
     /** @return list<array<string, mixed>> */
     public function identifiers(string $minerId): array
     {
-        $timeline = $this->timeline($minerId);
-        $current = app(MinerIdentity::class)->currentLinks()->contains('miner_id', $minerId) ? $timeline->last() : null;
+        $timeline = $this->timeline($minerId)->where('schema_version', HistoryFacts::VERSION);
+        $link = app(MinerIdentity::class)->currentLinks()->firstWhere('miner_id', $minerId);
+        $current = $link === null ? null : $timeline->firstWhere('decision_id', $link->decision_id);
         $facts = [];
         foreach ($timeline as $observation) {
             foreach (['mac_address', 'serial_number', 'model', 'controller_identifier', 'firmware_family', 'firmware_version', 'ip_address', 'board_identifiers'] as $field) {

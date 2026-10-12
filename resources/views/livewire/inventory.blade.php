@@ -22,7 +22,7 @@
                 <p>IP {{ $entry->ip_address }}. Chassis {{ $entry->chassis_id }}. Controller {{ $entry->controller_id }}. Slot {{ $entry->bench_slot_id ?? 'Unknown' }}.</p>
                 <p>Model {{ $entry->model ?? 'Unknown' }}. MAC {{ $entry->mac_address ?? 'Unknown' }}. Serial {{ $entry->serial_number ?? 'Unknown' }}.</p>
                 <p>Firmware {{ $entry->firmware_family ?? 'Unknown' }} {{ $entry->firmware_version ?? 'Unknown' }}. Board identifiers {{ $entry->board_identifiers === null ? 'Unknown' : (implode(', ', json_decode($entry->board_identifiers, true)) ?: 'None reported') }}.</p>
-                <p>Source {{ $entry->source }}. Confidence {{ $entry->confidence }}. Parser {{ $entry->parser_version }}.</p>
+                <p>Source {{ $entry->source }}. Confidence {{ $entry->confidence }}. Parser {{ $entry->parser_version }}. Normalization {{ $entry->schema_version }}.</p>
                 <p>Identity decision by {{ $entry->actor_name }} at {{ $entry->decided_at }}. {{ $entry->decision_reason }}</p>
                 @if($entry->resolution_type)<p>Physical resolution: {{ $entry->resolution_type }}</p>@endif
             </article>
@@ -42,7 +42,7 @@
             <p>Observed at {{ $observation->address }} on {{ $observation->recorded_at }}.</p>
             <dl>
                 @foreach(json_decode($observation->observation, true) as $field => $value)
-                    <dt>{{ str_replace('_', ' ', $field) }}</dt><dd>{{ $value ?? 'Unknown' }}</dd>
+                    <dt>{{ str_replace('_', ' ', $field) }}</dt><dd>{{ is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR) : ($value ?? 'Unknown') }}</dd>
                 @endforeach
             </dl>
         @endif
