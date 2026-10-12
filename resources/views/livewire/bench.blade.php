@@ -24,30 +24,32 @@
             <button type="submit">View discovery</button>
         </form>
     @endif
-    <h3>Workflow leases</h3>
-    @if(count($leases) === 0)<p>No workflow leases recorded.</p>@endif
-    @foreach($leases as $lease)
-        <article wire:poll.5s>
-            <h4>{{ $lease->slot_name }}</h4>
-            <p>Workflow {{ $lease->workflow_id }}. Owner {{ $lease->actor_name }}. MAC {{ $lease->mac_address }}.</p>
-            <p>{{ $lease->state }}. Age {{ max(0, (int) \Illuminate\Support\Carbon::parse($lease->acquired_at)->diffInSeconds(now())) }} seconds. Expires {{ $lease->expires_at }}.</p>
-        </article>
-    @endforeach
-    @can('administrative-configuration')
-        @if(count($leases))
-            <form wire:submit="recoverLease">
-                <label for="lease-claim">Expired lease to recover</label>
-                <select id="lease-claim" wire:model="leaseClaim" required>
-                    <option value="">Select an expired active lease</option>
-                    @foreach($leases as $lease)
-                        @if($lease->state === 'active' && \Illuminate\Support\Carbon::parse($lease->expires_at)->lessThanOrEqualTo(now()))<option value="{{ $lease->id }}">{{ $lease->slot_name }} {{ $lease->workflow_id }}</option>@endif
-                    @endforeach
-                </select>
-                <label for="lease-reason">Lease recovery reason</label><input id="lease-reason" wire:model="leaseReason" maxlength="1000" required>
-                <button type="submit">Recover expired lease</button>
-            </form>
-        @endif
-    @endcan
+    <section wire:poll.5s aria-label="Workflow leases">
+        <h3>Workflow leases</h3>
+        @if(count($leases) === 0)<p>No workflow leases recorded.</p>@endif
+        @foreach($leases as $lease)
+            <article>
+                <h4>{{ $lease->slot_name }}</h4>
+                <p>Workflow {{ $lease->workflow_id }}. Owner {{ $lease->actor_name }}. MAC {{ $lease->mac_address }}.</p>
+                <p>{{ $lease->state }}. Age {{ max(0, (int) \Illuminate\Support\Carbon::parse($lease->acquired_at)->diffInSeconds(now())) }} seconds. Expires {{ $lease->expires_at }}.</p>
+            </article>
+        @endforeach
+        @can('administrative-configuration')
+            @if(count($leases))
+                <form wire:submit="recoverLease">
+                    <label for="lease-claim">Expired lease to recover</label>
+                    <select id="lease-claim" wire:model="leaseClaim" required>
+                        <option value="">Select an expired active lease</option>
+                        @foreach($leases as $lease)
+                            @if($lease->state === 'active' && \Illuminate\Support\Carbon::parse($lease->expires_at)->lessThanOrEqualTo(now()))<option value="{{ $lease->id }}">{{ $lease->slot_name }} {{ $lease->workflow_id }}</option>@endif
+                        @endforeach
+                    </select>
+                    <label for="lease-reason">Lease recovery reason</label><input id="lease-reason" wire:model="leaseReason" maxlength="1000" required>
+                    <button type="submit">Recover expired lease</button>
+                </form>
+            @endif
+        @endcan
+    </section>
     @if($run)
         <section @if(in_array($run->state, ['pending', 'running'])) wire:poll.2s="refreshProgress" @endif aria-label="Discovery progress">
             <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ count(json_decode($run->addresses, true)) }} addresses checked.</p>

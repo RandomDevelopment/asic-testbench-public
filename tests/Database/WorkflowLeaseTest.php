@@ -316,6 +316,17 @@ class WorkflowLeaseTest extends TestCase
         }
     }
 
+    public function test_empty_bench_lease_section_refreshes_after_external_acquisition(): void
+    {
+        $actor = $this->operator();
+        $miner = $this->identifiedMiner($actor)['miner_id'];
+        $slot = $this->slot($miner);
+        $bench = Livewire::actingAs($actor)->test(Bench::class)->assertSee('No workflow leases recorded.');
+        $claim = app(WorkflowLeases::class)->acquire($actor, $miner, $slot, '020000000001', (string) Str::ulid(), 30);
+        $bench->call('$refresh')->assertDontSee('No workflow leases recorded.')->assertSee('Synthetic slot')
+            ->assertViewHas('leases', fn ($leases) => $leases->contains('id', $claim['id']));
+    }
+
     private function slot(string $miner): string
     {
         $site = (string) Str::ulid();
