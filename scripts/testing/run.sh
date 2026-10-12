@@ -131,6 +131,11 @@ case "$task" in
   policy) command=(scripts/testing/policy.php);;
   security) command=(/usr/bin/composer audit --locked --format=json);;
 esac
+if [[ "$task" == database && "${CI_FLEET_TASK:-}" == database && "${CI_FLEET_SHARD_TOTAL:-1}" != 1 ]]; then
+  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Database --list-tests-xml /artifacts/database-inventory.xml > "$TEST_ARTIFACT_DIR/inventory.log" 2>&1
+  filter=$("${compose[@]}" run --rm --no-deps -T test scripts/testing/database-shard.php /artifacts/database-inventory.xml "$CI_FLEET_SHARD_INDEX" "$CI_FLEET_SHARD_TOTAL" /artifacts/database-selection.json 2> "$TEST_ARTIFACT_DIR/selection.stderr.log")
+  command+=(--filter "$filter")
+fi
 service=test
 if [[ "$task" == security ]]; then service=audit; fi
 "${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"

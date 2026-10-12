@@ -28,7 +28,8 @@ case "$task" in
   repository-contract) expected=4;;
   lifecycle) expected=3;;
   containers) expected=3;;
-  application|database|format|analyse|syntax|policy|security|browser) expected=1;;
+  database) expected=2;;
+  application|format|analyse|syntax|policy|security|browser) expected=1;;
   *) usage;;
 esac
 [[ ${1:-} == --shard && ${2:-} =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && $# -eq 2 ]] || usage
