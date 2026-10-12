@@ -170,7 +170,7 @@ class MinerHistoryTest extends TestCase
         $source = $this->identifiedMiner($actor)['miner_id'];
         $target = $identity->match($actor, $this->observation($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
         $decision = $identity->match($actor, $this->observation($actor, ['model' => 'S19']));
-        $identity->resolve($actor, $decision['id'], $target, 'Physically confirmed transfer to the target chassis.', 'replacement');
+        $identity->resolve($actor, $decision['id'], $target, 'Physically confirmed transfer to the target chassis.', 'transfer');
         $history = app(MinerHistory::class);
         $this->assertCount(1, $history->timeline($source));
         $this->assertNotEmpty($history->identifiers($source));

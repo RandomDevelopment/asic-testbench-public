@@ -11,11 +11,13 @@ use App\Livewire\Bench;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\Process\Process;
@@ -23,10 +25,13 @@ use Tests\TestCase;
 
 class DiscoveryTest extends TestCase
 {
+    private QueueManager $realQueue;
+
     protected function setUp(): void
     {
         parent::setUp();
         Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->realQueue = Queue::getFacadeRoot();
         Queue::fake();
     }
 
@@ -362,6 +367,111 @@ class DiscoveryTest extends TestCase
             ->set('selectedRun', $running)->call('loadDiscovery')->call('cancelDiscovery')->assertSee('Discovery cancelled');
         $this->assertNotEmpty($service->start($actor, '192.0.2.1', 30000));
         $this->assertNotEmpty($service->start($actor, '192.0.2.2/31', 30000));
+    }
+
+    public function test_polling_deduplicates_database_jobs_and_recovers_only_lost_work(): void
+    {
+        config(['queue.default' => 'database']);
+        Queue::swap($this->realQueue);
+        $actor = $this->actor();
+        $component = Livewire::actingAs($actor)->test(Bench::class)->set('scope', '192.0.2.0/30')->call('startDiscovery');
+        $run = DB::table('discovery_runs')->value('id');
+        for ($index = 0; $index < 20; $index++) {
+            $component->call('refreshProgress');
+        }
+        $this->assertSame(1, DB::table('jobs')->count());
+        DB::table('jobs')->delete();
+        $component->call('refreshProgress');
+        $this->assertSame(1, DB::table('jobs')->count());
+        $job = Queue::connection()->pop();
+        $this->assertNotNull($job);
+        for ($index = 0; $index < 20; $index++) {
+            $component->call('refreshProgress');
+        }
+        $this->assertSame(1, DB::table('jobs')->count());
+        $job->fire();
+        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(1, DB::table('discovery_runs')->where('id', $run)->value('processed'));
+        for ($index = 0; $index < 3; $index++) {
+            $job = Queue::connection()->pop();
+            $this->assertNotNull($job);
+            $job->fire();
+        }
+        $this->assertSame('completed', DB::table('discovery_runs')->where('id', $run)->value('state'));
+        $this->assertSame(2, DB::table('discovery_candidates')->where('run_id', $run)->count());
+        $this->assertSame(0, DB::table('jobs')->count());
+        $component->call('refreshProgress');
+        $this->assertSame(0, DB::table('jobs')->count());
+    }
+
+    public function test_concurrent_queue_recovery_admits_only_one_database_job(): void
+    {
+        config(['queue.default' => 'database']);
+        Queue::swap($this->realQueue);
+        $id = app(Discovery::class)->start($this->actor(), '192.0.2.0/30', 30000);
+        DB::table('jobs')->delete();
+        $processes = [new Process([PHP_BINARY, base_path('tests/Fixtures/enqueue-discovery.php'), $id]), new Process([PHP_BINARY, base_path('tests/Fixtures/enqueue-discovery.php'), $id])];
+        foreach ($processes as $process) {
+            $process->start();
+        }
+        foreach ($processes as $process) {
+            $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+        }
+        $this->assertSame(1, DB::table('jobs')->count());
+    }
+
+    public function test_incompatible_run_versions_fail_before_reading(): void
+    {
+        $actor = $this->actor();
+        $id = app(Discovery::class)->start($actor, '192.0.2.0/30', 30000);
+        $original = (array) DB::table('discovery_runs')->where('id', $id)->first();
+        $backend = \Mockery::mock(ReplayDiscovery::class);
+        $backend->shouldReceive('read')->never();
+        $service = new Discovery($backend);
+        foreach ([['contract_version', 'unsupported-contract'], ['agent_version', 'unsupported-agent'], ['parser_version', 'unsupported-parser'], ['parser_version', null]] as [$field, $version]) {
+            $copy = (string) Str::ulid();
+            DB::table('discovery_runs')->insert(array_replace($original, ['id' => $copy, $field => $version]));
+            $service->advance($copy);
+            $run = DB::table('discovery_runs')->where('id', $copy)->first();
+            $this->assertSame('failed', $run->state);
+            $this->assertSame(0, $run->processed);
+            $this->assertNull($run->started_at);
+            $this->assertNotNull($run->finished_at);
+        }
+    }
+
+    public function test_parser_mismatch_keeps_partial_evidence_and_migration_does_not_guess_legacy_versions(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $id = $service->start($actor, '192.0.2.0/30', 30000);
+        $service->advance($id);
+        $service->advance($id);
+        $original = (array) DB::table('discovery_runs')->where('id', $id)->first();
+        $candidate = (array) DB::table('discovery_candidates')->where('run_id', $id)->first();
+        $copy = (string) Str::ulid();
+        DB::table('discovery_runs')->insert(array_replace($original, ['id' => $copy, 'parser_version' => 'old-parser']));
+        DB::table('discovery_candidates')->insert(array_replace($candidate, ['id' => (string) Str::ulid(), 'run_id' => $copy]));
+        $backend = \Mockery::mock(ReplayDiscovery::class);
+        $backend->shouldReceive('read')->never();
+        (new Discovery($backend))->advance($copy);
+        $this->assertSame('failed', DB::table('discovery_runs')->where('id', $copy)->value('state'));
+        $this->assertSame(2, DB::table('discovery_runs')->where('id', $copy)->value('processed'));
+        $this->assertSame($original['deadline_at'], DB::table('discovery_runs')->where('id', $copy)->value('deadline_at'));
+        $this->assertSame($candidate['artifact'], DB::table('discovery_candidates')->where('run_id', $copy)->value('artifact'));
+        try {
+            DB::table('discovery_runs')->where('id', $id)->update(['parser_version' => 'forged-parser']);
+            $this->fail('Pinned parser metadata was overwritten.');
+        } catch (QueryException $failure) {
+            $this->assertSame('45000', $failure->errorInfo[0]);
+        }
+        $migration = require database_path('migrations/2026_10_11_000001_pin_discovery_parser.php');
+        $migration->down();
+        $migration->up();
+        $this->assertNull(DB::table('discovery_runs')->where('id', $id)->value('parser_version'));
+        (new Discovery($backend))->advance($id);
+        $this->assertSame('failed', DB::table('discovery_runs')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
     }
 
     private function actor(): User
