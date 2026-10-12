@@ -298,7 +298,7 @@ class MinerIdentityTest extends TestCase
         $this->assertSame($controller, $service->currentLinks()->firstWhere('miner_id', $b)->controller_id);
         $this->assertSame(2, DB::table('controllers')->count());
         $this->assertSame(2, DB::table('miners')->count());
-        $this->assertNotSame($service->currentLinks()->firstWhere('miner_id', $a)->chassis_id, $service->currentLinks()->firstWhere('miner_id', $b)->chassis_id);
+        $this->assertNotSame(DB::table('miner_identity_links')->where('miner_id', $a)->orderByDesc('sequence')->value('chassis_id'), $service->currentLinks()->firstWhere('miner_id', $b)->chassis_id);
     }
 
     public function test_first_identity_link_preserves_a_legacy_model_when_the_observation_is_unknown(): void
@@ -431,6 +431,32 @@ class MinerIdentityTest extends TestCase
         $this->assertTrue(DB::table('identity_decisions')->where('supersedes_id', $conflict['id'])->exists());
         Livewire::actingAs($actor)->test(Inventory::class)->assertDontSeeHtml('value="'.$old.'"')
             ->assertViewHas('candidates', fn ($candidates) => $candidates->count() === 50 && $candidates->pluck('id')->unique()->count() === 50);
+    }
+
+    public function test_transfer_retires_the_source_relationship_without_losing_chassis_or_evidence(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $source = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $original = $service->currentLinks()->firstWhere('miner_id', $source);
+        $target = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $transfer = $service->match($actor, $this->candidate($actor, ['model' => 'S19']));
+        $service->resolve($actor, $transfer['id'], $target, 'Physically confirmed transfer to the target chassis.', 'replacement');
+        $next = $service->match($actor, $this->candidate($actor, ['model' => 'S19']));
+        $this->assertSame('matched', $next['outcome']);
+        $this->assertSame($target, $next['miner_id']);
+        $this->assertNull($service->currentLinks()->firstWhere('miner_id', $source));
+        $this->assertEquals($original, DB::table('miner_identity_links')->where('id', $original->id)->first());
+        $unknown = $service->match($actor, $this->candidate($actor, ['model' => null, 'mac_address' => null, 'serial_number' => null, 'controller_id' => null]));
+        $service->resolve($actor, $unknown['id'], $source, 'Physically confirmed the original chassis with an unidentified controller.', 'correction');
+        $restored = $service->currentLinks()->firstWhere('miner_id', $source);
+        $this->assertSame($original->chassis_id, $restored->chassis_id);
+        $this->assertNotSame($original->controller_id, $restored->controller_id);
+        $facts = json_decode($restored->facts, true);
+        $this->assertNull($facts['mac_address']);
+        $this->assertNull($facts['serial_number']);
+        $this->assertNull($facts['controller_id']);
+        $this->assertSame($original->controller_id, $service->currentLinks()->firstWhere('miner_id', $target)->controller_id);
     }
 
     private function actor(): User
