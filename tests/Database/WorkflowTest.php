@@ -82,6 +82,43 @@ class WorkflowTest extends TestCase
         $this->assertSame('identity_review', DB::table('workflow_runs')->where('id', $id)->value('state'));
     }
 
+    public function test_jobs_cannot_freeze_an_operator_aborted_outcome(): void
+    {
+        [$actor, $id] = $this->start();
+        $service = app(Workflows::class);
+        foreach (['timeout', 'internal_error', 'operator_abort'] as $reason) {
+            try {
+                $service->advance($id, 1, 'finalizing', $reason, (string) Str::uuid(), [], 'ABORTED', (string) Str::uuid());
+                $this->fail('Job froze an operator-only outcome');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('invalid_transition', $failure->getMessage());
+            }
+        }
+        $this->assertNull(DB::table('workflow_runs')->where('id', $id)->value('outcome'));
+        $service->abort($actor, $id, 1, (string) Str::uuid());
+        $this->assertSame('ABORTED', DB::table('workflow_runs')->where('id', $id)->value('outcome'));
+    }
+
+    public function test_rejected_transition_key_cannot_be_reused_with_a_changed_request(): void
+    {
+        [, $id] = $this->start();
+        $service = app(Workflows::class);
+        $key = (string) Str::uuid();
+        $job = (string) Str::uuid();
+        foreach ([0, 0, 1] as $version) {
+            try {
+                $service->advance($id, $version, 'identity_review', 'stage_ready', $key, [], null, $job);
+                $this->fail('Rejected request key was accepted');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame($version === 0 ? 'stale_version' : 'idempotency_conflict', $failure->getMessage());
+            }
+        }
+        $this->assertSame(2, DB::table('workflow_events')->where('workflow_id', $id)->where('idempotency_key', $key)->count());
+        $this->assertSame('draft', DB::table('workflow_runs')->where('id', $id)->value('state'));
+        $service->advance($id, 1, 'identity_review', 'stage_ready', (string) Str::uuid(), [], null, $job);
+        $this->assertSame('identity_review', DB::table('workflow_runs')->where('id', $id)->value('state'));
+    }
+
     public function test_abort_records_actor_and_remains_incomplete_until_verified_stopped(): void
     {
         [$actor, $id] = $this->start();

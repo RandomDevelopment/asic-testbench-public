@@ -88,15 +88,15 @@ class Workflows
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $run = DB::table('workflow_runs')->where('id', $id)->lockForUpdate()->first();
             abort_unless($run !== null, 404);
-            $previous = DB::table('workflow_events')->where('workflow_id', $id)->where('idempotency_key', $key)->where('accepted', true)->first();
+            $previous = DB::table('workflow_events')->where('workflow_id', $id)->where('idempotency_key', $key)->orderBy('sequence')->first();
             if ($previous !== null && hash_equals($previous->request_hash, $requestHash)) {
-                return null;
+                return $previous->accepted ? null : $previous->reason;
             }
             $rejection = $previous !== null ? 'idempotency_conflict' : ($run->version !== $expectedVersion ? 'stale_version' : null);
             $safety = $safetyState ?? $run->safety_state;
             try {
                 WorkflowState::assertTransition($run->state, $to, $outcome ?? $run->outcome, $safety);
-                if (($to === 'safety_attention' && $reason === 'stop_verified') || $run->schema_version !== WorkflowState::VERSION || ($outcome !== null && $to !== 'finalizing') || ($run->outcome !== null && $outcome !== null && $outcome !== $run->outcome) || ($safety !== $run->safety_state && ! in_array($to, ['complete', 'safety_attention'], true)) || ($safety === 'verified_stopped' && ($reason !== 'stop_verified' || $evidence === [])) || ($to === 'finalizing' && $outcome !== 'ABORTED' && $evidence === [])) {
+                if (($outcome === 'ABORTED' && ($actorId === null || $reason !== 'operator_abort')) || ($to === 'safety_attention' && $reason === 'stop_verified') || $run->schema_version !== WorkflowState::VERSION || ($outcome !== null && $to !== 'finalizing') || ($run->outcome !== null && $outcome !== null && $outcome !== $run->outcome) || ($safety !== $run->safety_state && ! in_array($to, ['complete', 'safety_attention'], true)) || ($safety === 'verified_stopped' && ($reason !== 'stop_verified' || $evidence === [])) || ($to === 'finalizing' && $outcome !== 'ABORTED' && $evidence === [])) {
                     throw new InvalidArgumentException('invalid_transition');
                 }
             } catch (InvalidArgumentException) {
