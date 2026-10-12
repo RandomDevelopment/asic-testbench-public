@@ -125,7 +125,7 @@ fi
 if [[ "$mode" == all || "$mode" == persistence ]]; then
 "${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
-"${compose[@]}" --profile coordination stop
+"${compose[@]}" --profile coordination stop --timeout 2
 "${compose[@]}" rm -f -v database
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler
