@@ -162,4 +162,19 @@ class MinerHistoryTest extends TestCase
         Livewire::actingAs($actor)->test(Inventory::class)->assertViewHas('miners', fn ($miners) => $miners->contains('id', $miner))
             ->set('historyMiner', $miner)->assertSee('synthetic-controller');
     }
+
+    public function test_transferred_controller_evidence_is_historical_on_the_source_miner(): void
+    {
+        $actor = $this->operator();
+        $identity = app(MinerIdentity::class);
+        $source = $this->identifiedMiner($actor)['miner_id'];
+        $target = $identity->match($actor, $this->observation($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $decision = $identity->match($actor, $this->observation($actor, ['model' => 'S19']));
+        $identity->resolve($actor, $decision['id'], $target, 'Physically confirmed transfer to the target chassis.', 'replacement');
+        $history = app(MinerHistory::class);
+        $this->assertCount(1, $history->timeline($source));
+        $this->assertNotEmpty($history->identifiers($source));
+        $this->assertSame([], array_values(array_filter($history->identifiers($source), fn ($fact) => $fact['current'])));
+        $this->assertNotEmpty(array_filter($history->identifiers($target), fn ($fact) => $fact['current']));
+    }
 }
