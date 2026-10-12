@@ -5,12 +5,14 @@ namespace App\Providers;
 use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
+use App\Jobs\DiscoverAddress;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -57,6 +59,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(Application $app): void
     {
+        Queue::createPayloadUsing(function ($connection, $queue, $payload): array {
+            $job = $payload['data']['command'] ?? null;
+
+            return $job instanceof DiscoverAddress ? ['discovery_run_id' => $job->runId] : [];
+        });
         Gate::define('administrative-configuration', fn (User $user) => $user->getAttribute('administrator'));
         foreach (['operator-facts', 'workflow-approval', 'report-correction', 'discovery'] as $ability) {
             Gate::define($ability, fn (User $user) => $user->exists);

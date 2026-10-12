@@ -3,7 +3,6 @@
 namespace App\Livewire;
 
 use App\Application\Discovery;
-use App\Jobs\DiscoverAddress;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -43,12 +42,11 @@ class Bench extends Component
         $this->runId = $this->selectedRun;
     }
 
-    public function refreshProgress(): void
+    public function refreshProgress(Discovery $discovery): void
     {
         $this->actor();
-        // Redispatch is safe after queue loss; committed progress chooses the next address.
-        if ($this->runId !== '' && DB::table('discovery_runs')->where('id', $this->runId)->whereIn('state', ['pending', 'running'])->exists()) {
-            DiscoverAddress::dispatch($this->runId);
+        if ($this->runId !== '') {
+            $discovery->enqueue($this->runId);
         }
     }
 
