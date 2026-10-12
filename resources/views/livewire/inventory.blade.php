@@ -31,7 +31,7 @@
             <form wire:submit="resolve">
                 <label for="identity-miner">Resolved miner</label>
                 <select id="identity-miner" wire:model="miner">
-                    <option value="">Create a separate miner record</option>
+                    <option value="">Create a new miner record</option>
                     @foreach($miners as $record)<option value="{{ $record->id }}">{{ $record->id }} {{ $record->model ?? 'Unknown model' }}</option>@endforeach
                 </select>
                 <label for="identity-resolution-type">Physical resolution</label>
