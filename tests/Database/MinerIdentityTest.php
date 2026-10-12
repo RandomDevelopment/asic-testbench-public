@@ -459,6 +459,24 @@ class MinerIdentityTest extends TestCase
         $this->assertSame($original->controller_id, $service->currentLinks()->firstWhere('miner_id', $target)->controller_id);
     }
 
+    public function test_partial_transfer_keeps_older_identifiers_attributed_to_the_destination(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $service->match($actor, $this->candidate($actor));
+        $target = $service->match($actor, $this->candidate($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $transfer = $service->match($actor, $this->candidate($actor, ['model' => null, 'serial_number' => null, 'controller_id' => null]));
+        $service->resolve($actor, $transfer['id'], $target, 'Confirmed transfer using the retained MAC identifier.', 'replacement');
+        $later = $service->match($actor, $this->candidate($actor, ['model' => null, 'mac_address' => null]));
+        $this->assertSame('ambiguous', $later['outcome']);
+        $this->assertSame([$target], json_decode($later['candidates'], true));
+        $this->assertSame(2, DB::table('miners')->count());
+        $service->resolve($actor, $later['id'], $target, 'Confirmed the remaining identifiers on the transferred controller.', 'correction');
+        $complete = $service->match($actor, $this->candidate($actor));
+        $this->assertSame('matched', $complete['outcome']);
+        $this->assertSame($target, $complete['miner_id']);
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
