@@ -228,14 +228,14 @@ if sys.argv[2] != 'ls':
                 self.assertLessEqual(int((directory / 'elapsed').read_text()), 35)
 
     def test_reaper_reuses_only_matching_successful_canonical_cleanup(self):
-        for revision, cleanup_status, expected_queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]:
+        for namespace, revision, cleanup_status, expected_queries in [(namespace, revision, status, queries) for namespace in ('testing', 'containers') for revision, status, queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]]:
             with self.subTest(revision=revision, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 registry = directory / 'projects.txt'
                 projects = ['test-verified-0-012345abcdef', 'test-verified-1-012345abcdef']
                 registry.write_text('\n'.join(projects) + '\n')
                 for project in projects:
-                    artifact = directory / 'artifacts/testing' / project
+                    artifact = directory / 'artifacts' / namespace / project
                     artifact.mkdir(parents=True)
                     (artifact / 'result.json').write_text(json.dumps({'revision': revision, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
                 docker = directory / 'docker'

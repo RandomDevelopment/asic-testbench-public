@@ -1,3 +1,4 @@
+import json
 """Static container safety checks precede lifecycle execution."""
 from pathlib import Path
 import os
@@ -56,7 +57,7 @@ class ContainerEnvironment(unittest.TestCase):
         self.assertIn('php scripts/testing/agent-probe.php', (ROOT / 'scripts/testing/containers.sh').read_text())
 
     def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
-        for mode in ('runtime', 'persistence'):
+        for mode, image_status in [('runtime', 0), ('persistence', 0), ('persistence', 7)]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 scripts = root / 'scripts/testing'
@@ -70,6 +71,7 @@ class ContainerEnvironment(unittest.TestCase):
 printf '%s\\n' "$*" >> "$MOCK_LOG"
 case "$*" in
   "image inspect "*) exit 1;;
+  "image ls "*) exit "$MOCK_IMAGE_STATUS";;
   *"queue-timeout.php work"*) exit 137;;
   *"ps -q database"*)
     if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;
@@ -77,10 +79,14 @@ esac
 ''')
                 docker.chmod(0o755)
                 env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
-                           MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'))
+                           MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'), MOCK_IMAGE_STATUS=str(image_status))
                 result = subprocess.run(['bash', str(scripts / 'containers.sh'), mode], cwd=root,
                                         env=env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.returncode, 1 if image_status else 0, result.stdout + result.stderr)
+                artifacts = list((root / 'artifacts/containers').glob('*/result.json'))
+                self.assertEqual(len(artifacts), 1)
+                metadata = json.loads(artifacts[0].read_text())
+                self.assertEqual(metadata['cleanup_exit_code'], 1 if image_status else 0)
                 calls = (root / 'docker.log').read_text()
                 self.assertEqual('queue-timeout.php work' in calls, mode == 'runtime')
                 self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
