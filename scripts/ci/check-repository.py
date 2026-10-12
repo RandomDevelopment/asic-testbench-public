@@ -131,12 +131,15 @@ for required in [
         errors.append(f"Dockerfile missing: {required}")
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
-for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "down --remove-orphans --volumes", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
+for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "./scripts/ci/cleanup-repository.sh", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
     if required not in runner:
         errors.append(f"run.sh missing: {required}")
 for forbidden in ["docker system prune", "container_name", "network_mode: host"]:
     if forbidden in runner:
         errors.append(f"run.sh contains forbidden text: {forbidden}")
+cleanup_path = ROOT / "scripts/ci/cleanup-repository.sh"
+if not cleanup_path.is_file() or "down --remove-orphans --volumes" not in cleanup_path.read_text():
+    errors.append("repository cleanup helper must tear down owned resources")
 
 if errors:
     print("Repository contract validation failed:", file=sys.stderr)
