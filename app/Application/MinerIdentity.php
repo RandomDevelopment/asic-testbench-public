@@ -27,11 +27,15 @@ class MinerIdentity
             abort_unless($candidate !== null, 404);
             $facts = IdentityMatcher::normalize(json_decode($candidate->observation, true, flags: JSON_THROW_ON_ERROR));
             $known = [];
-            foreach ($this->currentLinks() as $link) {
+            $currentLinks = $this->currentLinks();
+            foreach ($currentLinks as $link) {
                 $known[] = ['id' => $link->miner_id, 'facts' => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)];
             }
             $result = IdentityMatcher::decide($facts, $known);
+            $matchedLink = $result['outcome'] === 'matched' ? $currentLinks->firstWhere('miner_id', $result['candidates'][0]) : null;
+            $currentFacts = $matchedLink === null ? [] : json_decode($matchedLink->facts, true, flags: JSON_THROW_ON_ERROR);
             $historicalIds = [];
+            $historicalControllerHit = false;
             $history = DB::table('miner_identity_links')->orderBy('sequence')->get();
             $owners = $history->keyBy('controller_id');
             foreach ($history as $link) {
@@ -39,12 +43,12 @@ class MinerIdentity
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     if ($facts[$field] !== null && $facts[$field] === ($previous[$field] ?? null)) {
                         $historicalIds[] = $owners[$link->controller_id]->miner_id;
-                        break;
+                        $historicalControllerHit = $historicalControllerHit || ($matchedLink !== null && $link->controller_id !== $matchedLink->controller_id && $facts[$field] !== ($currentFacts[$field] ?? null));
                     }
                 }
             }
             $historicalIds = array_values(array_unique($historicalIds));
-            if (array_diff($historicalIds, $result['candidates']) !== []) {
+            if ($historicalControllerHit || array_diff($historicalIds, $result['candidates']) !== []) {
                 $candidates = array_values(array_unique(array_merge($result['candidates'], $historicalIds)));
                 sort($candidates);
                 $result = ['outcome' => count($candidates) > 1 ? 'conflicting' : 'ambiguous', 'reason' => 'Identifiers also match retained component history. Operator review is required.', 'candidates' => $candidates];
@@ -66,8 +70,8 @@ class MinerIdentity
             throw ValidationException::withMessages(['reason' => 'Explain the physical evidence used to resolve this identity.']);
         }
 
-        if (! in_array($resolutionType, ['correction', 'replacement', 'transfer', 'separate'], true) || ($minerId === null) !== ($resolutionType === 'separate')) {
-            throw ValidationException::withMessages(['resolutionType' => 'Choose a correction, new controller, or retained-controller transfer for an existing miner, or a separate physical miner.']);
+        if (! in_array($resolutionType, ['correction', 'replacement', 'transfer', 'separate'], true) || ($minerId === null && ! in_array($resolutionType, ['separate', 'transfer'], true)) || ($minerId !== null && $resolutionType === 'separate')) {
+            throw ValidationException::withMessages(['resolutionType' => 'Corrections and replacements require an existing miner. A retained-controller transfer can use a new or existing miner; a separate physical miner requires a new record.']);
         }
 
         return DB::transaction(function () use ($actor, $decisionId, $minerId, $reason, $resolutionType): array {
@@ -119,7 +123,7 @@ class MinerIdentity
     private function newMiner(array $facts): string
     {
         $id = (string) Str::ulid();
-        DB::table('miners')->insert(['id' => $id, 'model' => $facts['model'], 'source' => 'identity-'.IdentityMatcher::VERSION, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('miners')->insert(['id' => $id, 'model' => $facts['model'], 'source' => IdentityMatcher::VERSION, 'created_at' => now(), 'updated_at' => now()]);
 
         return $id;
     }
