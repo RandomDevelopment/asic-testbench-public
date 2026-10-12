@@ -24,6 +24,6 @@ class DiscoverAddress implements ShouldQueue
 
     public function handle(Discovery $discovery): void
     {
-        $discovery->advance($this->runId);
+        $discovery->advance($this->runId, $this->job === null ? null : (string) $this->job->getJobId());
     }
 }
