@@ -515,6 +515,39 @@ class MinerIdentityTest extends TestCase
         $this->assertEquals($before, $service->currentLinks()->first());
     }
 
+    public function test_identity_changes_require_a_fresh_review_before_resolving_an_older_candidate(): void
+    {
+        $actor = $this->actor();
+        $service = app(MinerIdentity::class);
+        $miner = $service->match($actor, $this->candidate($actor))['miner_id'];
+        $candidate = $this->candidate($actor, ['controller_id' => 'older-controller']);
+        $component = Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review');
+        $decision = DB::table('identity_decisions')->where('candidate_id', $candidate)->first();
+        $this->assertSame((array) $decision, $service->match($actor, $candidate));
+        $service->match($actor, $this->candidate($actor, ['controller_id' => 'another-unresolved-controller']));
+        $this->assertSame((array) $decision, $service->match($actor, $candidate));
+        $newer = $service->match($actor, $this->candidate($actor, ['controller_id' => 'newer-controller']));
+        $service->resolve($actor, $newer['id'], $miner, 'Physical inspection confirms the newer controller.', 'replacement');
+        $link = $service->currentLinks()->first();
+        $counts = [DB::table('identity_decisions')->count(), DB::table('miner_identity_links')->count(), DB::table('controllers')->count(), DB::table('miners')->count()];
+        foreach (['correction', 'replacement', 'transfer', 'separate'] as $type) {
+            $component->set('miner', $type === 'separate' ? '' : $miner)->set('resolutionType', $type)->set('reason', 'Physical evidence from the older review.')
+                ->call('resolve')->assertHasErrors('decision');
+            $this->assertEquals($link, $service->currentLinks()->first());
+            $this->assertSame($counts, [DB::table('identity_decisions')->count(), DB::table('miner_identity_links')->count(), DB::table('controllers')->count(), DB::table('miners')->count()]);
+        }
+        $component->call('review')->assertHasNoErrors()->assertSet('reason', '')->assertSet('miner', '')->assertSet('resolutionType', '');
+        $fresh = DB::table('identity_decisions')->where('candidate_id', $candidate)->orderByDesc('sequence')->first();
+        $this->assertNotSame($decision->id, $fresh->id);
+        $this->assertSame($decision->id, $fresh->supersedes_id);
+        $this->assertSame('conflicting', $fresh->outcome);
+        $this->assertSame((array) $fresh, $service->match($actor, $candidate));
+        $component->set('miner', $miner)->set('resolutionType', 'replacement')->set('reason', 'Renewed physical inspection confirms the controller now installed.')
+            ->call('resolve')->assertHasNoErrors();
+        $this->assertSame('older-controller', json_decode($service->currentLinks()->first()->facts, true)['controller_id']);
+        $this->assertSame((array) $decision, (array) DB::table('identity_decisions')->where('id', $decision->id)->first());
+    }
+
     private function actor(): User
     {
         return User::create(['name' => 'Synthetic', 'email' => 'identity-'.Str::uuid().'@example.invalid', 'password' => 'synthetic-password-42']);
