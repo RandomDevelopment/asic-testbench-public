@@ -8,9 +8,11 @@ use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayDiscovery;
 use App\Jobs\DiscoverAddress;
 use App\Models\User;
+use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -40,11 +42,36 @@ class Discovery
             if ($overlap) {
                 throw ValidationException::withMessages(['scope' => 'An overlapping discovery scan is already active.']);
             }
-            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'requested_by' => $actor->getKey(), 'requested_at' => now()->format('Y-m-d H:i:s.v')]);
-            DiscoverAddress::dispatch($id)->afterCommit();
+            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'parser_version' => Contract::artifact()['parser_version'], 'requested_by' => $actor->getKey(), 'requested_at' => now()->format('Y-m-d H:i:s.v')]);
+            DB::afterCommit(fn () => $this->enqueue($id));
         });
 
         return $id;
+    }
+
+    public function enqueue(string $id, ?string $currentJob = null): void
+    {
+        DB::transaction(function () use ($id, $currentJob): void {
+            $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
+            if ($run === null || ! in_array($run->state, ['pending', 'running'], true)) {
+                return;
+            }
+            $queue = Queue::connection();
+            if ($queue instanceof DatabaseQueue) {
+                if ($queue->getDatabase() !== DB::connection()) {
+                    throw new \RuntimeException('Discovery requires the application database queue connection.');
+                }
+                $jobs = $queue->getDatabase()->table((string) config('queue.connections.'.config('queue.default').'.table', 'jobs'))->where('payload->discovery_run_id', $id);
+                if ($currentJob !== null) {
+                    $jobs->where('id', '!=', $currentJob);
+                }
+                if (! $jobs->exists()) {
+                    Queue::push((new DiscoverAddress($id))->beforeCommit());
+                }
+            } else {
+                DiscoverAddress::dispatch($id)->afterCommit();
+            }
+        });
     }
 
     public function cancel(User $actor, string $id): void
@@ -69,13 +96,20 @@ class Discovery
         });
     }
 
-    public function advance(string $id): void
+    public function advance(string $id, ?string $currentJob = null): void
     {
         DB::transaction(function () use ($id): void {
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
-            if ($run !== null && in_array($run->state, ['pending', 'running'], true) && $run->started_at === null) {
-                $started = now();
-                DB::table('discovery_runs')->where('id', $id)->update(['started_at' => $started->format('Y-m-d H:i:s.v'), 'deadline_at' => $started->copy()->addMilliseconds($run->timeout_ms)->format('Y-m-d H:i:s.v'), 'state' => 'running']);
+            if ($run !== null && in_array($run->state, ['pending', 'running'], true)) {
+                if ($run->contract_version !== Contract::VERSION || $run->agent_version !== Contract::AGENT_VERSION || $run->parser_version !== Contract::artifact()['parser_version']) {
+                    DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
+
+                    return;
+                }
+                if ($run->started_at === null) {
+                    $started = now();
+                    DB::table('discovery_runs')->where('id', $id)->update(['started_at' => $started->format('Y-m-d H:i:s.v'), 'deadline_at' => $started->copy()->addMilliseconds($run->timeout_ms)->format('Y-m-d H:i:s.v'), 'state' => 'running']);
+                }
             }
         });
         $more = DB::transaction(function () use ($id): bool {
@@ -117,7 +151,7 @@ class Discovery
             return $state === 'running';
         });
         if ($more) {
-            DiscoverAddress::dispatch($id)->afterCommit();
+            DB::afterCommit(fn () => $this->enqueue($id, $currentJob));
         }
     }
 }

@@ -25,6 +25,7 @@ return new class extends Migration
                 $table->string('state')->default('pending')->index();
                 $table->string('contract_version');
                 $table->string('agent_version');
+                $table->string('parser_version')->nullable();
                 $table->foreignId('requested_by')->constrained('users')->restrictOnDelete();
                 $table->timestamp('requested_at', 3);
                 $table->timestamp('started_at', 3)->nullable();
@@ -63,7 +64,8 @@ return new class extends Migration
                 DB::unprepared("CREATE OR REPLACE TRIGGER immutable_{$table}_{$operation} BEFORE {$operation} ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Discovery evidence is immutable'");
             }
         }
-        DB::unprepared("CREATE OR REPLACE TRIGGER immutable_discovery_scope BEFORE UPDATE ON discovery_runs FOR EACH ROW BEGIN IF NOT (OLD.scope <=> NEW.scope) OR NOT (OLD.addresses <=> NEW.addresses) OR OLD.timeout_ms != NEW.timeout_ms OR OLD.requested_by != NEW.requested_by OR OLD.contract_version != NEW.contract_version OR OLD.agent_version != NEW.agent_version OR OLD.requested_at != NEW.requested_at OR OLD.state NOT IN ('pending', 'running') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Discovery scope and terminal runs are immutable'; END IF; END");
+        $parserGuard = Schema::hasColumn('discovery_runs', 'parser_version') ? ' OR NOT (OLD.parser_version <=> NEW.parser_version)' : '';
+        DB::unprepared("CREATE OR REPLACE TRIGGER immutable_discovery_scope BEFORE UPDATE ON discovery_runs FOR EACH ROW BEGIN IF NOT (OLD.scope <=> NEW.scope) OR NOT (OLD.addresses <=> NEW.addresses) OR OLD.timeout_ms != NEW.timeout_ms OR OLD.requested_by != NEW.requested_by OR OLD.contract_version != NEW.contract_version OR OLD.agent_version != NEW.agent_version{$parserGuard} OR OLD.requested_at != NEW.requested_at OR OLD.state NOT IN ('pending', 'running') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Discovery scope and terminal runs are immutable'; END IF; END");
     }
 
     public function down(): void

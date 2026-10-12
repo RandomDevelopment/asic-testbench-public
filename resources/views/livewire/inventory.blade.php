@@ -61,7 +61,8 @@
                 <select id="identity-resolution-type" wire:model="resolutionType" required>
                     <option value="">Select the physical resolution</option>
                     <option value="correction">Correct identity evidence for the same equipment</option>
-                    <option value="replacement">Controller replaced or transferred</option>
+                    <option value="replacement">Replace with a new controller</option>
+                    <option value="transfer">Reinstall or transfer a retained controller</option>
                     <option value="separate">Separate physical miner</option>
                 </select>
                 <label for="identity-reason">Physical evidence and resolution reason</label>
