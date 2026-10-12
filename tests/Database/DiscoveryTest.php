@@ -404,6 +404,62 @@ class DiscoveryTest extends TestCase
         $this->assertSame(0, DB::table('jobs')->count());
     }
 
+    public function test_scheduler_recovers_lost_active_jobs_without_a_browser(): void
+    {
+        config(['queue.default' => 'database']);
+        Queue::swap($this->realQueue);
+        Http::preventStrayRequests();
+        Carbon::setTestNow('2026-10-12 10:00:00');
+        try {
+            $actor = $this->actor();
+            $service = app(Discovery::class);
+            $pending = $service->start($actor, '192.0.2.0/31', 30000);
+            $running = $service->start($actor, '192.0.2.2/31', 30000);
+            $service->advance($running);
+            $before = DB::table('discovery_runs')->where('id', $running)->first();
+            $candidate = DB::table('discovery_candidates')->where('run_id', $running)->first();
+            $terminal = $service->start($actor, '198.51.100.1', 30000);
+            $service->advance($terminal);
+            $terminal = $service->start($actor, '198.51.100.2', 30000);
+            $service->cancel($actor, $terminal);
+            $terminal = $service->start($actor, '198.51.100.3', 30000);
+            $service->fail($terminal);
+            $terminal = $service->start($actor, '198.51.100.4/31', 30000);
+            $service->advance($terminal);
+            Carbon::setTestNow(now()->addSeconds(31));
+            $service->advance($terminal);
+            Carbon::setTestNow('2026-10-12 10:00:00');
+            DB::table('jobs')->delete();
+
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(2, DB::table('jobs')->count());
+            $this->assertEqualsCanonicalizing([$pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());
+            $this->assertEquals($before, DB::table('discovery_runs')->where('id', $running)->first());
+            $this->assertEquals($candidate, DB::table('discovery_candidates')->where('run_id', $running)->first());
+            $job = Queue::connection()->pop();
+            $this->assertNotNull($job);
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(2, DB::table('jobs')->count());
+            $job->fire();
+            for ($index = 0; $index < 2; $index++) {
+                $job = Queue::connection()->pop();
+                $this->assertNotNull($job);
+                $job->fire();
+            }
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertSame('completed', DB::table('discovery_runs')->where('id', $pending)->value('state'));
+            $this->assertSame('completed', DB::table('discovery_runs')->where('id', $running)->value('state'));
+            $this->assertSame(2, DB::table('discovery_candidates')->count());
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertNotEmpty($service->start($actor, '192.0.2.0/31', 30000));
+            $this->assertNotEmpty($service->start($actor, '192.0.2.2/31', 30000));
+            Http::assertNothingSent();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_concurrent_queue_recovery_admits_only_one_database_job(): void
     {
         config(['queue.default' => 'database']);
@@ -434,6 +490,11 @@ class DiscoveryTest extends TestCase
             $service->advance($copy);
             $run = DB::table('discovery_runs')->where('id', $copy)->first();
             $this->assertSame('failed', $run->state);
+            $this->assertSame('incompatible_version', $run->failure_code);
+            Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $copy)->call('loadDiscovery')
+                ->assertSee('Discovery failed')->assertSee('The saved discovery versions are incompatible. Start a new discovery run.');
+            $service->advance($copy);
+            $this->assertSame('incompatible_version', DB::table('discovery_runs')->where('id', $copy)->value('failure_code'));
             $this->assertSame(0, $run->processed);
             $this->assertNull($run->started_at);
             $this->assertNotNull($run->finished_at);
@@ -456,6 +517,7 @@ class DiscoveryTest extends TestCase
         $backend->shouldReceive('read')->never();
         (new Discovery($backend))->advance($copy);
         $this->assertSame('failed', DB::table('discovery_runs')->where('id', $copy)->value('state'));
+        $this->assertSame('incompatible_version', DB::table('discovery_runs')->where('id', $copy)->value('failure_code'));
         $this->assertSame(2, DB::table('discovery_runs')->where('id', $copy)->value('processed'));
         $this->assertSame($original['deadline_at'], DB::table('discovery_runs')->where('id', $copy)->value('deadline_at'));
         $this->assertSame($candidate['artifact'], DB::table('discovery_candidates')->where('run_id', $copy)->value('artifact'));
@@ -471,6 +533,12 @@ class DiscoveryTest extends TestCase
         $this->assertNull(DB::table('discovery_runs')->where('id', $id)->value('parser_version'));
         (new Discovery($backend))->advance($id);
         $this->assertSame('failed', DB::table('discovery_runs')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
+        $beforeUpgrade = (array) DB::table('discovery_runs')->where('id', $id)->first();
+        $failureMigration = require database_path('migrations/2026_10_11_000002_add_discovery_failure_code.php');
+        $failureMigration->down();
+        $failureMigration->up();
+        $this->assertSame(array_replace($beforeUpgrade, ['failure_code' => null]), (array) DB::table('discovery_runs')->where('id', $id)->first());
         $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
     }
 
