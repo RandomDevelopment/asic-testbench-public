@@ -57,7 +57,8 @@ class WorkflowIndex extends Component
     public function render(): View
     {
         $this->actor();
+        $runs = DB::table('workflow_runs')->whereNull('completed_at')->get()->merge(DB::table('workflow_runs')->whereNotNull('completed_at')->orderByDesc('created_at')->limit(50)->get())->sortByDesc('created_at')->values();
 
-        return view('livewire.workflows', ['runs' => DB::table('workflow_runs')->orderByDesc('created_at')->limit(50)->get(), 'run' => $this->runId === '' ? null : DB::table('workflow_runs')->where('id', $this->runId)->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get()]);
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $this->runId === '' ? null : DB::table('workflow_runs')->where('id', $this->runId)->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get()]);
     }
 }

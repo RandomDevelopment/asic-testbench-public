@@ -158,4 +158,16 @@ class WorkflowTest extends TestCase
         $this->expectException(QueryException::class);
         DB::table('workflow_events')->delete();
     }
+
+    public function test_incomplete_workflows_remain_selectable_after_fifty_newer_completed_runs(): void
+    {
+        [$actor, $id] = $this->start();
+        $row = (array) DB::table('workflow_runs')->where('id', $id)->first();
+        for ($index = 0; $index < 51; $index++) {
+            DB::table('workflow_runs')->insert(array_replace($row, ['id' => (string) Str::ulid(), 'idempotency_key' => (string) Str::uuid(), 'created_at' => now()->addSeconds($index + 1), 'completed_at' => now(), 'state' => 'complete', 'outcome' => 'ABORTED', 'safety_state' => 'verified_stopped']));
+        }
+        Livewire::actingAs($actor)->test(WorkflowIndex::class)
+            ->assertViewHas('runs', fn ($runs) => $runs->contains('id', $id))
+            ->set('selectedRun', $id)->call('loadRun')->assertSet('runId', $id);
+    }
 }
