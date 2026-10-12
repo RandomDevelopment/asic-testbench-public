@@ -1,0 +1,266 @@
+"""Mock lifecycle checks never open a database or run application services."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestLifecycle(unittest.TestCase):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php", cleanup_failure=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fake = tmp / 'docker'
+            fake.write_text('''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+state = Path(os.environ['MOCK_LOG']).parent
+if sys.argv[1:3] == ['image', 'rm']:
+    (state / ('removed-' + sys.argv[-1])).touch()
+if sys.argv[1:3] == ['image', 'inspect'] and (state / ('removed-' + sys.argv[-1])).exists():
+    sys.exit(1)
+with open(os.environ['MOCK_LOG'], 'a') as log:
+    log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
+if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
+    print('synthetic-existing-container')
+if sys.argv[1] == 'cp' and os.environ.get('MOCK_COLLISION') == '1':
+    destination = __import__('pathlib').Path(sys.argv[-1])
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / 'invocation.txt').write_text('overwritten')
+if 'build' in sys.argv and os.environ.get('MOCK_CHANGED') == '1':
+    __import__('pathlib').Path(os.environ['MOCK_LOG']).with_name('changed').touch()
+if 'build' in sys.argv:
+    print('synthetic build diagnostic', file=sys.stderr)
+if 'run' in sys.argv:
+    print('synthetic diagnostic', file=sys.stderr)
+    print('{"passed":true}')
+if 'down' in sys.argv and os.environ.get('MOCK_CLEANUP_FAILURE') == '1':
+    sys.exit(1)
+if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
+    sys.exit(17)
+''')
+            fake.chmod(0o755)
+            git = tmp / 'git'
+            git.write_text("""#!/usr/bin/env python3
+import fnmatch, json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open(os.environ['MOCK_LOG'] + '-git', 'a') as log:
+    log.write(json.dumps(args) + '\\n')
+if args[0] == 'status':
+    if os.environ['MOCK_STATUS_FAILURE'] == '1': sys.exit(17)
+    if os.environ['MOCK_DIRTY'] == '1' or Path(os.environ['MOCK_LOG']).with_name('changed').exists(): print(' M app/Probe.php')
+if args[0] == 'rev-parse' and args[1] == 'HEAD': print('synthetic-mock')
+if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
+    path = os.environ['MOCK_IGNORED_PATH']
+    specs = args[args.index('--') + 1:] if '--' in args else []
+    if not specs or any(fnmatch.fnmatch(path, spec.removeprefix(':(glob)')) or path.startswith(spec.rstrip('/') + '/') for spec in specs): print(path)
+""")
+            git.chmod(0o755)
+            env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
+                       MOCK_LOG=str(tmp / 'log'), MOCK_IGNORED_PATH=ignored_path, MOCK_CHANGED='1' if changed_during_run else '0', MOCK_COLLISION='1' if artifact_collision else '0', MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
+                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'), MOCK_CLEANUP_FAILURE='1' if cleanup_failure else '0')
+            result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
+                                    env=env, capture_output=True, text=True)
+            calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()] if (tmp / 'log').exists() else []
+            artifacts = {p.name: p.read_text() for p in (tmp / 'artifacts').rglob('*') if p.is_file()}
+            invocation = list((tmp / 'artifacts').glob('testing/*/invocation.txt'))
+            self.host_invocation = invocation[0].read_text() if invocation else None
+            self.artifacts = artifacts
+            self.artifact_modes = [p.stat().st_mode & 0o777 for p in (tmp / 'artifacts').rglob('*') if p.is_dir() and p.name.startswith('test-')]
+            return result, calls
+
+    def test_success_and_failure_remove_resources_and_verify_cleanup(self):
+        for failure, expected in [('', 0), ('run --rm', 17), ('up -d', 17), ('down --remove', 1)]:
+            result, calls = self.run_task('database', failure)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            self.assertTrue(any('down' in call['args'] for call in calls))
+            for kind in ('container', 'network', 'volume'):
+                self.assertTrue(any(call['args'][:2] == [kind, 'ls'] for call in calls))
+
+    def test_cleanup_result_is_separate_and_preserves_payload_failure(self):
+        for failure, cleanup_failure, expected in [('', False, 0), ('', True, 1), ('run --rm', True, 17)]:
+            result, calls = self.run_task('unit', failure, cleanup_failure=cleanup_failure)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            metadata = json.loads(self.artifacts['result.json'])
+            self.assertEqual(metadata['cleanup_exit_code'], int(cleanup_failure))
+            self.assertEqual(metadata['exit_code'], expected)
+
+    def test_failure_probe_requires_expected_evidence_and_successful_cleanup(self):
+        for cleanup_status, fixture, expected in [(0, True, 0), (1, True, 1), (0, False, 1)]:
+            with self.subTest(cleanup_status=cleanup_status, fixture=fixture), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+                project = 'test-fixture-012345abcdef'
+                artifact = root / 'artifacts/testing' / project
+                (artifact / 'container').mkdir(parents=True)
+                (artifact / 'result.json').write_text(json.dumps({'exit_code': 1, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
+                (artifact / 'container/junit.xml').write_text('<testcase name="test_controlled_failure"><failure>Expected lifecycle failure probe.</failure></testcase>' if fixture else '')
+                runner = scripts / 'run.sh'
+                runner.write_text(f'#!/bin/sh\necho "Task unit uses disposable project {project}"\nexit 1\n')
+                runner.chmod(0o755)
+                result = subprocess.run(['bash', str(scripts / 'lifecycle.sh'), '1/3'], cwd=root,
+                                        env=dict(os.environ, CI_ARTIFACT_ROOT=str(root / 'artifacts')), capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_cancellation_requires_successful_cleanup_metadata(self):
+        for cleanup_status, expected in [(0, 0), (1, 1)]:
+            with self.subTest(cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'cancellation.sh').write_text((ROOT / 'scripts/testing/cancellation.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text('''#!/usr/bin/env bash
+project=test-cancellation-012345abcdef
+artifact="$CI_ARTIFACT_ROOT/testing/$project"
+mkdir -p "$artifact"
+trap 'printf "{\\"exit_code\\":143,\\"cleanup_exit_code\\":%s}\\n" "$MOCK_CLEANUP_STATUS" > "$artifact/result.json"; exit 143' TERM
+echo "Task unit uses disposable project $project"
+sleep 0.1
+echo 'Cancellation probe ready'
+while true; do sleep 0.1; done
+''')
+                runner.chmod(0o755)
+                docker = root / 'docker'
+                docker.write_text('#!/bin/sh\ncase "$*" in *com.docker.compose.service=test*) echo synthetic-probe;; esac\n')
+                docker.chmod(0o755)
+                env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(root / 'artifacts'), MOCK_CLEANUP_STATUS=str(cleanup_status))
+                result = subprocess.run(['bash', str(scripts / 'cancellation.sh')], cwd=root,
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
+        compose = (ROOT / 'compose.test.yaml').read_text()
+        self.assertNotIn('${TEST_ARTIFACT_DIR', compose)
+        self.assertIn('artifacts:/artifacts', compose)
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = next(i for i, call in enumerate(calls) if call['args'][0] == 'cp')
+        down = next(i for i, call in enumerate(calls) if 'down' in call['args'])
+        self.assertLess(copy, down)
+
+    def test_guards_run_before_database_starts(self):
+        result, calls = self.run_task('database', 'run --rm')
+        self.assertEqual(result.returncode, 17)
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_repeat_invocations_have_distinct_names(self):
+        projects = [self.run_task('unit')[1][0]['project'] for _ in range(2)]
+        self.assertNotEqual(*projects)
+        for project in projects:
+            self.assertRegex(project, r'^test-[a-z0-9-]+-[a-f0-9]{12}$')
+            self.assertLessEqual(len(project), 63)
+
+    def test_stopped_existing_container_blocks_provisioning_without_cleanup(self):
+        result, calls = self.run_task('database', 'existing-stopped')
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(any('build' in call['args'] or 'up' in call['args'] or 'down' in call['args'] for call in calls))
+
+    def test_failed_guards_keep_output_without_starting_database(self):
+        result, calls = self.run_task('database', 'run --rm')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic diagnostic', self.artifacts['guard.log'])
+        self.assertTrue(any('/artifacts/guard-junit.xml' in call['args'] for call in calls))
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_compose_stderr_does_not_contaminate_json_output(self):
+        result, calls = self.run_task('policy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.artifacts['output.log']), {'passed': True})
+        self.assertIn('synthetic diagnostic', self.artifacts['command.stderr.log'])
+        self.assertIn('source_dirty', json.loads(self.artifacts['result.json']))
+
+    def test_dirty_tree_results_are_not_labeled_as_clean_commit_evidence(self):
+        for dirty in (False, True):
+            result, calls = self.run_task('unit', dirty=dirty)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIs(json.loads(self.artifacts['result.json'])['source_dirty'], dirty)
+
+    def test_focused_invocation_is_recorded_in_evidence(self):
+        result, calls = self.run_task('test', arguments=('--filter', 'HealthTest'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('test --filter HealthTest', self.artifacts['invocation.txt'])
+        self.assertTrue(any('--filter' in call['args'] for call in calls))
+
+    def test_unrelated_revision_override_is_rejected_before_docker(self):
+        result, calls = self.run_task('unit', revision='deadbeef')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_failed_git_status_is_unknown_evidence(self):
+        result, calls = self.run_task('unit', status_failure=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_host_artifact_directory_is_private(self):
+        result, calls = self.run_task('unit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.artifact_modes, [0o700])
+
+    def test_build_failure_keeps_diagnostics_without_starting_database(self):
+        result, calls = self.run_task('database', 'build test')
+        self.assertEqual(result.returncode, 17)
+        self.assertIn('synthetic build diagnostic', self.artifacts['build.log'])
+        self.assertFalse(any('up' in call['args'] for call in calls))
+
+    def test_lifecycle_waits_for_both_database_probes_after_failure(self):
+        for failed_probe in ('DatabaseLifecycleTest', 'CoordinationTest'):
+            with self.subTest(failed_probe=failed_probe), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                scripts = root / 'scripts/testing'
+                scripts.mkdir(parents=True)
+                (scripts / 'lifecycle.sh').write_text((ROOT / 'scripts/testing/lifecycle.sh').read_text())
+                runner = scripts / 'run.sh'
+                runner.write_text("#!/bin/sh\ncase $1 in\nunit) exit 1;;\ndatabase) case $* in *" + failed_probe + "*) exit 17;; *) sleep 1; touch second-complete;; esac;;\nesac\n")
+                runner.chmod(0o755)
+                process = subprocess.Popen(['bash', str(scripts / 'lifecycle.sh'), '2/3'], cwd=root,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.assertEqual(process.wait(timeout=10), 17)
+                self.assertTrue((root / 'second-complete').exists(), 'The successful probe was not reaped before failure.')
+
+    def test_browser_arguments_and_all_built_images_are_accounted_for(self):
+        result, calls = self.run_task('browser', arguments=('--grep', 'shell'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(call['args'][-6:] == ['npm', 'run', 'test:browser', '--', '--grep', 'shell'] for call in calls))
+        removed = [call['args'][-1] for call in calls if call['args'][:2] == ['image', 'rm']]
+        for service in ('test', 'web', 'browser'):
+            self.assertTrue(any(image.endswith('-' + service) for image in removed))
+
+    def test_ignored_source_inputs_are_not_clean_commit_evidence(self):
+        result, calls = self.run_task('unit', ignored=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_ignored_build_context_inputs_are_not_clean_commit_evidence(self):
+        for path in ['docs/probe.md', 'docker/probe.conf']:
+            result, calls = self.run_task('unit', ignored=True, ignored_path=path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'], path)
+
+    def test_container_export_cannot_replace_host_invocation_evidence(self):
+        result, calls = self.run_task('unit', artifact_collision=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run.sh unit', self.host_invocation)
+        self.assertNotEqual('overwritten', self.host_invocation)
+
+    def test_source_changed_during_build_is_not_clean_commit_evidence(self):
+        result, calls = self.run_task('unit', changed_during_run=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(self.artifacts['result.json'])['source_dirty'])
+
+    def test_guard_probes_do_not_start_database(self):
+        for task in ('unit', 'health', 'format', 'analyse'):
+            result, calls = self.run_task(task)
+            self.assertEqual(result.returncode, 0)
+            self.assertFalse(any('up' in call['args'] for call in calls))
+
+
+if __name__ == '__main__':
+    unittest.main()

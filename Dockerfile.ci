@@ -3,22 +3,15 @@ FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a
 WORKDIR /workspace
 ENV PYTHONUNBUFFERED=1
 
-COPY Dockerfile.ci /workspace/Dockerfile.ci
 COPY .dockerignore /workspace/.dockerignore
-COPY scripts/ci/commitlint.py /workspace/scripts/ci/commitlint.py
-COPY scripts/ci/check-repository.py /workspace/scripts/ci/check-repository.py
-COPY scripts/ci/run-tests.py /workspace/scripts/ci/run-tests.py
-COPY scripts/ci/test-contract.py /workspace/scripts/ci/test-contract.py
+COPY Dockerfile.ci Dockerfile.proxy Dockerfile.agent Dockerfile compose.test.yaml compose.yaml compose.dev.yaml compose.ci.yaml CONTRIBUTING.md SECURITY.md SUPPORT.md README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
+COPY scripts/ci /workspace/scripts/ci
 COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py
-COPY scripts/ci/plan.json /workspace/scripts/ci/plan.json
-COPY scripts/ci/plan.schema.json /workspace/scripts/ci/plan.schema.json
-COPY scripts/ci/run.sh /workspace/scripts/ci/run.sh
-COPY compose.ci.yaml /workspace/compose.ci.yaml
-COPY .github/workflows/conventional-commits.yml /workspace/.github/workflows/conventional-commits.yml
-COPY .github/workflows/ci-fleet-experimental.yml /workspace/.github/workflows/ci-fleet-experimental.yml
-COPY README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
+COPY scripts/testing /workspace/scripts/testing
+COPY .github /workspace/.github
 COPY docs /workspace/docs
 COPY tests /workspace/tests
+COPY docker /workspace/docker
 
 # The non-root runtime cannot cache repeated imports into root-owned source trees.
 # Checked hashes retain source validation while avoiding recompilation per test.

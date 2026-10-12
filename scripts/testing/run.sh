@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/../.."
+task=${1:-test}
+shift || true
+case "$task" in
+  unit|health|test|database|format|analyse|syntax|policy|security|browser) ;;
+  *) echo 'usage: scripts/testing/run.sh <unit|health|test|database|format|analyse|syntax|policy|security|browser> [PHPUnit arguments]' >&2; exit 64;;
+esac
+source ./scripts/testing/source-inputs.sh
+tested_revision=$(git rev-parse HEAD)
+if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$tested_revision" ]]; then
+  echo 'SOURCE_REVISION does not match the checkout' >&2
+  exit 64
+fi
+run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+export TEST_RUN_TOKEN=$run_token
+export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
+export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
+repo_component="${GITHUB_REPOSITORY:-local/asic-testbench}"
+repo_component="${repo_component##*/}"
+repo_component=$(printf '%s' "$repo_component" | cut -c1-12)
+task_component=$(printf '%s' "${CI_FLEET_TASK:-$task}" | cut -c1-12)
+identity="${repo_component}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${task_component}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
+identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-42)
+export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}"
+export TEST_ARTIFACT_DIR="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$COMPOSE_PROJECT_NAME"
+mkdir -p "$TEST_ARTIFACT_DIR"
+printf '%q ' "$0" "$task" "$@" > "$TEST_ARTIFACT_DIR/invocation.txt"
+printf '\n' >> "$TEST_ARTIFACT_DIR/invocation.txt"
+chmod 0700 "$TEST_ARTIFACT_DIR"
+started=$(date +%s)
+source_dirty=null
+if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
+    source_dirty=false
+    if [[ -n "$source_status$source_ignored" ]]; then source_dirty=true; fi
+  fi
+fi
+compose=(docker compose --env-file /dev/null -f compose.test.yaml)
+cleanup() {
+  local status=$?
+  local cleanup_status=0
+  trap - EXIT INT TERM
+  if [[ "$status" -ne 0 ]]; then
+    "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
+  fi
+  local artifact_volume="${COMPOSE_PROJECT_NAME}_artifacts"
+  if docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
+    local helper="${COMPOSE_PROJECT_NAME}-artifact-export"
+    if docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+      --mount "type=volume,source=$artifact_volume,target=/artifacts" \
+      --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
+      mkdir -p "$TEST_ARTIFACT_DIR/container"
+      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || cleanup_status=1
+      docker container rm "$helper" >/dev/null || cleanup_status=1
+    else cleanup_status=1; fi
+  fi
+  if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then cleanup_status=1; fi
+  local image
+  for service in test web browser; do
+    image="$COMPOSE_PROJECT_NAME-$service"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      docker image rm "$image" >/dev/null || cleanup_status=1
+      if docker image inspect "$image" >/dev/null 2>&1; then cleanup_status=1; fi
+    fi
+  done
+  local resources
+  for kind in container network volume; do
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+    resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || cleanup_status=1
+    if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; cleanup_status=1; fi
+  done
+  if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi
+  if [[ "$source_dirty" == false ]]; then
+    if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs) && final_revision=$(git rev-parse HEAD); then
+      if [[ -n "$source_status$source_ignored" || "$final_revision" != "$tested_revision" ]]; then source_dirty=true; fi
+    else source_dirty=null; fi
+  fi
+  printf '{"revision":"%s","task":"%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$tested_revision" "$task" "$status" "$cleanup_status" "$(($(date +%s) - started))" "$source_dirty" > "$TEST_ARTIFACT_DIR/result.json"
+  unset DB_PASSWORD MARIADB_ROOT_PASSWORD APP_KEY
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for kind in container network volume; do
+    list_options=(-q)
+    if [[ "$kind" == container ]]; then list_options=(-a -q); fi
+  existing=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}")
+  if [[ -n "$existing" ]]; then
+    trap - EXIT INT TERM
+    echo "Refusing to reuse existing project $COMPOSE_PROJECT_NAME" >&2
+    exit 1
+  fi
+done
+if [[ -n ${CI_RESOURCE_REGISTRY:-} ]]; then
+  printf '%s\n' "$COMPOSE_PROJECT_NAME" >> "$CI_RESOURCE_REGISTRY"
+fi
+printf 'Source revision %s\n' "$tested_revision"
+printf 'Task %s uses disposable project %s\n' "$task" "$COMPOSE_PROJECT_NAME"
+"${compose[@]}" build test 2>&1 | tee "$TEST_ARTIFACT_DIR/build.log"
+if [[ "$task" == browser ]]; then
+  "${compose[@]}" build browser 2>&1 | tee -a "$TEST_ARTIFACT_DIR/build.log"
+  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/guard-junit.xml 2>&1 | tee "$TEST_ARTIFACT_DIR/guard.log"
+  "${compose[@]}" up -d --wait --wait-timeout 60 database
+  "${compose[@]}" run --rm --no-deps -T test artisan migrate --force
+  "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php
+  "${compose[@]}" up -d --wait --wait-timeout 90 web
+  "${compose[@]}" run --rm --no-deps -T browser npm run test:browser -- "$@"
+  exit $?
+fi
+case "$task" in
+  database|test)
+    # Guards must pass without a database before provisioning any service.
+    "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/guard-junit.xml 2>&1 | tee "$TEST_ARTIFACT_DIR/guard.log"
+    "${compose[@]}" up -d --wait --wait-timeout 60 database
+    ;;
+esac
+case "$task" in
+  unit) command=(vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/junit.xml);;
+  health) command=(vendor/bin/phpunit --filter HealthTest --log-junit /artifacts/junit.xml);;
+  test) command=(vendor/bin/phpunit --log-junit /artifacts/junit.xml);;
+  database) command=(vendor/bin/phpunit --testsuite Database --log-junit /artifacts/junit.xml);;
+  format) command=(vendor/bin/pint --test --format=json);;
+  analyse) command=(vendor/bin/phpstan analyse --no-progress --error-format=json);;
+  syntax) command=(scripts/testing/syntax.php);;
+  policy) command=(scripts/testing/policy.php);;
+  security) command=(/usr/bin/composer audit --locked --format=json);;
+esac
+service=test
+if [[ "$task" == security ]]; then service=audit; fi
+"${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"

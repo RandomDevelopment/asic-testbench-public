@@ -61,6 +61,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Roadmap](ROADMAP.md)
 - [Project Specification](PROJECT_SPEC.md)
 - [Current Physical Workflow](docs/operations/current-workflow.md)
+- [Hardware-in-the-Loop Procedure](docs/operations/hardware-in-the-loop.md)
 - [Configuration Profiles](docs/architecture/configuration-profiles.md)
 - [Migration Architecture Decisions](docs/architecture/migration-decisions.md)
 - [ADR Index](docs/adr/index.md)
@@ -70,38 +71,45 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Legacy Miner-Testing Lessons](docs/migration/legacy-miner-testing-lessons.md)
 - [Previous Work Archive](previous-work/README.md)
 - [Third-Party Software](THIRD_PARTY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Support](SUPPORT.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 
 ASIC Testbench's original source code is released under [The Unlicense](UNLICENSE). Third-party software and firmware retain their own terms and are not relicensed by this project.
 
-## CI Contract (Planning Stage)
+## CI contract
 
-The repository does not yet contain the planned Laravel application, database, or application test suite. Its initial ci-fleet contract therefore validates only the planning documents and the contract files themselves. It does not contact miners or execute archived operational scripts.
+The Laravel application, MariaDB migrations, Livewire shell, local authentication, and versioned profiles use repository-owned container tests. ci-fleet consumes the same commands and images used locally. Ordinary checks use disposable databases, fixtures, and fakes.
 
 ### Local execution
+
+Run the complete task plan or its fast subset:
 
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/2
-./scripts/ci/run.sh repository-contract --shard 2/2
 ```
 
-The `fast` and `full` commands run both shards sequentially; direct commands run only the selected shard. All commands run the same project-owned validation image. The image entrypoint runs both `scripts/ci/test-contract.py` and `scripts/ci/check-repository.py`, so the regression and repository checks are part of every workflow shard. The task plan preserves ci-fleet's five-minute job ceiling and declares two shards with a two-minute payload estimate per shard. The opt-in workflow is `workflow_dispatch` only; the plan expands on a GitHub-hosted runner and the project validation targets `docker-ci` in the existing `trusted-ci` pool. The scale set advertises only `docker-ci`; adding `self-hosted`, `linux`, or `x64` would require labels it does not advertise and leave jobs queued. The workflow filename remains unchanged. Dispatch requires reviewed `rd-delivery-config` authorization, live `trusted-private-ci` selected-repository access, and separate operator approval. This routing change does not activate runners or repair host networking.
-
-Tests are discovered with the standard-library unittest loader, sorted by full
-ID, and assigned alternately to shards 1/2 and 2/2. New discovered tests join the
-partition automatically; missing imports and duplicate IDs fail discovery.
-Each shard logs its selected inventory and every test start for exact-once
-verification. Contract and fixture preflight checks run in both shards.
-For source-only parity without Docker:
+Reproduce a single task or repository shard:
 
 ```bash
-python3 scripts/ci/check-repository.py --shard 1/2
-python3 scripts/ci/check-repository.py --shard 2/2
-python3 scripts/ci/run-tests.py --list  # complete unsharded inventory
+./scripts/ci/run.sh database --shard 1/1
+./scripts/ci/run.sh browser --shard 1/1
+./scripts/ci/run.sh repository-contract --shard 1/4
+./scripts/ci/run.sh repository-contract --shard 2/4
+./scripts/ci/run.sh repository-contract --shard 3/4
+./scripts/ci/run.sh repository-contract --shard 4/4
 ```
+
+The full plan has 18 task shards covering repository and fixture contracts, application tests, MariaDB migrations and coordination, formatting, static analysis, syntax, source policy, dependency advisories, browser behavior, container persistence, and lifecycle cleanup. Each shard uses a unique Compose project and disposable database where required. Results under `artifacts/` include the tested revision, duration, task, shard, exit code, and failure diagnostics. Application services and tests run inside project-owned containers.
+
+The manual `.github/workflows/ci-fleet-experimental.yml` workflow uses the reviewed plan action at `02b7f53cf2197c6162aa29cc2eed13677d12b459`. Individual jobs have a five-minute limit and task payloads stop at four minutes. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool through existing `rd-delivery-config` authorization and `trusted-private-ci` selected-repository access. Dispatch needs separate operator approval, which the user supplied for this work. Fleet policy owns capacity; this repository does not administer runners or infrastructure.
+
+See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/application.md).
+
+The [read-only miner-agent contract](docs/development/miner-agent.md) runs an authenticated replay service on the private container network. Its tests use the approved synthetic corpus and fake transports. Live ASIC.rs access and mutations require later implementation and separate authorization.
 
 ### Rollback
 

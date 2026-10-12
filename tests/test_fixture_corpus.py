@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for the replay fixture corpus and its validator.
 
-Run offline with: python3 -m unittest tests.test_validate_fixtures -v
+Run offline with: python3 -m unittest discover -s tests -v
 """
 
 import importlib.util
@@ -61,6 +61,46 @@ class TestSourceHashRule(unittest.TestCase):
                 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                 f"{path}: sourceHash is still the empty-string placeholder",
             )
+
+    def test_cli_prints_complete_canonical_source_hash(self):
+        fixture_path = FIXTURES_DIR / "s21" / "healthy-pass.json"
+        expected = load_validator().canonical_source_hash(json.loads(fixture_path.read_text()))
+
+        completed = subprocess.run(
+            [sys.executable, str(WRAPPER_PATH), "--source-hash", str(fixture_path)],
+            cwd=REPO_ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.strip(), expected)
+        self.assertRegex(completed.stdout.strip(), r"^[0-9a-f]{64}$")
+
+
+    def test_source_hash_cli_rejects_invalid_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            invalid = directory / "invalid.json"
+            for contents in ('{', '[]', '{"field":1,"field":2}'):
+                invalid.write_text(contents)
+                completed = subprocess.run(
+                    [sys.executable, str(WRAPPER_PATH), "--source-hash", str(invalid)],
+                    cwd=REPO_ROOT, text=True, capture_output=True,
+                )
+                self.assertEqual(completed.returncode, 2, completed.stderr)
+                self.assertEqual(completed.stdout, "")
+            for args in (
+                ["--unknown"], ["--source-hash"],
+                ["--source-hash", str(directory / "missing.json")],
+            ):
+                completed = subprocess.run(
+                    [sys.executable, str(WRAPPER_PATH), *args],
+                    cwd=REPO_ROOT, text=True, capture_output=True,
+                )
+                self.assertEqual(completed.returncode, 2, completed.stderr)
+                self.assertEqual(completed.stdout, "")
 
 
 class TestReplayInputs(unittest.TestCase):

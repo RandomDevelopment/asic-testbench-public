@@ -1,0 +1,39 @@
+# Container environments
+
+`compose.yaml` is the production service layout. `compose.dev.yaml` changes the application environment for local development. Both use the same locked application dependencies, PHP 8.5.11 FPM image, MariaDB 11.4 LTS image, and nginx reverse proxy. Image references include immutable digests.
+
+Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, and container-local database credentials through your instance environment. No shared passwords are supplied. The database and application storage are persistent volumes owned by that project. Application processes run as UID 65534; nginx runs as UID 101. MariaDB's entrypoint initializes its own volume and then runs its database process as its container-local user.
+
+The network is internal. No service publishes host ports. An authorized deployment may add its own HTTP ingress override; ordinary development and CI do not expose one. Containers never mount Docker's socket, use host networking, run privileged, or access hardware. The project-owned proxy image includes nginx configuration, so startup does not require the Docker daemon to share the checkout filesystem.
+
+```sh
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
+docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait database web proxy
+docker compose --env-file /path/to/instance.env -f compose.yaml exec web php artisan migrate --force
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination stop
+docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d --wait
+```
+
+The coordination profile stays active for lifecycle operations: use `COMPOSE_PROFILES=coordination docker compose --env-file /path/to/instance.env -f compose.yaml stop` and the same setting on the restart command. Production web, proxy, and database services restart after a daemon or host restart.
+
+For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
+
+The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `replay-agent` profile starts the [authenticated read-only miner-agent](miner-agent.md) against the approved synthetic corpus. The `disabled-adapters` profile still names the firmware-worker boundary, which exits with code 78 if started. Neither service includes vendor tools or live miner access.
+
+## Disposable lifecycle verification
+
+```sh
+./scripts/testing/containers.sh
+./scripts/testing/containers.sh --fail-after-start
+```
+
+The first command runs the no-database isolation suite before creating a new project. It builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tag. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
+
+These scripts never accept an existing database address or project name. Cancellation and cleanup retain project labels. An uncatchable kill still requires targeted removal of that abandoned project.
+
+Podman with a Compose-compatible provider may use the same service layout. Podman lifecycle parity is not claimed until tested with a supported provider. Compose `--wait` and `--rmi local` are required by the verification scripts.
+
+Application services in each disposable project share its built image. Composer generates the vendor class map before application files are copied. PSR-4 fallback loads application and test classes, so source changes reuse the locked dependency layer. Each project still creates fresh containers, networks, volumes, and database credentials.
+
+Long-lived web, proxy, and database services use `restart: unless-stopped` so the container runtime can recover them after a daemon or host restart. The runtime builds the package-discovery manifest after copying application source.

@@ -1,0 +1,6 @@
+{
+  "name": "asic-testbench-browser-tests",
+  "private": true,
+  "devDependencies": {"@playwright/test": "1.64.0"},
+  "scripts": {"test:browser": "playwright test"}
+}

@@ -3,13 +3,101 @@
   "schema_version": 1,
   "target_wall_clock_minutes": 5,
   "max_job_minutes": 5,
-  "shard_target_minutes": 2,
+  "shard_target_minutes": 4,
   "tasks": [
     {
       "id": "repository-contract",
-      "groups": ["fast", "full"],
-      "shards": 2,
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 4,
       "estimated_minutes_per_shard": 2
+    },
+    {
+      "id": "application",
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 2
+    },
+    {
+      "id": "database",
+      "groups": [
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 2
+    },
+    {
+      "id": "format",
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 1
+    },
+    {
+      "id": "analyse",
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 1
+    },
+    {
+      "id": "syntax",
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 1
+    },
+    {
+      "id": "policy",
+      "groups": [
+        "fast",
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 1
+    },
+    {
+      "id": "security",
+      "groups": [
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 1
+    },
+    {
+      "id": "browser",
+      "groups": [
+        "full"
+      ],
+      "shards": 1,
+      "estimated_minutes_per_shard": 3
+    },
+    {
+      "id": "containers",
+      "groups": [
+        "full"
+      ],
+      "shards": 3,
+      "estimated_minutes_per_shard": 3
+    },
+    {
+      "id": "lifecycle",
+      "groups": [
+        "full"
+      ],
+      "shards": 3,
+      "estimated_minutes_per_shard": 3
     }
   ]
 }

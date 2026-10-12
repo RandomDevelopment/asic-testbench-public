@@ -6,7 +6,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "d0398a831126594bd305a2cce39f1ce99841a84d"
+parser = argparse.ArgumentParser()
+parser.add_argument('--shard')
+args = parser.parse_args()
+PIN = "02b7f53cf2197c6162aa29cc2eed13677d12b459"
 CHECKOUT = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
 REQUIRED = [
     "README.md", "MANIFESTO.md", "FEATURES.md", "ROADMAP.md", "PROJECT_SPEC.md", "THIRD_PARTY.md",
@@ -18,7 +21,7 @@ REQUIRED = [
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
-    "scripts/ci/test-contract.py", "scripts/ci/run-tests.py",
+    "scripts/ci/test-contract.py",
     "tests/scripts/validate-fixtures.py",
     "tests/fixtures/scripts/validate-fixtures.py",
     "tests/fixtures/schema.json",
@@ -27,10 +30,6 @@ REQUIRED = [
     "compose.ci.yaml", ".dockerignore",
     "Dockerfile.ci", ".github/workflows/ci-fleet-experimental.yml",
 ]
-
-parser = argparse.ArgumentParser()
-parser.add_argument("--shard", choices=("1/2", "2/2"))
-args = parser.parse_args()
 
 errors = []
 
@@ -54,13 +53,13 @@ for rel in REQUIRED:
 
 try:
     plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
-    expected_task = {"id": "repository-contract", "groups": ["fast", "full"], "shards": 2, "estimated_minutes_per_shard": 2}
+    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 1, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
     if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
         errors.append("plan must use schema v1 and the five-minute scheduling objective")
     if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
         errors.append("plan shard target must be between one and four minutes")
-    if plan.get("tasks") != [expected_task]:
-        errors.append("planning-stage plan must contain only repository-contract with two shards")
+    if {task['id']: task['shards'] for task in plan.get('tasks', [])} != expected_counts:
+        errors.append('plan task counts do not match canonical commands')
 except (OSError, json.JSONDecodeError) as exc:
     errors.append(f"invalid plan.json: {exc}")
 
@@ -103,7 +102,7 @@ for required in [
     if required not in workflow:
         errors.append(f"workflow missing: {required}")
 for forbidden in [
-    "nickfost/ci-fleet-plan-action", "upload-artifact", "download-artifact", "max-parallel",
+    "nickfost/ci-fleet-plan-action", "download-artifact", "max-parallel",
     "pull_request:", "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
@@ -124,15 +123,15 @@ for required in [
     "COPY .dockerignore /workspace/.dockerignore",
     "COPY docs /workspace/docs",
     "COPY tests /workspace/tests",
-    "COPY .github/workflows/ci-fleet-experimental.yml",
-    "COPY scripts/ci/test-contract.py",
+    "COPY .github /workspace/.github",
+    "COPY scripts/ci /workspace/scripts/ci",
     "USER 65534:65534",
 ]:
     if required not in Dockerfile:
         errors.append(f"Dockerfile missing: {required}")
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
-for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT INT TERM", "down --remove-orphans --volumes", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
+for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "down --remove-orphans --volumes", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
     if required not in runner:
         errors.append(f"run.sh missing: {required}")
 for forbidden in ["docker system prune", "container_name", "network_mode: host"]:
@@ -167,8 +166,8 @@ fixture_commands = (
     (
         [
             sys.executable,
-            str(ROOT / "scripts/ci/run-tests.py"),
-            *(["--shard", args.shard] if args.shard else []),
+            str(ROOT / 'scripts/ci/run-tests.py'),
+            *(['--shard', args.shard] if args.shard else []),
         ],
         "fixture-regression-suite",
     ),

@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Application;
+
+use App\Models\User;
+use Illuminate\Cache\DatabaseLock;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+class Profiles
+{
+    public const SCHEMA_VERSION = 1;
+
+    /** @param array<string, mixed> $data */
+    public static function validate(array $data, int $schemaVersion = self::SCHEMA_VERSION): void
+    {
+        if ($schemaVersion !== 1) {
+            throw ValidationException::withMessages(['configuration' => 'Unsupported profile schema version.']);
+        }
+        self::validateVersionOne($data);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function validateVersionOne(array $data): void
+    {
+        $allowed = ['firmware_catalog', 'pools', 'worker_template', 'settings', 'report_template', 'test_policy', 'print_default', 'final_state'];
+        if (array_diff(array_keys($data), $allowed)) {
+            throw ValidationException::withMessages(['configuration' => 'Unsupported fields or embedded secrets are not allowed.']);
+        }
+        Validator::make($data, [
+            'firmware_catalog' => 'present|array|list|max:20',
+            'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
+            'pools' => 'present|array|list|max:3',
+            'pools.*' => 'array:url,worker_template,secret_reference',
+            'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\]):[0-9]{1,5}\z#'],
+            'pools.*.worker_template' => 'required|string|max:100',
+            'pools.*.secret_reference' => 'nullable|string|regex:/^pool:[a-zA-Z0-9._-]{1,100}\z/',
+            'worker_template' => 'required|string|max:100',
+            'settings' => 'present|array',
+            'report_template' => 'required|in:standard',
+            'test_policy' => 'required|array:duration_seconds',
+            'test_policy.duration_seconds' => 'required|integer:strict|min:1800|max:86400',
+            'print_default' => 'required|boolean:strict',
+            'final_state' => 'required|in:paused,leave-running',
+        ])->validate();
+        foreach ($data['pools'] as $pool) {
+            $host = parse_url($pool['url'], PHP_URL_HOST);
+            if (! is_string($host) || (! filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) && ! filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME))) {
+                throw ValidationException::withMessages(['pools' => 'Pool URLs require a valid hostname or IP address.']);
+            }
+            $port = parse_url($pool['url'], PHP_URL_PORT);
+            if (! is_int($port) || $port < 1) {
+                throw ValidationException::withMessages(['pools' => 'Pool ports must be between 1 and 65535.']);
+            }
+        }
+        if ($data['settings'] !== []) {
+            throw ValidationException::withMessages(['settings' => 'Firmware settings require an implemented compatibility contract.']);
+        }
+        foreach (array_merge([$data['worker_template']], array_column($data['pools'], 'worker_template')) as $template) {
+            $literal = str_replace(['{{miner}}', '{{site}}', '{{slot}}'], 'safe', $template);
+            if (! preg_match('/^[a-zA-Z0-9._-]+\z/', $literal)) {
+                throw ValidationException::withMessages(['worker_template' => 'Use only letters, numbers, dots, underscores, hyphens, and miner/site/slot placeholders.']);
+            }
+        }
+    }
+
+    public function installDefaults(User $actor): void
+    {
+        Gate::forUser($actor)->authorize('administrative-configuration');
+        $lock = new DatabaseLock(DB::connection(), 'cache_locks', 'profile-default-installation', 30);
+        $lock->block(5, function () use ($actor, $lock) {
+            DB::transaction(function () use ($actor, $lock) {
+                $claim = DB::table('cache_locks')->where('key', 'profile-default-installation')->lockForUpdate()->first();
+                if ($claim === null || $claim->owner !== $lock->owner()) {
+                    throw new RuntimeException('Profile defaults installation lost its lock before the transaction.');
+                }
+                foreach (config('profiles.names') as $name) {
+                    if (! DB::table('profiles')->where('name', $name)->exists()) {
+                        $this->create($actor, $name, config('profiles.defaults'));
+                    }
+                }
+            });
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function create(User $actor, string $name, array $data): string
+    {
+        Gate::forUser($actor)->authorize('administrative-configuration');
+        Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
+        self::validate($data);
+
+        try {
+            return DB::transaction(function () use ($actor, $name, $data) {
+                $id = (string) Str::ulid();
+                DB::table('profiles')->insert(['id' => $id, 'name' => $name, 'created_by' => $actor->getKey()]);
+                $this->publish($actor, $id, $data);
+
+                return $id;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (str_contains($exception->errorInfo[2] ?? '', 'profiles_name_unique')) {
+                throw ValidationException::withMessages(['name' => 'The name has already been taken.']);
+            }
+            throw $exception;
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    public function publish(User $actor, string $profile, array $data): string
+    {
+        Gate::forUser($actor)->authorize('administrative-configuration');
+        self::validate($data);
+
+        return DB::transaction(function () use ($actor, $profile, $data) {
+            abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first() !== null, 404);
+            $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
+            $id = (string) Str::ulid();
+            $document = json_encode($data, JSON_THROW_ON_ERROR);
+            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => self::SCHEMA_VERSION, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
+
+            return $id;
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function configuration(string $version): array
+    {
+        $row = DB::table('profile_versions')->where('id', $version)->first();
+        abort_unless($row !== null, 404);
+        if (! hash_equals($row->content_hash, hash('sha256', $row->configuration))) {
+            throw ValidationException::withMessages(['configuration' => 'Stored profile version failed integrity verification.']);
+        }
+        $data = json_decode($row->configuration, true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($data)) {
+            throw ValidationException::withMessages(['configuration' => 'Stored profile configuration must be an object.']);
+        }
+        self::validate($data, $row->schema_version);
+
+        return $data;
+    }
+
+    public function select(User $actor, string $site, string $version): void
+    {
+        Gate::forUser($actor)->authorize('administrative-configuration');
+        $this->configuration($version);
+        abort_unless(DB::table('sites')->where('id', $site)->exists(), 404);
+        DB::transaction(function () use ($actor, $site, $version) {
+            $previous = DB::table('sites')->where('id', $site)->lockForUpdate()->first();
+            abort_unless($previous !== null, 404);
+            DB::table('sites')->where('id', $site)->update(['profile_version_id' => $version, 'updated_at' => now()]);
+            DB::table('profile_selection_events')->insert(['id' => (string) Str::ulid(), 'site_id' => $site, 'from_version_id' => $previous->profile_version_id, 'to_version_id' => $version, 'actor_user_id' => $actor->getKey(), 'created_at' => now()]);
+        });
+    }
+}
