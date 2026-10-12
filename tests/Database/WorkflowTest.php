@@ -3,9 +3,12 @@
 namespace Tests\Database;
 
 use App\Application\Profiles;
+use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Domain\WorkflowFailure;
+use App\Domain\WorkflowState;
 use App\Livewire\WorkflowIndex;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +29,7 @@ class WorkflowTest extends TestCase
         Queue::fake();
     }
 
-    /** @return array{\App\Models\User, string} */
+    /** @return array{User, string} */
     private function start(): array
     {
         $actor = $this->operator(true);
@@ -104,6 +107,41 @@ class WorkflowTest extends TestCase
         }
         $this->assertSame('draft', DB::table('workflow_runs')->where('id', $id)->value('state'));
         $this->assertSame('invalid_transition', DB::table('workflow_events')->where('accepted', false)->value('reason'));
+    }
+
+    public function test_a_complete_result_preserves_outcome_and_requires_separate_stop_evidence(): void
+    {
+        [, $id] = $this->start();
+        $service = app(Workflows::class);
+        $version = 1;
+        $evidence = [['ref' => 'synthetic/workflow.json', 'sha256' => hash('sha256', 'synthetic workflow')]];
+        foreach (['identity_review', 'ready', 'firmware_planning', 'configuring', 'resuming', 'stabilizing', 'testing', 'evaluation', 'finalizing', 'final_pause', 'verifying_stopped', 'complete'] as $state) {
+            $service->advance($id, $version++, $state, $state === 'complete' ? 'stop_verified' : 'stage_verified', (string) Str::uuid(), $evidence, $state === 'finalizing' ? 'PASS' : null, (string) Str::uuid(), $state === 'complete' ? 'verified_stopped' : null);
+        }
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        $this->assertSame('PASS', $run->outcome);
+        $this->assertSame('complete', $run->state);
+        $this->assertSame('verified_stopped', $run->safety_state);
+        $this->assertNotNull($run->completed_at);
+        $this->assertSame(13, DB::table('workflow_events')->where('accepted', true)->count());
+        $this->expectException(QueryException::class);
+        DB::table('workflow_runs')->where('id', $id)->update(['outcome' => 'FAIL']);
+    }
+
+    public function test_stale_leases_and_unknown_versions_block_and_audit_progress(): void
+    {
+        [, $id] = $this->start();
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        app(WorkflowLeases::class)->release($run->lease_claim_id, $run->mac_fence, $run->slot_fence);
+        try {
+            app(Workflows::class)->advance($id, 1, 'identity_review', 'stage_ready', (string) Str::uuid(), [], null, (string) Str::uuid());
+            $this->fail('An expired worker advanced the workflow.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('stale_lease', $failure->getMessage());
+        }
+        $this->assertSame(WorkflowState::VERSION, $run->schema_version);
+        $this->assertSame('draft', DB::table('workflow_runs')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('workflow_events')->where('accepted', false)->count());
     }
 
     public function test_historical_run_context_cannot_be_changed(): void

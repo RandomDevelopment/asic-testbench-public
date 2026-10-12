@@ -4,6 +4,7 @@ use App\Http\Controllers\SessionController;
 use App\Livewire\Bench;
 use App\Livewire\Inventory;
 use App\Livewire\ProfileEditor;
+use App\Livewire\WorkflowIndex;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
@@ -17,7 +18,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/bench', Bench::class)->name('bench');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
     Route::get('/inventory', Inventory::class)->name('inventory');
-    foreach (['workflows' => 'Workflows', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
+    Route::get('/workflows', WorkflowIndex::class)->name('workflows');
+    foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
         Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
     }
 

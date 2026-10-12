@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Application\Workflows;
+use App\Domain\WorkflowFailure;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+#[Layout('components.layouts.app')]
+#[Title('Workflows')]
+class WorkflowIndex extends Component
+{
+    public string $selectedRun = '';
+
+    #[Locked]
+    public string $runId = '';
+
+    #[Locked]
+    public int $version = 0;
+
+    public function loadRun(): void
+    {
+        $this->actor();
+        $this->validate(['selectedRun' => 'required|exists:workflow_runs,id']);
+        $this->runId = $this->selectedRun;
+        $this->version = (int) DB::table('workflow_runs')->where('id', $this->runId)->value('version');
+    }
+
+    public function abortRun(Workflows $workflows): void
+    {
+        try {
+            $workflows->abort($this->actor(), $this->runId, $this->version, (string) Str::uuid());
+        } catch (WorkflowFailure) {
+            throw ValidationException::withMessages(['selectedRun' => 'The workflow changed or cannot be aborted. Reload its current state.']);
+        }
+        $this->version = (int) DB::table('workflow_runs')->where('id', $this->runId)->value('version');
+    }
+
+    private function actor(): User
+    {
+        $actor = auth()->guard()->user();
+        abort_unless($actor instanceof User, 403);
+
+        return $actor;
+    }
+
+    public function render(): View
+    {
+        $this->actor();
+
+        return view('livewire.workflows', ['runs' => DB::table('workflow_runs')->orderByDesc('created_at')->limit(50)->get(), 'run' => $this->runId === '' ? null : DB::table('workflow_runs')->where('id', $this->runId)->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get()]);
+    }
+}

@@ -25,6 +25,8 @@ test('operator shell renders and navigation works on desktop and narrow screens'
         await expect(page.getByRole('heading', { name: 'Profiles', exact: true })).toBeVisible();
       } else if (label === 'Inventory') {
         await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible();
+      } else if (label === 'Workflows') {
+        await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
       } else {
         await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
       }
