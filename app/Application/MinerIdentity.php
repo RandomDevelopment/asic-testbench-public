@@ -35,13 +35,10 @@ class MinerIdentity
             $history = DB::table('miner_identity_links')->orderBy('sequence')->get();
             $owners = $history->keyBy('controller_id');
             foreach ($history as $link) {
-                if ($owners[$link->controller_id]->miner_id !== $link->miner_id) {
-                    continue;
-                }
                 $previous = json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     if ($facts[$field] !== null && $facts[$field] === ($previous[$field] ?? null)) {
-                        $historicalIds[] = $link->miner_id;
+                        $historicalIds[] = $owners[$link->controller_id]->miner_id;
                         break;
                     }
                 }
