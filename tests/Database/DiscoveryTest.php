@@ -404,6 +404,62 @@ class DiscoveryTest extends TestCase
         $this->assertSame(0, DB::table('jobs')->count());
     }
 
+    public function test_scheduler_recovers_lost_active_jobs_without_a_browser(): void
+    {
+        config(['queue.default' => 'database']);
+        Queue::swap($this->realQueue);
+        Http::preventStrayRequests();
+        Carbon::setTestNow('2026-10-12 10:00:00');
+        try {
+            $actor = $this->actor();
+            $service = app(Discovery::class);
+            $pending = $service->start($actor, '192.0.2.0/31', 30000);
+            $running = $service->start($actor, '192.0.2.2/31', 30000);
+            $service->advance($running);
+            $before = DB::table('discovery_runs')->where('id', $running)->first();
+            $candidate = DB::table('discovery_candidates')->where('run_id', $running)->first();
+            $terminal = $service->start($actor, '198.51.100.1', 30000);
+            $service->advance($terminal);
+            $terminal = $service->start($actor, '198.51.100.2', 30000);
+            $service->cancel($actor, $terminal);
+            $terminal = $service->start($actor, '198.51.100.3', 30000);
+            $service->fail($terminal);
+            $terminal = $service->start($actor, '198.51.100.4/31', 30000);
+            $service->advance($terminal);
+            Carbon::setTestNow(now()->addSeconds(31));
+            $service->advance($terminal);
+            Carbon::setTestNow('2026-10-12 10:00:00');
+            DB::table('jobs')->delete();
+
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(2, DB::table('jobs')->count());
+            $this->assertEqualsCanonicalizing([$pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());
+            $this->assertEquals($before, DB::table('discovery_runs')->where('id', $running)->first());
+            $this->assertEquals($candidate, DB::table('discovery_candidates')->where('run_id', $running)->first());
+            $job = Queue::connection()->pop();
+            $this->assertNotNull($job);
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(2, DB::table('jobs')->count());
+            $job->fire();
+            for ($index = 0; $index < 2; $index++) {
+                $job = Queue::connection()->pop();
+                $this->assertNotNull($job);
+                $job->fire();
+            }
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertSame('completed', DB::table('discovery_runs')->where('id', $pending)->value('state'));
+            $this->assertSame('completed', DB::table('discovery_runs')->where('id', $running)->value('state'));
+            $this->assertSame(2, DB::table('discovery_candidates')->count());
+            $this->assertSame(0, Artisan::call('schedule:run'));
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertNotEmpty($service->start($actor, '192.0.2.0/31', 30000));
+            $this->assertNotEmpty($service->start($actor, '192.0.2.2/31', 30000));
+            Http::assertNothingSent();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_concurrent_queue_recovery_admits_only_one_database_job(): void
     {
         config(['queue.default' => 'database']);
