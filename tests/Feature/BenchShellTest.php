@@ -3,7 +3,8 @@
 namespace Tests\Feature;
 
 use App\Livewire\Bench;
-use Illuminate\Auth\GenericUser;
+use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -17,10 +18,12 @@ class BenchShellTest extends TestCase
 
     public function test_bench_and_navigation_render_without_mutation_controls(): void
     {
-        $this->actingAs(new GenericUser(['id' => 1]));
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->actingAs(User::create(['name' => 'Synthetic', 'email' => 'bench-shell@example.invalid', 'password' => 'synthetic-password-42']));
         $response = $this->get('/bench');
         $response->assertOk()->assertSee('Bench')->assertSee('No slots configured');
-        foreach (['inventory', 'workflows', 'reports', 'printers', 'appliance'] as $page) {
+        $this->get('/inventory')->assertOk()->assertSee('No miners recorded.');
+        foreach (['workflows', 'reports', 'printers', 'appliance'] as $page) {
             $this->get('/'.$page)->assertOk()->assertSee('Not configured');
         }
         $response->assertDontSee('Start miner')->assertDontSee('Resume miner');
