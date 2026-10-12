@@ -118,8 +118,8 @@ class MinerIdentityTest extends TestCase
                 $this->assertSame('45000', $exception->errorInfo[0]);
             }
         }
-        $migration->down();
-        $migration->up();
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
         $this->assertSame(0, DB::table('identity_decisions')->count());
     }
 
