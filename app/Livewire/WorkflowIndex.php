@@ -47,7 +47,9 @@ class WorkflowIndex extends Component
     private function actor(): User
     {
         $actor = auth()->guard()->user();
-        abort_unless($actor instanceof User, 403);
+        if (! $actor instanceof User) {
+            abort(403);
+        }
 
         return $actor;
     }
