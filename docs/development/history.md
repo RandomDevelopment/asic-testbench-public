@@ -23,3 +23,5 @@ The history tests were committed before implementation. The standalone `HistoryF
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse
 ```
+
+After a controller transfer, the source miner retains its original observation timeline, but those identifiers are historical. A new controller assignment on the same source chassis establishes current evidence again.
