@@ -66,8 +66,8 @@ class MinerIdentity
             throw ValidationException::withMessages(['reason' => 'Explain the physical evidence used to resolve this identity.']);
         }
 
-        if (! in_array($resolutionType, ['correction', 'replacement', 'separate'], true) || ($minerId === null) !== ($resolutionType === 'separate')) {
-            throw ValidationException::withMessages(['resolutionType' => 'Choose a correction or controller replacement for an existing miner, or a separate physical miner.']);
+        if (! in_array($resolutionType, ['correction', 'replacement', 'transfer', 'separate'], true) || ($minerId === null) !== ($resolutionType === 'separate')) {
+            throw ValidationException::withMessages(['resolutionType' => 'Choose a correction, new controller, or retained-controller transfer for an existing miner, or a separate physical miner.']);
         }
 
         return DB::transaction(function () use ($actor, $decisionId, $minerId, $reason, $resolutionType): array {
@@ -130,7 +130,7 @@ class MinerIdentity
             $previous = $this->currentLinks()->firstWhere('miner_id', $minerId);
             $oldFacts = $previous === null ? ['model' => DB::table('miners')->where('id', $minerId)->value('model')] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
             $controller = $previous->controller_id ?? null;
-            if ($resolutionType === 'replacement') {
+            if ($resolutionType === 'transfer') {
                 $historical = collect();
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     if ($facts[$field] !== null) {
@@ -138,16 +138,17 @@ class MinerIdentity
                     }
                 }
                 $historical = $historical->unique();
-                if ($historical->count() > 1) {
-                    throw ValidationException::withMessages(['resolutionType' => 'These identifiers match multiple retained controllers. Correct the evidence before recording a transfer.']);
+                if ($historical->count() !== 1) {
+                    throw ValidationException::withMessages(['resolutionType' => 'A transfer must identify exactly one retained controller. Correct the evidence or choose a new controller.']);
                 }
-                $retained = $historical->first();
-                $controller = $retained !== null && $retained !== $controller ? $retained : $this->component('controllers');
+                $controller = $historical->first();
+            } elseif ($resolutionType === 'replacement' || $previous === null) {
+                $controller = $this->component('controllers');
+            }
+            if (in_array($resolutionType, ['replacement', 'transfer'], true)) {
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     unset($oldFacts[$field]);
                 }
-            } elseif ($previous === null) {
-                $controller = $this->component('controllers');
             }
             foreach ($facts as $field => $value) {
                 $facts[$field] = $value ?? ($oldFacts[$field] ?? null);
