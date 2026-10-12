@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\Discovery;
 use App\Application\MinerIdentity;
+use App\Domain\IdentityMatcher;
 use App\Livewire\Inventory;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -44,6 +45,7 @@ class MinerIdentityTest extends TestCase
         $this->assertSame($a['miner_id'], $b['miner_id']);
         $this->assertSame($b, $service->match($actor, $candidates[1]->id));
         $this->assertSame(1, DB::table('miners')->count());
+        $this->assertSame(IdentityMatcher::VERSION, DB::table('miners')->value('source'));
         $this->assertSame(1, DB::table('chassis')->count());
         $this->assertSame(1, DB::table('controllers')->count());
         $this->assertSame(2, DB::table('identity_decisions')->count());
@@ -546,6 +548,63 @@ class MinerIdentityTest extends TestCase
             ->call('resolve')->assertHasNoErrors();
         $this->assertSame('older-controller', json_decode($service->currentLinks()->first()->facts, true)['controller_id']);
         $this->assertSame((array) $decision, (array) DB::table('identity_decisions')->where('id', $decision->id)->first());
+    }
+
+    public function test_old_controller_signals_require_review_before_enriching_its_replacement(): void
+    {
+        $actor = $this->actor();
+        $identity = app(MinerIdentity::class);
+        foreach (['mac_address', 'serial_number', 'controller_id'] as $index => $missing) {
+            $original = ['mac_address' => '02000000000'.($index + 1), 'serial_number' => 'old-serial-'.$index, 'controller_id' => 'old-controller-'.$index];
+            $miner = $identity->match($actor, $this->candidate($actor, $original))['miner_id'];
+            $replacement = array_replace($original, [$missing => null, $missing === 'controller_id' ? 'serial_number' : 'controller_id' => 'new-identifier-'.$index]);
+            $decision = $identity->match($actor, $this->candidate($actor, $replacement));
+            $identity->resolve($actor, $decision['id'], $miner, 'Confirmed a new controller with one unreadable identifier.', 'replacement');
+            $before = $identity->currentLinks()->firstWhere('miner_id', $miner);
+            $incoming = array_replace($replacement, [$missing => $original[$missing]]);
+            $decision = $identity->match($actor, $this->candidate($actor, $incoming));
+            $this->assertSame('ambiguous', $decision['outcome']);
+            $this->assertEquals($before, $identity->currentLinks()->firstWhere('miner_id', $miner));
+            $this->assertNull(json_decode($before->facts, true)[$missing]);
+            $identity->resolve($actor, $decision['id'], $miner, 'Physical inspection confirms the retained identifier on the new controller.', 'correction');
+            $this->assertSame('matched', $identity->match($actor, $this->candidate($actor, $incoming))['outcome']);
+        }
+    }
+
+    public function test_retained_controller_can_transfer_to_a_new_physical_chassis(): void
+    {
+        $actor = $this->actor();
+        $identity = app(MinerIdentity::class);
+        $source = $identity->match($actor, $this->candidate($actor))['miner_id'];
+        $original = $identity->currentLinks()->first();
+        $candidate = $this->candidate($actor, ['model' => 'S19']);
+        Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review')
+            ->set('miner', '')->set('resolutionType', 'transfer')->set('reason', 'Retained controller installed in a previously unrecorded physical chassis.')
+            ->call('resolve')->assertHasNoErrors();
+        $target = $identity->currentLinks()->first();
+        $this->assertNotSame($source, $target->miner_id);
+        $this->assertNotSame($original->chassis_id, $target->chassis_id);
+        $this->assertSame($original->controller_id, $target->controller_id);
+        $this->assertSame(2, DB::table('miners')->count());
+        $this->assertSame(2, DB::table('chassis')->count());
+        $this->assertSame(1, DB::table('controllers')->count());
+        $this->assertSame('transfer', DB::table('identity_decisions')->orderByDesc('sequence')->value('resolution_type'));
+        $this->assertSame(IdentityMatcher::VERSION, DB::table('miners')->where('id', $target->miner_id)->value('source'));
+    }
+
+    public function test_source_version_upgrade_preserves_the_original_matcher_version(): void
+    {
+        $actor = $this->actor();
+        $miner = app(MinerIdentity::class)->match($actor, $this->candidate($actor))['miner_id'];
+        DB::table('miners')->where('id', $miner)->update(['source' => 'identity-identity-1.3']);
+        $legacy = (string) Str::ulid();
+        DB::table('miners')->insert(['id' => $legacy, 'source' => 'legacy']);
+        $migration = require database_path('migrations/2026_10_11_010001_correct_identity_source_versions.php');
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        $this->assertSame('identity-1.3', DB::table('miners')->where('id', $miner)->value('source'));
+        $this->assertSame('legacy', DB::table('miners')->where('id', $legacy)->value('source'));
     }
 
     private function actor(): User
