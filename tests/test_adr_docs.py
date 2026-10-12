@@ -45,6 +45,25 @@ class TestADRDocumentationValidator(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("11 Accepted ADRs", result.stdout)
 
+    def test_merged_initial_adrs_remain_separate_from_issue_closure(self) -> None:
+        """Pin verified publication facts, not operator authentication or approval."""
+        for name in ("docs/adr/index.md", "ROADMAP.md", "docs/architecture/migration-decisions.md"):
+            with self.subTest(document=name):
+                text = (REPO_ROOT / name).read_text(encoding="utf-8")
+                self.assertIn(
+                    "[PR #73](https://github.com/RandomDevelopment/asic-testbench/pull/73) "
+                    "was merged by Nickfost on `2026-10-04T01:18:06Z` as commit "
+                    "`819ef06974ff0e11998f99d09c735fc76b32b8dc`.",
+                    text,
+                )
+                self.assertIn("Issue #6 remains open for operator closure.", text)
+                for stale in ("PR #73 remains unmerged", "pending merge", "merge and issue closure remain pending"):
+                    self.assertNotIn(stale, text)
+        self.assertIn(
+            "- [x] Write the initial architecture decision records",
+            (REPO_ROOT / "ROADMAP.md").read_text(encoding="utf-8"),
+        )
+
     def test_duplicate_id_fails(self) -> None:
         duplicate = self.root / "docs" / "adr" / "ADR-0001-duplicate.md"
         source = self.root / "docs" / "adr" / "ADR-0001-laravel-owned-orchestration.md"

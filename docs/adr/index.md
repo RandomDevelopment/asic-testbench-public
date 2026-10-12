@@ -1,6 +1,6 @@
 # ASIC Testbench Architecture Decision Records
 
-This index is the entry point for the initial architecture decision set. Nick Foster accepted ADR-0001 through ADR-0011 on 2026-10-03 after review of revision `2d33a8896f34e78861b0be83c4a2a281a54a3e57`. This records architecture acceptance; PR #73 remains unmerged and issue #6 remains open pending merge and operator closure.
+This index is the entry point for the initial architecture decision set. Nick Foster accepted ADR-0001 through ADR-0011 on 2026-10-03 after review of revision `2d33a8896f34e78861b0be83c4a2a281a54a3e57`. [PR #73](https://github.com/RandomDevelopment/asic-testbench/pull/73) was merged by Nickfost on `2026-10-04T01:18:06Z` as commit `819ef06974ff0e11998f99d09c735fc76b32b8dc`. Issue #6 remains open for operator closure.
 
 ## Current state
 

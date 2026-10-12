@@ -10,11 +10,11 @@
 - [x] Document the current physical test workflow.
 - [x] Inventory existing scripts, reports, database rows, captured responses, logs, and other previous work — Issue #4 was explicitly waived/not planned; no sanitizer or security verification is claimed.
 - [x] Prepare safe replay samples from previous miner logs and reports — Issue #5 replay work is complete.
-- [ ] Write the initial architecture decision records — accepted by Nick Foster on 2026-10-03; merge and issue closure remain pending.
+- [x] Write the initial architecture decision records, accepted by Nick Foster on 2026-10-03 and merged via PR #73. Issue #6 remains open for operator closure.
 
 ## Architecture decision status
 
-The [ADR index](docs/adr/index.md) contains eleven separate ADRs. Every record is `Accepted` by Nick Foster on 2026-10-03, with [recorded provenance](docs/adr/acceptance-2026-10-03.json). PR #73 remains unmerged and issue #6 remains open pending merge and operator closure. Issue #4 is explicitly waived/not planned after operator review, with no sanitizer or security verification claimed; PR #71 was closed without merging. Issue #5 is closed and its replay-fixture work is complete.
+The [ADR index](docs/adr/index.md) contains eleven separate ADRs. Every record is `Accepted` by Nick Foster on 2026-10-03, with [recorded provenance](docs/adr/acceptance-2026-10-03.json). [PR #73](https://github.com/RandomDevelopment/asic-testbench/pull/73) was merged by Nickfost on `2026-10-04T01:18:06Z` as commit `819ef06974ff0e11998f99d09c735fc76b32b8dc`. Issue #6 remains open for operator closure. Issue #4 is explicitly waived/not planned after operator review, with no sanitizer or security verification claimed; PR #71 was closed without merging. Issue #5 is closed and its replay-fixture work is complete.
 
 ## Phase 1: Application Foundation
 
