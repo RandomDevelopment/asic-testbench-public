@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\InventoryFixtures;
 use Tests\TestCase;
 
@@ -189,20 +190,36 @@ class MinerHistoryTest extends TestCase
         }
     }
 
-    public function test_history_reparsing_appends_a_versioned_interpretation_and_preserves_old_facts(): void
+    public static function reparseContexts(): array
+    {
+        return [[true, true], [false, true], [true, false], [false, false]];
+    }
+
+    #[DataProvider('reparseContexts')]
+    public function test_history_reparsing_appends_a_versioned_interpretation_and_preserves_old_facts(bool $knownSlot, bool $backfill): void
     {
         $actor = $this->operator();
         $decision = $this->identifiedMiner($actor);
         $versionMigration = require database_path('migrations/2026_10_11_020001_version_history_interpretations.php');
         $versionMigration->down();
         $before = DB::table('miner_observations')->first();
+        $site = (string) Str::ulid();
+        $slot = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Synthetic original bench']);
+        DB::table('bench_slots')->insert(['id' => $slot, 'site_id' => $site, 'name' => 'Original position', 'active_miner_id' => $decision['miner_id']]);
+        $originalSlot = $knownSlot ? $slot : null;
         DB::unprepared('DROP TRIGGER immutable_miner_observations_UPDATE');
-        DB::table('miner_observations')->where('id', $before->id)->update(['schema_version' => 'history-legacy', 'model' => 'Incorrect-old-model']);
+        DB::table('miner_observations')->where('id', $before->id)->update(['schema_version' => 'history-legacy', 'model' => 'Incorrect-old-model', 'bench_slot_id' => $originalSlot]);
         DB::unprepared("CREATE TRIGGER immutable_miner_observations_UPDATE BEFORE UPDATE ON miner_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Miner history is immutable'");
         $legacy = DB::table('miner_observations')->first();
-        $versionMigration->up();
-        $versionMigration->up();
         $history = app(MinerHistory::class);
+        if ($backfill) {
+            $versionMigration->up();
+        } else {
+            DB::statement('ALTER TABLE miner_observations ADD UNIQUE miner_observations_decision_version_unique (decision_id, schema_version), DROP INDEX miner_observations_decision_id_unique');
+            $history->capture($decision['id']);
+        }
+        $versionMigration->up();
         $history->capture($decision['id']);
         $history->capture($decision['id']);
         $this->assertSame(2, DB::table('miner_observations')->count());
@@ -213,6 +230,7 @@ class MinerHistoryTest extends TestCase
         $this->assertSame($legacy->artifact, $current->artifact);
         $this->assertSame($legacy->parser_version, $current->parser_version);
         $this->assertSame($legacy->observed_at, $current->observed_at);
+        $this->assertSame($originalSlot, $current->bench_slot_id);
         $models = array_values(array_filter($history->identifiers($decision['miner_id']), fn ($fact) => $fact['field'] === 'model'));
         $this->assertSame(['S21'], array_column($models, 'value'));
         Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $decision['miner_id'])->assertSee('history-legacy')->assertSee(HistoryFacts::VERSION);

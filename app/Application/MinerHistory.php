@@ -16,6 +16,8 @@ class MinerHistory
             if ($decision === null || $decision->miner_id === null || DB::table('miner_observations')->where('decision_id', $decisionId)->where('schema_version', HistoryFacts::VERSION)->exists()) {
                 return;
             }
+            $previous = DB::table('miner_observations')->where('decision_id', $decisionId)->orderBy('recorded_at')->orderBy('id')->first();
+            $benchSlot = $previous !== null ? $previous->bench_slot_id : ($backfill ? null : DB::table('bench_slots')->where('active_miner_id', $decision->miner_id)->value('id'));
             $candidate = DB::table('discovery_candidates')->where('id', $decision->candidate_id)->first();
             $link = DB::table('miner_identity_links')->where('decision_id', $decisionId)->first();
             if ($candidate === null || $link === null) {
@@ -26,7 +28,7 @@ class MinerHistory
             if (! is_array($artifact) || ! in_array($artifact['source_class'] ?? null, ['synthetic', 'sanitized-capture'], true) || ! is_string($artifact['parser_version'] ?? null) || ! preg_match('/^[a-zA-Z0-9._-]{1,80}$/D', $artifact['parser_version']) || ! is_string($artifact['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $artifact['sha256'])) {
                 throw new \RuntimeException('History requires safe versioned evidence.');
             }
-            DB::table('miner_observations')->insert(['id' => (string) Str::ulid(), 'miner_id' => $decision->miner_id, 'chassis_id' => $link->chassis_id, 'controller_id' => $link->controller_id, 'decision_id' => $decisionId, 'bench_slot_id' => $backfill ? null : DB::table('bench_slots')->where('active_miner_id', $decision->miner_id)->value('id'), 'model' => $facts['model'], 'mac_address' => $facts['mac_address'], 'serial_number' => $facts['serial_number'], 'controller_identifier' => $facts['controller_id'], 'firmware_family' => $facts['firmware_family'], 'firmware_version' => $facts['firmware_version'], 'board_identifiers' => $facts['board_identifiers'] === null ? null : json_encode($facts['board_identifiers'], JSON_THROW_ON_ERROR), 'ip_address' => $candidate->address, 'source' => $artifact['source_class'], 'confidence' => $artifact['source_class'] === 'synthetic' ? 'replay' : 'observed', 'parser_version' => $artifact['parser_version'], 'schema_version' => HistoryFacts::VERSION, 'artifact' => $candidate->artifact, 'observed_at' => $candidate->recorded_at, 'recorded_at' => now()]);
+            DB::table('miner_observations')->insert(['id' => (string) Str::ulid(), 'miner_id' => $decision->miner_id, 'chassis_id' => $link->chassis_id, 'controller_id' => $link->controller_id, 'decision_id' => $decisionId, 'bench_slot_id' => $benchSlot, 'model' => $facts['model'], 'mac_address' => $facts['mac_address'], 'serial_number' => $facts['serial_number'], 'controller_identifier' => $facts['controller_id'], 'firmware_family' => $facts['firmware_family'], 'firmware_version' => $facts['firmware_version'], 'board_identifiers' => $facts['board_identifiers'] === null ? null : json_encode($facts['board_identifiers'], JSON_THROW_ON_ERROR), 'ip_address' => $candidate->address, 'source' => $artifact['source_class'], 'confidence' => $artifact['source_class'] === 'synthetic' ? 'replay' : 'observed', 'parser_version' => $artifact['parser_version'], 'schema_version' => HistoryFacts::VERSION, 'artifact' => $candidate->artifact, 'observed_at' => $candidate->recorded_at, 'recorded_at' => now()]);
         });
     }
 
