@@ -40,7 +40,7 @@ class MinerHistory
     public function identifiers(string $minerId): array
     {
         $timeline = $this->timeline($minerId);
-        $current = $timeline->last();
+        $current = app(MinerIdentity::class)->currentLinks()->contains('miner_id', $minerId) ? $timeline->last() : null;
         $facts = [];
         foreach ($timeline as $observation) {
             foreach (['mac_address', 'serial_number', 'model', 'controller_identifier', 'firmware_family', 'firmware_version', 'ip_address', 'board_identifiers'] as $field) {
