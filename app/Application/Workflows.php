@@ -105,9 +105,15 @@ class Workflows
             if ($rejection === null) {
                 try {
                     DB::transaction(function () use ($run, $to, $outcome, $safety): void {
-                        app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, function () use ($run, $to, $outcome, $safety): void {
+                        $update = function () use ($run, $to, $outcome, $safety): void {
                             DB::table('workflow_runs')->where('id', $run->id)->update(['state' => $to, 'version' => $run->version + 1, 'outcome' => $outcome ?? $run->outcome, 'safety_state' => $to === 'safety_attention' ? 'attention_required' : $safety, 'result_at' => $run->result_at ?? ($to === 'finalizing' ? now() : null), 'completed_at' => $to === 'complete' ? now() : null, 'updated_at' => now()]);
-                        });
+                        };
+                        if ($to === 'safety_attention') {
+                            // Recording an unresolved stop must survive loss of target ownership.
+                            $update();
+                        } else {
+                            app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, $update);
+                        }
                         if ($to === 'complete') {
                             app(WorkflowLeases::class)->release($run->lease_claim_id, $run->mac_fence, $run->slot_fence);
                         }

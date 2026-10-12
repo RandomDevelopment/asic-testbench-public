@@ -2,6 +2,7 @@
 
 namespace Tests\Database;
 
+use App\Application\MinerIdentity;
 use App\Application\Profiles;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
@@ -10,11 +11,13 @@ use App\Domain\WorkflowState;
 use App\Livewire\WorkflowIndex;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\InventoryFixtures;
 use Tests\TestCase;
 
@@ -231,5 +234,52 @@ class WorkflowTest extends TestCase
             ->assertSee('02:00:00:00:00:01')->assertSee('Synthetic slot')->assertSee('Synthetic site')
             ->assertSee('stopped state is unresolved');
         $this->assertSame(2, DB::table('workflow_events')->where('workflow_id', $id)->where('accepted', false)->count());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function lostStopGuards(): array
+    {
+        return ['expired lease' => ['expired'], 'changed slot' => ['slot'], 'identity conflict' => ['identity']];
+    }
+
+    #[DataProvider('lostStopGuards')]
+    public function test_unverifiable_stop_persists_attention_without_authorizing_completion(string $guard): void
+    {
+        [$actor, $id] = $this->start();
+        $service = app(Workflows::class);
+        $service->abort($actor, $id, 1, (string) Str::uuid());
+        $service->advance($id, 2, 'final_pause', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        $service->advance($id, 3, 'verifying_stopped', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        $before = DB::table('workflow_runs')->where('id', $id)->first();
+        if ($guard === 'expired') {
+            Carbon::setTestNow(now()->addSeconds(61));
+        } elseif ($guard === 'slot') {
+            DB::table('bench_slots')->where('id', $before->slot_id)->update(['active_miner_id' => null]);
+        } else {
+            app(MinerIdentity::class)->match($actor, $this->observation($actor, ['controller_id' => 'replacement']));
+        }
+        try {
+            try {
+                $service->advance($id, 4, 'complete', 'stop_verified', (string) Str::uuid(), [['ref' => 'synthetic/stop.json', 'sha256' => hash('sha256', 'synthetic')]], null, (string) Str::uuid(), 'verified_stopped');
+                $this->fail('A lost target guard authorized completion.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('stale_lease', $failure->getMessage());
+            }
+            $key = (string) Str::uuid();
+            $job = (string) Str::uuid();
+            $service->advance($id, 4, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
+            $service->advance($id, 4, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
+            $after = DB::table('workflow_runs')->where('id', $id)->first();
+            $this->assertSame('safety_attention', $after->state);
+            $this->assertSame('attention_required', $after->safety_state);
+            $this->assertSame(5, $after->version);
+            $this->assertSame($before->outcome, $after->outcome);
+            $this->assertSame($before->result_at, $after->result_at);
+            $this->assertNull($after->completed_at);
+            $this->assertSame(1, DB::table('workflow_events')->where('workflow_id', $id)->where('idempotency_key', $key)->count());
+            Livewire::actingAs($actor)->test(WorkflowIndex::class)->set('selectedRun', $id)->call('loadRun')->assertSee('stopped state is unresolved');
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }
