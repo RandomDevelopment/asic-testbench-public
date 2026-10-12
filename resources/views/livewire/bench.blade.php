@@ -51,6 +51,9 @@
     @if($run)
         <section @if(in_array($run->state, ['pending', 'running'])) wire:poll.2s="refreshProgress" @endif aria-label="Discovery progress">
             <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ count(json_decode($run->addresses, true)) }} addresses checked.</p>
+            @if($run->failure_code === 'incompatible_version')
+                <p>The saved discovery versions are incompatible. Start a new discovery run.</p>
+            @endif
             @if($run->finished_at !== null)
                 @if($run->started_at !== null)
                     <p>Duration {{ number_format(max(0, \Carbon\Carbon::parse($run->started_at)->diffInMilliseconds(\Carbon\Carbon::parse($run->finished_at))) / 1000, 3, '.', '') }} seconds.</p>
