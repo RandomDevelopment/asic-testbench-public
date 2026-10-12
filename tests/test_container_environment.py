@@ -10,6 +10,56 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContainerEnvironment(unittest.TestCase):
+    def test_cleanup_removes_owned_tags_without_pruning_shared_build_parents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / 'scripts/testing'
+            scripts.mkdir(parents=True)
+            (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+            runner = scripts / 'run.sh'
+            runner.write_text('#!/bin/sh\nexit 0\n')
+            runner.chmod(0o755)
+            parent = root / 'shared-parent'
+            parent.touch()
+            docker = root / 'docker'
+            docker.write_text('''#!/bin/sh
+case "$*" in
+  *" down "*"--rmi"*) rm -f "$MOCK_PARENT"; exit 13;;
+  "image ls "*) [ -f "$MOCK_REMOVED" ] || echo "$COMPOSE_PROJECT_NAME-web:latest";;
+  "image rm "*)
+    case "$*" in *"--no-prune"*) ;; *) rm -f "$MOCK_PARENT"; exit 13;; esac
+    touch "$MOCK_REMOVED";;
+  *"ps -q database"*)
+    if [ -f "$MOCK_DATABASE" ]; then echo replacement; else touch "$MOCK_DATABASE"; echo original; fi;;
+esac
+exit 0
+''')
+            docker.chmod(0o755)
+            env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                       SOURCE_REVISION='cache-proof', MOCK_PARENT=str(parent),
+                       MOCK_REMOVED=str(root / 'removed'), MOCK_DATABASE=str(root / 'database'))
+            result = subprocess.run(['bash', str(scripts / 'containers.sh'), 'persistence'],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(parent.exists(), 'another builder still needs the shared parent')
+            self.assertTrue((root / 'removed').exists())
+            result_file, = (root / 'artifacts/containers').glob('*/result.json')
+            self.assertEqual(json.loads(result_file.read_text())['cleanup_exit_code'], 0)
+
+    def test_every_built_image_has_project_identity_in_its_metadata(self):
+        for name in ('compose.yaml', 'compose.test.yaml', 'compose.ci.yaml'):
+            lines = (ROOT / name).read_text().splitlines()
+            for index, line in enumerate(lines):
+                if line.strip() != 'build:':
+                    continue
+                indent = len(line) - len(line.lstrip())
+                block = []
+                for following in lines[index + 1:]:
+                    if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                        break
+                    block.append(following)
+                self.assertTrue(any('asic.project:' in item and 'COMPOSE_PROJECT_NAME' in item for item in block), name)
+
     def test_application_services_and_disabled_adapter_boundaries_exist(self):
         compose = (ROOT / 'compose.yaml').read_text()
         for service in ('web', 'worker', 'scheduler', 'database', 'proxy', 'miner-agent', 'firmware-worker'):

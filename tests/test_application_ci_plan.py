@@ -1,6 +1,7 @@
 """The fleet plan consumes existing application commands and retains evidence."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -155,6 +156,12 @@ class ApplicationPlan(unittest.TestCase):
                 self.assertIn('synthetic-build-stdout', build.read_text())
                 self.assertIn('synthetic-build-stderr', build.read_text())
                 self.assertFalse((artifact.parent / 'output.log').exists())
+
+    def test_both_termination_graces_and_job_overheads_fit_five_minutes(self):
+        runner = (ROOT / 'scripts/ci/run.sh').read_text()
+        payload = int(re.search(r'local remaining=\$\(\((\d+) -', runner).group(1))
+        cleanup = int(re.search(r'--kill-after=5s (\d+)s ./scripts/testing/reap.sh', runner).group(1))
+        self.assertLessEqual(payload + cleanup + 5 + 5 + 30, 300)
 
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()

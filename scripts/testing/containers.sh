@@ -28,12 +28,12 @@ cleanup() {
     wait "$guard_pid" || status=1
   fi
   if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || cleanup_status=1; fi
-  "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || cleanup_status=1
+  "${compose[@]}" down --remove-orphans --volumes --timeout 10 || cleanup_status=1
   local images remaining
   images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
   if [[ -n "$images" ]]; then
     mapfile -t ids <<< "$images"
-    docker image rm "${ids[@]}" >/dev/null || cleanup_status=1
+    docker image rm --no-prune "${ids[@]}" >/dev/null || cleanup_status=1
     remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
     [[ -z "$remaining" ]] || { echo 'Container cleanup retained images' >&2; cleanup_status=1; }
   fi

@@ -3,6 +3,8 @@ name: "${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}"
 services:
   test:
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.ci
     environment:

@@ -19,7 +19,12 @@ import json, os, sys
 from pathlib import Path
 state = Path(os.environ['MOCK_LOG']).parent
 if sys.argv[1:3] == ['image', 'rm']:
-    (state / ('removed-' + sys.argv[-1])).touch()
+    for tag in sys.argv[3:]:
+        if not tag.startswith('-'): (state / ('removed-' + tag)).touch()
+if sys.argv[1:3] == ['image', 'ls']:
+    for marker in sorted(state.glob('built-*')):
+        tag = marker.name.removeprefix('built-')
+        if not (state / ('removed-' + tag)).exists(): print(tag)
 if sys.argv[1:3] == ['image', 'inspect'] and (state / ('removed-' + sys.argv[-1])).exists():
     sys.exit(1)
 with open(os.environ['MOCK_LOG'], 'a') as log:
@@ -33,7 +38,11 @@ if sys.argv[1] == 'cp' and os.environ.get('MOCK_COLLISION') == '1':
 if 'build' in sys.argv and os.environ.get('MOCK_CHANGED') == '1':
     __import__('pathlib').Path(os.environ['MOCK_LOG']).with_name('changed').touch()
 if 'build' in sys.argv:
+    for service in sys.argv[sys.argv.index('build') + 1:]:
+        if not service.startswith('-'): (state / ('built-' + os.environ['COMPOSE_PROJECT_NAME'] + '-' + service + ':latest')).touch()
     print('synthetic build diagnostic', file=sys.stderr)
+if 'up' in sys.argv and 'web' in sys.argv:
+    (state / ('built-' + os.environ['COMPOSE_PROJECT_NAME'] + '-web:latest')).touch()
 if 'run' in sys.argv:
     print('synthetic diagnostic', file=sys.stderr)
     print('{"passed":true}')
@@ -229,7 +238,9 @@ while true; do sleep 0.1; done
         result, calls = self.run_task('browser', arguments=('--grep', 'shell'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(call['args'][-6:] == ['npm', 'run', 'test:browser', '--', '--grep', 'shell'] for call in calls))
-        removed = [call['args'][-1] for call in calls if call['args'][:2] == ['image', 'rm']]
+        removals = [call['args'][2:] for call in calls if call['args'][:2] == ['image', 'rm']]
+        self.assertTrue(all('--no-prune' in arguments for arguments in removals))
+        removed = [image.rsplit(':', 1)[0] for arguments in removals for image in arguments if not image.startswith('-')]
         for service in ('test', 'web', 'browser'):
             self.assertTrue(any(image.endswith('-' + service) for image in removed))
 
