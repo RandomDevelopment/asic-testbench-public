@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
+use App\Domain\HistoryFacts;
 use App\Livewire\Inventory;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -176,5 +177,46 @@ class MinerHistoryTest extends TestCase
         $this->assertNotEmpty($history->identifiers($source));
         $this->assertSame([], array_values(array_filter($history->identifiers($source), fn ($fact) => $fact['current'])));
         $this->assertNotEmpty(array_filter($history->identifiers($target), fn ($fact) => $fact['current']));
+    }
+
+    public function test_rich_candidate_reviews_render_board_lists_and_unknown_values(): void
+    {
+        $actor = $this->operator();
+        foreach ([['board-0', 'board-1'], [], null] as $boards) {
+            $candidate = $this->observation($actor, ['board_identifiers' => $boards]);
+            Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)->call('review')->assertHasNoErrors()
+                ->assertSee($boards === null ? 'Unknown' : json_encode($boards, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_history_reparsing_appends_a_versioned_interpretation_and_preserves_old_facts(): void
+    {
+        $actor = $this->operator();
+        $decision = $this->identifiedMiner($actor);
+        $versionMigration = require database_path('migrations/2026_10_11_020001_version_history_interpretations.php');
+        $versionMigration->down();
+        $before = DB::table('miner_observations')->first();
+        DB::unprepared('DROP TRIGGER immutable_miner_observations_UPDATE');
+        DB::table('miner_observations')->where('id', $before->id)->update(['schema_version' => 'history-legacy', 'model' => 'Incorrect-old-model']);
+        DB::unprepared("CREATE TRIGGER immutable_miner_observations_UPDATE BEFORE UPDATE ON miner_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Miner history is immutable'");
+        $legacy = DB::table('miner_observations')->first();
+        $versionMigration->up();
+        $versionMigration->up();
+        $history = app(MinerHistory::class);
+        $history->capture($decision['id']);
+        $history->capture($decision['id']);
+        $this->assertSame(2, DB::table('miner_observations')->count());
+        $this->assertEquals($legacy, DB::table('miner_observations')->where('id', $legacy->id)->first());
+        $current = $history->timeline($decision['miner_id'])->last();
+        $this->assertSame(HistoryFacts::VERSION, $current->schema_version);
+        $this->assertSame('S21', $current->model);
+        $this->assertSame($legacy->artifact, $current->artifact);
+        $this->assertSame($legacy->parser_version, $current->parser_version);
+        $this->assertSame($legacy->observed_at, $current->observed_at);
+        $models = array_values(array_filter($history->identifiers($decision['miner_id']), fn ($fact) => $fact['field'] === 'model'));
+        $this->assertSame(['S21'], array_column($models, 'value'));
+        Livewire::actingAs($actor)->test(Inventory::class)->set('historyMiner', $decision['miner_id'])->assertSee('history-legacy')->assertSee(HistoryFacts::VERSION);
+        $this->expectException(QueryException::class);
+        DB::table('miner_observations')->where('id', $current->id)->update(['model' => 'Rewritten']);
     }
 }
