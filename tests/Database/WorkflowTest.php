@@ -124,6 +124,7 @@ class WorkflowTest extends TestCase
         $this->assertSame('verified_stopped', $run->safety_state);
         $this->assertNotNull($run->completed_at);
         $this->assertSame(13, DB::table('workflow_events')->where('accepted', true)->count());
+        $this->assertSame(0, DB::table('workflow_leases')->whereNotNull('claim_id')->count());
         $this->expectException(QueryException::class);
         DB::table('workflow_runs')->where('id', $id)->update(['outcome' => 'FAIL']);
     }
