@@ -91,7 +91,7 @@ class Discovery
         DB::transaction(function () use ($id): void {
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run !== null && in_array($run->state, ['pending', 'running'], true)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'failure_code' => 'internal_error', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
             }
         });
     }
@@ -120,7 +120,7 @@ class Discovery
             $addresses = json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR);
             $scope = new DiscoveryScope($run->scope, $run->timeout_ms);
             if ($addresses !== $scope->addresses || $run->processed < 0 || $run->processed >= count($addresses)) {
-                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
+                DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'failure_code' => 'internal_error', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
 
                 return false;
             }

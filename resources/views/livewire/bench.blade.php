@@ -29,6 +29,8 @@
             <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ count(json_decode($run->addresses, true)) }} addresses checked.</p>
             @if($run->failure_code === 'incompatible_version')
                 <p>The saved discovery versions are incompatible. Start a new discovery run.</p>
+            @elseif($run->failure_code === 'internal_error')
+                <p>Discovery could not finish because of an internal error. Start a new discovery run.</p>
             @endif
             @if($run->finished_at !== null)
                 @if($run->started_at !== null)
