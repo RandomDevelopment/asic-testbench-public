@@ -35,7 +35,7 @@ final class WorkflowState
         if (! in_array($to, self::TRANSITIONS[$from] ?? [], true) || ($outcome !== null && ! in_array($outcome, self::OUTCOMES, true)) || ! in_array($safetyState, ['pending', 'verified_stopped', 'attention_required'], true)) {
             throw new InvalidArgumentException('invalid_transition');
         }
-        if (($to === 'finalizing' && ($outcome === null || ($outcome === 'PASS' && $from !== 'evaluation'))) || ($to === 'complete' && ($outcome === null || $safetyState !== 'verified_stopped'))) {
+        if (($to === 'finalizing' && ($outcome === null || ($outcome === 'PASS' && $from !== 'evaluation'))) || ($to === 'complete' && ($outcome === null || $safetyState !== 'verified_stopped')) || ($to === 'safety_attention' && $safetyState === 'verified_stopped')) {
             throw new InvalidArgumentException('invalid_transition');
         }
     }

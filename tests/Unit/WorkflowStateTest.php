@@ -14,7 +14,7 @@ class WorkflowStateTest extends TestCase
             foreach (array_keys(WorkflowState::TRANSITIONS) as $to) {
                 $allowed = in_array($to, $destinations, true);
                 try {
-                    WorkflowState::assertTransition($from, $to, $to === 'finalizing' ? 'FAIL' : 'PASS', 'verified_stopped');
+                    WorkflowState::assertTransition($from, $to, $to === 'finalizing' ? 'FAIL' : 'PASS', $to === 'safety_attention' ? 'attention_required' : 'verified_stopped');
                     $this->assertTrue($allowed, "$from to $to unexpectedly succeeded");
                 } catch (InvalidArgumentException) {
                     $this->assertFalse($allowed, "$from to $to unexpectedly failed");
@@ -29,7 +29,7 @@ class WorkflowStateTest extends TestCase
             WorkflowState::assertTransition('evaluation', 'finalizing', $outcome, 'pending');
             WorkflowState::assertTransition('verifying_stopped', 'complete', $outcome, 'verified_stopped');
         }
-        foreach ([['testing', 'finalizing', null, 'pending'], ['verifying_stopped', 'complete', 'PASS', 'pending'], ['verifying_stopped', 'complete', 'PASS', 'attention_required'], ['draft', 'testing', null, 'pending'], ['complete', 'draft', 'PASS', 'verified_stopped']] as $attempt) {
+        foreach ([['testing', 'finalizing', null, 'pending'], ['verifying_stopped', 'complete', 'PASS', 'pending'], ['verifying_stopped', 'complete', 'PASS', 'attention_required'], ['draft', 'testing', null, 'pending'], ['complete', 'draft', 'PASS', 'verified_stopped'], ['verifying_stopped', 'safety_attention', 'FAIL', 'verified_stopped']] as $attempt) {
             try {
                 WorkflowState::assertTransition(...$attempt);
                 $this->fail('An unsafe transition succeeded.');

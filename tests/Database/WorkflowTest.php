@@ -170,4 +170,29 @@ class WorkflowTest extends TestCase
             ->assertViewHas('runs', fn ($runs) => $runs->contains('id', $id))
             ->set('selectedRun', $id)->call('loadRun')->assertSet('runId', $id);
     }
+
+    public function test_safety_attention_rejects_verified_stop_and_prioritizes_the_identified_target(): void
+    {
+        [$actor, $id] = $this->start();
+        $service = app(Workflows::class);
+        $service->abort($actor, $id, 1, (string) Str::uuid());
+        $service->advance($id, 2, 'final_pause', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        foreach (['verified_stopped', null] as $safety) {
+            try {
+                $service->advance($id, 3, 'safety_attention', 'stop_verified', (string) Str::uuid(), [['ref' => 'synthetic/stopped.json', 'sha256' => hash('sha256', 'synthetic')]], null, (string) Str::uuid(), $safety);
+                $this->fail('Contradictory stop verification was accepted.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('invalid_transition', $failure->getMessage());
+            }
+        }
+        $service->advance($id, 3, 'safety_attention', 'safety_unresolved', (string) Str::uuid(), [], null, (string) Str::uuid(), 'attention_required');
+        $row = (array) DB::table('workflow_runs')->where('id', $id)->first();
+        DB::table('workflow_runs')->insert(array_replace($row, ['id' => (string) Str::ulid(), 'idempotency_key' => (string) Str::uuid(), 'created_at' => now()->addSecond(), 'completed_at' => now(), 'state' => 'complete', 'outcome' => 'FAIL', 'safety_state' => 'verified_stopped']));
+        Livewire::actingAs($actor)->test(WorkflowIndex::class)
+            ->assertViewHas('runs', fn ($runs) => $runs->first()->id === $id)
+            ->set('selectedRun', $id)->call('loadRun')
+            ->assertSee('02:00:00:00:00:01')->assertSee('Synthetic slot')->assertSee('Synthetic site')
+            ->assertSee('stopped state is unresolved');
+        $this->assertSame(2, DB::table('workflow_events')->where('workflow_id', $id)->where('accepted', false)->count());
+    }
 }
