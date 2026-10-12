@@ -295,6 +295,27 @@ class WorkflowLeaseTest extends TestCase
         }
     }
 
+    public function test_transferring_a_controller_fences_out_the_source_miner_worker(): void
+    {
+        $actor = $this->operator();
+        $identity = app(MinerIdentity::class);
+        $source = $this->identifiedMiner($actor)['miner_id'];
+        $slot = $this->slot($source);
+        $leases = app(WorkflowLeases::class);
+        $claim = $leases->acquire($actor, $source, $slot, '020000000001', (string) Str::ulid(), 30);
+        $target = $identity->match($actor, $this->observation($actor, ['mac_address' => '020000000002', 'serial_number' => 'target-serial', 'controller_id' => 'target-controller']))['miner_id'];
+        $decision = $identity->match($actor, $this->observation($actor, ['model' => 'S19']));
+        $identity->resolve($actor, $decision['id'], $target, 'Physically confirmed transfer to the target chassis.', 'replacement');
+        foreach ([fn () => $leases->run($claim['id'], $claim['mac_fence'], $claim['slot_fence'], fn () => $this->fail('Source worker executed after transfer.')), fn () => $leases->acquire($actor, $source, $slot, '020000000001', (string) Str::ulid(), 30)] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Transferred controller remained authorized on the source miner.');
+            } catch (LeaseFailure $failure) {
+                $this->assertSame('identity_conflict', $failure->getMessage());
+            }
+        }
+    }
+
     private function slot(string $miner): string
     {
         $site = (string) Str::ulid();

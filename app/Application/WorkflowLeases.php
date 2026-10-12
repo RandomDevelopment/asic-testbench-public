@@ -165,7 +165,7 @@ class WorkflowLeases
         if ($slot === null || $slot->active_miner_id !== $minerId) {
             throw new LeaseFailure('slot_mismatch');
         }
-        $link = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
+        $link = app(MinerIdentity::class)->currentLinks()->firstWhere('miner_id', $minerId);
         $facts = $link === null ? [] : json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
         if (($facts['mac_address'] ?? null) !== $mac || app(MinerHistory::class)->conflicts($minerId)->isNotEmpty()) {
             throw new LeaseFailure('identity_conflict');
