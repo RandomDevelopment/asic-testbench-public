@@ -32,7 +32,12 @@ class MinerIdentity
             }
             $result = IdentityMatcher::decide($facts, $known);
             $historicalIds = [];
-            foreach (DB::table('miner_identity_links')->orderBy('sequence')->get() as $link) {
+            $history = DB::table('miner_identity_links')->orderBy('sequence')->get();
+            $owners = $history->keyBy('controller_id');
+            foreach ($history as $link) {
+                if ($owners[$link->controller_id]->miner_id !== $link->miner_id) {
+                    continue;
+                }
                 $previous = json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
                 foreach (['mac_address', 'serial_number', 'controller_id'] as $field) {
                     if ($facts[$field] !== null && $facts[$field] === ($previous[$field] ?? null)) {
@@ -93,6 +98,8 @@ class MinerIdentity
     {
         return DB::table('miner_identity_links as current')->whereNotExists(function ($query): void {
             $query->selectRaw('1')->from('miner_identity_links as newer')->whereColumn('newer.miner_id', 'current.miner_id')->whereColumn('newer.sequence', '>', 'current.sequence');
+        })->whereNotExists(function ($query): void {
+            $query->selectRaw('1')->from('miner_identity_links as transferred')->whereColumn('transferred.controller_id', 'current.controller_id')->whereColumn('transferred.miner_id', '!=', 'current.miner_id')->whereColumn('transferred.sequence', '>', 'current.sequence');
         })->orderBy('current.miner_id')->get();
     }
 
@@ -121,8 +128,9 @@ class MinerIdentity
         $id = (string) Str::ulid();
         DB::table('identity_decisions')->insert(['id' => $id, 'candidate_id' => $candidateId, 'miner_id' => $minerId, 'outcome' => $outcome, 'rules_version' => IdentityMatcher::VERSION, 'reason' => $reason, 'candidates' => json_encode($candidates, JSON_THROW_ON_ERROR), 'supersedes_id' => $supersedes, 'resolution_type' => $resolutionType, 'actor_id' => $actor->getKey(), 'created_at' => now()]);
         if ($minerId !== null) {
-            $previous = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
-            $chassis = $previous->chassis_id ?? $this->component('chassis');
+            $retained = DB::table('miner_identity_links')->where('miner_id', $minerId)->orderByDesc('sequence')->first();
+            $chassis = $retained->chassis_id ?? $this->component('chassis');
+            $previous = $this->currentLinks()->firstWhere('miner_id', $minerId);
             $oldFacts = $previous === null ? ['model' => DB::table('miners')->where('id', $minerId)->value('model')] : json_decode($previous->facts, true, flags: JSON_THROW_ON_ERROR);
             $controller = $previous->controller_id ?? null;
             if ($resolutionType === 'replacement') {
