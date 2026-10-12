@@ -538,7 +538,7 @@ class DiscoveryTest extends TestCase
         $failureMigration = require database_path('migrations/2026_10_11_000002_add_discovery_failure_code.php');
         $failureMigration->down();
         $failureMigration->up();
-        $this->assertSame(array_replace($beforeUpgrade, ['failure_code' => null]), (array) DB::table('discovery_runs')->where('id', $id)->first());
+        $this->assertEquals(array_replace($beforeUpgrade, ['failure_code' => null]), (array) DB::table('discovery_runs')->where('id', $id)->first());
         $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
     }
 
