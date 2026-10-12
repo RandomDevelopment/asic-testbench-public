@@ -1,6 +1,6 @@
 # Miner and bench-slot leases
 
-Issue [#22](https://github.com/RandomDevelopment/asic-testbench/issues/22) adds atomic per-MAC and per-slot leases with retained fencing counters. Both resources belong to one persisted claim. Ordinary acquisition requires workflow approval, a reviewed miner, an exact normalized unicast MAC matching its current canonical identity, and a bench slot already associated with that miner. Unresolved identity conflicts block acquisition and later guarded stages.
+Issue [#22](https://github.com/RandomDevelopment/asic-testbench/issues/22) adds atomic per-MAC and per-slot leases with retained fencing counters. Both resources belong to one persisted claim. Ordinary acquisition requires workflow approval, a reviewed miner, an exact normalized unicast MAC matching its current canonical identity, and a bench slot already associated with that miner. Unresolved identity conflicts block acquisition and later guarded stages. A controller transfer also retires its source assignment, so both new acquisition and an existing source worker fail identity validation after the transfer.
 
 ```php
 $claim = app(\App\Application\WorkflowLeases::class)->acquire(
