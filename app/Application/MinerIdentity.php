@@ -19,9 +19,9 @@ class MinerIdentity
 
         return DB::transaction(function () use ($actor, $candidateId): array {
             $this->lockRegistry();
-            $previous = DB::table('identity_decisions')->where('candidate_id', $candidateId)->orderByDesc('sequence')->first();
-            if ($previous !== null) {
-                return (array) $previous;
+            $previousDecision = DB::table('identity_decisions')->where('candidate_id', $candidateId)->orderByDesc('sequence')->first();
+            if ($previousDecision !== null && (! in_array($previousDecision->outcome, ['ambiguous', 'conflicting'], true) || ! $this->identityChangedSince($previousDecision->sequence))) {
+                return (array) $previousDecision;
             }
             $candidate = DB::table('discovery_candidates')->where('id', $candidateId)->first();
             abort_unless($candidate !== null, 404);
@@ -54,7 +54,7 @@ class MinerIdentity
                 $minerId = $this->newMiner($facts);
             }
 
-            return $this->record($actor, $candidateId, $minerId, $facts, $result['outcome'], $result['reason'], $result['candidates']);
+            return $this->record($actor, $candidateId, $minerId, $facts, $result['outcome'], $result['reason'], $result['candidates'], $previousDecision->id ?? null);
         });
     }
 
@@ -78,6 +78,9 @@ class MinerIdentity
             if ($latest !== $decisionId || ! in_array($decision->outcome, ['ambiguous', 'conflicting'], true)) {
                 throw ValidationException::withMessages(['decision' => 'Reload the current unresolved decision before resolving it.']);
             }
+            if ($this->identityChangedSince($decision->sequence)) {
+                throw ValidationException::withMessages(['decision' => 'Miner identities changed. Review this candidate again before resolving it.']);
+            }
             $candidate = DB::table('discovery_candidates')->where('id', $decision->candidate_id)->first();
             $facts = IdentityMatcher::normalize(json_decode($candidate->observation, true, flags: JSON_THROW_ON_ERROR));
             if ($minerId !== null && ! DB::table('miners')->where('id', $minerId)->exists()) {
@@ -98,6 +101,11 @@ class MinerIdentity
         })->whereNotExists(function ($query): void {
             $query->selectRaw('1')->from('miner_identity_links as transferred')->whereColumn('transferred.controller_id', 'current.controller_id')->whereColumn('transferred.miner_id', '!=', 'current.miner_id')->whereColumn('transferred.sequence', '>', 'current.sequence');
         })->orderBy('current.miner_id')->get();
+    }
+
+    private function identityChangedSince(int $sequence): bool
+    {
+        return DB::table('identity_decisions')->whereNotNull('miner_id')->where('sequence', '>', $sequence)->exists();
     }
 
     private function lockRegistry(): void

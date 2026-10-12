@@ -102,7 +102,7 @@ class Discovery
             $run = DB::table('discovery_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run !== null && in_array($run->state, ['pending', 'running'], true)) {
                 if ($run->contract_version !== Contract::VERSION || $run->agent_version !== Contract::AGENT_VERSION || $run->parser_version !== Contract::artifact()['parser_version']) {
-                    DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
+                    DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'failure_code' => 'incompatible_version', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
 
                     return;
                 }
