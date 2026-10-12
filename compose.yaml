@@ -2,6 +2,8 @@ name: "${COMPOSE_PROJECT_NAME:?choose a project name}"
 x-application: &application
   image: "${COMPOSE_PROJECT_NAME}-web"
   build:
+    labels:
+      asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
     context: .
     dockerfile: Dockerfile
     target: runtime
@@ -71,6 +73,8 @@ services:
   proxy:
     restart: unless-stopped
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.proxy
     user: "101:101"
@@ -91,6 +95,8 @@ services:
   miner-agent:
     image: "${COMPOSE_PROJECT_NAME}-miner-agent"
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.agent
     profiles: [replay-agent]

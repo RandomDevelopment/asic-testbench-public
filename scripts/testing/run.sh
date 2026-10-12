@@ -58,15 +58,15 @@ cleanup() {
       docker container rm "$helper" >/dev/null || cleanup_status=1
     else cleanup_status=1; fi
   fi
-  if ! "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10; then cleanup_status=1; fi
-  local image
-  for service in test web browser; do
-    image="$COMPOSE_PROJECT_NAME-$service"
-    if docker image inspect "$image" >/dev/null 2>&1; then
-      docker image rm "$image" >/dev/null || cleanup_status=1
-      if docker image inspect "$image" >/dev/null 2>&1; then cleanup_status=1; fi
-    fi
-  done
+  if ! "${compose[@]}" down --remove-orphans --volumes --timeout 10; then cleanup_status=1; fi
+  local images remaining
+  images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
+  if [[ -n "$images" ]]; then
+    mapfile -t tags <<< "$images"
+    docker image rm --no-prune "${tags[@]}" >/dev/null || cleanup_status=1
+    remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
+    [[ -z "$remaining" ]] || cleanup_status=1
+  fi
   local resources
   for kind in container network volume; do
     list_options=(-q)
@@ -131,6 +131,11 @@ case "$task" in
   policy) command=(scripts/testing/policy.php);;
   security) command=(/usr/bin/composer audit --locked --format=json);;
 esac
+if [[ "$task" == database && "${CI_FLEET_TASK:-}" == database && "${CI_FLEET_SHARD_TOTAL:-1}" != 1 ]]; then
+  "${compose[@]}" run --rm --no-deps -T test vendor/bin/phpunit --testsuite Database --list-tests-xml /artifacts/database-inventory.xml > "$TEST_ARTIFACT_DIR/inventory.log" 2>&1
+  filter=$("${compose[@]}" run --rm --no-deps -T test scripts/testing/database-shard.php /artifacts/database-inventory.xml "$CI_FLEET_SHARD_INDEX" "$CI_FLEET_SHARD_TOTAL" /artifacts/database-selection.json 2> "$TEST_ARTIFACT_DIR/selection.stderr.log")
+  command+=(--filter "$filter")
+fi
 service=test
 if [[ "$task" == security ]]; then service=audit; fi
 "${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"

@@ -16,28 +16,35 @@ export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
 compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
 guard_pid=''
 reservation=''
+tested_revision=$(git rev-parse HEAD 2>/dev/null || true)
+container_artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/containers/$COMPOSE_PROJECT_NAME"
+mkdir -p "$container_artifact"
+chmod 0700 "$container_artifact"
 cleanup() {
   local status=$?
+  local cleanup_status=0
   trap - EXIT INT TERM
   if [[ -n "$guard_pid" ]]; then
     wait "$guard_pid" || status=1
   fi
-  if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || status=1; fi
-  "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || status=1
-  local service image
-  for service in web miner-agent; do
-    image="$COMPOSE_PROJECT_NAME-$service"
-    if docker image inspect "$image" >/dev/null 2>&1; then
-      docker image rm "$image" >/dev/null || status=1
-      if docker image inspect "$image" >/dev/null 2>&1; then status=1; fi
-    fi
-  done
+  if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || cleanup_status=1; fi
+  "${compose[@]}" down --remove-orphans --volumes --timeout 10 || cleanup_status=1
+  local images remaining
+  images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
+  if [[ -n "$images" ]]; then
+    mapfile -t ids <<< "$images"
+    docker image rm --no-prune "${ids[@]}" >/dev/null || cleanup_status=1
+    remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
+    [[ -z "$remaining" ]] || { echo 'Container cleanup retained images' >&2; cleanup_status=1; }
+  fi
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
-    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || status=1
-    if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; status=1; fi
+    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
+    if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; cleanup_status=1; fi
   done
+  if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi
+  printf '{"revision":"%s","task":"containers","exit_code":%s,"cleanup_exit_code":%s}\n' "$tested_revision" "$status" "$cleanup_status" > "$container_artifact/result.json"
   exit "$status"
 }
 trap cleanup EXIT
@@ -118,7 +125,7 @@ fi
 if [[ "$mode" == all || "$mode" == persistence ]]; then
 "${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
-"${compose[@]}" --profile coordination stop
+"${compose[@]}" --profile coordination stop --timeout 2
 "${compose[@]}" rm -f -v database
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler

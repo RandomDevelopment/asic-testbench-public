@@ -2,6 +2,8 @@ name: "${COMPOSE_PROJECT_NAME:?unique project required}"
 services:
   test: &application-test
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.test
     environment: &test-environment
@@ -39,6 +41,8 @@ services:
       retries: 30
   browser:
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.browser
     environment:
@@ -51,6 +55,8 @@ services:
   audit:
     image: "${COMPOSE_PROJECT_NAME}-test"
     build:
+      labels:
+        asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.test
     volumes:

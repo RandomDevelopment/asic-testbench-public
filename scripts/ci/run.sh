@@ -17,8 +17,8 @@ case "$task" in
     plan_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
     plan_image="asic-plan-${plan_token}:local"
     plan_inventory=$(mktemp)
-    trap 'docker image rm "$plan_image" >/dev/null 2>&1 || true; rm "$plan_inventory"' EXIT
-    docker build -f Dockerfile.ci -t "$plan_image" . >&2
+    trap 'docker image rm --no-prune "$plan_image" >/dev/null 2>&1 || true; rm "$plan_inventory"' EXIT
+    docker build --label "asic.project=$plan_image" -f Dockerfile.ci -t "$plan_image" . >&2
     docker run --rm --network none --label "asic.repository=${GITHUB_REPOSITORY:-local/asic-testbench}" --label "asic.run=${GITHUB_RUN_ID:-local}-${plan_token}" --entrypoint python3 "$plan_image" -c 'import json,sys; p=json.load(open("scripts/ci/plan.json")); print("\n".join(t["id"]+" "+str(i)+"/"+str(t["shards"]) for t in p["tasks"] if sys.argv[1] in t["groups"] for i in range(1,t["shards"]+1)))' "$task" > "$plan_inventory"
     mapfile -t entries < "$plan_inventory"
     [[ ${#entries[@]} -gt 0 ]] || { echo "Plan selected no task shards" >&2; exit 1; }
@@ -28,7 +28,8 @@ case "$task" in
   repository-contract) expected=4;;
   lifecycle) expected=3;;
   containers) expected=3;;
-  application|database|format|analyse|syntax|policy|security|browser) expected=1;;
+  database) expected=2;;
+  application|format|analyse|syntax|policy|security|browser) expected=1;;
   *) usage;;
 esac
 [[ ${1:-} == --shard && ${2:-} =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && $# -eq 2 ]] || usage
@@ -62,12 +63,7 @@ cleanup() {
   local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$task" == repository-contract ]]; then
-    "${compose[@]}" down --remove-orphans --volumes --rmi local --timeout 10 || cleanup_status=1
-    for kind in container network volume; do
-      options=(-q); [[ "$kind" != container ]] || options=(-a -q)
-      remaining=$(docker "$kind" ls "${options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
-      [[ -z "$remaining" ]] || { echo "Cleanup retained $kind resources" >&2; cleanup_status=1; }
-    done
+    timeout --signal=TERM --kill-after=5s 35s ./scripts/ci/cleanup-repository.sh > "$artifact/cleanup.log" 2>&1 || cleanup_status=1
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
     if ! SOURCE_REVISION="$revision" timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then
@@ -82,12 +78,12 @@ cleanup() {
       if [[ -n "$source_status$source_ignored" || "$final_revision" != "$revision" ]]; then source_dirty=true; fi
     else source_dirty=null; fi
   fi
-  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s}\n' "$revision" "$task" "$index" "$total" "$status" "$cleanup_status" "$(($(date +%s)-started))" "$source_dirty" > "$artifact/result.json"
+  printf '{"revision":"%s","task":"%s","shard":"%s/%s","exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"source_dirty":%s,"run_id":"%s","run_attempt":"%s"}\n' "$revision" "$task" "$index" "$total" "$status" "$cleanup_status" "$(($(date +%s)-started))" "$source_dirty" "$run_component" "$attempt_component" > "$artifact/result.json"
   exit "$status"
 }
 run_bounded() {
-  local remaining=$((240 - ($(date +%s) - started)))
-  (( remaining > 0 )) || { echo 'Task exceeded its four-minute payload budget' >&2; return 124; }
+  local remaining=$((225 - ($(date +%s) - started)))
+  (( remaining > 0 )) || { echo 'Task exceeded its 225-second payload budget' >&2; return 124; }
   timeout --signal=TERM --kill-after=5s "${remaining}s" "$@"
 }
 trap cleanup EXIT

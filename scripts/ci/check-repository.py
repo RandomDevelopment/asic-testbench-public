@@ -53,7 +53,7 @@ for rel in REQUIRED:
 
 try:
     plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
-    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 1, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 2, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
     if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
         errors.append("plan must use schema v1 and the five-minute scheduling objective")
     if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
@@ -131,12 +131,15 @@ for required in [
         errors.append(f"Dockerfile missing: {required}")
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
-for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "down --remove-orphans --volumes", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
+for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "./scripts/ci/cleanup-repository.sh", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
     if required not in runner:
         errors.append(f"run.sh missing: {required}")
 for forbidden in ["docker system prune", "container_name", "network_mode: host"]:
     if forbidden in runner:
         errors.append(f"run.sh contains forbidden text: {forbidden}")
+cleanup_path = ROOT / "scripts/ci/cleanup-repository.sh"
+if not cleanup_path.is_file() or "down --remove-orphans --volumes" not in cleanup_path.read_text():
+    errors.append("repository cleanup helper must tear down owned resources")
 
 if errors:
     print("Repository contract validation failed:", file=sys.stderr)

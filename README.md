@@ -95,7 +95,7 @@ Run the complete task plan or its fast subset:
 Reproduce a single task or repository shard:
 
 ```bash
-./scripts/ci/run.sh database --shard 1/1
+./scripts/ci/run.sh database --shard 1/2
 ./scripts/ci/run.sh browser --shard 1/1
 ./scripts/ci/run.sh repository-contract --shard 1/4
 ./scripts/ci/run.sh repository-contract --shard 2/4
@@ -103,7 +103,7 @@ Reproduce a single task or repository shard:
 ./scripts/ci/run.sh repository-contract --shard 4/4
 ```
 
-The full plan has 18 task shards covering repository and fixture contracts, application tests, MariaDB migrations and coordination, formatting, static analysis, syntax, source policy, dependency advisories, browser behavior, container persistence, and lifecycle cleanup. Each shard uses a unique Compose project and disposable database where required. Results under `artifacts/` include the tested revision, duration, task, shard, exit code, and failure diagnostics. Application services and tests run inside project-owned containers.
+The full plan has 19 task shards covering repository and fixture contracts, application tests, MariaDB migrations and coordination, formatting, static analysis, syntax, source policy, dependency advisories, browser behavior, container persistence, and lifecycle cleanup. Each shard uses a unique Compose project and disposable database where required. Results under `artifacts/` include the tested revision, duration, task, shard, exit code, and failure diagnostics. Application services and tests run inside project-owned containers.
 
 The manual `.github/workflows/ci-fleet-experimental.yml` workflow uses the reviewed plan action at `02b7f53cf2197c6162aa29cc2eed13677d12b459`. Individual jobs have a five-minute limit and task payloads stop at four minutes. The current `main` deployment contract requests `docker-ci` alone in the `trusted-ci` pool through existing `rd-delivery-config` authorization and `trusted-private-ci` selected-repository access. Dispatch needs separate operator approval, which the user supplied for this work. Fleet policy owns capacity; this repository does not administer runners or infrastructure.
 

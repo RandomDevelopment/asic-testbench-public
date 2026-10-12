@@ -1,6 +1,7 @@
 """The fleet plan consumes existing application commands and retains evidence."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ApplicationPlan(unittest.TestCase):
     def test_plan_contains_canonical_tasks_and_deterministic_counts(self):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
-        expected = {'repository-contract': 4, 'application': 1, 'database': 1,
+        expected = {'repository-contract': 4, 'application': 1, 'database': 2,
                     'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
                     'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
@@ -156,6 +157,12 @@ class ApplicationPlan(unittest.TestCase):
                 self.assertIn('synthetic-build-stderr', build.read_text())
                 self.assertFalse((artifact.parent / 'output.log').exists())
 
+    def test_both_termination_graces_and_job_overheads_fit_five_minutes(self):
+        runner = (ROOT / 'scripts/ci/run.sh').read_text()
+        payload = int(re.search(r'local remaining=\$\(\((\d+) -', runner).group(1))
+        cleanup = int(re.search(r'--kill-after=5s (\d+)s ./scripts/testing/reap.sh', runner).group(1))
+        self.assertLessEqual(payload + cleanup + 5 + 5 + 30, 300)
+
     def test_task_results_and_artifacts_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)
@@ -228,14 +235,14 @@ if sys.argv[2] != 'ls':
                 self.assertLessEqual(int((directory / 'elapsed').read_text()), 35)
 
     def test_reaper_reuses_only_matching_successful_canonical_cleanup(self):
-        for revision, cleanup_status, expected_queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]:
+        for namespace, revision, cleanup_status, expected_queries in [(namespace, revision, status, queries) for namespace in ('testing', 'containers') for revision, status, queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]]:
             with self.subTest(revision=revision, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 registry = directory / 'projects.txt'
                 projects = ['test-verified-0-012345abcdef', 'test-verified-1-012345abcdef']
                 registry.write_text('\n'.join(projects) + '\n')
                 for project in projects:
-                    artifact = directory / 'artifacts/testing' / project
+                    artifact = directory / 'artifacts' / namespace / project
                     artifact.mkdir(parents=True)
                     (artifact / 'result.json').write_text(json.dumps({'revision': revision, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
                 docker = directory / 'docker'

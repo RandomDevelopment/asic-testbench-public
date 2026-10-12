@@ -5,6 +5,9 @@ status=0
 while IFS= read -r project; do
   [[ "$project" =~ ^test-[a-z0-9-]+-[a-f0-9]{12}$ ]] || { echo 'Refusing an invalid cleanup project' >&2; status=1; continue; }
   result="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/testing/$project/result.json"
+  if [[ ! -f "$result" ]]; then
+    result="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/containers/$project/result.json"
+  fi
   if [[ -n ${SOURCE_REVISION:-} && -f "$result" ]] \
     && grep -Fq '"revision":"'"$SOURCE_REVISION"'"' "$result" \
     && grep -q '"cleanup_exit_code":0[,}]' "$result"; then
@@ -27,7 +30,7 @@ while IFS= read -r project; do
   images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$project-*") || { status=1; continue; }
   if [[ -n "$images" ]]; then
     mapfile -t ids <<< "$images"
-    docker image rm "${ids[@]}" >/dev/null || status=1
+    docker image rm --no-prune "${ids[@]}" >/dev/null || status=1
     remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$project-*") || status=1
     [[ -z "$remaining" ]] || { echo "Cleanup retained images for $project" >&2; status=1; }
   fi
