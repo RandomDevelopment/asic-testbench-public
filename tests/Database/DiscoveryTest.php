@@ -250,7 +250,8 @@ class DiscoveryTest extends TestCase
         $backend->shouldReceive('read')->twice()->andReturnUsing(fn ($address, $correlation, $timeout, $cancelled) => (new ReplayDiscovery)->read($address, $correlation, $timeout, $cancelled));
         $backend->shouldReceive('read')->times(3)->andThrow(new \RuntimeException('Synthetic private failure'));
         $service = new Discovery($backend);
-        $id = $service->start($this->actor(), '192.0.2.0/30', 30000);
+        $actor = $this->actor();
+        $id = $service->start($actor, '192.0.2.0/30', 30000);
         $service->advance($id);
         $service->advance($id);
         $job = new DiscoverAddress($id);
@@ -265,12 +266,21 @@ class DiscoveryTest extends TestCase
         $job->failed($failure);
         $run = DB::table('discovery_runs')->where('id', $id)->first();
         $this->assertSame('failed', $run->state);
+        $this->assertSame('internal_error', $run->failure_code);
+        Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $id)->call('loadDiscovery')
+            ->assertSee('Discovery could not finish because of an internal error. Start a new discovery run.')
+            ->assertDontSee('Synthetic private failure');
         $this->assertNotNull($run->finished_at);
         $this->assertSame(2, $run->processed);
         $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
         $this->assertSame(0, DB::table('discovery_errors')->count());
         $service->advance($id);
         $this->assertEquals($run, DB::table('discovery_runs')->where('id', $id)->first());
+        $broken = (string) Str::ulid();
+        DB::table('discovery_runs')->insert(array_replace((array) $run, ['id' => $broken, 'state' => 'running', 'processed' => count(json_decode($run->addresses, true)), 'failure_code' => null, 'finished_at' => null]));
+        $service->advance($broken);
+        $this->assertSame('failed', DB::table('discovery_runs')->where('id', $broken)->value('state'));
+        $this->assertSame('internal_error', DB::table('discovery_runs')->where('id', $broken)->value('failure_code'));
     }
 
     public function test_concurrent_overlapping_starts_create_only_one_run(): void
