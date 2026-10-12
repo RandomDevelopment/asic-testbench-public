@@ -490,6 +490,11 @@ class DiscoveryTest extends TestCase
             $service->advance($copy);
             $run = DB::table('discovery_runs')->where('id', $copy)->first();
             $this->assertSame('failed', $run->state);
+            $this->assertSame('incompatible_version', $run->failure_code);
+            Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $copy)->call('loadDiscovery')
+                ->assertSee('Discovery failed')->assertSee('The saved discovery versions are incompatible. Start a new discovery run.');
+            $service->advance($copy);
+            $this->assertSame('incompatible_version', DB::table('discovery_runs')->where('id', $copy)->value('failure_code'));
             $this->assertSame(0, $run->processed);
             $this->assertNull($run->started_at);
             $this->assertNotNull($run->finished_at);
@@ -512,6 +517,7 @@ class DiscoveryTest extends TestCase
         $backend->shouldReceive('read')->never();
         (new Discovery($backend))->advance($copy);
         $this->assertSame('failed', DB::table('discovery_runs')->where('id', $copy)->value('state'));
+        $this->assertSame('incompatible_version', DB::table('discovery_runs')->where('id', $copy)->value('failure_code'));
         $this->assertSame(2, DB::table('discovery_runs')->where('id', $copy)->value('processed'));
         $this->assertSame($original['deadline_at'], DB::table('discovery_runs')->where('id', $copy)->value('deadline_at'));
         $this->assertSame($candidate['artifact'], DB::table('discovery_candidates')->where('run_id', $copy)->value('artifact'));
@@ -527,6 +533,12 @@ class DiscoveryTest extends TestCase
         $this->assertNull(DB::table('discovery_runs')->where('id', $id)->value('parser_version'));
         (new Discovery($backend))->advance($id);
         $this->assertSame('failed', DB::table('discovery_runs')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
+        $beforeUpgrade = (array) DB::table('discovery_runs')->where('id', $id)->first();
+        $failureMigration = require database_path('migrations/2026_10_11_000002_add_discovery_failure_code.php');
+        $failureMigration->down();
+        $failureMigration->up();
+        $this->assertSame(array_replace($beforeUpgrade, ['failure_code' => null]), (array) DB::table('discovery_runs')->where('id', $id)->first());
         $this->assertSame(1, DB::table('discovery_candidates')->where('run_id', $id)->count());
     }
 
