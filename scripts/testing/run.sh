@@ -59,14 +59,7 @@ cleanup() {
     else cleanup_status=1; fi
   fi
   if ! "${compose[@]}" down --remove-orphans --volumes --timeout 10; then cleanup_status=1; fi
-  local images remaining
-  images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
-  if [[ -n "$images" ]]; then
-    mapfile -t tags <<< "$images"
-    docker image rm --no-prune "${tags[@]}" >/dev/null || cleanup_status=1
-    remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
-    [[ -z "$remaining" ]] || cleanup_status=1
-  fi
+  ./scripts/testing/remove-images.sh "$COMPOSE_PROJECT_NAME" || cleanup_status=1
   local resources
   for kind in container network volume; do
     list_options=(-q)

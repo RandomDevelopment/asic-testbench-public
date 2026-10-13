@@ -22,19 +22,36 @@ assert f"actions/checkout@{CHECKOUT}" in workflow
 assert "runs-on: ubuntu-latest" in workflow
 assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
 assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] == [
-    "runs-on: ubuntu-latest", "runs-on: docker-ci",
+    "runs-on: ubuntu-latest", "runs-on: docker-ci", "runs-on: ubuntu-latest",
 ], "scale-set routing must request docker-ci alone"
 assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workflow
 assert "nickfost/ci-fleet-plan-action" not in workflow
 assert "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in workflow
-assert "download-artifact" not in workflow
-assert "pull_request:" not in workflow and "push:" not in workflow
+assert "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093" in workflow
+assert "pull_request:" in workflow and "push:" not in workflow
+assert "name: Full CI gate" in workflow
+assert "needs: [plan, test]" in workflow
+assert "if: always()" in workflow
+assert workflow.count("ref: ${{ github.event.pull_request.head.sha || github.sha }}") == 3
+assert 'BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}' in workflow
+bootstrap_pins = re.findall(r'^\s+approved_revisions="\$approved_revisions ([a-f0-9]{40})"$', workflow, re.M)
+assert len(bootstrap_pins) == 2, 'producer and verifier bootstraps must be immutable commits'
+gate_guidance = (ROOT / 'docs/development/ci-gate.md').read_text()
+assert all(f'`{revision}`' in gate_guidance for revision in bootstrap_pins), 'document actual trust pins'
+assert 'git show "$trusted_revision:scripts/ci/gate.py"' in workflow
+assert 'git show "$trusted_revision:scripts/ci/plan.json"' in workflow
+assert 'cd "$trusted_root"' in workflow
+assert workflow.count('git show "$BASE_REVISION:.github/ci-trusted-producers"') == 2
+assert (ROOT / '.github/ci-trusted-producers').is_file()
+assert workflow.count('proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")') == 2
+assert workflow.count('scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile') == 2
+assert '!.github/ci-trusted-producers' in (ROOT / '.dockerignore').read_text().splitlines()
 
 plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
 assert plan["target_wall_clock_minutes"] == 5
 assert plan["max_job_minutes"] == 5
 assert plan["shard_target_minutes"] <= 4
-assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 2, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 4, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
 
 schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
 assert schema["additionalProperties"] is False
@@ -268,7 +285,17 @@ with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
     fake = tmpdir / "docker"
     log = tmpdir / "docker.log"
-    fake.write_text("#!/bin/sh\ncase \"$*\" in *\"--entrypoint python3\"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';; esac\nprintf '%s\\n' \"$COMPOSE_PROJECT_NAME\" >> \"$CI_FAKE_DOCKER_LOG\"\nexit 0\n")
+    fake.write_text('''#!/bin/sh
+printf '%s\\n' "$COMPOSE_PROJECT_NAME" >> "$CI_FAKE_DOCKER_LOG"
+case "$*" in
+  *"--entrypoint python3"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';;
+  "image inspect "*)
+    for tag; do :; done
+    echo "Error response from daemon: No such image: $tag" >&2
+    exit 1;;
+esac
+exit 0
+''')
     fake.chmod(0o755)
     git = tmpdir / 'git'
     git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo synthetic-mock; fi\nif [ "$1" = ls-files ] && [ "$CI_FAKE_IGNORED" = 1 ]; then case "$*" in *docs*) echo docs/probe.md;; esac; fi\n')

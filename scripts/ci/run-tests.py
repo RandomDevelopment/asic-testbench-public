@@ -66,11 +66,13 @@ def main(argv=None):
         print(json.dumps(ids))
         return 0
     print('test-inventory: ' + json.dumps({
-        'shard': '%s/%s' % args.shard, 'discovered': len(tests), 'selected': ids,
+        'shard': '%s/%s' % args.shard, 'discovered': len(tests),
+        'discovered_ids': [test.id() for test in tests], 'selected': ids,
     }), flush=True)
     result = unittest.TextTestRunner(verbosity=2, resultclass=EvidenceResult).run(
         unittest.TestSuite(selected))
-    return 0 if result.wasSuccessful() else 1
+    return 0 if result.wasSuccessful() and not (
+        result.skipped or result.expectedFailures or result.unexpectedSuccesses) else 1
 
 
 if __name__ == '__main__':

@@ -1,22 +1,32 @@
-name: CI Fleet Experimental
+name: Full CI
 
 on:
   workflow_dispatch:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
 
 permissions:
   contents: read
 
 jobs:
   plan:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - name: Reject non-default manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+          DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: test "$DISPATCH_REF" = "$DEFAULT_REF"
       - name: Check out project
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - id: plan
         name: Validate and expand project task plan
         uses: RandomDevelopment/ci-fleet/.github/actions/plan@02b7f53cf2197c6162aa29cc2eed13677d12b459
@@ -35,11 +45,42 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - name: Run isolated task shard
-        run: >-
-          ./scripts/ci/run.sh
-          "${{ matrix.task }}"
-          --shard "${{ matrix.shard }}/${{ matrix.shards }}"
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+          TESTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          TASK: ${{ matrix.task }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+        run: |
+          approved_revisions="$BASE_REVISION"
+          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
+            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
+          else
+            # Bootstrap only: immutable producer revision reviewed for this rollout.
+            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
+          fi
+          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
+          for candidate in $approved_revisions $proposed_revisions; do
+            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
+            git cat-file -e "$candidate^{commit}" || exit 1
+          done
+          trusted_revision=
+          for candidate in $approved_revisions; do
+            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
+              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
+              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
+              package.json package-lock.json playwright.config.cjs; then
+              trusted_revision="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$trusted_revision" ]]; then
+            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
+            exit 1
+          fi
+          ./scripts/ci/run.sh "$TASK" --shard "$SHARD"
       - name: Upload task results and failure diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -48,3 +89,89 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
+
+  gate:
+    name: Full CI gate
+    if: always()
+    needs: [plan, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    steps:
+      - name: Reject non-default manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+          DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: test "$DISPATCH_REF" = "$DEFAULT_REF"
+      - name: Check out tested source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Download this attempt's evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: results-*-${{ github.run_attempt }}
+          path: gate-artifacts
+      - name: Verify current PR head and complete task evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          TESTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          TASK_RESULTS: ${{ toJSON(needs) }}
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          if [[ -n "$PR_NUMBER" ]]; then
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha,.base.sha] | join(" ")')
+            read -r current_head current_base <<< "$current"
+            [[ "$current_head" == "$TESTED_REVISION" ]] || { echo 'PR head changed during validation'; exit 1; }
+            [[ "$current_base" == "$BASE_REVISION" ]] || { echo 'PR base changed during validation'; exit 1; }
+            for side in head base; do
+              if [[ "$side" == head ]]; then ref="$PR_HEAD_REF"; expected="$TESTED_REVISION";
+              else ref="$PR_BASE_REF"; expected="$BASE_REVISION"; fi
+              branch_ref=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote("heads/" + sys.argv[1], safe="/"))' "$ref")
+              ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/$branch_ref" --jq '.object.sha')
+              [[ "$ref_sha" == "$expected" ]] || { echo "PR $side branch changed during validation"; exit 1; }
+            done
+          fi
+          approved_revisions="$BASE_REVISION"
+          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
+            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
+          else
+            # Bootstrap only: immutable producer revision reviewed for this rollout.
+            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
+          fi
+          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
+          for candidate in $approved_revisions $proposed_revisions; do
+            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
+            git cat-file -e "$candidate^{commit}" || exit 1
+          done
+          trusted_revision=
+          for candidate in $approved_revisions; do
+            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
+              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
+              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
+              package.json package-lock.json playwright.config.cjs; then
+              trusted_revision="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$trusted_revision" ]]; then
+            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
+            exit 1
+          fi
+          trusted_root="$RUNNER_TEMP/asic-trusted-ci"
+          mkdir -p "$trusted_root/scripts/ci"
+          git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
+          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          cd "$trusted_root"
+          python3 scripts/ci/gate.py --artifacts "$GITHUB_WORKSPACE/gate-artifacts" \
+            --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
+            --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS"

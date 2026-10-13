@@ -1,0 +1,415 @@
+"""The final gate rejects incomplete, stale and unsuccessful task evidence."""
+import importlib.util
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+import textwrap
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class GateTests(unittest.TestCase):
+    def test_base_edits_trigger_new_validation(self):
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        trigger = workflow.split('  pull_request:\n', 1)[1].split('\n\n', 1)[0]
+        self.assertIn('edited', trigger)
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('ci_gate', ROOT / 'scripts/ci/gate.py')
+        self.gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.gate)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.plan = {'tasks': [{'id': 'application', 'shards': 1, 'groups': ['full']}]}
+        self.result = self.root / 'results-application-1-2/ci/application-1-token/result.json'
+        self.result.parent.mkdir(parents=True)
+        (self.result.parent / 'output.log').write_text('tests passed\n')
+        self.data = dict(revision='a' * 40, task='application', shard='1/1', exit_code=0,
+                         cleanup_exit_code=0, source_dirty=False, duration_seconds=100,
+                         run_id='123', run_attempt='2')
+        self.write()
+        (self.result.parent / 'cleanup.log').write_text('owned project cleanup verified\n')
+        self.nested = self.root / 'results-application-1-2/testing/test-probe/result.json'
+        self.nested.parent.mkdir(parents=True)
+        self.nested_data = dict(revision='a' * 40, task='test', exit_code=0,
+                                cleanup_exit_code=0, source_dirty=False)
+        self.nested.write_text(json.dumps(self.nested_data))
+        junit = self.nested.parent / 'container/junit.xml'
+        junit.parent.mkdir()
+        junit.write_text('<testsuite><testcase name="healthy"/></testsuite>')
+
+    def write(self):
+        self.result.write_text(json.dumps(self.data))
+
+    def verify(self, **kwargs):
+        return self.gate.verify(self.plan, self.root, 'a' * 40, '123', '2',
+                                kwargs.get('needs', {'plan': {'result': 'success'},
+                                                     'test': {'result': 'success'}}))
+
+    def test_complete_current_head_passes(self):
+        self.assertEqual(self.verify(), 1)
+
+    def test_unsuccessful_or_missing_dependency_fails(self):
+        for status in ('failure', 'pending', 'cancelled', 'skipped', None):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                self.verify(needs={'plan': {'result': 'success'}, 'test': {'result': status}})
+        with self.assertRaises(ValueError):
+            self.verify(needs={})
+
+    def test_bad_result_fails_closed(self):
+        for field, value in [('revision', 'b' * 40), ('run_id', '122'),
+                             ('run_attempt', '1'), ('exit_code', 1),
+                             ('exit_code', False), ('cleanup_exit_code', 1),
+                             ('source_dirty', None), ('source_dirty', True),
+                             ('duration_seconds', 300), ('shard', '1/2')]:
+            with self.subTest(field=field, value=value):
+                original = self.data.copy()
+                self.data[field] = value
+                self.write()
+                with self.assertRaises(ValueError):
+                    self.verify()
+                self.data = original
+                self.write()
+
+    def test_missing_duplicate_and_unexpected_coverage_fails(self):
+        self.result.unlink()
+        with self.assertRaises(ValueError):
+            self.verify()
+        self.write()
+        extra = self.result.parent.parent / 'extra/result.json'
+        extra.parent.mkdir()
+        extra.write_text(json.dumps(self.data))
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_missing_cleanup_or_output_fails(self):
+        del self.data['cleanup_exit_code']
+        self.write()
+        with self.assertRaises(ValueError):
+            self.verify()
+        self.data['cleanup_exit_code'] = 0
+        self.write()
+        (self.result.parent / 'output.log').unlink()
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_nested_failure_and_cleanup_are_checked(self):
+        for field, value in [('revision', 'b' * 40), ('exit_code', 1),
+                             ('cleanup_exit_code', 1), ('source_dirty', None)]:
+            with self.subTest(field=field):
+                self.nested.write_text(json.dumps({**self.nested_data, field: value}))
+                with self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_missing_nested_result_or_cleanup_log_fails(self):
+        self.nested.unlink()
+        with self.assertRaises(ValueError):
+            self.verify()
+        self.nested.write_text(json.dumps(self.nested_data))
+        (self.result.parent / 'cleanup.log').unlink()
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def lifecycle(self, shard, code):
+        bundle = self.root / f'results-lifecycle-{shard}-2'
+        self.result.parents[2].rename(bundle)
+        self.result = bundle / 'ci/application-1-token/result.json'
+        self.nested = bundle / 'testing/test-probe/result.json'
+        self.plan['tasks'][0].update(id='lifecycle', shards=3)
+        self.data.update(task='lifecycle', shard=f'{shard}/3')
+        self.write()
+        self.nested_data.update(task='unit', exit_code=code)
+        self.nested.write_text(json.dumps(self.nested_data))
+
+    def test_failure_probe_requires_expected_junit_failure(self):
+        self.lifecycle(1, 1)
+        junit = self.nested.parent / 'container/junit.xml'
+        junit.write_text('<testsuite><testcase name="test_controlled_failure">'
+                         '<failure>Expected lifecycle failure probe.</failure>'
+                         '</testcase></testsuite>')
+        # This valid fixture reaches the remaining-shard coverage check.
+        with self.assertRaisesRegex(ValueError, 'missing task shards'):
+            self.verify()
+
+        junit.write_text('<testsuite><testcase name="test_controlled_failure"/></testsuite>')
+        with self.assertRaisesRegex(ValueError, 'expected fixture failure is missing'):
+            self.verify()
+
+    def test_failure_probe_rejects_extra_failures_and_errors(self):
+        self.lifecycle(1, 1)
+        junit = self.nested.parent / 'container/junit.xml'
+        expected = ('<testcase name="test_controlled_failure">'
+                    '<failure>Expected lifecycle failure probe.</failure></testcase>')
+        for extra in ('<testcase name="unexpected"><failure>bug</failure></testcase>',
+                      '<testcase name="unexpected"><error>crash</error></testcase>',
+                      '<testcase name="unexpected"><failure>Expected lifecycle failure probe.</failure></testcase>'):
+            with self.subTest(extra=extra):
+                junit.write_text('<testsuite>' + expected + extra + '</testsuite>')
+                with self.assertRaisesRegex(ValueError, 'unexpected lifecycle failure'):
+                    self.verify()
+
+    def test_cancellation_requires_readiness_and_cleanup_proof(self):
+        self.lifecycle(3, 143)
+        with self.assertRaisesRegex(ValueError, 'cancellation and cleanup proof'):
+            self.verify()
+        (self.result.parent / 'output.log').write_text(
+            'Cancellation probe ready\n'
+            'Cancellation returned exit 143 and removed all project resources.\n')
+        with self.assertRaisesRegex(ValueError, 'missing task shards'):
+            self.verify()
+        (self.result.parent / 'output.log').write_text(
+            'Cancellation probe ready\n'
+            'Cancellation returned exit 143 and removed all project resources.\n'
+            'Cancellation never arrived.\n')
+        with self.assertRaisesRegex(ValueError, 'backstop failure'):
+            self.verify()
+
+    def test_skipped_or_failed_junit_is_rejected(self):
+        junit = self.nested.parent / 'container/junit.xml'
+        for body in ('<skipped/>', '<failure/>', '<error/>'):
+            with self.subTest(body=body):
+                junit.write_text(f'<testsuite><testcase name="probe">{body}</testcase></testsuite>')
+                with self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_repository_inventory_must_execute_exactly_once(self):
+        bundle = self.root / 'results-repository-contract-1-2'
+        self.result.parents[2].rename(bundle)
+        self.result = bundle / 'ci/application-1-token/result.json'
+        self.plan['tasks'][0]['id'] = 'repository-contract'
+        self.data['task'] = 'repository-contract'
+        self.write()
+        import shutil
+        shutil.rmtree(bundle / 'testing')
+        output = self.result.parent / 'output.log'
+        inventory = dict(shard='1/1', discovered=1, discovered_ids=['test_a'], selected=['test_a'])
+        output.write_text('test-inventory: ' + json.dumps(inventory) + '\ntest-start: test_a\n')
+        self.assertEqual(self.verify(), 1)
+        for count, selected, starts in ((2, ['test_a'], ['test_a']),
+                                        (2, ['test_a', 'test_a'], ['test_a', 'test_a']),
+                                        (1, ['test_a'], [])):
+            inventory.update(discovered=count, selected=selected)
+            output.write_text('test-inventory: ' + json.dumps(inventory) + '\n' +
+                              ''.join('test-start: ' + item + '\n' for item in starts))
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_repository_shards_require_identical_discovery_and_partition(self):
+        import shutil
+        shutil.rmtree(self.result.parents[2])
+        self.plan['tasks'][0].update(id='repository-contract', shards=2)
+        full = ['test_a', 'test_b', 'test_c', 'test_d']
+        outputs = []
+        for index in (1, 2):
+            result = self.root / f'results-repository-contract-{index}-2/ci/probe/result.json'
+            result.parent.mkdir(parents=True)
+            result.write_text(json.dumps({**self.data, 'task': 'repository-contract',
+                                          'shard': f'{index}/2'}))
+            outputs.append(result.parent / 'output.log')
+        def write(inventories, selections):
+            for index, output in enumerate(outputs):
+                inventory = dict(shard=f'{index + 1}/2', discovered=4,
+                                 discovered_ids=inventories[index], selected=selections[index])
+                output.write_text('test-inventory: ' + json.dumps(inventory) + '\n' +
+                                  ''.join('test-start: ' + item + '\n' for item in selections[index]))
+        write([full, full], [full[::2], full[1::2]])
+        self.assertEqual(self.verify(), 2)
+        conflicting = ['test_a', 'test_b', 'test_c', 'test_x']
+        write([full, conflicting], [full[::2], conflicting[1::2]])
+        with self.assertRaisesRegex(ValueError, 'conflicting inventories'):
+            self.verify()
+        write([full, full], [full[:2], full[2:]])
+        with self.assertRaisesRegex(ValueError, 'deterministic shard'):
+            self.verify()
+
+    def test_manual_dispatch_rejects_feature_refs_before_checkout(self):
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        for job in ('plan', 'gate'):
+            # Inspect the first step of each job, before any source is checked out.
+            section = workflow.split(f'  {job}:\n', 1)[1]
+            steps = section.split('    steps:\n', 1)[1]
+            first = steps.split('      - name:', 2)[1]
+            self.assertIn('Reject non-default manual dispatch', first)
+            self.assertIn("if: github.event_name == 'workflow_dispatch'", first)
+            self.assertIn('DISPATCH_REF: ${{ github.ref }}', first)
+            self.assertIn("DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}", first)
+            command = first.split('        run: ', 1)[1].strip()
+            for ref, code in [('refs/heads/main', 0), ('refs/heads/feature', 1), ('refs/tags/main', 1)]:
+                result = subprocess.run(['bash', '-e', '-c', command],
+                                        env=dict(os.environ, DISPATCH_REF=ref, DEFAULT_REF='refs/heads/main'))
+                self.assertEqual(result.returncode, code)
+
+    def test_database_shard_requires_its_inventory_selection_and_junit(self):
+        container = self.nested.parent / 'container'
+        ids = ['Tests\\Database\\Probe::test_a#0', 'Tests\\Database\\Probe::test_a#1',
+               'Tests\\Database\\Probe::test_b']
+        source = ('<testSuite xmlns="https://xml.phpunit.de/testSuite">' +
+                  ''.join('<testMethod id="' + item + '"/>' for item in ids) +
+                  '</testSuite>').encode()
+        (container / 'database-inventory.xml').write_bytes(source)
+        selection = dict(shard='1/2', inventory_sha256=hashlib.sha256(source).hexdigest(),
+                         discovered=3, selected=ids[:2])
+        metadata = container / 'database-selection.json'
+        metadata.write_text(json.dumps(selection))
+        (container / 'junit.xml').write_text(
+            '<testsuite><testcase class="Tests\\Database\\Probe" name="test_a with data set #0"/>'
+            '<testcase class="Tests\\Database\\Probe" name="test_a with data set #1"/></testsuite>')
+        self.gate.verify_database(container, '1/2')
+        for field, value in [('inventory_sha256', '0' * 64), ('discovered', 2),
+                             ('shard', '2/2'), ('selected', ids[2:])]:
+            with self.subTest(field=field):
+                metadata.write_text(json.dumps({**selection, field: value}))
+                with self.assertRaises(ValueError):
+                    self.gate.verify_database(container, '1/2')
+        metadata.write_text(json.dumps(selection))
+        (container / 'junit.xml').write_text(
+            '<testsuite><testcase class="Tests\\Database\\Probe" name="test_a with data set #0"/></testsuite>')
+        with self.assertRaises(ValueError):
+            self.gate.verify_database(container, '1/2')
+
+    def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        (self.root / 'scripts/ci').mkdir(parents=True)
+        (self.root / 'scripts/ci/gate.py').write_text('raise SystemExit(0)\n')
+        (self.root / 'scripts/ci/plan.json').write_text('{"tasks": []}')
+        (self.root / 'gate-artifacts').mkdir()
+        for name, script in {
+            'gh': '#!/bin/sh\ncase "$*" in *git/ref/heads/feature/one%2Btwo*) printf "%s\\n" "${CURRENT_HEAD_REF:-$TESTED_REVISION}";; *git/ref/heads/main*) printf "%s\\n" "${CURRENT_BASE_REF:-$BASE_REVISION}";; *pulls/*) printf "%s %s\\n" "$TESTED_REVISION" "${CURRENT_BASE:-$BASE_REVISION}";; *) exit 64;; esac\n',
+            'git': '#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n',
+        }.items():
+            path = self.root / name
+            path.write_text(script)
+            path.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
+                   BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40, PR_NUMBER='94',
+                   PR_HEAD_REF='feature/one+two', PR_BASE_REF='main',
+                   RUNNER_TEMP=str(self.root / 'runner'), GITHUB_WORKSPACE=str(self.root),
+                   GITHUB_REPOSITORY='RandomDevelopment/asic-testbench', GITHUB_RUN_ID='123',
+                   GITHUB_RUN_ATTEMPT='2', SOURCE_GATE=str(ROOT / 'scripts/ci/gate.py'),
+                   SOURCE_PLAN=str(ROOT / 'scripts/ci/plan.json'), TASK_RESULTS=json.dumps(
+                       {'plan': {'result': 'success'}, 'test': {'result': 'success'}}))
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
+                                env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('missing task shards', result.stderr)
+        env['CURRENT_BASE'] = 'retargeted-base'
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
+                                env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('PR base changed during validation', result.stdout)
+        env['CURRENT_BASE'] = 'b' * 40
+        for field, message in [('CURRENT_HEAD_REF', 'PR head branch changed'),
+                               ('CURRENT_BASE_REF', 'PR base branch changed')]:
+            env[field] = 'c' * 40
+            result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(message, result.stdout)
+            del env[field]
+
+    def test_workflow_rejects_changed_evidence_producers_before_execution(self):
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn('        run: |\n', step)
+        block = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        selection = block.split('approved_revisions=', 1)[1].split('./scripts/ci/run.sh', 1)[0]
+        gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        self.assertIn(selection, gate_step)
+        repo = self.root / 'producer-checkout'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=repo, text=True).strip()
+        git('init', '-q')
+        git('config', 'user.name', 'Fixture')
+        git('config', 'user.email', 'fixture@example.invalid')
+        (repo / 'scripts/ci').mkdir(parents=True)
+        (repo / 'scripts/ci/gate.py').write_text('# Trusted gate\n')
+        runner = repo / 'scripts/ci/run.sh'
+        runner.write_text('#!/bin/sh\nprintf executed > "$RUNNER_TEMP/executed"\n')
+        runner.chmod(0o755)
+        (repo / 'compose.test.yaml').write_text('trusted configuration\n')
+        (repo / '.github').mkdir()
+        approvals = repo / '.github/ci-trusted-producers'
+        approvals.write_text('')
+        git('add', '.')
+        git('commit', '-qm', 'Trusted producer fixture')
+        base = git('rev-parse', 'HEAD')
+        env = dict(os.environ, BASE_REVISION=base, TESTED_REVISION=base,
+                   TASK='application', SHARD='1/1', RUNNER_TEMP=str(self.root))
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        marker = self.root / 'executed'
+        self.assertTrue(marker.exists())
+        for path in ('scripts/ci/run.sh', 'scripts/testing/probe.php', 'scripts/validate-adrs.py', 'Dockerfile.test',
+                     'compose.test.yaml', 'docker/test/entrypoint.sh', '.dockerignore',
+                     'composer.json', 'composer.lock', 'phpunit.xml', 'phpstan.neon',
+                     'pint.json', 'package.json', 'package-lock.json', 'playwright.config.cjs'):
+            with self.subTest(path=path):
+                git('reset', '--hard', base)
+                marker.unlink(missing_ok=True)
+                changed = repo / path
+                changed.parent.mkdir(parents=True, exist_ok=True)
+                changed.write_text('untrusted producer\n')
+                git('add', '.')
+                git('commit', '-qm', 'Tampered producer fixture')
+                env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
+                result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('Evidence producers differ', result.stdout)
+                self.assertFalse(marker.exists())
+
+        git('reset', '--hard', base)
+        runner.write_text('#!/bin/sh\nprintf approved > "$RUNNER_TEMP/executed"\n')
+        git('add', '.')
+        git('commit', '-qm', 'Reviewed future producer fixture')
+        approved = git('rev-parse', 'HEAD')
+        git('reset', '--hard', base)
+        approvals.write_text(approved + '\n')
+        git('add', '.')
+        git('commit', '-qm', 'Authorize reviewed producer without changing payload')
+        authorized_base = git('rev-parse', 'HEAD')
+        env.update(BASE_REVISION=authorized_base, TESTED_REVISION=authorized_base)
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(marker.read_text(), 'executed')
+        git('cherry-pick', approved)
+        env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
+        marker.unlink()
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(marker.read_text(), 'approved')
+
+        # An approval added only by the proposed head cannot authorize its payload.
+        env['BASE_REVISION'] = base
+        marker.unlink()
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse(marker.exists())
+
+        # Proposed metadata is checked, but is never an authorization source.
+        for value in ('not-a-sha', 'f' * 40):
+            with self.subTest(approval=value):
+                git('reset', '--hard', base)
+                approvals.write_text(value + '\n')
+                git('add', '.')
+                git('commit', '-qm', 'Invalid proposed approval fixture')
+                env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
+                result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(marker.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

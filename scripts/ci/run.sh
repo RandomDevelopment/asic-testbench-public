@@ -28,7 +28,7 @@ case "$task" in
   repository-contract) expected=4;;
   lifecycle) expected=3;;
   containers) expected=3;;
-  database) expected=2;;
+  database) expected=4;;
   application|format|analyse|syntax|policy|security|browser) expected=1;;
   *) usage;;
 esac

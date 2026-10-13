@@ -28,18 +28,18 @@ class DatabaseShardTest extends TestCase
 
     public function test_partitions_are_complete_disjoint_and_keep_datasets_together(): void
     {
-        $ids = ['Tests\\Database\\Alpha::test_first', 'Tests\\Database\\Alpha::test_second#0', 'Tests\\Database\\Alpha::test_second#1', 'Tests\\Database\\Beta::test_third'];
+        $ids = ['Tests\\Database\\Alpha::test_first', 'Tests\\Database\\Alpha::test_second#0', 'Tests\\Database\\Alpha::test_second#1', 'Tests\\Database\\Beta::test_third', 'Tests\\Database\\Gamma::test_fourth'];
         $xml = '<testSuite xmlns="https://xml.phpunit.de/testSuite"><tests><testClass>';
         foreach (array_reverse($ids) as $id) {
             $xml .= '<testMethod id="'.$id.'"/>';
         }
         $xml .= '</testClass></tests></testSuite>';
         $partitions = [];
-        foreach ([1, 2] as $index) {
-            [$status, $filter, $selection] = $this->select($xml, $index, 2);
+        foreach ([1, 2, 3, 4] as $index) {
+            [$status, $filter, $selection] = $this->select($xml, $index, 4);
             $this->assertSame(0, $status);
             $this->assertStringStartsWith('~^', $filter);
-            $this->assertSame(4, $selection['discovered']);
+            $this->assertSame(5, $selection['discovered']);
             $partitions[] = $selection['selected'];
         }
         $combined = array_merge(...$partitions);
@@ -47,12 +47,17 @@ class DatabaseShardTest extends TestCase
         sort($ids);
         $this->assertSame($ids, $combined);
         $this->assertSame([], array_values(array_intersect(...$partitions)));
-        $this->assertTrue(in_array('Tests\\Database\\Alpha::test_second#0', $partitions[0], true) === in_array('Tests\\Database\\Alpha::test_second#1', $partitions[0], true));
+        foreach ($partitions as $partition) {
+            $this->assertTrue(in_array('Tests\\Database\\Alpha::test_second#0', $partition, true) === in_array('Tests\\Database\\Alpha::test_second#1', $partition, true));
+        }
     }
 
     public function test_invalid_inventory_and_shards_fail_closed(): void
     {
-        foreach ([['<broken>', 1, 2], ['<testSuite/>', 1, 2], ['<testSuite/>', 0, 2], ['<testSuite/>', 1, 3], ['<!DOCTYPE testSuite [<!ENTITY x SYSTEM "file:///etc/passwd">]><testSuite/>', 1, 2]] as [$xml, $index, $total]) {
+        $valid = '<testSuite><testMethod id="Tests\\Database\\Alpha::test_first"/></testSuite>';
+        [$status] = $this->select($valid, 1, 4);
+        $this->assertSame(0, $status);
+        foreach ([['<broken>', 1, 4], ['<testSuite/>', 1, 4], [$valid, 0, 4], [$valid, 5, 4], [$valid, 1, 2], [$valid, 1, 3], ['<!DOCTYPE testSuite [<!ENTITY x SYSTEM "file:///etc/passwd">]>'.$valid, 1, 4]] as [$xml, $index, $total]) {
             [$status, $filter, $selection] = $this->select($xml, $index, $total);
             $this->assertNotSame(0, $status);
             $this->assertSame('', $filter);

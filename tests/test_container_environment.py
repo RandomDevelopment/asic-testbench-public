@@ -16,6 +16,8 @@ class ContainerEnvironment(unittest.TestCase):
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
             (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+            (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
+            (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
             runner.write_text('#!/bin/sh\nexit 0\n')
             runner.chmod(0o755)
@@ -25,7 +27,11 @@ class ContainerEnvironment(unittest.TestCase):
             docker.write_text('''#!/bin/sh
 case "$*" in
   *" down "*"--rmi"*) rm -f "$MOCK_PARENT"; exit 13;;
-  "image ls "*) [ -f "$MOCK_REMOVED" ] || echo "$COMPOSE_PROJECT_NAME-web:latest";;
+  "image inspect "*)
+    for tag; do :; done
+    if [ "$tag" = "$COMPOSE_PROJECT_NAME-web:latest" ] && [ ! -f "$MOCK_REMOVED" ]; then
+      echo sha256:mock
+    else echo "Error response from daemon: No such image: $tag" >&2; exit 1; fi;;
   "image rm "*)
     case "$*" in *"--no-prune"*) ;; *) rm -f "$MOCK_PARENT"; exit 13;; esac
     touch "$MOCK_REMOVED";;
@@ -113,6 +119,8 @@ exit 0
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
                 (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+                (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
+                (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'
                 runner.write_text('#!/bin/sh\nexit 0\n')
                 runner.chmod(0o755)
@@ -120,8 +128,12 @@ exit 0
                 docker.write_text('''#!/bin/sh
 printf '%s\\n' "$*" >> "$MOCK_LOG"
 case "$*" in
-  "image inspect "*) exit 1;;
-  "image ls "*) exit "$MOCK_IMAGE_STATUS";;
+  "image inspect "*)
+    if [ "$MOCK_IMAGE_STATUS" -ne 0 ]; then
+      echo 'Cannot connect to the Docker daemon' >&2; exit "$MOCK_IMAGE_STATUS"
+    fi
+    for tag; do :; done
+    echo "Error response from daemon: No such image: $tag" >&2; exit 1;;
   *"queue-timeout.php work"*) exit 137;;
   *"ps -q database"*)
     if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;

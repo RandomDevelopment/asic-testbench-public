@@ -21,7 +21,7 @@ REQUIRED = [
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
-    "scripts/ci/test-contract.py",
+    "scripts/ci/test-contract.py", "scripts/ci/gate.py", "scripts/ci/cleanup-repository.sh",
     "tests/scripts/validate-fixtures.py",
     "tests/fixtures/scripts/validate-fixtures.py",
     "tests/fixtures/schema.json",
@@ -53,7 +53,7 @@ for rel in REQUIRED:
 
 try:
     plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
-    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 2, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 4, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
     if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
         errors.append("plan must use schema v1 and the five-minute scheduling objective")
     if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
@@ -87,11 +87,11 @@ for required in [
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
 if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
-    "runs-on: ubuntu-latest", "runs-on: docker-ci",
+    "runs-on: ubuntu-latest", "runs-on: docker-ci", "runs-on: ubuntu-latest",
 ]:
     errors.append("workflow runners must be exactly ubuntu-latest and docker-ci")
-if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:"]:
-    errors.append("workflow triggers must be exactly workflow_dispatch")
+if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  pull_request:", "    types: [opened, reopened, synchronize, ready_for_review, edited]"]:
+    errors.append("workflow must validate dispatched runs and every eligible PR head")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
     errors.append("workflow permissions must be exactly contents: read")
 for required in [
@@ -102,8 +102,8 @@ for required in [
     if required not in workflow:
         errors.append(f"workflow missing: {required}")
 for forbidden in [
-    "nickfost/ci-fleet-plan-action", "download-artifact", "max-parallel",
-    "pull_request:", "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "nickfost/ci-fleet-plan-action", "max-parallel",
+    "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
     if forbidden in workflow:
@@ -185,7 +185,8 @@ for command, label in fixture_commands:
         stderr=subprocess.PIPE,
     )
     sys.stdout.write(completed.stdout)
-    sys.stderr.write(completed.stderr)
+    # Docker multiplexes streams; keep diagnostics out of the middle of inventory JSON.
+    sys.stdout.write(completed.stderr)
     if completed.returncode != 0:
         print(f"{label}: failed", file=sys.stderr)
         raise SystemExit(completed.returncode)

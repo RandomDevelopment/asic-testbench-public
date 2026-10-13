@@ -25,10 +25,14 @@ if sys.argv[1:3] == ['image', 'ls']:
     for marker in sorted(state.glob('built-*')):
         tag = marker.name.removeprefix('built-')
         if not (state / ('removed-' + tag)).exists(): print(tag)
-if sys.argv[1:3] == ['image', 'inspect'] and (state / ('removed-' + sys.argv[-1])).exists():
-    sys.exit(1)
 with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'project': os.environ.get('COMPOSE_PROJECT_NAME'), 'args': sys.argv[1:]}) + '\\n')
+if sys.argv[1:3] == ['image', 'inspect']:
+    tag = sys.argv[-1]
+    if not (state / ('built-' + tag)).exists() or (state / ('removed-' + tag)).exists():
+        print('Error response from daemon: No such image: ' + tag, file=sys.stderr)
+        sys.exit(1)
+    print('sha256:mock')
 if os.environ.get('MOCK_FAILURE') == 'existing-stopped' and sys.argv[1:4] == ['container', 'ls', '-a']:
     print('synthetic-existing-container')
 if sys.argv[1] == 'cp' and os.environ.get('MOCK_COLLISION') == '1':

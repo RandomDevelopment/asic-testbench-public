@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ApplicationPlan(unittest.TestCase):
     def test_plan_contains_canonical_tasks_and_deterministic_counts(self):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
-        expected = {'repository-contract': 4, 'application': 1, 'database': 2,
+        expected = {'repository-contract': 4, 'application': 1, 'database': 4,
                     'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
                     'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
@@ -80,7 +80,19 @@ class ApplicationPlan(unittest.TestCase):
             timeout.write_text("#!/bin/sh\ncase $* in *reap.sh*) exec bash scripts/testing/reap.sh \"$CI_RESOURCE_REGISTRY\";; esac\nprintf '%s\\n' test-timeout-012345abcdef > \"$CI_RESOURCE_REGISTRY\"\nexit 124\n")
             timeout.chmod(0o755)
             docker = directory / 'docker'
-            docker.write_text("#!/bin/sh\necho \"$*\" >> \"$MOCK_LOG\"\ncase $1-$2 in container-ls|network-ls|volume-ls) if [ ! -f \"$MOCK_STATE-$1\" ]; then echo owned-$1; fi;; image-ls) if [ ! -f \"$MOCK_STATE-image\" ]; then echo owned-image; fi;; *-rm) touch \"$MOCK_STATE-$1\";; esac\n")
+            docker.write_text('''#!/bin/sh
+echo "$*" >> "$MOCK_LOG"
+case $1-$2 in
+  container-ls|network-ls|volume-ls)
+    if [ ! -f "$MOCK_STATE-$1" ]; then echo owned-$1; fi;;
+  image-inspect)
+    for tag; do :; done
+    if [ "$tag" = test-timeout-012345abcdef-test:latest ] && [ ! -f "$MOCK_STATE-image" ]; then
+      echo sha256:mock
+    else echo "Error response from daemon: No such image: $tag" >&2; exit 1; fi;;
+  *-rm) touch "$MOCK_STATE-$1";;
+esac
+''')
             docker.chmod(0o755)
             git = directory / 'git'
             git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo timeout-probe; fi\n')
@@ -218,11 +230,14 @@ import os, sys
 from pathlib import Path
 state = Path(os.environ['MOCK_ELAPSED'])
 elapsed = int(state.read_text()) if state.exists() else 0
-elapsed += int(os.environ['MOCK_QUERY_SECONDS'])
+elapsed += 1 if sys.argv[1:3] == ['image', 'inspect'] else int(os.environ['MOCK_QUERY_SECONDS'])
 state.write_text(str(elapsed))
 if elapsed > 35:
     print('simulated cleanup deadline exceeded', file=sys.stderr)
     sys.exit(124)
+if sys.argv[1:3] == ['image', 'inspect']:
+    print('Error response from daemon: No such image: ' + sys.argv[-1], file=sys.stderr)
+    sys.exit(1)
 if sys.argv[2] != 'ls':
     sys.exit('empty projects must not trigger removal')
 ''')
@@ -235,7 +250,7 @@ if sys.argv[2] != 'ls':
                 self.assertLessEqual(int((directory / 'elapsed').read_text()), 35)
 
     def test_reaper_reuses_only_matching_successful_canonical_cleanup(self):
-        for namespace, revision, cleanup_status, expected_queries in [(namespace, revision, status, queries) for namespace in ('testing', 'containers') for revision, status, queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 8), ('cleanup-probe', 1, 8)]]:
+        for namespace, revision, cleanup_status, expected_queries in [(namespace, revision, status, queries) for namespace in ('testing', 'containers') for revision, status, queries in [('cleanup-probe', 0, 0), ('other-revision', 0, 16), ('cleanup-probe', 1, 16)]]:
             with self.subTest(revision=revision, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 registry = directory / 'projects.txt'
@@ -246,7 +261,14 @@ if sys.argv[2] != 'ls':
                     artifact.mkdir(parents=True)
                     (artifact / 'result.json').write_text(json.dumps({'revision': revision, 'cleanup_exit_code': cleanup_status}, separators=(',', ':')))
                 docker = directory / 'docker'
-                docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_LOG"\n')
+                docker.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$MOCK_LOG"
+if [ "$1-$2" = image-inspect ]; then
+  for tag; do :; done
+  echo "Error response from daemon: No such image: $tag" >&2
+  exit 1
+fi
+''')
                 docker.chmod(0o755)
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='cleanup-probe',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_LOG=str(directory / 'docker.log'))

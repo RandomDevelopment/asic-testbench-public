@@ -28,7 +28,7 @@
       "groups": [
         "full"
       ],
-      "shards": 2,
+      "shards": 4,
       "estimated_minutes_per_shard": 2
     },
     {

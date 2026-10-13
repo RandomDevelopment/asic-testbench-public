@@ -29,14 +29,8 @@ cleanup() {
   fi
   if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || cleanup_status=1; fi
   "${compose[@]}" down --remove-orphans --volumes --timeout 10 || cleanup_status=1
-  local images remaining
-  images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
-  if [[ -n "$images" ]]; then
-    mapfile -t ids <<< "$images"
-    docker image rm --no-prune "${ids[@]}" >/dev/null || cleanup_status=1
-    remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$COMPOSE_PROJECT_NAME-*") || cleanup_status=1
-    [[ -z "$remaining" ]] || { echo 'Container cleanup retained images' >&2; cleanup_status=1; }
-  fi
+  local remaining
+  ./scripts/testing/remove-images.sh "$COMPOSE_PROJECT_NAME" || cleanup_status=1
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi

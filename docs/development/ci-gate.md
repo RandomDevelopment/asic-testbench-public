@@ -1,0 +1,127 @@
+# Automatic CI and merge enforcement
+
+Related issue: [#93](https://github.com/RandomDevelopment/asic-testbench/issues/93).
+
+Every same-repository pull request runs the full `scripts/ci/plan.json` inventory,
+including drafts and PR retargeting, without path filters. Fork pull requests cannot execute on
+the private `docker-ci` pool. Their final gate fails because trusted full
+validation is unavailable. A maintainer must move reviewed fork work onto an
+eligible repository branch before it can satisfy this check.
+
+The required application check name is `Full CI gate`, published by the
+GitHub Actions app. Bind the requirement to that app, GitHub.com app ID `15368`,
+after verifying the actual check-run publisher. Keep the separate existing
+`Validate commit messages and PR title` requirement and any approval rules.
+Individual matrix check names are diagnostics; the stable gate aggregates them.
+
+The gate requires successful plan and matrix jobs and exactly one successful
+artifact for each of the 21 expected full-plan shards. It verifies the source
+revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
+code, duration and output. It verifies exactly-once repository test inventories and
+rejects missing, failed or skipped required JUnit tests. It also checks nested
+application results. Database work uses four shards to bound the growing suite within the existing payload deadline.
+The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
+inventory, their deterministic selections, and matching JUnit execution. A missing
+or duplicated database method or dataset fails the gate. Lifecycle
+shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain
+the cancellation readiness and exit 143 proof. Interrupted sleep explicitly exits 143; a completed backstop failure is rejected even when outer cancellation markers exist. Both require successful cleanup.
+Repository shards retain the complete sorted discovery inventory, which must match
+across every shard. Each selection must match its deterministic partition and the
+combined executions must cover that inventory exactly once. The repository launcher
+emits captured test output and diagnostics on stdout so Docker's stream multiplexing
+cannot insert stderr text into a JSON inventory record. Ordinary repository tests reject skipped tests, expected failures, and unexpected successes; a soft unittest result cannot satisfy required coverage. Lifecycle shard 1
+permits exactly one expected failure and rejects every additional failure or error.
+A failed, pending, cancelled, missing, duplicate, stale or skipped prerequisite
+cannot produce a successful gate. PR validation checks out the exact head SHA,
+and the gate reads the current PR head and base again before accepting its evidence.
+It also compares both live branch refs with those revisions, so delayed PR metadata
+cannot accept evidence after a source or base branch moves.
+After a gate finishes, a push to the target branch does not automatically rerun
+unchanged PR heads. Reconcile the PR with the current target and obtain fresh
+validation before merging. Native strict up-to-date enforcement is required to
+enforce that rule and remains part of the outstanding owner prerequisite.
+Manual dispatches are accepted only on the default branch. The plan and final gate
+reject other branches and tags before checking out or executing repository code.
+The default-branch commit at dispatch time is the immutable trust root for that run.
+Artifacts are retained for seven days. Download evidence before expiry when it
+must accompany a longer-lived review or handoff.
+
+Each job has a five-minute limit. The task payload deadline is 225 seconds,
+followed by up to five seconds of termination grace. Owned-resource cleanup
+has a 35-second deadline and five seconds of termination grace. The remaining
+30 seconds cover checkout, startup, result writing and artifact upload. A slow
+runner may still exceed the job limit; timeout or missing evidence fails the
+gate. The payload deadline includes canonical child cleanup. Payload 225, termination
+grace 5, reaper cleanup 35 and its grace 5 total 270 seconds. Checkout, result
+writing and upload retain 30 seconds. Cleanup failure remains a failing result.
+
+## Outstanding owner prerequisite
+
+Read-only inspection on 2026-10-12 returned HTTP 403 from both
+`repos/RandomDevelopment/asic-testbench/branches/main/protection` and
+`repos/RandomDevelopment/asic-testbench/rulesets`. GitHub stated that the private
+repository needs a plan upgrade or public visibility for those capabilities.
+The repository is private and `allow_auto_merge` is false. The owner must
+separately authorize and provide a native enforcement capability. This work
+does not change billing or visibility.
+
+When that capability is available, an authorized maintainer must configure
+active protection on `main` that requires pull requests, an up-to-date branch,
+the app-bound gate and existing approvals, with no administrator, maintainer
+or bot bypass. Record the before and after settings. Prove that a pending or
+intentionally failing check blocks merging, a new commit invalidates older
+success, and current-head successful validation satisfies the requirement.
+Only then enable auto-merge. Keep #93 open until those proofs exist.
+
+A workflow check alone does not enforce merging. Until native protection is
+active, users with merge access can still merge despite a failed gate.
+The verifier and expected plan come from an immutable trusted producer revision.
+The immutable PR base is the first candidate. Additional exact commit SHAs come
+only from `.github/ci-trusted-producers` at that base, never from the proposed
+head or a caller input. The bootstrap adds reviewed commit
+`db48243eaf840d58ef1deb33512e12fe7d363ad7` only when the base predates the gate.
+Before execution, both the task and final gate select the first candidate whose
+protected producer contents exactly match the tested revision. Those contents
+include CI/testing scripts and `scripts/validate-adrs.py`, Dockerfiles, Compose
+definitions, tool dependencies and test
+configuration. No match fails before the task executes. The final verifier and
+plan are extracted from the same selected commit, so the PR cannot redefine
+verification expectations without prior trusted approval.
+
+To advance producers after this rollout, first publish the proposed producer
+commit for separate review and retain its immutable SHA. Open a separate
+approval PR that adds that full SHA to `.github/ci-trusted-producers` without
+changing producers. Its existing producers still match its base and can pass
+validation. After that approval PR passes review and complete validation and
+merges, reconcile the producer PR with main. Its producer contents can then
+match the preapproved revision. Obtain fresh complete validation on that head.
+Changing the approval file only in the producer PR cannot authorize it. Both
+task and gate also validate the proposed head metadata for full commit SHAs
+and local commit availability before accepting it. Missing metadata, malformed
+SHAs, or nonexistent commits fail the approval PR itself. Proposed entries are
+validation inputs only and never become authorization candidates for that run. Keep
+approved commits reachable and fetched by the full-history checkout. Missing
+commits or malformed SHAs fail validation. Remove superseded approvals in later
+reviewed metadata-only PRs. Approval metadata itself does not authorize merging
+failed checks, change native enforcement, or enable auto-merge.
+The workflow definition itself remains subject to PR review. GitHub's ordinary
+`pull_request` event permits PR changes to that definition; app-bound check names
+alone do not prove which workflow produced them. Native trusted-workflow
+enforcement or a separately owned verifier remains an outstanding enforcement
+requirement. The repository workflow does not claim that capability is active.
+Artifact consistency does not authenticate the test payload itself. Native
+enforcement must protect the trusted workflow and producer revision, and reviews
+must verify changes to tests and application code. A PR can still change its
+workflow definition until that external prerequisite is active.
+
+## Integration handoff
+
+Issues #25, #26, #28 and #27 consume the other thread's #23 workflow and #24
+scheduler contracts in that order. They cannot start from the planning base
+`5b74129`, which contains neither contract. Do not create substitute APIs.
+Issue #29 consumes their frozen profile and evaluator versions, raw artifact
+references, parser provenance, continuous-interval evidence and terminal
+outcomes, together with #36's exact-target mutation contract. Final pause must
+remain independent from the frozen test result, reporting and printing.
+
+Built images carry the unique Compose project in their metadata. Concurrent classic builds cannot share their final image ID. Cleanup inspects the declared project image tags directly, removes them with `--no-prune`, and verifies their absence. It preserves shared parent images used by other builders. Daemon-wide image listings exceeded the cleanup deadline, so cleanup no longer uses them. Only an explicit Docker response that the exact tag does not exist proves absence; other inspection or removal errors fail cleanup. The built image names in `scripts/testing/remove-images.sh` must match the Compose definitions, enforced by a repository test. Compose teardown does not remove image IDs. The same cleanup policy applies to application, container, repository and fallback cleanup. All deadlines remain unchanged.

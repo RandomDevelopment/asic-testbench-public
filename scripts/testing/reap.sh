@@ -27,12 +27,6 @@ while IFS= read -r project; do
     fi
   done
   printf 'Checking images for owned project %s\n' "$project"
-  images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$project-*") || { status=1; continue; }
-  if [[ -n "$images" ]]; then
-    mapfile -t ids <<< "$images"
-    docker image rm --no-prune "${ids[@]}" >/dev/null || status=1
-    remaining=$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$project-*") || status=1
-    [[ -z "$remaining" ]] || { echo "Cleanup retained images for $project" >&2; status=1; }
-  fi
+  ./scripts/testing/remove-images.sh "$project" || status=1
 done < "$registry"
 exit "$status"

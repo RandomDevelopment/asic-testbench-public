@@ -65,13 +65,67 @@ class ShardTests(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(runner.main([]), 1)
 
+    def test_expected_failures_and_skips_cannot_pass_required_coverage(self):
+        class ExpectedFailure(unittest.TestCase):
+            @unittest.expectedFailure
+            def runTest(self):
+                self.fail('known failing required coverage')
+        class Skipped(unittest.TestCase):
+            def runTest(self):
+                self.skipTest('required coverage')
+        from unittest.mock import patch
+        for test in (ExpectedFailure(), Skipped()):
+            with self.subTest(test=test), patch.object(runner, 'discover_tests', return_value=[test]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(runner.main([]), 1)
+
+    def test_evidence_retains_complete_discovery(self):
+        from unittest.mock import patch
+        class Probe(unittest.TestCase):
+            def test_a(self): pass
+            def test_b(self): pass
+            def test_c(self): pass
+            def test_d(self): pass
+        tests = list(runner.flatten(unittest.defaultTestLoader.loadTestsFromTestCase(Probe)))
+        output = io.StringIO()
+        with patch.object(runner, 'discover_tests', return_value=tests), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(runner.main(['--shard', '1/2']), 0)
+        inventory = json.loads(output.getvalue().splitlines()[0].removeprefix('test-inventory: '))
+        self.assertEqual(inventory['discovered_ids'], [test.id() for test in tests])
+        self.assertEqual(inventory['selected'], inventory['discovered_ids'][::2])
+
+    def test_repository_evidence_uses_one_container_output_stream(self):
+        import runpy
+        from unittest.mock import patch
+        inventory = {'discovered_ids': ['probe.' + 'a' * 50000], 'selected': ['probe']}
+        record = 'test-inventory: ' + json.dumps(inventory) + '\n'
+        diagnostic = 'probe ... ok\nRan 1 test\nOK\n'
+
+        def completed(command, **kwargs):
+            is_suite = str(RUNNER) in command
+            return subprocess.CompletedProcess(command, 0,
+                                               record if is_suite else '',
+                                               diagnostic if is_suite else '')
+
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(subprocess, 'run', side_effect=completed), \
+                patch.object(sys, 'argv', ['check-repository.py', '--shard', '3/4']), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            runpy.run_path(str(ROOT / 'scripts/ci/check-repository.py'), run_name='__main__')
+        self.assertEqual(errors.getvalue(), '')
+        self.assertIn(record + diagnostic, output.getvalue())
+        line, = [line for line in output.getvalue().splitlines()
+                 if line.startswith('test-inventory: ')]
+        self.assertEqual(json.loads(line.removeprefix('test-inventory: ')), inventory)
+
     def test_five_minute_limit_and_container_shard_forwarding(self):
         plan = json.loads((ROOT / 'scripts/ci/plan.json').read_text())
         self.assertEqual(plan['max_job_minutes'], 5)
         self.assertEqual(plan['target_wall_clock_minutes'], 5)
         self.assertEqual(plan['tasks'][0]['shards'], 4)
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        self.assertEqual(workflow.count('timeout-minutes: 5'), 2)
+        self.assertEqual(workflow.count('timeout-minutes: 5'), 3)
         self.assertIn('run --rm -T test --shard "$index/$total"',
                       (ROOT / 'scripts/ci/run.sh').read_text())
         self.assertIn('COPY scripts/ci /workspace/scripts/ci',
