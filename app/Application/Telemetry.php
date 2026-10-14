@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\TargetManifest;
 use App\Domain\TelemetrySample;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
@@ -29,6 +30,11 @@ class Telemetry
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
 
+        if ($sample->ordering === 'duplicate') {
+            $watchdog = app(TimedTests::class)->watchdog($action, $run);
+
+            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash] : app(TimedTests::class)->result($run, $watchdog);
+        }
         $fields = $document['fields'];
         $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
@@ -139,6 +145,23 @@ class Telemetry
                 $document['complete'] = false;
                 $document['warnings'][] = 'unsupported_provenance:'.$required;
             }
+        }
+        $reference = $capture['provenance']['observation_artifact'] ?? null;
+        $read = is_array($reference) && is_string($reference['ref'] ?? null) ? DB::table('target_read_artifacts')->where('id', substr($reference['ref'], strlen('target-read-artifacts/')))->where('workflow_id', $run->id)->where('operation', 'observation')->first() : null;
+        $identity = $read === null ? null : json_decode($read->document, true, flags: JSON_THROW_ON_ERROR);
+        $document['target_identity'] = $identity;
+        if ($identity !== null) {
+            $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+            $expected = $snapshot['identity'] + ['ip_address' => $identity['ip_address'], 'firmware_family' => $identity['firmware_family'], 'firmware_version' => $identity['firmware_version']];
+            try {
+                TargetManifest::assertMatches($expected, $identity);
+            } catch (WorkflowFailure) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'identity_conflict';
+            }
+        } else {
+            $document['complete'] = false;
+            $document['warnings'][] = 'identity_unverified';
         }
         $document['interpreted_by'] = $actorId;
         $encoded = CanonicalJson::encode($document);
