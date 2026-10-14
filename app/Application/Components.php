@@ -40,12 +40,14 @@ class Components
     /** @return array<string, mixed> */
     public function document(\stdClass $row): array
     {
+        $sample = DB::table('telemetry_samples')->where('id', $row->sample_id)->first();
         $raw = DB::table('telemetry_artifacts')->where('id', $row->artifact_id)->first();
-        if ($raw === null || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        if ($sample === null || $sample->artifact_id !== $row->artifact_id || $raw === null || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
+        app(Telemetry::class)->document($sample);
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
-        if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
+        if (($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
         }
 

@@ -159,4 +159,18 @@ class ComponentEvidenceTest extends TestCase
         $result = ComponentEvidence::parse('{"boards":[{"chain":0,"fan_rpm":["bad"]}]}', 0, 0, 45000);
         $this->assertContains('$.boards[0].fan_rpm[0]:malformed', $result['warnings']);
     }
+
+    public function test_unusable_board_identity_taints_derived_measurements(): void
+    {
+        foreach ([['asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]], ['chain' => 0, 'boardId' => 1, 'asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]]] as $board) {
+            $expected = isset($board['chain']) ? 'conflicting' : 'malformed';
+            $result = ComponentEvidence::parse(json_encode(['boards' => [$board]]), 0, 0, 45000);
+            foreach (['boards', 'chains', 'chips', 'sensors', 'fans'] as $group) {
+                $this->assertSame($expected, $result['groups'][$group], $group);
+            }
+        }
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"boardId":1}]}', 0, 0, 45000);
+        $this->assertSame('absent', $result['groups']['sensors']);
+        $this->assertSame('absent', $result['groups']['fans']);
+    }
 }
