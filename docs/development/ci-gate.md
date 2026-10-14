@@ -15,7 +15,7 @@ after verifying the actual check-run publisher. Keep the separate existing
 Individual matrix check names are diagnostics; the stable gate aggregates them.
 
 The gate requires successful plan and matrix jobs and exactly one successful
-artifact for each of the 21 expected full-plan shards. It verifies the source
+artifact for each of the 23 expected full-plan shards. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
