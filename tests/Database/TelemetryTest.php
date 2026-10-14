@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
+use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use App\Models\User;
@@ -178,5 +179,31 @@ class TelemetryTest extends TestCase
         $this->assertSame('synthetic-parser-2.0', $historical['parser_version']);
         $this->assertSame(2, DB::table('telemetry_samples')->where('artifact_id', $raw->id)->count());
         $this->assertSame(1, DB::table('telemetry_artifacts')->count());
+    }
+
+    public function test_exhausted_sampling_reads_freeze_blocked_without_hardware_fault_or_lost_safety(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                throw new WorkflowFailure('retryable', noEffect: true);
+            }
+        });
+        $this->timingClock($target['run'], $start);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        foreach ([0, 2, 4] as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(WorkflowScheduler::class)->run($id);
+        }
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('BLOCKED', $run->outcome);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertNull($run->completed_at);
+        $this->assertSame(3, DB::table('workflow_action_results')->where('action_id', $id)->count());
+        $this->assertSame(0, DB::table('telemetry_artifacts')->count());
     }
 }
