@@ -147,4 +147,16 @@ class ComponentEvidenceTest extends TestCase
         $this->assertNull($rpm['value']);
         $this->assertSame('malformed', $rpm['state']);
     }
+
+    public function test_json_node_types_limits_and_exact_warning_paths(): void
+    {
+        $result = ComponentEvidence::parse('{"boards":{"0":{"chain":0,"asic_count":108}}}', 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['boards']);
+        $result = ComponentEvidence::parse(json_encode(['boards' => array_map(fn ($id) => ['chain' => $id], range(0, 16))]), 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['boards']);
+        $result = ComponentEvidence::parse('{"boards":[{"asic_count":108}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['chips']);
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"fan_rpm":["bad"]}]}', 0, 0, 45000);
+        $this->assertContains('$.boards[0].fan_rpm[0]:malformed', $result['warnings']);
+    }
 }

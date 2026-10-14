@@ -33,6 +33,7 @@ final class ComponentEvidence
             } elseif (! is_object($envelope->minerStatus ?? null) || ! is_array($data['minerStatus'] ?? null)) {
                 $state = 'malformed';
             } else {
+                $envelope = $envelope->minerStatus;
                 $data = $data['minerStatus'];
                 $prefix = '$.minerStatus';
             }
@@ -51,7 +52,7 @@ final class ComponentEvidence
 
                     continue;
                 }
-                if (! is_array($data[$group]) || ! array_is_list($data[$group]) || count($data[$group]) > 256) {
+                if (! is_array($envelope->{$group} ?? null) || ! is_array($data[$group]) || ! array_is_list($data[$group]) || count($data[$group]) > ($group === 'boards' ? 16 : 256)) {
                     $groups[$group] = self::state([$groups[$group], 'malformed']);
                     $warnings[] = $group.':malformed';
 
@@ -61,7 +62,7 @@ final class ComponentEvidence
                 $seen = [];
                 foreach ($data[$group] as $index => $item) {
                     $path = $prefix.'.'.$group.'['.$index.']';
-                    if (! is_array($item) || ($group === 'messages' && array_is_list($item))) {
+                    if (! is_object($envelope->{$group}[$index] ?? null) || ! is_array($item)) {
                         $groups[$group] = self::state([$groups[$group], 'malformed']);
                         $warnings[] = $path.':malformed';
 
@@ -108,7 +109,7 @@ final class ComponentEvidence
                             if ($item['fan_rpm'] === null) {
                                 $groups['fans'] = self::state([$groups['fans'], 'unreadable']);
                                 $warnings[] = $path.'.fan_rpm:unreadable';
-                            } elseif (! is_array($item['fan_rpm']) || ! array_is_list($item['fan_rpm']) || count($item['fan_rpm']) > 16) {
+                            } elseif (! is_array($envelope->{$group}[$index]->fan_rpm ?? null) || ! is_array($item['fan_rpm']) || ! array_is_list($item['fan_rpm']) || count($item['fan_rpm']) > 16) {
                                 $groups['fans'] = self::state([$groups['fans'], 'malformed']);
                                 $warnings[] = $path.'.fan_rpm:malformed';
                             } else {
@@ -126,7 +127,7 @@ final class ComponentEvidence
                 $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
             }
             foreach (['chips' => ['observed_chips', 'expected_chips'], 'sensors' => ['temperature'], 'runtime' => ['mining', 'paused'], 'fans' => ['rpm']] as $group => $fields) {
-                $states = [$group === 'fans' ? $groups['fans'] : ($group === 'chips' && $groups['chains'] === 'conflicting' ? 'conflicting' : 'absent')];
+                $states = [$group === 'fans' ? $groups['fans'] : ($group === 'chips' && in_array($groups['chains'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true) ? $groups['chains'] : 'absent')];
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true)) {
                         $states[] = $fact['state'];
@@ -177,7 +178,7 @@ final class ComponentEvidence
             }
         }
         if (in_array($state, ['malformed', 'conflicting'], true)) {
-            $warnings[] = $path.'.'.$key.':'.$state;
+            $warnings[] = ($exactPath ? $path : $path.'.'.$key).':'.$state;
         }
 
         return ['component' => $component, 'kind' => $kind, 'field' => $field, 'value' => $valid && $state !== 'conflicting' ? $value : null, 'state' => $state, 'unit' => $unit, 'path' => $exactPath ? $path : $path.'.'.$key, 'source_at_ms' => $time];

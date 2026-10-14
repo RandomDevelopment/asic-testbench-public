@@ -355,7 +355,8 @@ class ExactTargets
     {
         $timing = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
         $state = $timing === null ? null : app(TimedTests::class)->document($timing)['state'];
-        if (in_array($run->state, ['stabilizing', 'testing', 'evaluation'], true) || ($run->state === 'resuming' && ($state['stabilizing_at_ms'] ?? null) !== null)) {
+        $resumed = $run->state === 'resuming' && DB::table('target_attempts')->join('target_manifests', 'target_manifests.id', '=', 'target_attempts.manifest_id')->where('target_manifests.workflow_id', $run->id)->where('target_manifests.document->workflow_version', $run->version)->where('target_manifests.document->action', 'resume')->where('target_attempts.state', 'verified')->exists();
+        if ($resumed || in_array($run->state, ['stabilizing', 'testing', 'evaluation'], true) || ($run->state === 'resuming' && ($state['stabilizing_at_ms'] ?? null) !== null)) {
             throw new WorkflowFailure('changed_plan', noEffect: true);
         }
     }

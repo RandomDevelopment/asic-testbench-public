@@ -109,4 +109,25 @@ class TestTimingTest extends TestCase
         $this->assertSame(0, $expired['elapsed_ms']);
         $this->assertSame(60000, $expired['last_at_ms']);
     }
+
+    public function test_reset_watchdog_rejects_samples_older_than_its_watermark(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['continuity'] = 'reset';
+        $state = TestTiming::initial($policy);
+        foreach ([0, 30000, 60000] as $at) {
+            $state = TestTiming::observe($policy, $state, $at, true, true);
+        }
+        $state = TestTiming::watchdog($policy, $state, 105001);
+        try {
+            TestTiming::observe($policy, $state, 90000, true, true);
+            $this->fail('An old sample restabilized the interval');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertSame('conflicting_timing_evidence', $exception->getMessage());
+        }
+        $state = TestTiming::observe($policy, $state, 120000, true, true);
+        $state = TestTiming::observe($policy, $state, 150000, true, true);
+        $this->assertNull($state['started_at_ms']);
+        $this->assertSame('stabilizing', $state['status']);
+    }
 }

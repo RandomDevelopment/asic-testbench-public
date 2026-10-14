@@ -33,3 +33,5 @@ Startup hashrate/power minimums gate stabilization. Once timing starts, affirmat
 Timing appends reject running or unknown exact-target attempts under the shared registry lock. This fences direct mutation calls as well as scheduler calls. The startup origin uses the hash-verified postflight runtime observation's millisecond timestamp, preserving readback precision even when the attempt's SQL timestamp is second-granular. Required temperature sensor coverage per board is part of the frozen profile.
 
 A repeated source instant is idempotent only when the complete frozen facts and source reference/hash match every retained observation at that instant. Different measurements or source evidence fail as conflicting_timing_evidence even when the caller supplies a new idempotency key. Watchdog checks remain separately identified clock events.
+
+After the stage's resume is verified, further target mutations are rejected even before the first healthy sample. Configuration belongs to the preceding stage. Reset watchdogs retain an ordering watermark; delayed observations before that watermark cannot restart stabilization.

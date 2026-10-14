@@ -101,6 +101,18 @@ class WorkflowScheduler
             app(TimedTests::class)->scheduleProgress($timedRun->id);
             app(Telemetry::class)->scheduleNext($timedRun->id);
         }
+        foreach (DB::table('workflow_actions')->join('workflow_runs', 'workflow_runs.id', '=', 'workflow_actions.workflow_id')->where('workflow_actions.state', 'failed')->whereIn('workflow_actions.operation', ['sample', 'evaluate'])->whereNull('workflow_runs.outcome')->whereIn('workflow_runs.state', ['resuming', 'stabilizing', 'testing', 'evaluation'])->whereColumn('workflow_actions.workflow_version', 'workflow_runs.version')->select('workflow_actions.*')->orderBy('workflow_actions.id')->cursor() as $failed) {
+            DB::transaction(function () use ($failed): void {
+                $this->registry();
+                $current = DB::table('workflow_actions')->where('id', $failed->id)->lockForUpdate()->first();
+                if ($current === null || $current->state !== 'failed') {
+                    return;
+                }
+                $code = DB::table('workflow_action_rejections')->where('action_id', $current->id)->where('attempt', $current->attempts)->value('code')
+                    ?? (DB::table('workflow_action_expirations')->where('action_id', $current->id)->exists() ? 'timeout' : DB::table('workflow_action_results')->where('action_id', $current->id)->orderByDesc('attempt')->value('code'));
+                $this->blockFailedStage($current, is_string($code) ? $code : 'internal_error');
+            });
+        }
         foreach (DB::table('workflow_runs')->whereNull('completed_at')->whereNull('outcome')->whereIn('state', ['draft', 'identity_review'])->orderBy('id')->cursor() as $run) {
             DB::transaction(function () use ($run): void {
                 $this->registry();
@@ -135,7 +147,9 @@ class WorkflowScheduler
                 $timing = DB::table('test_timing_events')->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('idempotency_key', hash('sha256', $action->id))->first();
                 if ($timing !== null) {
                     app(TimedTests::class)->document($timing);
-                    $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()]);
+                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->orderBy('sequence')->first();
+                    $evidence = $sample === null ? [] : ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
+                    $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()] + $evidence);
                     DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'completed', 'attempt_token' => null]);
                     DB::afterCommit(function () use ($action): void {
                         app(TimedTests::class)->scheduleProgress($action->workflow_id);
