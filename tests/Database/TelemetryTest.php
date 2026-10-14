@@ -349,4 +349,25 @@ class TelemetryTest extends TestCase
         }
         $this->assertSame(['ordered', 'conflicting', 'conflicting'], DB::table('telemetry_samples')->orderBy('sequence')->pluck('ordering')->all());
     }
+
+    public function test_committed_watchdog_recovery_does_not_require_a_source_input(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'waiting-for-startup'), $start, ['complete' => true, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0], ['ref' => 'synthetic/startup', 'sha256' => hash('sha256', 'synthetic startup')]);
+        $this->timingClock($target['run'], $start + 300000);
+        $id = app(WorkflowScheduler::class)->schedule($run->id, 'sample', ['sample_at_ms' => now()->getTimestampMs()], hash('sha256', 'watchdog-recovery'), Carbon::now());
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $sample = app(Telemetry::class)->store($action, $run, $capture);
+        $timing = app(TimedTests::class)->watchdog($action, $run);
+        $this->assertNotNull($timing);
+        $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertSame($sample, $result['sample_id']);
+        $this->assertSame(2, DB::table('test_timing_events')->count());
+    }
 }
