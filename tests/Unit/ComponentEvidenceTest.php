@@ -96,4 +96,13 @@ class ComponentEvidenceTest extends TestCase
         $board = ComponentEvidence::parse('{"boards":[{"chain":0}]}', 0, 0, 45000)['facts'][0];
         $this->assertSame('board', $board['kind']);
     }
+
+    public function test_runtime_group_preserves_absent_unreadable_and_conflicting_states(): void
+    {
+        $this->assertSame('absent', ComponentEvidence::parse('{}', 0, 0, 45000)['groups']['runtime']);
+        $this->assertSame('absent', ComponentEvidence::parse('{}', 0, 50000, 45000)['groups']['runtime']);
+        $this->assertSame('unreadable', ComponentEvidence::parse('{"mining":null}', 0, 0, 45000)['groups']['runtime']);
+        $this->assertSame('conflicting', ComponentEvidence::parse('{"mining":true,"isMining":false}', 0, 0, 45000)['groups']['runtime']);
+        $this->assertSame('present', ComponentEvidence::parse('{"paused":false}', 0, 0, 45000)['groups']['runtime']);
+    }
 }

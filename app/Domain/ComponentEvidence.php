@@ -121,10 +121,18 @@ final class ComponentEvidence
                     }
                 }
             }
+            $runtimeStates = [];
             foreach (['mining' => ['mining', 'isMining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
-                $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
+                $fact = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
+                $facts[] = $fact;
+                $runtimeStates[] = $fact['state'];
             }
-            $groups['runtime'] = $stale ? 'stale' : 'present';
+            foreach (['conflicting', 'malformed', 'unreadable', 'stale', 'present', 'absent'] as $runtimeState) {
+                if (in_array($runtimeState, $runtimeStates, true)) {
+                    $groups['runtime'] = $runtimeState;
+                    break;
+                }
+            }
         }
         $locationWarnings = [];
         $light = self::fact($data, ['identify_light'], 'location', 'location', 'identify_light', 'boolean', null, $prefix, $sourceAtMs, $stale, $locationWarnings);
