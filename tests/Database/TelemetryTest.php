@@ -370,4 +370,21 @@ class TelemetryTest extends TestCase
         $this->assertSame($sample, $result['sample_id']);
         $this->assertSame(2, DB::table('test_timing_events')->count());
     }
+
+    public function test_replay_origin_survives_due_time_rewrites(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $first = DB::table('workflow_actions')->where('operation', 'sample')->first();
+        DB::table('workflow_actions')->where('id', $first->id)->update(['due_at' => now()->addSeconds(45), 'state' => 'cancelled']);
+        $this->timingClock($target['run'], $start + 60000);
+        $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $start + 60000], hash('sha256', 'stable-origin'), Carbon::now());
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running']);
+        $capture = app(ReplayTelemetry::class)->collect($target['run'], 10000, fn () => false);
+        $raw = json_decode($capture['raw'], true);
+        $this->assertSame(194, $raw['hashrate_ths']);
+        $this->assertSame([], $raw['pools']);
+        $this->assertSame(426000, $capture['provenance']['fixture_time_ms']);
+    }
 }
