@@ -18,7 +18,7 @@ trait TimedWorkflowFixtures
     /** @return array<string, mixed> */
     protected function timedWorkflow(bool $resume = true): array
     {
-        Carbon::setTestNow(Carbon::now());
+        Carbon::setTestNow(Carbon::createFromTimestampMs(Carbon::now()->getTimestampMs()));
         $target = $this->workflowTarget();
         $target['run'] = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
         foreach (['identity_review', 'ready', 'firmware_planning', 'configuring', 'resuming'] as $index => $state) {
