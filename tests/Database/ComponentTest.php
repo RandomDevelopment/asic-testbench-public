@@ -49,6 +49,7 @@ class ComponentTest extends TestCase
         $document = app(Components::class)->document($row);
         $this->assertSame($sample->artifact_id, $row->artifact_id);
         $this->assertSame(ComponentEvidence::PARSER, $row->parser_version);
+        $this->assertSame($sample->ordering, $document['ordering']);
         $this->assertSame('telemetry-artifacts/'.$sample->artifact_id, $document['raw_ref']);
         $this->assertArrayNotHasKey('outcome', $document);
         $historical = (array) $row;
