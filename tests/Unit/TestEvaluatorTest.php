@@ -76,4 +76,19 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('BLOCKED', $result['outcome']);
         $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
     }
+
+    public function test_optional_fan_false_is_preserved_and_startup_fault_requires_current_proof(): void
+    {
+        $policy = TestTiming::defaults();
+        [$sample, $component] = $this->measurement(0, ['fans' => [['fan' => 99, 'required' => false, 'rpm' => 0]]]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertNull($result['outcome']);
+        $this->assertEmpty($result['faults']);
+        [$sample, $component] = $this->measurement(300000, ['mining' => false, 'paused' => true, 'hashrate_ths' => 0]);
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::observe($policy, $timing, 300000, true, false);
+        $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertContains('no_start', array_column($result['faults'], 'code'));
+    }
 }

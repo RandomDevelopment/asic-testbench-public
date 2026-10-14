@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Application;
+
+use App\Domain\CanonicalJson;
+use App\Domain\ComponentEvidence;
+use App\Domain\TargetManifest;
+use App\Domain\TestEvaluator;
+use App\Domain\TestTiming;
+use App\Domain\WorkflowFailure;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class Evaluations
+{
+    /** @return array<string, mixed> */
+    public function assess(\stdClass $action, \stdClass $run, string $phase, bool $final): array
+    {
+        return DB::transaction(function () use ($action, $run, $phase, $final): array {
+            DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
+            $current = DB::table('workflow_runs')->where('id', $run->id)->lockForUpdate()->first();
+            $claim = DB::table('workflow_actions')->where('id', $action->id)->lockForUpdate()->first();
+            if ($current === null || $claim === null || $current->version !== $action->workflow_version || $current->outcome !== null || $claim->state !== 'running' || $claim->attempt_token !== $action->attempt_token || Carbon::parse($claim->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                throw new WorkflowFailure('stale');
+            }
+            $saved = DB::table('test_evaluations')->where('action_id', $action->id)->where('phase', $phase)->where('evaluator_version', TestEvaluator::VERSION)->first();
+            if ($saved !== null) {
+                return $this->document($saved)['result'] + ['evaluation_id' => $saved->id, 'evaluation_sha256' => $saved->content_hash];
+            }
+            $configuration = app(Profiles::class)->configuration($run->profile_version_id);
+            $policy = $configuration['test_policy'];
+            $timingRow = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
+            $timing = $timingRow === null ? TestTiming::initial($policy) : app(TimedTests::class)->document($timingRow)['state'];
+            $samples = $components = $refs = [];
+            $query = DB::table('telemetry_samples')->where('workflow_id', $run->id);
+            if ($phase === 'sample' || $phase === 'interval') {
+                $query->where('action_id', $action->id);
+            } elseif ($timing['started_at_ms'] !== null) {
+                $query->where('source_at_ms', '>=', $timing['started_at_ms']);
+            }
+            foreach ($query->orderBy('sequence')->limit(513)->get() as $sample) {
+                $samples[] = app(Telemetry::class)->document($sample) + ['id' => $sample->id];
+                $refs[] = ['ref' => 'telemetry-samples/'.$sample->id, 'sha256' => $sample->content_hash];
+                $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->first();
+                if ($component !== null) {
+                    $components[] = app(Components::class)->document($component) + ['id' => $component->id];
+                    $refs[] = ['ref' => 'component-evidence/'.$component->id, 'sha256' => $component->content_hash];
+                }
+            }
+            $identity = app(WorkflowExecutor::class)->identityMatches($current);
+            $configProof = $this->configurationProof($run, $configuration);
+            $identity = $identity && $configProof['identity_verified'];
+            $evaluatedSamples = $phase === 'sample' ? array_slice($samples, -1) : $samples;
+            $evaluatedComponents = $phase === 'sample' ? array_values(array_filter($components, fn ($component) => $component['sample_id'] === ($evaluatedSamples[0]['id'] ?? null))) : $components;
+            $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final);
+            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'samples' => $evaluatedSamples, 'components' => $evaluatedComponents, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
+            $id = (string) Str::ulid();
+            app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $phase, $result, $document): void {
+                DB::table('test_evaluations')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'evaluator_version' => TestEvaluator::VERSION, 'outcome' => $result['outcome'], 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
+            });
+
+            return $result + ['evaluation_id' => $id, 'evaluation_sha256' => hash('sha256', $document)];
+        });
+    }
+
+    /** @param array<string, mixed> $configuration
+     * @return array<string, mixed>
+     */
+    private function configurationProof(\stdClass $run, array $configuration): array
+    {
+        $latest = DB::table('telemetry_artifacts')->where('workflow_id', $run->id)->orderByDesc('collected_at')->orderByDesc('id')->first();
+        if ($latest === null) {
+            return ['verified' => false, 'identity_verified' => false, 'reason' => 'fresh_observation_missing'];
+        }
+        $provenance = json_decode($latest->provenance, true, flags: JSON_THROW_ON_ERROR);
+        $reference = $provenance['observation_artifact'] ?? null;
+        if (! is_array($reference) || ($provenance['observation_api_version'] ?? null) !== '1.1' || ! is_string($reference['ref'] ?? null) || ! str_starts_with($reference['ref'], 'target-read-artifacts/')) {
+            return ['verified' => false, 'identity_verified' => false, 'reason' => 'fresh_observation_missing'];
+        }
+        $row = DB::table('target_read_artifacts')->where('id', substr($reference['ref'], strlen('target-read-artifacts/')))->where('workflow_id', $run->id)->where('operation', 'observation')->first();
+        if ($row === null || $row->content_hash !== ($reference['sha256'] ?? null) || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || abs(Carbon::parse($row->recorded_at)->getTimestampMs() - $latest->source_at_ms) > $configuration['test_policy']['max_gap_seconds'] * 1000) {
+            return ['verified' => false, 'identity_verified' => false, 'reason' => 'fresh_observation_invalid'];
+        }
+        $data = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+        $expected = $snapshot['identity'] + ['ip_address' => $snapshot['ip_address'], 'firmware_family' => $snapshot['firmware_family'], 'firmware_version' => $snapshot['firmware_version']];
+        $identity = true;
+        try {
+            TargetManifest::assertMatches($expected, $data);
+        } catch (WorkflowFailure) {
+            $identity = false;
+        }
+        // Nonempty templates need the separately approved configuration-stage binding.
+        $empty = $configuration['pools'] === [] && $configuration['settings'] === [];
+        $emptyHash = TargetManifest::payloadHash([], (string) config('app.key'));
+        $verified = $empty && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
+
+        return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'reason' => $verified ? 'configuration_verified' : 'configuration_binding_missing'];
+    }
+
+    /** @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    public function transition(array $result): array
+    {
+        return ['state' => 'finalizing', 'reason' => $result['outcome'] === 'CONTAMINATED' ? 'continuity_lost' : ($result['outcome'] === 'PASS' ? 'stage_verified' : ($result['outcome'] === 'BLOCKED' ? 'identity_conflict' : 'terminal_fault')), 'outcome' => $result['outcome'], 'safety_state' => null, 'evaluation_id' => $result['evaluation_id'], 'evaluation_sha256' => $result['evaluation_sha256']];
+    }
+
+    /** @return array<string, mixed> */
+    public function document(\stdClass $row): array
+    {
+        if (! hash_equals($row->content_hash, hash('sha256', $row->document))) {
+            throw new WorkflowFailure('malformed_result');
+        }
+
+        $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+        if ($document['evaluator_version'] !== $row->evaluator_version || $document['result']['outcome'] !== $row->outcome || $document['profile_version_id'] !== $row->profile_version_id) {
+            throw new WorkflowFailure('malformed_result');
+        }
+
+        return $document;
+    }
+
+    public function schedule(string $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
+            $run = DB::table('workflow_runs')->where('id', $id)->lockForUpdate()->first();
+            if ($run === null || $run->state !== 'evaluation' || $run->outcome !== null) {
+                return;
+            }
+            $key = hash('sha256', $id.':'.$run->version.':evaluate');
+            $existing = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
+            app(WorkflowScheduler::class)->schedule($id, 'evaluate', [], $key, $existing === null ? Carbon::now() : Carbon::parse($existing->due_at));
+        });
+    }
+}

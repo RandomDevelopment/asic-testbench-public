@@ -26,17 +26,26 @@ class Telemetry
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
         $componentId = app(Components::class)->extract($id);
+        $assessment = app(Evaluations::class)->assess($action, $run, 'sample', false);
+        if ($assessment['outcome'] !== null) {
+            return app(Evaluations::class)->transition($assessment);
+        }
         if ($sample->ordering === 'duplicate') {
             return ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
         $fields = $document['fields'];
-        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
+        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered' && $assessment['eligible']];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
         $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : now()->getTimestampMs(), $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash]);
 
-        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+        $progress = app(TimedTests::class)->result($run, $timing);
+        if ($progress['outcome'] !== null) {
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false));
+        }
+
+        return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
     }
 
     /** Internal synthetic replay captures only.

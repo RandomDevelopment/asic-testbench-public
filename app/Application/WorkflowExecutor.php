@@ -55,6 +55,9 @@ class WorkflowExecutor
         if ($action->operation === 'sample' && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
             return app(Telemetry::class)->execute($action, $run, $remainingMs, $cancelled);
         }
+        if ($action->operation === 'evaluate' && $run->state === 'evaluation') {
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'final', true));
+        }
         // Later issue owners implement their typed operation here, with their own evidence tests.
         throw new WorkflowFailure('unsupported', noEffect: true);
     }

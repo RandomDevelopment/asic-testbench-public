@@ -47,6 +47,16 @@
                     @endif
                 </details>
             @endforeach
+            @if($evaluation)
+                @php($assessment = app(\App\Application\Evaluations::class)->document($evaluation))
+                <h3>Saved evaluation</h3>
+                <p>Evaluator {{ $evaluation->evaluator_version }}. Profile {{ $evaluation->profile_version_id }}. Outcome {{ $evaluation->outcome ?? 'Not determined' }}. Input SHA-256 {{ $assessment['result']['input_sha256'] }}.</p>
+                @foreach($assessment['result']['faults'] as $fault)
+                    <p>{{ $fault['code'] }}. {{ $fault['severity'] }}. {{ $fault['component'] }}. {{ $fault['classification'] }}. {{ $fault['terminal'] ? 'Terminal' : 'Non-terminal' }}.
+                        @if(isset($fault['source']['component_id']))<a href="?run={{ $run->id }}&sample={{ $fault['source']['sample_id'] }}#components-{{ $fault['source']['component_id'] }}">Source evidence</a>. {{ $fault['source']['path'] }}@endif
+                    </p>
+                @endforeach
+            @endif
             <h3>Workflow timeline</h3>
             <ol>
                 @foreach($events as $event)

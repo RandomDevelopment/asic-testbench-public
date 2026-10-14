@@ -1,0 +1,33 @@
+# Saved deterministic evaluation
+
+`evaluator-1.0` consumes frozen `timing-1.0` policy, saved telemetry and `asicrs-components-1.0` interpretations. Parsing extracts facts; this evaluator applies thresholds and terminal-fault policy. Every immutable `test_evaluations` document records the profile/evaluator versions, exact inputs, source references/hashes, timing reference, verified identity/configuration context and input SHA-256. Replaying those inputs produces the same result. Rendering displays that frozen result and does not evaluate again.
+
+Each fault records code, severity, component, source sample/component/path, terminal flag and classification. Required reported fans below the minimum RPM, explicitly inactive boards, failed/zero-chip chains, and excessive temperatures use the profile terminal list. Explicitly optional fans retain `required=false` and do not fabricate a dead-fan fault. Chip counts use the frozen expectation; missing counts, sensors or collection data are incomplete evidence. Unknown or contradictory fields cannot become a convenient PASS or invented hardware fault. Identify lights remain outside evaluation.
+
+Each sample checks a fresh, hashed exact-target replay observation and compares it with the frozen target. The current vertical slice verifies empty frozen pool/settings defaults through their keyed readback hashes. A nonempty profile without the separately approved configuration-stage binding stays BLOCKED. No latest-profile substitution or unproved configuration success is allowed.
+
+A proven terminal fault freezes FAIL immediately, before another timed observation or sample is scheduled. Identity/configuration conflicts produce BLOCKED; a broken interval produces CONTAMINATED. A startup deadline with current explicit no-start proof produces FAIL; missing startup proof produces BLOCKED. Non-terminal conditions retain their classification. Final PASS requires independent saved interval coverage, complete required components, compatible parsers, monotonic nonconflicting samples and all frozen thresholds. Completing a timer alone cannot PASS.
+
+The sampler assesses its current observation before crediting timing. Only eligible facts can start/stabilize/extend the interval. Final evaluation consumes the completed interval through a bounded `evaluate` action. Checkpoint evaluation loads only the current sample; final evaluation limits a single evidence batch to 512 samples. Larger or excessive evidence produces BLOCKED with `evidence_limit_exceeded`, never PASS or an unbounded job. Longer/faster profiles need a separately tested chunked evaluator before they can be supported. All source rows remain retained.
+
+The workflow view displays saved codes and links to historical component facts and authenticated raw downloads. Future reports must use the frozen evaluation ID/hash, profile ID and component/raw links. Corrections or a different parser/evaluator create a new immutable interpretation/result and leave the original outcome unchanged.
+
+Validation:
+
+```sh
+./scripts/testing/run.sh unit --filter 'TestEvaluatorTest|ComponentEvidenceTest|TelemetrySampleTest|TestTimingTest'
+./scripts/testing/run.sh database --filter 'EvaluationTest|ComponentTest|TelemetryTest|TimedTestTest|ProfileTest'
+./scripts/testing/run.sh test
+./scripts/testing/run.sh browser
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/ci/run.sh full
+```
+
+All services and fixtures are synthetic replay. The end-to-end test advances the clock through stabilization and thirty continuous minutes without sleeping. Boundary, incomplete, contradictory, startup, terminal-fault and immutable-result cases remain offline.
+
+## Integration handoff for #29
+
+Terminal outcomes remain in `finalizing` with independent `safety_state=pending` and no completion timestamp. #29 must observe every persisted terminal outcome, timeout and internal-error path, including scheduler recovery and operator abort. It must enqueue final pause independently of report/print success, retain exact-target authorization and paired fences, and verify fresh stopped evidence through declared capabilities. Reporting failures cannot suppress pause. Unknown writes require safe reconciliation and cannot be blindly retried. Safety attention or verified stopping must not change the frozen outcome or evaluator inputs.
+
+Use `evaluation_id` and `evaluation_sha256` from the scheduler result, the immutable `test_evaluations` manifest, existing target manifests/attempts/readback and existing workflow transition API. Do not infer safety from a successful test, resume, hash count, command acknowledgment or CI fixture. The workflow stage owner still needs to enter `resuming` after approved configuration/resume proof; this bundle does not duplicate firmware planning, reporting, printing or #29 safety handlers.

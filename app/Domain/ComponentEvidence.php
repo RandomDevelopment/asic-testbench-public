@@ -70,6 +70,10 @@ final class ComponentEvidence
                     }
                     $aliases = $group === 'fans' ? ['fan'] : ['chain', 'chainId', 'boardId'];
                     $id = self::fact($item, $aliases, $group.'/'.$index, $group, 'id', 'integer', null, $path, $sourceAtMs, $stale, $warnings);
+                    if (! in_array($id['state'], ['present', 'stale'], true)) {
+                        $groups[$group] = 'malformed';
+                        $warnings[] = $path.':missing_component_id';
+                    }
                     $identity = $id['state'] === 'present' || $id['state'] === 'stale' ? $id['value'] : 'index-'.$index;
                     $component = ($group === 'boards' ? 'board' : ($group === 'chains' ? 'chain' : 'fan')).'/'.$identity;
                     if (isset($seen[$component])) {

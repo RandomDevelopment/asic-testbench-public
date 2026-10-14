@@ -94,6 +94,9 @@ class WorkflowScheduler
             });
             $this->enqueue($action->id);
         }
+        foreach (DB::table('workflow_runs')->whereNull('outcome')->where('state', 'evaluation')->orderBy('id')->cursor() as $evaluationRun) {
+            app(Evaluations::class)->schedule($evaluationRun->id);
+        }
         foreach (DB::table('workflow_runs')->whereNull('outcome')->whereIn('state', ['resuming', 'stabilizing', 'testing'])->orderBy('id')->cursor() as $timedRun) {
             app(TimedTests::class)->scheduleProgress($timedRun->id);
             app(Telemetry::class)->scheduleNext($timedRun->id);
@@ -275,6 +278,7 @@ class WorkflowScheduler
                 DB::afterCommit(function () use ($current): void {
                     app(TimedTests::class)->scheduleProgress($current->workflow_id);
                     app(Telemetry::class)->scheduleNext($current->workflow_id);
+                    app(Evaluations::class)->schedule($current->workflow_id);
                 });
             }
             if ($retry) {

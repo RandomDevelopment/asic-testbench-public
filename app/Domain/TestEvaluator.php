@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Domain;
+
+final class TestEvaluator
+{
+    public const VERSION = 'evaluator-1.0';
+
+    /** @param array<string, mixed> $policy
+     * @param  array<string, mixed>  $timing
+     * @param  list<array<string, mixed>>  $samples
+     * @param  list<array<string, mixed>>  $components
+     * @return array<string, mixed>
+     */
+    public static function evaluate(array $policy, array $timing, array $samples, array $components, bool $identityVerified, bool $configurationVerified, bool $final): array
+    {
+        $faults = [];
+        $incomplete = count($samples) > 512;
+        if ($incomplete) {
+            $faults[] = self::fault('evidence_limit_exceeded', 'blocking', 'evidence', [], false, 'evidence');
+        }
+        $hardwareFailure = false;
+        $terminal = false;
+        $bySample = [];
+        foreach ($components as $component) {
+            if (isset($bySample[$component['sample_id']])) {
+                $incomplete = true;
+            }
+            $bySample[$component['sample_id']] = $component;
+        }
+        $lastAt = null;
+        $intervalFirst = $intervalLast = null;
+        $startupFailed = false;
+        if (! $identityVerified || ! $configurationVerified) {
+            $faults[] = self::fault(! $identityVerified ? 'identity_conflict' : 'configuration_unverified', 'blocking', 'target', [], false, 'authorization');
+        }
+        if (($policy['version'] ?? null) !== TestTiming::VERSION || ($timing['version'] ?? null) !== TestTiming::VERSION) {
+            $incomplete = true;
+        }
+        foreach ($samples as $sample) {
+            if (! $identityVerified || ! $configurationVerified) {
+                continue;
+            }
+            if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] < $timing['started_at_ms']) {
+                continue;
+            }
+            $source = ['sample_id' => $sample['id'], 'component_id' => $bySample[$sample['id']]['id'] ?? null, 'path' => '$'];
+            if (($sample['ordering'] ?? null) === 'duplicate') {
+                continue;
+            }
+            $component = $bySample[$sample['id']] ?? null;
+            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && $component['warnings'] === [];
+            $observedCounts = [];
+            if ($component !== null) {
+                foreach ($component['facts'] as $fact) {
+                    if ($fact['field'] === 'observed_chips' && $fact['state'] === 'present') {
+                        $key = preg_replace('#^board/#', 'chain/', $fact['component']);
+                        if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
+                            $valid = false;
+                        }
+                        $observedCounts[$key] = $fact['value'];
+                    }
+                }
+            }
+            if (! $valid || ($lastAt !== null && $sample['source_at_ms'] <= $lastAt)) {
+                $incomplete = true;
+                $faults[] = self::fault('conflicting_evidence', 'blocking', 'evidence', $source, false, 'evidence');
+
+                continue;
+            }
+            $lastAt = $sample['source_at_ms'];
+            $fields = $sample['fields'];
+            $incomplete = $incomplete || ! $sample['complete'];
+            if (($fields['mining']['value'] ?? null) === true && ($fields['paused']['value'] ?? null) === true) {
+                $incomplete = true;
+                $faults[] = self::fault('contradictory_runtime', 'blocking', 'runtime', $source, false, 'evidence');
+
+                continue;
+            }
+            $thresholds = $policy['thresholds'];
+            $temperature = $fields['temperature_c'];
+            if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
+                $faults[] = self::fault('unsafe_temperature', 'error', 'miner', $source + ['field' => 'temperature_c'], in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware');
+            }
+            $boardIds = $fanCount = $fanTotal = $sensorCount = 0;
+            $optionalFans = [];
+            foreach ($component['facts'] as $fact) {
+                if ($fact['field'] === 'required' && $fact['state'] === 'present' && $fact['value'] === false) {
+                    $optionalFans[$fact['component']] = true;
+                }
+            }
+            $counts = [];
+            foreach ($component['facts'] as $fact) {
+                $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
+                if ($fact['state'] !== 'present') {
+                    if (in_array($fact['state'], ['stale', 'malformed', 'conflicting', 'unreadable'], true)) {
+                        $incomplete = true;
+                    }
+
+                    continue;
+                }
+                $code = null;
+                if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
+                    $boardIds++;
+                }
+                if ($fact['field'] === 'active' && $fact['value'] === false) {
+                    $code = 'dead_board';
+                } elseif ($fact['field'] === 'status' && $fact['value'] === 'failed') {
+                    $code = 'failed_chain';
+                } elseif ($fact['field'] === 'observed_chips') {
+                    $counts[preg_replace('#^board/#', 'chain/', $fact['component'])] = $fact['value'];
+                    $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] ? 'dead_chip' : null);
+                    if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
+                        $incomplete = true;
+                    }
+                } elseif ($fact['field'] === 'expected_chips' && $fact['value'] !== $thresholds['expected_chips_per_chain']) {
+                    $incomplete = true;
+                } elseif ($fact['field'] === 'rpm') {
+                    $fanTotal++;
+                    if (isset($optionalFans[$fact['component']])) {
+                        continue;
+                    }
+                    $fanCount++;
+                    $code = $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
+                } elseif ($fact['field'] === 'temperature') {
+                    $sensorCount++;
+                    $code = $fact['value'] > $thresholds['max_temperature_c'] ? 'unsafe_temperature' : null;
+                }
+                if ($code !== null) {
+                    $faults[] = self::fault($code, 'error', $fact['component'], $factSource, in_array($code, $policy['terminal_faults'], true), 'hardware');
+                }
+            }
+            if ($sample['complete'] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
+                $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
+            }
+            if ($component['groups']['fans'] === 'present' && $fanTotal === 0) {
+                $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
+            }
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || $sensorCount < $boardIds * 2 || $fanCount < $boardIds) {
+                $incomplete = true;
+            }
+            $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] >= $thresholds['min_hashrate_ths'] && $fields['power_w']['value'] >= $thresholds['min_power_w'];
+            if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] >= $timing['started_at_ms']) {
+                if (! $healthy || ($intervalLast !== null && $sample['source_at_ms'] - $intervalLast > $policy['max_gap_seconds'] * 1000)) {
+                    $incomplete = true;
+                    $faults[] = self::fault('runtime_interruption', 'error', 'runtime', $source, false, 'interval');
+                }
+                foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
+                    if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
+                        $faults[] = self::fault('performance_below_threshold', 'error', $field, $source, false, 'performance');
+                    }
+                }
+                $intervalFirst ??= $sample['source_at_ms'];
+                $intervalLast = $sample['source_at_ms'];
+            }
+            if ($timing['status'] === 'startup_timeout' && $sample['source_at_ms'] >= $timing['last_at_ms'] && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
+                $startupFailed = true;
+                $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
+            }
+        }
+        foreach ($faults as $fault) {
+            $hardwareFailure = $hardwareFailure || in_array($fault['classification'], ['hardware', 'performance'], true);
+            $terminal = $terminal || $fault['terminal'];
+        }
+        $coverage = $samples !== [] && $timing['status'] === 'complete' && $intervalFirst === $timing['started_at_ms'] && $intervalLast !== null && $intervalLast - $intervalFirst >= $policy['duration_seconds'] * 1000;
+        $outcome = match (true) {
+            ! $identityVerified || ! $configurationVerified => 'BLOCKED',
+            $terminal || $startupFailed => 'FAIL',
+            $timing['status'] === 'contaminated' => 'CONTAMINATED',
+            $timing['status'] === 'startup_timeout' => 'BLOCKED',
+            $final && ($incomplete || ! $coverage) => 'BLOCKED',
+            $final && $hardwareFailure => 'FAIL',
+            $final => 'PASS',
+            default => null,
+        };
+        if ($incomplete || ($final && ! $coverage)) {
+            $faults[] = self::fault('incomplete_evidence', 'blocking', 'evidence', [], false, 'evidence');
+        }
+
+        return ['evaluator_version' => self::VERSION, 'policy_version' => $policy['version'], 'outcome' => $outcome, 'terminal' => $terminal, 'eligible' => ! $incomplete && ! $hardwareFailure && $identityVerified && $configurationVerified, 'coverage_proven' => $coverage, 'faults' => $faults, 'input_sha256' => hash('sha256', CanonicalJson::encode([$policy, $timing, $samples, $components, $identityVerified, $configurationVerified, $final]))];
+    }
+
+    /** @param array<string, mixed> $source
+     * @return array<string, mixed>
+     */
+    private static function fault(string $code, string $severity, string $component, array $source, bool $terminal, string $classification): array
+    {
+        return ['code' => $code, 'severity' => $severity, 'component' => $component, 'source' => $source, 'terminal' => $terminal, 'classification' => $classification];
+    }
+}
