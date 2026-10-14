@@ -234,5 +234,8 @@ class TestEvaluatorTest extends TestCase
         $sample['warnings'][] = 'stale_source';
         $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
         $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+        [$sample, $component] = $this->measurement(0, ['mining' => true, 'paused' => true]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+        $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
     }
 }

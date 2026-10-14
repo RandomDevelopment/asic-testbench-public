@@ -73,7 +73,6 @@ final class TestEvaluator
 
                 continue;
             }
-            $summarySamples[] = $sample;
             $lastAt = $sample['source_at_ms'];
             $fields = $sample['fields'];
             $incomplete = $incomplete || ! $sample['complete'] || $component['warnings'] !== [];
@@ -95,6 +94,9 @@ final class TestEvaluator
                 $faults[] = self::fault('contradictory_runtime', 'blocking', 'runtime', $source, false, 'evidence');
 
                 continue;
+            }
+            if ($sample['complete'] && $component['warnings'] === [] && $conflictingComponents === []) {
+                $summarySamples[] = $sample;
             }
             if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
                 $incomplete = true;
