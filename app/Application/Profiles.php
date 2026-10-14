@@ -22,6 +22,7 @@ class Profiles
         if (! in_array($schemaVersion, [1, 2], true)) {
             throw ValidationException::withMessages(['configuration' => 'Unsupported profile schema version.']);
         }
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
         $legacy = $data;
         if ($schemaVersion === 2) {
             self::validateTiming($data['test_policy'] ?? []);
