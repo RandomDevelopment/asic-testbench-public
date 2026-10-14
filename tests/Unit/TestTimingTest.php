@@ -35,7 +35,7 @@ class TestTimingTest extends TestCase
         $state = TestTiming::observe($policy, $saved, 240000, true, true);
         $this->assertSame('contaminated', $state['status']);
         $this->assertSame(1, $state['interruptions']);
-        $this->assertSame(30000, $state['elapsed_ms']);
+        $this->assertSame(60000, $state['elapsed_ms']);
         $state = TestTiming::observe($policy, $state, 270000, true, true);
         $this->assertSame('contaminated', $state['status']);
     }

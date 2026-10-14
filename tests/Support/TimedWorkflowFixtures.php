@@ -1,0 +1,42 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Application\ExactTargets;
+use App\Application\WorkflowLeases;
+use App\Application\Workflows;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+trait TimedWorkflowFixtures
+{
+    use WorkflowFixtures;
+
+    /** @return array<string, mixed> */
+    protected function timedWorkflow(bool $resume = true): array
+    {
+        $target = $this->workflowTarget();
+        $target['run'] = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
+        foreach (['identity_review', 'ready', 'firmware_planning', 'configuring', 'resuming'] as $index => $state) {
+            app(Workflows::class)->advance($target['run'], $index + 1, $state, 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        }
+        if ($resume) {
+            $target['resume'] = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+            $this->assertSame('verified', app(ExactTargets::class)->execute($target['resume'])['state']);
+        }
+
+        return $target;
+    }
+
+    protected function timingClock(string $id, int $atMs): void
+    {
+        Carbon::setTestNow(Carbon::createFromTimestampMs($atMs));
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        $snapshot = json_decode($run->target_snapshot, true);
+        $actor = User::findOrFail($run->actor_id);
+        $lease = app(WorkflowLeases::class)->acquire($actor, $run->miner_id, $run->slot_id, $snapshot['identity']['mac_address'], $id, 60);
+        DB::table('workflow_runs')->where('id', $id)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
+    }
+}

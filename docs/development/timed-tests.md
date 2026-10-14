@@ -1,0 +1,25 @@
+# Continuous timed profiles
+
+New defaults use profile schema 2 and `timing-1.0`. Existing schema-1 documents retain their original bytes and validator; they remain readable and editable as schema 1. They cannot start timed testing until an administrator publishes an expanded schema-2 policy. No historical version is upgraded implicitly.
+
+The frozen `test_policy` defines startup gates, a 60-second stabilization period, a 300-second startup deadline, 30-second sampling, a maximum 45-second evidence gap, 1800 continuous test seconds, continuity handling, component/performance thresholds and terminal-fault codes. The committed values are synthetic development policy, not calibrated hardware acceptance criteria. Administrators may publish different supported values as a new version. Startup requires verified exact-target resume, `mining=true`, `paused=false`, complete evidence and positive hashrate/power above the policy thresholds.
+
+`TimedTests::record` is an internal application evidence-writer contract. It records the source reference/hash, gate inputs, source time, verified-resume status, exact policy/profile version and resulting interval in an immutable `test_timing_events` document. It requires current workflow ownership and fences. It has no browser input endpoint. The telemetry owner supplies saved measurements; callers must retain the referenced source artifact. Schema-1 policies and stale workflow versions fail closed.
+
+The first qualifying observation starts stabilization. The observation that proves stabilization starts the timed interval. Only consecutive qualifying observations within the frozen maximum gap credit time. A pause, incomplete startup evidence or gap resets stabilization. Breaking an already-started interval either resets it or contaminates it according to the policy. Restart reloads saved state and cannot credit an unobserved interval. Duplicate inputs are idempotent; changed inputs or backwards time fail. Completing the duration reaches evaluation and never declares PASS.
+
+A bounded scheduler `read` action carrying the timing event's `artifact_id` consumes only an event bound to its workflow/version. It advances resuming, stabilizing and testing through existing workflow transitions. Contamination freezes CONTAMINATED with final safety pending. The workflow view shows saved elapsed, required, remaining and interrupted time; a browser poll does not extend the interval.
+
+Run the controlled-time and database contracts:
+
+```sh
+./scripts/testing/run.sh unit --filter TestTimingTest
+./scripts/testing/run.sh database --filter 'TimedTestTest|ProfileTest'
+./scripts/testing/run.sh test
+./scripts/testing/run.sh browser
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/ci/run.sh full
+```
+
+Tests advance clocks through startup delay, completion, interruption, restart and contamination. No job sleeps through a test. #26 supplies cadence and source artifacts, #28 extracts components, and #27 evaluates saved evidence. #29 must independently pause every terminal outcome and preserve the frozen result.

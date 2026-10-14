@@ -32,7 +32,7 @@ class ProfileTest extends TestCase
         $profiles = app(Profiles::class);
         $profiles->installDefaults($admin);
         $version = DB::table('profile_versions')->first();
-        $this->assertSame(1, $version->schema_version ?? null);
+        $this->assertSame(2, $version->schema_version ?? null);
         $data = $profiles->configuration($version->id);
         config(['profiles.defaults' => ['future_field' => 'changed']]);
         $this->assertSame($data, $profiles->configuration($version->id));
@@ -60,7 +60,9 @@ class ProfileTest extends TestCase
     public function test_contract_migration_preserves_legacy_documents_and_immutability(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'legacy-contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
-        app(Profiles::class)->installDefaults($admin);
+        $legacy = config('profiles.defaults');
+        $legacy['test_policy'] = ['duration_seconds' => 1800];
+        app(Profiles::class)->create($admin, 'Legacy', $legacy);
         $before = DB::table('profile_versions')->first();
         $migration = require database_path('migrations/2026_10_09_000002_version_profile_contract.php');
         $migration->down();
