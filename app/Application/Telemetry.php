@@ -135,7 +135,8 @@ class Telemetry
 
             return $existing->id;
         }
-        $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+        $configuration = app(Profiles::class)->configuration($run->profile_version_id);
+        $policy = $configuration['test_policy'];
         $capture = ['raw' => $raw->raw, 'observed_at_ms' => $raw->source_at_ms, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class, 'provenance' => json_decode($raw->provenance, true, flags: JSON_THROW_ON_ERROR)];
         $input = json_decode($action->input, true, flags: JSON_THROW_ON_ERROR);
         $hash = $raw->content_hash;
@@ -175,6 +176,16 @@ class Telemetry
         $document['target_identity'] = $identity;
         if ($identity !== null) {
             $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+            if ($identity['firmware_family'] !== $snapshot['firmware_family'] || $identity['firmware_version'] !== $snapshot['firmware_version']) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'firmware_conflict';
+            }
+            $pools = $document['fields']['pools'];
+            $expectedPoolsHash = TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'));
+            if ($pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== ($identity['pools_hash'] ?? null) || ($identity['pools_hash'] ?? null) !== $expectedPoolsHash) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'pool_configuration_conflict';
+            }
             $expected = $snapshot['identity'] + ['ip_address' => $identity['ip_address'], 'firmware_family' => $identity['firmware_family'], 'firmware_version' => $identity['firmware_version']];
             try {
                 TargetManifest::assertMatches($expected, $identity);
