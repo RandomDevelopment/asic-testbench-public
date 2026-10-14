@@ -43,3 +43,5 @@ Recognizable minerStatus envelopes require their explicit supported API version.
 Sample ordering is validated before extraction and historical reads. The sample profile must match its workflow before applying freshness policy. Board/direct-chain conflicts taint both collections. Timing and sampling watchdog inputs freeze exact sample and component references/hashes before commit; recovery resolves those recorded interpretations rather than selecting an older sample or running a newer component parser. Missing references fail closed.
 
 Raw captures must belong to the sample action as well as its workflow. Every retained component and location-light fact must carry the linked raw capture timestamp; recomputed document hashes cannot authorize mismatched provenance.
+
+Current-parser reads require the expected schema and reproduce facts, groups, location and warnings from the immutable raw capture and frozen freshness policy. A self-consistent document hash cannot authorize another normalized interpretation under that parser version. Historical parser records retain their original version and are not reinterpreted through the current parser.

@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\ExactTargets;
 use App\Application\Profiles;
 use App\Application\TimedTests;
+use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowFailure;
@@ -359,13 +360,8 @@ class TimedTestTest extends TestCase
 
     public function test_legacy_active_run_finalizes_blocked_after_lease_expiry(): void
     {
-        $target = $this->timedWorkflow(false);
-        $data = config('profiles.defaults');
-        $data['test_policy'] = ['duration_seconds' => 1800];
-        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic legacy active run', $data);
-        $version = DB::table('profile_versions')->where('profile_id', $profile)->first();
-        // Import the pre-upgrade frozen profile binding into a synthetic existing run.
-        DB::table('workflow_runs')->where('id', $target['run'])->update(['profile_version_id' => $version->id]);
+        $target = $this->legacyTimedWorkflow();
+        $version = $target['legacy_profile'];
         Carbon::setTestNow(now()->addSeconds(61));
         app(WorkflowScheduler::class)->reconcile();
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
@@ -379,11 +375,7 @@ class TimedTestTest extends TestCase
 
     public function test_legacy_ownership_conflict_does_not_stop_unrelated_reconciliation(): void
     {
-        $target = $this->timedWorkflow(false);
-        $data = config('profiles.defaults');
-        $data['test_policy'] = ['duration_seconds' => 1800];
-        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic conflicted legacy run', $data);
-        DB::table('workflow_runs')->where('id', $target['run'])->update(['profile_version_id' => DB::table('profile_versions')->where('profile_id', $profile)->value('id')]);
+        $target = $this->legacyTimedWorkflow();
         DB::table('bench_slots')->where('id', $target['slot'])->update(['active_miner_id' => null]);
         Carbon::setTestNow(now()->addSeconds(61));
         $other = $this->workflowTarget(['mac_address' => '02:60:ed:20:2a:73', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
@@ -391,6 +383,26 @@ class TimedTestTest extends TestCase
         app(WorkflowScheduler::class)->reconcile();
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
         $this->assertTrue(DB::table('workflow_actions')->where('workflow_id', $draft)->where('operation', 'intake')->where('state', 'pending')->exists());
+    }
+
+    /** @return array<string, mixed> */
+    private function legacyTimedWorkflow(): array
+    {
+        $target = $this->timedWorkflow(false);
+        $run = (array) DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(Workflows::class)->abort($target['actor'], $target['run'], $run['version'], (string) Str::uuid());
+        app(WorkflowLeases::class)->release($run['lease_claim_id'], $run['mac_fence'], $run['slot_fence']);
+        $data = config('profiles.defaults');
+        $data['test_policy'] = ['duration_seconds' => 1800];
+        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic imported legacy run', $data);
+        $version = DB::table('profile_versions')->where('profile_id', $profile)->first();
+        $target['run'] = (string) Str::ulid();
+        $snapshot = json_decode($run['target_snapshot'], true);
+        $lease = app(WorkflowLeases::class)->acquire($target['actor'], $target['miner'], $target['slot'], $snapshot['identity']['mac_address'], $target['run'], 60);
+        DB::table('workflow_runs')->insert(array_replace($run, ['id' => $target['run'], 'idempotency_key' => (string) Str::uuid(), 'profile_version_id' => $version->id, 'lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]));
+        $target['legacy_profile'] = $version;
+
+        return $target;
     }
 
     public function test_terminal_outcome_allows_only_independent_safety_pause(): void

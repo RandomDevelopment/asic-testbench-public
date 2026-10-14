@@ -25,6 +25,9 @@ class Components
             $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
             if ($previous !== null) {
+                if ($previous->schema_version !== ComponentEvidence::VERSION) {
+                    throw new WorkflowFailure('unsupported');
+                }
                 $this->document($previous);
 
                 return $previous->id;
@@ -54,6 +57,9 @@ class Components
             throw new WorkflowFailure('malformed_result');
         }
         $measurement = app(Telemetry::class)->document($sample);
+        if ($row->parser_version === ComponentEvidence::PARSER && $row->schema_version !== ComponentEvidence::VERSION) {
+            throw new WorkflowFailure('unsupported');
+        }
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
         if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
@@ -67,6 +73,15 @@ class Components
         foreach ([...$document['facts'], $document['location']['identify_light']] as $fact) {
             if (($fact['source_at_ms'] ?? null) !== $raw->source_at_ms) {
                 throw new WorkflowFailure('malformed_result');
+            }
+        }
+        if ($row->parser_version === ComponentEvidence::PARSER && $row->schema_version === ComponentEvidence::VERSION) {
+            $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+            $expected = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
+            foreach (['facts', 'groups', 'location', 'warnings'] as $field) {
+                if (CanonicalJson::encode($document[$field]) !== CanonicalJson::encode($expected[$field])) {
+                    throw new WorkflowFailure('malformed_result');
+                }
             }
         }
 
