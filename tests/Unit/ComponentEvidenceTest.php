@@ -125,4 +125,26 @@ class ComponentEvidenceTest extends TestCase
             $this->assertNotEmpty($parsed['warnings']);
         }
     }
+
+    public function test_identity_conflicts_survive_missing_ids_and_propagate_to_chains(): void
+    {
+        $entries = [['chain' => 0, 'asic_count' => 108], ['chain' => 0, 'asic_count' => 108], ['active' => true]];
+        foreach ([$entries, array_reverse($entries)] as $boards) {
+            $result = ComponentEvidence::parse(json_encode(['boards' => $boards]), 0, 0, 45000);
+            $this->assertSame('conflicting', $result['groups']['boards']);
+            $this->assertSame('conflicting', $result['groups']['chains']);
+            $this->assertSame('conflicting', $result['groups']['chips']);
+        }
+    }
+
+    public function test_null_nested_fans_and_invalid_rpm_keep_their_states(): void
+    {
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"fan_rpm":null},{"chain":1,"fan_rpm":[4000]}]}', 0, 0, 45000);
+        $this->assertSame('unreadable', $result['groups']['fans']);
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"fan_rpm":[100001]}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['fans']);
+        $rpm = array_values(array_filter($result['facts'], fn ($fact) => $fact['field'] === 'rpm'))[0];
+        $this->assertNull($rpm['value']);
+        $this->assertSame('malformed', $rpm['state']);
+    }
 }

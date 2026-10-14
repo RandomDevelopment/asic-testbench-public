@@ -25,3 +25,5 @@ Golden synthetic tests cover healthy, dead-board, failed-chain, dead-chip, fan, 
 The view renders collection states even when a collection contains no facts. Location light value, state and nested warnings remain visible separately. Runtime groups are absent when neither mining nor pause evidence is supplied; unreadable, malformed, conflicting and stale facts propagate into the group state.
 
 Chip and sensor groups follow their count/temperature facts rather than board identity alone. A malformed fan collection remains malformed when later boards supply valid fans. Administrative telemetry reparsing also appends the corresponding component interpretation. Duplicate/watchdog and committed-timing recovery results retain sample/hash/component references.
+
+Collection state precedence is deterministic across item order: conflicting, malformed, unsupported, unreadable, stale, present, absent. Board identity conflicts propagate to derived chain and chip groups. Null nested fan collections are unreadable; RPM is bounded to the typed contract's 0..100000 range.
