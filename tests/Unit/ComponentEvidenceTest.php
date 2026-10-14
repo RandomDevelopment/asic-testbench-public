@@ -217,4 +217,17 @@ class ComponentEvidenceTest extends TestCase
             $this->assertSame('absent', ComponentEvidence::parse('{}', 0, 0, 45000, $ordering)['location']['identify_light']['state']);
         }
     }
+
+    public function test_unversioned_envelopes_and_cross_chain_measurements_fail_closed(): void
+    {
+        $result = ComponentEvidence::parse('{"minerStatus":{"boards":[{"boardId":1,"active":false}]}}', 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['boards']);
+        $this->assertContains('malformed_payload', $result['warnings']);
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"asic_count":108}],"chains":[{"chain":0,"asicCount":0}]}', 0, 0, 45000);
+        $this->assertSame('conflicting', $result['groups']['chains']);
+        $this->assertSame('conflicting', $result['groups']['chips']);
+        $counts = array_values(array_filter($result['facts'], fn ($fact) => $fact['field'] === 'observed_chips'));
+        $this->assertSame([108, 0], array_column($counts, 'value'));
+        $this->assertSame(['conflicting', 'conflicting'], array_column($counts, 'state'));
+    }
 }
