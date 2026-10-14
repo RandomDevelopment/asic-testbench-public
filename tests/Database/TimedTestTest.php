@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\ExactTargets;
 use App\Application\Profiles;
+use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
@@ -91,8 +92,15 @@ class TimedTestTest extends TestCase
         $target = $this->timedWorkflow();
         $start = now()->getTimestampMs();
         foreach ([0, 30, 60, 90] as $offset) {
-            $event = $this->observe($target['run'], $start + $offset * 1000, ['paused' => $offset === 90]);
-            $action = app(WorkflowScheduler::class)->schedule($target['run'], 'read', ['artifact_id' => $event], hash('sha256', $event), Carbon::now());
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            if ($offset === 90) {
+                $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+                $state['runtime'] = ['mining' => false, 'paused' => true];
+                DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state, JSON_THROW_ON_ERROR)]);
+            }
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->value('id');
+            $this->assertNotNull($action);
             app(WorkflowScheduler::class)->run($action);
         }
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
