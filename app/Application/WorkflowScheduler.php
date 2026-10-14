@@ -377,8 +377,7 @@ class WorkflowScheduler
         $run = DB::table('workflow_runs')->where('id', $action->workflow_id)->lockForUpdate()->first();
         $stage = match ($action->operation) {
             'intake' => 'draft', 'review_identity' => 'identity_review', 'evaluate' => 'evaluation',
-            'sample' => $run !== null && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true) ? $run->state : null,
-            default => null,
+            default => $run !== null && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true) ? $run->state : null,
         };
         if ($run === null || $stage === null || $run->completed_at !== null || $run->outcome !== null || $run->schema_version !== WorkflowState::VERSION || $run->version !== $action->workflow_version || $run->state !== $stage) {
             return;

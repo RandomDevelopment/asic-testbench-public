@@ -98,6 +98,21 @@ class Telemetry
                     $document['warnings'][] = 'missing_provenance:'.$required;
                 }
             }
+            foreach (['fixture_api_version' => 'synthetic-vnish-status-v1', 'runtime_api_version' => '1.1', 'observation_api_version' => '1.1'] as $required => $expected) {
+                if (($capture['provenance'][$required] ?? null) !== $expected) {
+                    $document['complete'] = false;
+                    $document['warnings'][] = 'unsupported_provenance:'.$required;
+                }
+            }
+            foreach (['runtime_artifact' => 'runtime_status', 'observation_artifact' => 'observation'] as $required => $operation) {
+                $reference = $capture['provenance'][$required] ?? null;
+                $read = is_array($reference) && is_string($reference['ref'] ?? null) && preg_match('#^target-read-artifacts/([0-7][0-9A-HJKMNP-TV-Z]{25})$#D', $reference['ref'], $match)
+                    ? DB::table('target_read_artifacts')->where('id', $match[1])->where('workflow_id', $run->id)->where('operation', $operation)->first() : null;
+                if ($read === null || $read->content_hash !== ($reference['sha256'] ?? null) || ! hash_equals($read->content_hash, hash('sha256', $read->document))) {
+                    $document['complete'] = false;
+                    $document['warnings'][] = 'unsupported_provenance:'.$required;
+                }
+            }
             $encoded = CanonicalJson::encode($document);
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($artifact, $id, $run, $action, $input, $capture, $hash, $encoded, $ordering, $retainedRaw, $collectedAt): void {
                 if ($retainedRaw === null) {
