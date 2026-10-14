@@ -59,3 +59,5 @@ The byte cap includes distinct raw payload bytes as well as normalized sample/co
 Inactive boards during an explicit whole-miner pause do not prove dead hardware. Inactive-board diagnosis requires affirmative mining/unpaused runtime; paused startup remains subject to the bounded no-start/continuity policy.
 
 A recognized failed-chain status remains affirmative failure evidence even if the board continues some activity. Healthy status cannot contradict explicit inactivity. Source compatibility is checked before component fault extraction.
+
+Zero RPM during a whole-miner pause does not diagnose dead fans. Numeric fan-speed failure requires mining/unpaused runtime; an explicit supported failed-fan status remains failure evidence.

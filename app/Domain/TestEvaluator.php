@@ -216,7 +216,7 @@ final class TestEvaluator
                         continue;
                     }
                     $fanCount++;
-                    $code = $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
+                    $code = $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
                 } elseif ($fact['field'] === 'temperature') {
                     $sensorCount++;
                     $sensorsByBoard[$boardKey][$fact['component']] = true;
@@ -235,7 +235,7 @@ final class TestEvaluator
                 $incomplete = true;
                 $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
             }
-            if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
+            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
             if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {

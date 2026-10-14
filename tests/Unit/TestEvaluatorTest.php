@@ -414,4 +414,16 @@ class TestEvaluatorTest extends TestCase
         $this->assertContains('failed_chain', array_column($result['faults'], 'code'));
         $this->assertTrue($result['terminal']);
     }
+
+    public function test_whole_miner_pause_does_not_diagnose_zero_rpm_as_dead_fans(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => false, 'asic_count' => 108, 'fan_rpm' => [0, 0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertNull($result['outcome']);
+        $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+        [$sample, $component] = $this->measurement(0, ['fans' => [['fan' => 0, 'required' => true, 'rpm' => 0, 'status' => 'failed']], 'mining' => false, 'paused' => true]);
+        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
+    }
 }
