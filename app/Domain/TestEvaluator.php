@@ -208,7 +208,7 @@ final class TestEvaluator
             if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
             $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;

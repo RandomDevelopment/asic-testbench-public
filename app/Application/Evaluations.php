@@ -40,8 +40,9 @@ class Evaluations
                 $query->where('action_id', $action->id);
                 $artifacts->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
-                $query->where('source_at_ms', '>=', $timing['started_at_ms']);
-                $artifacts->where('source_at_ms', '>=', $timing['started_at_ms']);
+                $capturedSince = Carbon::createFromTimestampMs($timing['started_at_ms'])->format('Y-m-d H:i:s.v');
+                $artifacts->where(fn ($rows) => $rows->where('source_at_ms', '>=', $timing['started_at_ms'])->orWhere('collected_at', '>=', $capturedSince));
+                $query->whereIn('artifact_id', (clone $artifacts)->select('id'));
             }
             $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('source_at_ms')->orderBy('artifact_id')->limit(513)->get();
             $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('sample_id')->orderBy('id')->get();

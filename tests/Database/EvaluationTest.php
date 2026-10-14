@@ -12,6 +12,7 @@ use App\Domain\ComponentEvidence;
 use App\Domain\TestEvaluator;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
+use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 
@@ -331,5 +333,98 @@ class EvaluationTest extends TestCase
         $this->assertSame(2, $saved['inputs']['selected_sample_count']);
         $this->assertSame('settings_evidence_conflict', $saved['inputs']['configuration_proof']['reason']);
         $this->assertFalse($saved['inputs']['configuration_proof']['verified']);
+    }
+
+    public function test_old_source_capture_that_contaminates_is_retained_in_the_manifest(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class($start) extends ReplayTelemetry
+        {
+            public function __construct(private int $start) {}
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                if (now()->getTimestampMs() === $this->start + 90000) {
+                    $capture['observed_at_ms'] = $this->start + 59000;
+                }
+
+                return $capture;
+            }
+        });
+        foreach ([0, 30000, 60000, 90000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->run($action->id);
+        }
+        $this->assertSame('CONTAMINATED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $action->id)->where('phase', 'interval')->first());
+        $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->first();
+        $this->assertSame('out_of_order', $sample->ordering);
+        $this->assertContains('telemetry-samples/'.$sample->id, array_column($saved['input_refs'], 'ref'));
+        $this->assertSame(2, $saved['inputs']['raw_capture_count']);
+        $this->assertCount(2, app(Evaluations::class)->inputs($saved)['samples']);
+    }
+
+    public static function committedRecoveryModes(): array
+    {
+        return ['cancellation' => [false], 'expired third attempt' => [true]];
+    }
+
+    #[DataProvider('committedRecoveryModes')]
+    public function test_committed_terminal_sample_is_recovered_before_cancellation_or_exhaustion(bool $expire): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['boards'][1]['fan_rpm'][0] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        $this->app->instance(Evaluations::class, new class($target['actor'], $expire) extends Evaluations
+        {
+            public function __construct(private User $actor, private bool $expire) {}
+
+            public function assess(\stdClass $action, \stdClass $run, string $phase, bool $final): array
+            {
+                $result = parent::assess($action, $run, $phase, $final);
+                if ($result['outcome'] !== null) {
+                    if ($this->expire) {
+                        Carbon::setTestNow(now()->addSeconds(11));
+                        app(WorkflowScheduler::class)->reconcile();
+                    } else {
+                        app(WorkflowScheduler::class)->cancel($this->actor, $action->id);
+                    }
+                }
+
+                return $result;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        if ($expire) {
+            DB::table('workflow_actions')->where('id', $id)->update(['attempts' => 2]);
+        }
+        app(WorkflowScheduler::class)->run($id);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('FAIL', $run->outcome);
+        $this->assertSame('finalizing', $run->state);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $evaluation = DB::table('test_evaluations')->where('action_id', $id)->first();
+        $this->assertSame($evaluation->id, $result['evaluation_id']);
+        $this->assertSame($evaluation->content_hash, $result['evaluation_sha256']);
+        $this->assertSame(DB::table('telemetry_samples')->where('action_id', $id)->value('id'), $result['sample_id']);
+        $this->assertSame($result['sample_id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
     }
 }

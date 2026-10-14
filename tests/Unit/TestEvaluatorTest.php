@@ -321,4 +321,24 @@ class TestEvaluatorTest extends TestCase
         $this->assertFalse($result['eligible']);
         $this->assertContains('vendor_error_unclassified', array_column($result['faults'], 'code'));
     }
+
+    public function test_known_missing_board_is_eligible_for_nonterminal_failure_grading(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['terminal_faults'] = array_values(array_diff($policy['terminal_faults'], ['dead_board']));
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1]);
+            [$samples[], $components[]] = $this->measurement($at, ['boards' => $boards]);
+            $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, false);
+            $this->assertTrue($result['eligible']);
+            $this->assertNull($result['outcome']);
+            $timing = TestTiming::observe($policy, $timing, $at, true, $result['eligible']);
+        }
+        $final = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('FAIL', $final['outcome']);
+        $this->assertContains('dead_board', array_column($final['faults'], 'code'));
+        $this->assertTrue($final['coverage_proven']);
+    }
 }
