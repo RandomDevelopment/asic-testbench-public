@@ -376,7 +376,7 @@ class TimedTestTest extends TestCase
         $target = $this->timedWorkflow();
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         app(Workflows::class)->abort($target['actor'], $run->id, $run->version, (string) Str::uuid());
-        foreach (['resume' => [], 'pool_replace' => [], 'settings_apply' => ['mode' => 'normal', 'fan_percent' => 100]] as $operation => $payload) {
+        foreach (['resume' => [], 'pool_replace' => [], 'settings_apply' => ['ignore_broken_sensors' => false]] as $operation => $payload) {
             try {
                 app(ExactTargets::class)->plan($target['actor'], $run->id, $operation, $payload, (string) Str::uuid());
                 $this->fail('A terminal run permits only safety pause.');
