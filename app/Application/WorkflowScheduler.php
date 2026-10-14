@@ -132,7 +132,9 @@ class WorkflowScheduler
                 $timing = DB::table('test_timing_events')->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('idempotency_key', hash('sha256', $action->id))->first();
                 if ($timing !== null) {
                     app(TimedTests::class)->document($timing);
-                    $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()]);
+                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->orderBy('sequence')->first();
+                    $evidence = $sample === null ? [] : ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
+                    $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()] + $evidence);
                     DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'completed', 'attempt_token' => null]);
                     DB::afterCommit(function () use ($action): void {
                         app(TimedTests::class)->scheduleProgress($action->workflow_id);
