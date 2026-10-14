@@ -53,6 +53,8 @@ class TelemetryTest extends TestCase
             $document = app(Telemetry::class)->document($sample);
             $this->assertTrue($document['complete']);
             $this->assertSame(0, $document['fields']['shares']['value']['rejected']);
+            $this->assertSame('present', $document['fields']['faults']['state']);
+            $this->assertSame(200, $document['fields']['theoretical_hashrate_ths']['value']);
             $this->assertSame(false, $document['fields']['paused']['value']);
             $this->assertSame($target['profile'], $sample->profile_version_id);
             $this->assertSame(ReplayTelemetry::VERSION, $document['agent_version']);
@@ -67,6 +69,8 @@ class TelemetryTest extends TestCase
         }
         $this->assertSame(4, DB::table('telemetry_artifacts')->count());
         $this->assertSame(4, DB::table('telemetry_samples')->count());
+        $values = DB::table('telemetry_samples')->orderBy('sequence')->get()->map(fn ($row) => json_decode($row->document, true)['fields']['hashrate_ths']['value'])->all();
+        $this->assertSame([193, 193, 194, 194], $values);
         Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $target['run'])->call('loadRun')->assertSee('Recent telemetry')->assertSee('Complete')->assertSee('Raw artifact');
     }
 
@@ -205,5 +209,39 @@ class TelemetryTest extends TestCase
         $this->assertNull($run->completed_at);
         $this->assertSame(3, DB::table('workflow_action_results')->where('action_id', $id)->count());
         $this->assertSame(0, DB::table('telemetry_artifacts')->count());
+    }
+
+    public function test_reparse_after_completion_reuses_raw_and_does_not_rewrite_timing(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        app(WorkflowScheduler::class)->run($id);
+        $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+        $before = DB::table('test_timing_events')->count();
+        $this->assertSame($sample->id, app(Telemetry::class)->reparse($target['actor'], $sample->artifact_id));
+        $this->assertSame($before, DB::table('test_timing_events')->count());
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_consecutive_cancellations_do_not_stop_cadence_and_lease_rejection_does(): void
+    {
+        $target = $this->timedWorkflow();
+        foreach ([1, 2] as $ignored) {
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->cancel($target['actor'], $action->id);
+        }
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+        $this->assertNotNull($action);
+        Carbon::setTestNow(Carbon::parse($action->due_at));
+        DB::table('bench_slots')->where('id', $target['slot'])->update(['active_miner_id' => null]);
+        app(WorkflowScheduler::class)->run($action->id);
+        $count = DB::table('workflow_actions')->where('operation', 'sample')->count();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $this->assertSame($count, DB::table('workflow_actions')->where('operation', 'sample')->count());
     }
 }
