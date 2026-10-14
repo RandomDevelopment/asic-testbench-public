@@ -440,7 +440,7 @@ class TelemetryTest extends TestCase
     public function test_self_consistent_fake_pools_must_match_the_frozen_profile(): void
     {
         $target = $this->timedWorkflow();
-        $pools = [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker' => 'synthetic.worker']];
+        $pools = [['url' => 'stratum+tcp://synthetic-private-redaction.example.invalid:3333', 'worker' => 'synthetic.private.redaction.worker', 'secret_reference' => 'synthetic/private-redaction-reference']];
         $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
         $state['encrypted_pools'] = Crypt::encryptString(json_encode($pools, JSON_THROW_ON_ERROR));
         $state['pools_hash'] = TargetManifest::payloadHash($pools, (string) config('app.key'));
@@ -450,7 +450,14 @@ class TelemetryTest extends TestCase
         $saved = app(Telemetry::class)->document(DB::table('telemetry_samples')->first());
         $this->assertFalse($saved['complete']);
         $this->assertContains('pool_configuration_conflict', $saved['warnings']);
-        $this->assertSame($pools, $saved['fields']['pools']['value']);
+        $this->assertNull($saved['fields']['pools']['value']);
+        $this->assertSame('unreadable', $saved['fields']['pools']['state']);
+        $artifact = DB::table('telemetry_artifacts')->first();
+        foreach ($pools[0] as $privateValue) {
+            $this->assertStringNotContainsString($privateValue, $artifact->raw);
+            $this->assertStringNotContainsString($privateValue, json_encode($saved));
+        }
+        $this->assertStringContainsString('redacted before persistence', $artifact->provenance);
     }
 
     public function test_exhausted_restart_preserves_committed_sample_timing(): void

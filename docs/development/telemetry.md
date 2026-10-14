@@ -38,7 +38,7 @@ Same-time captures are conflicting whenever any retained hash differs. Only time
 
 Committed duplicate-source watchdog events recover through their recorded action ID and retained sample capture. Their input uses deadline/prior-event metadata rather than a sample source reference; recovery preserves that committed state instead of attempting another timing append.
 
-Cadence follows immutable raw-capture collection time, independent of later interpretation insertion time. Replay selection follows the first action's frozen sample_at_ms, independent of retry due_at changes. Normalized pools come from the hash-verified fake configuration; the corpus pool remains in source_payload and provenance labels the distinction.
+Cadence follows immutable raw-capture collection time, independent of later interpretation insertion time. Replay selection follows the first action's frozen sample_at_ms, independent of retry due_at changes. Normalized empty pools come from the hash-verified fake configuration; nonempty decrypted pool details are redacted before persistence and remain unreadable; the corpus pool remains in source_payload and provenance labels the distinction.
 
 Sample completeness requires unchanged approved firmware and pool/worker evidence matching both its own readback and the frozen configuration. A self-consistent observation does not approve configuration drift. Firmware transitions and nonempty worker-template bindings need their owner's verified configuration contract before they can be credited. Rejected observations remain retained with explicit conflict warnings.
 
@@ -47,3 +47,5 @@ The recent panel orders raw captures by immutable collection time and displays t
 Pool templates contain worker_template, whereas mutation payloads contain resolved worker values. Nonempty templates therefore remain incomplete with configuration_binding_missing until an approved profile-bound resolved payload is supplied. Template bytes are never treated as a runtime payload hash.
 
 Restart recovery checks immutable committed timing before exhausting or expiring a sampling attempt. A committed effect records success with its exact sample/hash and lets ordinary fenced progress reconciliation consume it; it does not become BLOCKED merely because the worker died on its third attempt.
+
+Runtime pool URLs, resolved workers and secret references from nonempty encrypted fake configuration never enter raw telemetry, normalized fields or the workflow display. Readback hashes and redaction provenance remain retained. An approved profile-bound sanitized configuration contract is required before nonempty pools can contribute eligible evidence.
