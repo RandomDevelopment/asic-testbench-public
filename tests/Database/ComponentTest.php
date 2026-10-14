@@ -9,6 +9,7 @@ use App\Domain\ComponentEvidence;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -26,6 +27,12 @@ class ComponentTest extends TestCase
         parent::setUp();
         Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     public function test_component_facts_link_to_immutable_raw_and_render_without_policy(): void
