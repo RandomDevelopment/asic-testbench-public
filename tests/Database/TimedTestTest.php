@@ -2,6 +2,7 @@
 
 namespace Tests\Database;
 
+use App\Application\ExactTargets;
 use App\Application\Profiles;
 use App\Application\TimedTests;
 use App\Application\Workflows;
@@ -183,5 +184,53 @@ class TimedTestTest extends TestCase
         $this->assertSame('BLOCKED', $run->outcome);
         $this->assertSame('pending', $run->safety_state);
         $this->assertSame(2, DB::table('test_timing_events')->count());
+    }
+
+    public function test_verified_late_resume_starts_its_own_deadline_after_unverified_observation(): void
+    {
+        $target = $this->timedWorkflow(false);
+        $start = now()->getTimestampMs();
+        $this->observe($target['run'], $start, ['mining' => false]);
+        $this->timingClock($target['run'], $start + 360000);
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $this->assertSame(0, DB::table('workflow_actions')->where('operation', 'read')->count());
+        $manifest = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
+        $this->observe($target['run'], $start + 360000, ['mining' => false]);
+        $saved = app(TimedTests::class)->document(DB::table('test_timing_events')->orderByDesc('sequence')->first());
+        $this->assertSame($start + 360000, $saved['state']['startup_at_ms']);
+        $this->assertSame('waiting', $saved['state']['status']);
+    }
+
+    public function test_expired_watchdog_is_replaced_after_long_restart(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->observe($target['run'], $start, ['mining' => false]);
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $old = DB::table('workflow_actions')->where('operation', 'read')->first();
+        $this->timingClock($target['run'], $start + 480000);
+        app(WorkflowScheduler::class)->run($old->id);
+        $this->assertSame('failed', DB::table('workflow_actions')->where('id', $old->id)->value('state'));
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $replacement = DB::table('workflow_actions')->where('operation', 'read')->where('state', 'pending')->first();
+        $this->assertNotNull($replacement);
+        $this->assertNotSame($old->id, $replacement->id);
+        app(WorkflowScheduler::class)->run($replacement->id);
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_target_mutations_are_rejected_once_stabilization_started(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->observe($target['run'], now()->getTimestampMs());
+        foreach (['pause', 'resume', 'settings_apply'] as $operation) {
+            try {
+                app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, [], (string) Str::uuid());
+                $this->fail('Mutation was accepted within stabilization');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('changed_plan', $failure->getMessage());
+            }
+        }
     }
 }
