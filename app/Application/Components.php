@@ -5,7 +5,6 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
 use App\Domain\WorkflowFailure;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -18,7 +17,7 @@ class Components
             if ($sample === null) {
                 throw new WorkflowFailure('unavailable');
             }
-            app(Telemetry::class)->document($sample);
+            $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
             if ($previous !== null) {
                 $this->document($previous);
@@ -28,7 +27,7 @@ class Components
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
-            $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, Carbon::parse($raw->collected_at)->getTimestampMs(), $policy['max_gap_seconds'] * 1000);
+            $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000);
             $parsed += ['raw_ref' => 'telemetry-artifacts/'.$raw->id, 'sample_id' => $sampleId, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class];
             $document = CanonicalJson::encode($parsed);
             $id = (string) Str::ulid();
