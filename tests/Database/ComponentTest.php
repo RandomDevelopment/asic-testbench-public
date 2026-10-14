@@ -205,4 +205,29 @@ class ComponentTest extends TestCase
         $this->assertSame($sampleId, DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
     }
+
+    public function test_component_read_rejects_an_imported_sample_source_column_mismatch(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = (array) DB::table('telemetry_samples')->first();
+        unset($sample['sequence']);
+        $sample['id'] = (string) Str::ulid();
+        $sample['parser_version'] = 'synthetic-imported-source';
+        $document = json_decode($sample['document'], true);
+        $document['parser_version'] = $sample['parser_version'];
+        $sample['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $sample['content_hash'] = hash('sha256', $sample['document']);
+        $sample['source_at_ms']++;
+        DB::table('telemetry_samples')->insert($sample);
+        $row = DB::table('component_evidence')->first();
+        $row->sample_id = $sample['id'];
+        $document = json_decode($row->document, true);
+        $document['sample_id'] = $sample['id'];
+        $row->document = json_encode($document, JSON_THROW_ON_ERROR);
+        $row->content_hash = hash('sha256', $row->document);
+        $this->expectException(WorkflowFailure::class);
+        app(Components::class)->document($row);
+    }
 }

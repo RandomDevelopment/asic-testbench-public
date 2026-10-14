@@ -43,7 +43,7 @@ class Components
     {
         $sample = DB::table('telemetry_samples')->where('id', $row->sample_id)->first();
         $raw = DB::table('telemetry_artifacts')->where('id', $row->artifact_id)->first();
-        if ($sample === null || $sample->artifact_id !== $row->artifact_id || $raw === null || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        if ($sample === null || $sample->artifact_id !== $row->artifact_id || $raw === null || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
         $measurement = app(Telemetry::class)->document($sample);

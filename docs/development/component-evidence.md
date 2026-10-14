@@ -37,3 +37,5 @@ Component interpretations retain their immutable sample ordering. Conflicting sa
 Supplied malformed board/chain facts taint their collection state; absent optional fields do not. Component reads verify source/collection timestamps, agent version and source class against both the raw capture and its normalized sample. Rehashed metadata copied from another capture is rejected.
 
 Direct fan required/status fields participate in fan collection usability. Conflicting/out-of-order capture ordering also taints non-absent location-light state while preserving its raw boolean separately from hardware faults. Committed watchdog recovery retains its sampling action's sample/hash/component references.
+
+Recognizable minerStatus envelopes require their explicit supported API version. Matching board/direct-chain identities reconcile same-field measurements; different values remain retained but conflicting. Evidence reads also verify the sample row source-time column against the raw capture.

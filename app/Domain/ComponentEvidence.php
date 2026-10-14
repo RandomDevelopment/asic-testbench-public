@@ -28,6 +28,9 @@ final class ComponentEvidence
             $data = [];
             $state = 'malformed';
         }
+        if (array_key_exists('minerStatus', $data) && ! array_key_exists('apiVersion', $data)) {
+            $state = 'malformed';
+        }
         if (array_key_exists('apiVersion', $data)) {
             if (! in_array($data['apiVersion'], ['synthetic-vnish-status-v1', 'synthetic-vnish-startup-v1', 'synthetic-miner-status-v1'], true)) {
                 $state = 'unsupported';
@@ -129,6 +132,20 @@ final class ComponentEvidence
                 if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
                     $group = $match[1] === 'board' ? 'boards' : 'chains';
                     $groups[$group] = self::state([$groups[$group], $fact['state']]);
+                }
+            }
+            $measurements = [];
+            foreach ($facts as $index => $fact) {
+                if (in_array($fact['state'], ['present', 'stale'], true) && preg_match('#^(board|chain)/([^/]+)$#', $fact['component'], $match)) {
+                    $key = $match[2].':'.$fact['field'];
+                    foreach ($measurements[$key] ?? [] as $prior) {
+                        if ($facts[$prior]['value'] !== $fact['value']) {
+                            $facts[$prior]['state'] = $facts[$index]['state'] = 'conflicting';
+                            $groups['chains'] = 'conflicting';
+                            $warnings[] = $fact['path'].':conflicting';
+                        }
+                    }
+                    $measurements[$key][] = $index;
                 }
             }
             $groups['chains'] = self::state([$groups['chains'], $groups['boards']]);
