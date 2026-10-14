@@ -132,7 +132,7 @@ class DuplicateDetectionTest extends TestCase
     {
         $target = $this->workflowTarget();
         $profile = DB::table('profile_versions')->where('id', $target['profile'])->value('profile_id');
-        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => ['synthetic-vnish'], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => ['duration_seconds' => 3600], 'print_default' => true, 'final_state' => 'leave-running']);
+        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => ['synthetic-vnish'], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => array_replace(config('profiles.defaults.test_policy'), ['duration_seconds' => 3600]), 'print_default' => true, 'final_state' => 'leave-running']);
         $version = app(Profiles::class)->publish($target['actor'], $profile, $plan);
         $component = Livewire::actingAs($target['actor'])->test(Inventory::class)
             ->set('candidate', $target['candidate'])->call('review')

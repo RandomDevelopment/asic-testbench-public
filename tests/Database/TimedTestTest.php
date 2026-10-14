@@ -168,4 +168,20 @@ class TimedTestTest extends TestCase
         $this->assertSame(0, DB::table('test_timing_events')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
     }
+
+    public function test_watchdog_finalizes_startup_without_further_observations(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->observe($target['run'], $start, ['mining' => false, 'hashrate_ths' => 0]);
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $watchdog = DB::table('workflow_actions')->where('operation', 'read')->whereNotNull('input->sample_at_ms')->first();
+        $this->assertNotNull($watchdog);
+        $this->timingClock($target['run'], $start + 300000);
+        app(WorkflowScheduler::class)->run($watchdog->id);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('BLOCKED', $run->outcome);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertSame(2, DB::table('test_timing_events')->count());
+    }
 }
