@@ -13,7 +13,7 @@ class TestEvaluatorTest extends TestCase
     /** @return array{array<string, mixed>, array<string, mixed>} */
     private function measurement(int $at = 0, array $changes = []): array
     {
-        $raw = json_encode(array_replace(['hashrate_ths' => 193, 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2])], $changes));
+        $raw = json_encode(array_replace(['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2])], $changes));
         $sample = TelemetrySample::parse($raw) + ['id' => 'sample-'.$at, 'source_at_ms' => $at, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $raw), 'source_class' => 'synthetic'];
         $component = ComponentEvidence::parse($raw, $at, $at, 45000) + ['id' => 'component-'.$at, 'sample_id' => $sample['id']];
 
@@ -95,7 +95,7 @@ class TestEvaluatorTest extends TestCase
     public function test_proven_terminal_sensor_fault_is_not_suppressed_by_an_unrelated_malformed_sensor(): void
     {
         [$sample, $component] = $this->measurement();
-        $raw = ['hashrate_ths' => 193, 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => $id === 0 ? 'unreadable' : ($id === 1 ? 100 : 50), 'pcb_temp_c' => 50], [0, 1, 2])];
+        $raw = ['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => $id === 0 ? 'unreadable' : ($id === 1 ? 100 : 50), 'pcb_temp_c' => 50], [0, 1, 2])];
         $json = json_encode($raw);
         $sample = TelemetrySample::parse($json) + ['id' => 'sample-0', 'source_at_ms' => 0, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $json), 'source_class' => 'synthetic'];
         $component = ComponentEvidence::parse($json, 0, 0, 45000) + ['id' => 'component-0', 'sample_id' => 'sample-0'];

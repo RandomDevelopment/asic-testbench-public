@@ -89,6 +89,10 @@ final class TestEvaluator
 
                 continue;
             }
+            if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
+                $incomplete = true;
+                $faults[] = self::fault('vendor_fault_unclassified', 'blocking', 'vendor', $source + ['field' => 'faults'], false, 'evidence');
+            }
             $thresholds = $policy['thresholds'];
             $temperature = $fields['temperature_c'];
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
