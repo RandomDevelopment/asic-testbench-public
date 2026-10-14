@@ -387,4 +387,32 @@ class TelemetryTest extends TestCase
         $this->assertSame([], $raw['pools']);
         $this->assertSame(426000, $capture['provenance']['fixture_time_ms']);
     }
+
+    public function test_later_reinterpretation_does_not_shift_capture_cadence(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->run($action->id);
+        }
+        $next = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+        app(WorkflowScheduler::class)->cancel($target['actor'], $next->id);
+        $this->timingClock($target['run'], $start + 45000);
+        $old = (array) DB::table('telemetry_samples')->orderBy('sequence')->first();
+        unset($old['sequence']);
+        $old['id'] = (string) Str::ulid();
+        $old['parser_version'] = 'synthetic-reparse-version';
+        $old['recorded_at'] = now()->format('Y-m-d H:i:s.v');
+        $document = json_decode($old['document'], true);
+        $document['parser_version'] = $old['parser_version'];
+        $old['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $old['content_hash'] = hash('sha256', $old['document']);
+        DB::table('telemetry_samples')->insert($old);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $next = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+        $this->assertSame($start + 90000, Carbon::parse($next->due_at)->getTimestampMs());
+    }
 }
