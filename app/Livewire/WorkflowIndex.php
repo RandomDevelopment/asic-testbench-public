@@ -24,6 +24,9 @@ class WorkflowIndex extends Component
     #[Url(as: 'run')]
     public string $selectedRun = '';
 
+    #[Url(as: 'sample')]
+    public string $selectedSample = '';
+
     public string $selectedAction = '';
 
     #[Locked]
@@ -89,6 +92,15 @@ class WorkflowIndex extends Component
             $runs->push($run);
         }
 
-        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'evaluation' => $run === null ? null : DB::table('test_evaluations')->where('workflow_id', $run->id)->orderByDesc('recorded_at')->orderByDesc('id')->first(), 'components' => $run === null ? collect() : DB::table('component_evidence')->join('telemetry_samples', 'telemetry_samples.id', '=', 'component_evidence.sample_id')->where('telemetry_samples.workflow_id', $run->id)->select('component_evidence.*')->orderByDesc('telemetry_samples.sequence')->limit(10)->get()->keyBy('sample_id'), 'samples' => $run === null ? [] : DB::table('telemetry_samples')->where('workflow_id', $run->id)->orderByDesc('sequence')->limit(10)->get(), 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
+        $samples = $run === null ? collect() : DB::table('telemetry_samples')->where('workflow_id', $run->id)->orderByDesc('sequence')->limit(10)->get();
+        if ($run !== null && $this->selectedSample !== '' && ! $samples->contains('id', $this->selectedSample)) {
+            $selected = DB::table('telemetry_samples')->where('workflow_id', $run->id)->where('id', $this->selectedSample)->first();
+            if ($selected !== null) {
+                $samples->push($selected);
+            }
+        }
+        $components = DB::table('component_evidence')->whereIn('sample_id', $samples->pluck('id'))->orderBy('parser_version')->orderBy('id')->get()->groupBy('sample_id');
+
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'evaluation' => $run === null ? null : DB::table('test_evaluations')->where('workflow_id', $run->id)->orderByDesc('recorded_at')->orderByDesc('id')->first(), 'components' => $components, 'samples' => $samples, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
     }
 }

@@ -150,4 +150,22 @@ class TimedTestTest extends TestCase
         $this->assertSame(0, DB::table('workflow_runs')->count());
         $this->assertSame(0, DB::table('workflow_lease_claims')->count());
     }
+
+    public function test_cancelled_action_cannot_append_timing_evidence(): void
+    {
+        $target = $this->timedWorkflow();
+        $at = now()->getTimestampMs();
+        $actionId = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $at], hash('sha256', 'cancelled-sample'), Carbon::now());
+        DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $actionId)->first();
+        app(WorkflowScheduler::class)->cancel($target['actor'], $actionId);
+        try {
+            app(TimedTests::class)->record($target['run'], 6, hash('sha256', 'late-timing'), $at, ['mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450, 'complete' => true], ['ref' => 'synthetic/cancelled', 'sha256' => hash('sha256', 'cancelled')], $action);
+            $this->fail('Cancelled worker appended timing');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('stale', $failure->getMessage());
+        }
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
 }

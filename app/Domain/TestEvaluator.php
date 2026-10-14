@@ -49,7 +49,7 @@ final class TestEvaluator
                 continue;
             }
             $component = $bySample[$sample['id']] ?? null;
-            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && $component['warnings'] === [];
+            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && $component['warnings'] === [];
             $observedCounts = [];
             if ($component !== null) {
                 foreach ($component['facts'] as $fact) {

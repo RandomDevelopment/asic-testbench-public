@@ -82,4 +82,15 @@ class TestTimingTest extends TestCase
         $state = TestTiming::observe($policy, $state, 400000, true, true);
         $this->assertSame('startup_timeout', $state['status']);
     }
+
+    public function test_repeated_startup_interruptions_cannot_extend_the_deadline(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::initial($policy);
+        foreach (range(0, 300000, 30000) as $at) {
+            $state = TestTiming::observe($policy, $state, $at, true, $at % 60000 === 0);
+        }
+        $this->assertSame('startup_timeout', $state['status']);
+        $this->assertSame(0, $state['startup_at_ms']);
+    }
 }

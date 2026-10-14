@@ -48,6 +48,7 @@ final class TestTiming
         $gap = $state['last_at_ms'] !== null && $atMs - $state['last_at_ms'] > $policy['max_gap_seconds'] * 1000;
         $broken = (! $resumed || ! $healthy || $gap) && $state['stabilizing_at_ms'] !== null;
         if ($broken) {
+            $wasTesting = $state['started_at_ms'] !== null;
             $state['interruptions']++;
             if ($state['started_at_ms'] !== null && $policy['continuity'] === 'contaminate') {
                 $state['status'] = 'contaminated';
@@ -56,7 +57,9 @@ final class TestTiming
                 $state['stabilizing_at_ms'] = null;
                 $state['started_at_ms'] = null;
                 $state['elapsed_ms'] = 0;
-                $state['startup_at_ms'] = $state['started_at_ms'] === null && $resumed ? $atMs : null;
+                if ($wasTesting) {
+                    $state['startup_at_ms'] = $resumed ? $atMs : null;
+                }
             }
         }
         if ($state['status'] !== 'contaminated' && $resumed && $healthy) {

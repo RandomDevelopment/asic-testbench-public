@@ -15,17 +15,23 @@ class TimedTests
      * @param  array<string, mixed>  $facts
      * @param  array{ref: string, sha256: string}  $source
      */
-    public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source): string
+    public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
     {
         if (! preg_match('/^[a-f0-9]{64}$/D', $key) || ! preg_match('#^[a-zA-Z0-9._/-]{1,160}$#D', $source['ref']) || ! preg_match('/^[a-f0-9]{64}$/D', $source['sha256']) || array_diff(array_keys($facts), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete'])) {
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
 
-        return DB::transaction(function () use ($runId, $version, $key, $atMs, $facts, $source): string {
+        return DB::transaction(function () use ($runId, $version, $key, $atMs, $facts, $source, $action): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $run = DB::table('workflow_runs')->where('id', $runId)->lockForUpdate()->first();
             if ($run === null) {
                 throw new WorkflowFailure('unavailable');
+            }
+            if ($action !== null) {
+                $claim = DB::table('workflow_actions')->where('id', $action->id)->lockForUpdate()->first();
+                if ($claim === null || $claim->workflow_id !== $runId || $claim->workflow_version !== $version || $claim->state !== 'running' || $claim->attempt_token !== $action->attempt_token || Carbon::parse($claim->attempt_deadline_at)->lessThanOrEqualTo(now()) || DB::table('workflow_action_cancellations')->where('action_id', $claim->id)->exists()) {
+                    throw new WorkflowFailure('stale');
+                }
             }
             $input = ['at_ms' => $atMs, 'facts' => $facts, 'source' => $source];
             $previous = DB::table('test_timing_events')->where('workflow_id', $runId)->where('idempotency_key', $key)->first();

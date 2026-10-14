@@ -47,6 +47,9 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('stale', $stale['facts'][0]['state']);
         $this->assertSame(false, $stale['location']['identify_light']['value']);
         $this->assertNotContains('identify_light', array_column($stale['facts'], 'field'));
+        $unknownId = ComponentEvidence::parse('{"boards":[{"asic_count":108}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $unknownId['groups']['boards']);
+        $this->assertContains('$.boards[0]:missing_component_id', $unknownId['warnings']);
     }
 
     public function test_existing_pinned_corpus_has_the_same_component_values(): void
@@ -57,6 +60,28 @@ class ComponentEvidenceTest extends TestCase
             $document = ComponentEvidence::parse(json_encode($raw['payload']), 0, 0, 45000);
             $this->assertNotEmpty($document['facts']);
             $this->assertEmpty($document['warnings']);
+        }
+    }
+
+    public function test_unreadable_collections_location_states_and_captured_runtime_aliases(): void
+    {
+        $this->assertSame('unreadable', ComponentEvidence::parse('{"boards":null}', 0, 0, 45000)['groups']['boards']);
+        $this->assertSame('malformed', ComponentEvidence::parse('{', 0, 0, 45000)['location']['identify_light']['state']);
+        $this->assertSame('unsupported', ComponentEvidence::parse('{"apiVersion":"future"}', 0, 0, 45000)['location']['identify_light']['state']);
+        $this->assertSame('malformed', ComponentEvidence::parse('{"apiVersion":"synthetic-vnish-status-v1","minerStatus":[]}', 0, 0, 45000)['groups']['boards']);
+        $this->assertSame('absent', ComponentEvidence::parse('{"apiVersion":"synthetic-vnish-status-v1","minerStatus":{}}', 0, 0, 45000)['groups']['boards']);
+        $document = ComponentEvidence::parse('{"apiVersion":"synthetic-vnish-status-v1","minerStatus":{"isMining":true,"isPaused":false}}', 0, 0, 45000);
+        $runtime = array_column(array_filter($document['facts'], fn ($fact) => $fact['kind'] === 'runtime'), null, 'field');
+        $this->assertSame(true, $runtime['mining']['value']);
+        $this->assertSame(false, $runtime['paused']['value']);
+        $fixture = json_decode(file_get_contents(__DIR__.'/../fixtures/s21/healthy-pass.json'), true);
+        foreach ($fixture['replayInputs']['rawArtifacts'] as $artifact) {
+            if (isset($artifact['payload']['minerStatus']['isMining'])) {
+                $parsed = ComponentEvidence::parse(json_encode($artifact['payload']), 0, 0, 45000);
+                $mining = array_values(array_filter($parsed['facts'], fn ($fact) => $fact['field'] === 'mining'))[0];
+                $this->assertSame($artifact['payload']['minerStatus']['isMining'], $mining['value']);
+                $this->assertSame('present', $mining['state']);
+            }
         }
     }
 }
