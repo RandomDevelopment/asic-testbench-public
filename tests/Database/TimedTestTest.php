@@ -273,7 +273,7 @@ class TimedTestTest extends TestCase
         $source = ['ref' => 'synthetic/same-time', 'sha256' => hash('sha256', 'original')];
         $first = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'original-key'), $at, $facts, $source);
         $this->assertSame($first, app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'new-key'), $at, $facts, $source));
-        foreach ([[$facts + [], ['ref' => 'synthetic/changed-source', 'sha256' => hash('sha256', 'changed')]], [array_replace($facts, ['hashrate_ths' => 194]), $source]] as [$changedFacts, $changedSource]) {
+        foreach ([[$facts, ['ref' => 'synthetic/changed-source', 'sha256' => hash('sha256', 'changed')]], [array_replace($facts, ['hashrate_ths' => 194]), $source]] as [$changedFacts, $changedSource]) {
             try {
                 app(TimedTests::class)->record($run->id, $run->version, hash('sha256', json_encode([$changedFacts, $changedSource])), $at, $changedFacts, $changedSource);
                 $this->fail('Conflicting same-time evidence was accepted');
