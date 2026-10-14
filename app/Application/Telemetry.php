@@ -236,6 +236,15 @@ class Telemetry
         if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $sample->parser_version || $document['schema_version'] !== $sample->schema_version) {
             throw new WorkflowFailure('unsupported');
         }
+        if ($sample->parser_version === TelemetrySample::PARSER) {
+            if ($sample->schema_version !== TelemetrySample::VERSION) {
+                throw new WorkflowFailure('unsupported');
+            }
+            $expected = TelemetrySample::parse($raw->raw);
+            if (CanonicalJson::encode($document['fields'] ?? null) !== CanonicalJson::encode($expected['fields'])) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
 
         return $document;
     }
