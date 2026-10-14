@@ -9,7 +9,7 @@ final class ComponentEvidence
     public const PARSER = 'asicrs-components-1.0';
 
     /** @return array<string, mixed> */
-    public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs): array
+    public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs, string $ordering = 'ordered'): array
     {
         $facts = [];
         $warnings = [];
@@ -71,7 +71,9 @@ final class ComponentEvidence
                     }
                     if ($group === 'messages') {
                         foreach (['code', 'text', 'level', 'chain'] as $field) {
-                            $facts[] = self::fact($item, [$field], 'message/'.$index, 'message', $field, $field === 'chain' ? 'integer' : 'text', null, $path, $sourceAtMs, $stale, $warnings);
+                            $fact = self::fact($item, [$field], 'message/'.$index, 'message', $field, $field === 'chain' ? 'integer' : 'text', null, $path, $sourceAtMs, $stale, $warnings);
+                            $facts[] = $fact;
+                            $groups['messages'] = self::state([$groups['messages'], $fact['state']]);
                         }
 
                         continue;
@@ -147,6 +149,15 @@ final class ComponentEvidence
                 $groups[$group] = self::state($states);
             }
         }
+        if (in_array($ordering, ['conflicting', 'out_of_order'], true)) {
+            $orderingState = $ordering === 'conflicting' ? 'conflicting' : 'stale';
+            foreach ($groups as $group => $groupState) {
+                if ($groupState !== 'absent') {
+                    $groups[$group] = self::state([$groupState, $orderingState]);
+                }
+            }
+            $warnings[] = 'sample_ordering:'.$ordering;
+        }
         $locationWarnings = [];
         $light = self::fact($data, ['identify_light'], 'location', 'location', 'identify_light', 'boolean', null, $prefix, $sourceAtMs, $stale, $locationWarnings);
         if ($state !== 'present') {
@@ -155,7 +166,7 @@ final class ComponentEvidence
             $locationWarnings[] = $state.'_payload';
         }
 
-        return ['schema_version' => self::VERSION, 'parser_version' => self::PARSER, 'raw_sha256' => hash('sha256', $json), 'source_at_ms' => $sourceAtMs, 'collected_at_ms' => $collectedAtMs, 'groups' => $groups, 'facts' => $facts, 'location' => ['identify_light' => $light, 'warnings' => $locationWarnings], 'warnings' => $warnings];
+        return ['schema_version' => self::VERSION, 'ordering' => $ordering, 'parser_version' => self::PARSER, 'raw_sha256' => hash('sha256', $json), 'source_at_ms' => $sourceAtMs, 'collected_at_ms' => $collectedAtMs, 'groups' => $groups, 'facts' => $facts, 'location' => ['identify_light' => $light, 'warnings' => $locationWarnings], 'warnings' => $warnings];
     }
 
     /** @param array<string, mixed> $data

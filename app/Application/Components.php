@@ -27,7 +27,7 @@ class Components
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
-            $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000);
+            $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
             $parsed += ['raw_ref' => 'telemetry-artifacts/'.$raw->id, 'sample_id' => $sampleId, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class];
             $document = CanonicalJson::encode($parsed);
             $id = (string) Str::ulid();
@@ -47,7 +47,7 @@ class Components
         }
         app(Telemetry::class)->document($sample);
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
-        if (($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
+        if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
         }
 
