@@ -19,7 +19,7 @@ final class TestTiming
      */
     public static function initial(array $policy): array
     {
-        return ['version' => self::VERSION, 'status' => 'waiting', 'last_at_ms' => null, 'last_healthy' => null, 'last_resumed' => null, 'startup_at_ms' => null, 'stabilizing_at_ms' => null, 'started_at_ms' => null, 'elapsed_ms' => 0, 'required_ms' => $policy['duration_seconds'] * 1000, 'remaining_ms' => $policy['duration_seconds'] * 1000, 'interruptions' => 0];
+        return ['version' => self::VERSION, 'status' => 'waiting', 'watermark_ms' => null, 'last_at_ms' => null, 'last_healthy' => null, 'last_resumed' => null, 'startup_at_ms' => null, 'stabilizing_at_ms' => null, 'started_at_ms' => null, 'elapsed_ms' => 0, 'required_ms' => $policy['duration_seconds'] * 1000, 'remaining_ms' => $policy['duration_seconds'] * 1000, 'interruptions' => 0];
     }
 
     /** @param array<string, mixed> $policy
@@ -28,7 +28,7 @@ final class TestTiming
      */
     public static function observe(array $policy, array $state, int $atMs, bool $resumed, bool $healthy): array
     {
-        if ($atMs < 0 || ($state['last_at_ms'] !== null && ($atMs < $state['last_at_ms'] || ($atMs === $state['last_at_ms'] && ($healthy !== $state['last_healthy'] || $resumed !== $state['last_resumed']))))) {
+        if ($atMs < 0 || ($state['watermark_ms'] !== null && $atMs < $state['watermark_ms']) || ($state['last_at_ms'] !== null && ($atMs < $state['last_at_ms'] || ($atMs === $state['last_at_ms'] && ($healthy !== $state['last_healthy'] || $resumed !== $state['last_resumed']))))) {
             throw new InvalidArgumentException('conflicting_timing_evidence');
         }
         if ($atMs === $state['last_at_ms'] || in_array($state['status'], ['complete', 'contaminated', 'startup_timeout'], true)) {
@@ -50,6 +50,7 @@ final class TestTiming
         if ($broken) {
             $wasTesting = $state['started_at_ms'] !== null;
             $state['interruptions']++;
+            $state['watermark_ms'] = $atMs;
             if ($state['started_at_ms'] !== null && $policy['continuity'] === 'contaminate') {
                 $state['status'] = 'contaminated';
             } else {
@@ -91,8 +92,10 @@ final class TestTiming
         }
         if ($state['started_at_ms'] === null && $state['startup_at_ms'] !== null && $atMs >= $state['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000) {
             $state['status'] = 'startup_timeout';
+            $state['watermark_ms'] = $atMs;
         } elseif ($state['last_at_ms'] !== null && $state['stabilizing_at_ms'] !== null && $atMs > $state['last_at_ms'] + $policy['max_gap_seconds'] * 1000) {
             $state['interruptions']++;
+            $state['watermark_ms'] = $atMs;
             if ($state['started_at_ms'] !== null && $policy['continuity'] === 'contaminate') {
                 $state['status'] = 'contaminated';
             } else {
