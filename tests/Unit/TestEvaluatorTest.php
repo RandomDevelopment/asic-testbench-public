@@ -91,4 +91,16 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('FAIL', $result['outcome']);
         $this->assertContains('no_start', array_column($result['faults'], 'code'));
     }
+
+    public function test_proven_terminal_sensor_fault_is_not_suppressed_by_an_unrelated_malformed_sensor(): void
+    {
+        [$sample, $component] = $this->measurement();
+        $raw = ['hashrate_ths' => 193, 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => $id === 0 ? 'unreadable' : ($id === 1 ? 100 : 50), 'pcb_temp_c' => 50], [0, 1, 2])];
+        $json = json_encode($raw);
+        $sample = TelemetrySample::parse($json) + ['id' => 'sample-0', 'source_at_ms' => 0, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $json), 'source_class' => 'synthetic'];
+        $component = ComponentEvidence::parse($json, 0, 0, 45000) + ['id' => 'component-0', 'sample_id' => 'sample-0'];
+        $result = TestEvaluator::evaluate(TestTiming::defaults(), TestTiming::initial(TestTiming::defaults()), [$sample], [$component], true, true, false);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+    }
 }
