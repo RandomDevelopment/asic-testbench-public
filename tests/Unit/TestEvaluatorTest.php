@@ -341,4 +341,56 @@ class TestEvaluatorTest extends TestCase
         $this->assertContains('dead_board', array_column($final['faults'], 'code'));
         $this->assertTrue($final['coverage_proven']);
     }
+
+    public function test_unknown_or_contradictory_board_health_cannot_pass_or_fabricate_dead_board(): void
+    {
+        foreach ([['active' => true, 'status' => 'error'], ['active' => false, 'status' => 'healthy']] as $health) {
+            $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50] + $health, [0, 1, 2]);
+            [$sample, $component] = $this->measurement(0, ['boards' => $boards]);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('dead_board', array_column($result['faults'], 'code'));
+            $this->assertFalse($result['eligible']);
+        }
+    }
+
+    public function test_profile_without_share_criterion_accepts_unavailable_summary_dimensions(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['shares_must_increase'] = false;
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            [$samples[], $components[]] = $this->measurement($at, ['shares' => null, 'theoretical_hashrate_ths' => null, 'rolling_hashrate_ths' => null]);
+            $this->assertFalse($samples[array_key_last($samples)]['complete']);
+            $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, false);
+            $this->assertTrue($result['eligible']);
+            $timing = TestTiming::observe($policy, $timing, $at, true, $result['eligible']);
+        }
+        $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('PASS', $result['outcome']);
+        $this->assertNull($result['summaries']['theoretical_hashrate_ths']['average']);
+        $this->assertFalse(TestEvaluator::evaluate(TestTiming::defaults(), TestTiming::initial(TestTiming::defaults()), [$samples[0]], [$components[0]], true, true, false)['eligible']);
+    }
+
+    public function test_hashrate_threshold_faults_retain_single_and_aggregate_sources(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['thresholds']['min_average_hashrate_ths'] = 200;
+        $policy['thresholds']['min_final_hashrate_ths'] = 200;
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            [$samples[], $components[]] = $this->measurement($at);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $faults = array_column($result['faults'], null, 'code');
+        $this->assertSame('sample-1860000', $faults['hashrate_final_below_threshold']['source']['sample_id']);
+        $this->assertSame('component-1860000', $faults['hashrate_final_below_threshold']['source']['component_id']);
+        $this->assertSame('$.hashrate_ths', $faults['hashrate_final_below_threshold']['source']['path']);
+        $this->assertSame('interval_average', $faults['hashrate_average_below_threshold']['source']['aggregation']);
+        $this->assertCount(61, $faults['hashrate_average_below_threshold']['source']['sample_ids']);
+    }
 }

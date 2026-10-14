@@ -10,6 +10,7 @@ use App\Application\WorkflowScheduler;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
 use App\Domain\TestEvaluator;
+use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use App\Models\User;
@@ -426,5 +427,71 @@ class EvaluationTest extends TestCase
         $this->assertSame($evaluation->content_hash, $result['evaluation_sha256']);
         $this->assertSame(DB::table('telemetry_samples')->where('action_id', $id)->value('id'), $result['sample_id']);
         $this->assertSame($result['sample_id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
+    }
+
+    public function test_raw_payload_bytes_are_capped_before_hydration(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach (range(0, 34) as $index) {
+            $at = $start + $index * 30000;
+            $this->timingClock($target['run'], $at);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $at], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            $raw = json_decode($capture['raw'], true);
+            $raw['ignored_padding'] = '';
+            $raw['ignored_padding'] = str_repeat('x', 65000 - strlen(json_encode($raw, JSON_THROW_ON_ERROR)));
+            $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+            $this->assertSame(65000, strlen($capture['raw']));
+            app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
+            if ($index < 34) {
+                DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+            }
+        }
+        $this->app->instance(Components::class, new class extends Components
+        {
+            public function document(\stdClass $row): array
+            {
+                throw new \LogicException('Oversized raw evidence must not hydrate components.');
+            }
+        });
+        $result = app(Evaluations::class)->assess($action, $run, 'recovery', false);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $id)->first());
+        $this->assertSame(35 * 65000, $saved['inputs']['raw_input_bytes']);
+        $this->assertTrue($saved['inputs']['evidence_limit_exceeded']);
+        $this->assertSame([], app(Evaluations::class)->inputs($saved)['samples']);
+    }
+
+    public function test_expired_evaluation_does_not_commit_a_decision(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
+        $this->app->instance(Components::class, new class extends Components
+        {
+            public function document(\stdClass $row): array
+            {
+                $document = parent::document($row);
+                Carbon::setTestNow(now()->addSeconds(11));
+
+                return $document;
+            }
+        });
+        try {
+            app(Evaluations::class)->assess($action, $run, 'sample', false);
+            $this->fail('Expired evaluation must not commit.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('timeout', $failure->getMessage());
+        }
+        $this->assertSame(0, DB::table('test_evaluations')->count());
     }
 }

@@ -48,18 +48,25 @@ class Evaluations
             $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('sample_id')->orderBy('id')->get();
             $sampleOrder = $selected->pluck('id')->flip();
             $componentRows = $componentRows->sort(fn ($a, $b) => [$sampleOrder[$a->sample_id], $a->id] <=> [$sampleOrder[$b->sample_id], $b->id])->values();
-            $inputBytes = (int) $selected->sum('input_bytes') + (int) $componentRows->sum('input_bytes');
+            $rawInputBytes = (int) DB::table('telemetry_artifacts')->whereIn('id', $selected->pluck('artifact_id'))->sum(DB::raw('OCTET_LENGTH(raw)'));
+            $inputBytes = $rawInputBytes + (int) $selected->sum('input_bytes') + (int) $componentRows->sum('input_bytes');
             $limitExceeded = $selected->count() > 512 || $inputBytes > TestEvaluator::MAX_INPUT_BYTES;
             $artifactCount = $artifacts->count();
             $missing = $artifactCount !== $selected->count();
             foreach ($selected as $row) {
                 $refs[] = ['ref' => 'telemetry-samples/'.$row->id, 'sha256' => $row->content_hash];
+                if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                    throw new WorkflowFailure('timeout', noEffect: true);
+                }
                 if (! $limitExceeded) {
                     $samples[] = app(Telemetry::class)->document(DB::table('telemetry_samples')->where('id', $row->id)->first()) + ['id' => $row->id];
                 }
             }
             foreach ($componentRows as $row) {
                 $refs[] = ['ref' => 'component-evidence/'.$row->id, 'sha256' => $row->content_hash];
+                if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                    throw new WorkflowFailure('timeout', noEffect: true);
+                }
                 if (! $limitExceeded) {
                     $components[] = app(Components::class)->document(DB::table('component_evidence')->where('id', $row->id)->first()) + ['id' => $row->id];
                 }
@@ -85,7 +92,10 @@ class Evaluations
                 }
             }
             $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final, $limitExceeded, $missing);
-            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'input_bytes' => $inputBytes, 'raw_capture_count' => $artifactCount, 'selected_sample_count' => $selected->count(), 'evidence_limit_exceeded' => $limitExceeded, 'evidence_missing' => $missing, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
+            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'input_bytes' => $inputBytes, 'raw_input_bytes' => $rawInputBytes, 'raw_capture_count' => $artifactCount, 'selected_sample_count' => $selected->count(), 'evidence_limit_exceeded' => $limitExceeded, 'evidence_missing' => $missing, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
+            if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                throw new WorkflowFailure('timeout', noEffect: true);
+            }
             $id = (string) Str::ulid();
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $phase, $result, $document): void {
                 DB::table('test_evaluations')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'evaluator_version' => TestEvaluator::VERSION, 'outcome' => $result['outcome'], 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);

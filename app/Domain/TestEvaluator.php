@@ -59,6 +59,7 @@ final class TestEvaluator
             }
             $component = $bySample[$sample['id']] ?? null;
             $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:') || in_array($warning, ['identity_conflict', 'identity_unverified', 'firmware_conflict', 'pool_configuration_conflict', 'configuration_binding_missing'], true));
+            $activity = [];
             $observedCounts = [];
             $conflictingComponents = [];
             if ($component !== null) {
@@ -73,6 +74,29 @@ final class TestEvaluator
                     }
                 }
             }
+            if ($component !== null) {
+                foreach ($component['facts'] as $fact) {
+                    if ($fact['state'] !== 'present' || ! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
+                        continue;
+                    }
+                    $key = preg_replace('#^board/#', 'chain/', $fact['component']);
+                    $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
+                    if ($fact['field'] === 'status' && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
+                        $conflictingComponents[$key] = true;
+                        $incomplete = true;
+                        $faults[] = self::fault('unclassified_component_status', 'blocking', $key, $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
+
+                        continue;
+                    }
+                    $active = $fact['field'] === 'active' ? $fact['value'] : $fact['value'] !== 'failed';
+                    if (isset($activity[$key]) && $activity[$key] !== $active) {
+                        $conflictingComponents[$key] = true;
+                        $incomplete = true;
+                        $faults[] = self::fault('conflicting_activity', 'blocking', $key, $factSource, false, 'evidence', $active, $activity[$key]);
+                    }
+                    $activity[$key] = $active;
+                }
+            }
             if (! $valid || ($lastAt !== null && $sample['source_at_ms'] <= $lastAt)) {
                 $incomplete = true;
                 $faults[] = self::fault('conflicting_evidence', 'blocking', 'evidence', $source, false, 'evidence');
@@ -81,7 +105,12 @@ final class TestEvaluator
             }
             $lastAt = $sample['source_at_ms'];
             $fields = $sample['fields'];
-            $incomplete = $incomplete || ! $sample['complete'] || $component['warnings'] !== [];
+            $required = ['hashrate_ths', 'power_w', 'temperature_c', 'mining', 'paused', 'boards', 'pools', 'faults', 'messages'];
+            if ($policy['shares_must_increase']) {
+                $required[] = 'shares';
+            }
+            $sampleComplete = ! array_filter($required, fn ($field) => ($fields[$field]['state'] ?? null) !== 'present');
+            $incomplete = $incomplete || ! $sampleComplete || $component['warnings'] !== [];
             foreach ($component['warnings'] as $warning) {
                 if (str_contains($warning, ':duplicate_component') || str_contains($warning, ':missing_component_id')) {
                     $prefix = substr($warning, 0, strpos($warning, ':'));
@@ -98,7 +127,7 @@ final class TestEvaluator
 
                 continue;
             }
-            if ($sample['complete'] && $component['warnings'] === [] && $conflictingComponents === []) {
+            if ($sampleComplete && $component['warnings'] === [] && $conflictingComponents === []) {
                 $summarySamples[] = $sample;
             }
             if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
@@ -198,7 +227,7 @@ final class TestEvaluator
                     });
                 }
             }
-            if ($sample['complete'] && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
+            if ($sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
             if ($boardIds > $thresholds['expected_boards']) {
@@ -211,7 +240,7 @@ final class TestEvaluator
             if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
-            $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
+            $healthy = $sampleComplete && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] >= $timing['started_at_ms']) {
                 if (! $healthy || ($intervalLast !== null && $sample['source_at_ms'] - $intervalLast > $policy['max_gap_seconds'] * 1000)) {
                     $incomplete = true;
@@ -287,7 +316,12 @@ final class TestEvaluator
                     $incomplete = true;
                 } elseif ($value < $policy['thresholds'][$threshold]) {
                     $hardwareFailure = true;
-                    $faults[] = self::fault('hashrate_'.$metric.'_below_threshold', 'error', 'hashrate_ths', [], false, 'performance', $value, $policy['thresholds'][$threshold]);
+                    $last = $summarySamples[array_key_last($summarySamples)];
+                    $source = ['sample_id' => $last['id'], 'component_id' => $bySample[$last['id']]['id'], 'path' => '$.hashrate_ths'];
+                    if ($metric === 'average') {
+                        $source += ['aggregation' => 'interval_average', 'sample_ids' => array_column($summarySamples, 'id')];
+                    }
+                    $faults[] = self::fault('hashrate_'.$metric.'_below_threshold', 'error', 'hashrate_ths', $source, false, 'performance', $value, $policy['thresholds'][$threshold]);
                 }
             }
         }
@@ -312,6 +346,8 @@ final class TestEvaluator
     private static function fault(string $code, string $severity, string $component, array $source, bool $terminal, string $classification, mixed $observed = null, mixed $expected = null): array
     {
         $explanation = match ($code) {
+            'unclassified_component_status' => 'A component reports a status outside the supported vocabulary.',
+            'conflicting_activity' => 'A component reports contradictory activity and status evidence.',
             'identity_conflict' => 'The observation does not match the approved miner identity.',
             'configuration_unverified' => 'The saved configuration is missing approval or conflicts with readback.',
             'dead_board' => 'A required hashboard is inactive or missing.',

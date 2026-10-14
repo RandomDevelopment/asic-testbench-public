@@ -74,7 +74,7 @@ class Telemetry
         }
 
         $fields = $document['fields'];
-        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered' && $assessment['eligible']];
+        $facts = ['complete' => $sample->ordering === 'ordered' && $assessment['eligible']];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
