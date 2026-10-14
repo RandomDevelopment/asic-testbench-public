@@ -452,4 +452,28 @@ class TelemetryTest extends TestCase
         $this->assertContains('pool_configuration_conflict', $saved['warnings']);
         $this->assertSame($pools, $saved['fields']['pools']['value']);
     }
+
+    public function test_exhausted_restart_preserves_committed_sample_timing(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash], $action);
+        Carbon::setTestNow(now()->addSeconds(11));
+        app(WorkflowScheduler::class)->reconcile();
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $run->id)->value('outcome'));
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($timing, $result['timing_id']);
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $this->assertTrue($result['committed_before_recovery']);
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+    }
 }

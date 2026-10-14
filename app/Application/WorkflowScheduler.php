@@ -336,6 +336,32 @@ class WorkflowScheduler
 
     private function recoverAttempt(\stdClass $action): bool
     {
+        $expired = ($action->state === 'pending' && Carbon::parse($action->expires_at)->lessThanOrEqualTo(now())) || ($action->state === 'running' && Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now()));
+        if ($expired && in_array($action->operation, ['sample', 'read'], true)) {
+            $timing = DB::table('test_timing_events')->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('idempotency_key', hash('sha256', $action->id))->first();
+            if ($timing !== null) {
+                $document = app(TimedTests::class)->document($timing);
+                $evidence = [];
+                if (($document['input']['kind'] ?? null) !== 'watchdog') {
+                    $source = $document['input']['source'] ?? null;
+                    if (! is_array($source) || ! str_starts_with($source['ref'] ?? '', 'telemetry-samples/')) {
+                        throw new WorkflowFailure('malformed_result');
+                    }
+                    $sample = DB::table('telemetry_samples')->where('id', substr($source['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->first();
+                    if ($sample === null || $sample->content_hash !== ($source['sha256'] ?? null)) {
+                        throw new WorkflowFailure('malformed_result');
+                    }
+                    app(Telemetry::class)->document($sample);
+                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+                } elseif (($document['input']['action_id'] ?? null) !== $action->id) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+                $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_recovery' => true] + $evidence);
+                DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'completed', 'attempt_token' => null]);
+
+                return true;
+            }
+        }
         if ($action->state === 'pending' && Carbon::parse($action->expires_at)->lessThanOrEqualTo(now())) {
             $this->record($action, 'timeout', []);
             DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'failed']);

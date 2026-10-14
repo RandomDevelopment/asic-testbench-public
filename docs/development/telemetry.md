@@ -45,3 +45,5 @@ Sample completeness requires unchanged approved firmware and pool/worker evidenc
 The recent panel orders raw captures by immutable collection time and displays the latest interpretation of each capture. Interpretation time remains labelled separately. Failed sample/evaluation stages are reconsidered during reconciliation; restored reviewed ownership permits BLOCKED finalization and independent final pause without another sample or write.
 
 Pool templates contain worker_template, whereas mutation payloads contain resolved worker values. Nonempty templates therefore remain incomplete with configuration_binding_missing until an approved profile-bound resolved payload is supplied. Template bytes are never treated as a runtime payload hash.
+
+Restart recovery checks immutable committed timing before exhausting or expiring a sampling attempt. A committed effect records success with its exact sample/hash and lets ordinary fenced progress reconciliation consume it; it does not become BLOCKED merely because the worker died on its third attempt.
