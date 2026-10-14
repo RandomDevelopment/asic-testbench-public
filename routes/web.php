@@ -1,10 +1,12 @@
 <?php
 
+use App\Application\Telemetry;
 use App\Http\Controllers\SessionController;
 use App\Livewire\Bench;
 use App\Livewire\Inventory;
 use App\Livewire\ProfileEditor;
 use App\Livewire\WorkflowIndex;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
@@ -19,6 +21,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
+    Route::get('/workflows/{workflow}/samples/{sample}/raw', function (string $workflow, string $sample) {
+        $row = DB::table('telemetry_samples')->where('workflow_id', $workflow)->where('id', $sample)->first();
+        abort_unless($row !== null, 404);
+        app(Telemetry::class)->document($row);
+        $raw = DB::table('telemetry_artifacts')->where('id', $row->artifact_id)->value('raw');
+
+        return response($raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
+    })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
     foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
         Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
     }

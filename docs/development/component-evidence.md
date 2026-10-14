@@ -6,7 +6,7 @@ Facts record component, kind, field, value state, value, unit, source path and s
 
 False and zero remain present. Absent, unreadable, unsupported, malformed, conflicting and stale evidence remains distinct. Duplicate component IDs or contradictory aliases create warnings instead of selecting a convenient value. A missing expected chip count stays absent; the evaluator applies its frozen profile expectation separately. Missing collections do not become empty healthy collections. Parsing never declares PASS, FAIL or a terminal hardware fault.
 
-`Components::extract` verifies the sample/raw hashes and saves an immutable interpretation linked to both sample and raw artifact. A parser change must use a new parser version and append an interpretation; it cannot rewrite historical rows. The workflow view exposes component facts, exact paths, warnings and raw hashes. Stable sample/component HTML anchors let evaluator findings and future reports link to that evidence. Future report rendering must consume the recorded interpretation, not rerun the latest parser.
+`Components::extract` verifies the sample/raw hashes and saves an immutable interpretation linked to both sample and raw artifact. A parser change must use a new parser version and append an interpretation; it cannot rewrite historical rows. The workflow view exposes component facts, exact paths, warnings and raw hashes. Authenticated raw downloads verify hashes and bind both workflow and sample. A `sample` query parameter can display a historical sample beyond the recent ten rows. Stable sample/component HTML anchors let evaluator findings and future reports link to that evidence. Future report rendering must consume the recorded interpretation, not rerun the latest parser.
 
 Validation:
 

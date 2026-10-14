@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -40,6 +41,8 @@ class ComponentTest extends TestCase
         $this->assertSame(ComponentEvidence::PARSER, $row->parser_version);
         $this->assertSame('telemetry-artifacts/'.$sample->artifact_id, $document['raw_ref']);
         $this->assertArrayNotHasKey('outcome', $document);
+        $this->actingAs($target['actor'])->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample->id]))->assertOk()->assertHeader('Content-Type', 'application/octet-stream')->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
+        $this->get(route('workflow.sample.raw', ['workflow' => (string) Str::ulid(), 'sample' => $sample->id]))->assertNotFound();
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
         Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $target['run'])->call('loadRun')->assertSee('Component evidence')->assertSee('board/0')->assertSee('observed_chips')->assertSee('Source path');
         $migration = require database_path('migrations/2026_10_14_030000_create_component_evidence.php');
