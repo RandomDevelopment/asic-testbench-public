@@ -21,6 +21,10 @@ class TimedTests
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
 
+        if ($atMs < 0 || $atMs > now()->getTimestampMs()) {
+            throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true);
+        }
+
         return DB::transaction(function () use ($runId, $version, $key, $atMs, $facts, $source, $action): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $run = DB::table('workflow_runs')->where('id', $runId)->lockForUpdate()->first();
@@ -88,6 +92,10 @@ class TimedTests
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
             }
             $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
+            if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
+                $next['resume_after_ms'] = $atMs;
+                $next['startup_at_ms'] = null;
+            }
             $id = (string) Str::ulid();
             $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'resume_verified' => $resumed, 'resume_manifest_ids' => $resumeProof, 'healthy' => $healthy, 'state' => $next]);
             app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, function () use ($id, $run, $key, $atMs, $document): void {
@@ -216,6 +224,9 @@ class TimedTests
     {
         $at = null;
         $ids = [];
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        $latest = DB::table('test_timing_events')->where('workflow_id', $id)->orderByDesc('sequence')->first();
+        $floor = $latest === null ? null : ($this->document($latest)['state']['resume_after_ms'] ?? null);
         foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $id)->where('target_attempts.state', 'verified')->select('target_manifests.id', 'target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
             $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
             $postflight = DB::table('target_evidence')->where('manifest_id', $manifest->id)->where('phase', 'postflight')->first();
@@ -224,7 +235,7 @@ class TimedTests
                 continue;
             }
             $finished = $readback['observed_at_ms'];
-            if ($document['workflow_version'] === $version && $document['action'] === 'resume' && $finished <= $atMs) {
+            if (($floor === null ? $document['workflow_version'] === $version : ($document['workflow_version'] >= $version && $document['workflow_version'] <= $run->version && $finished > $floor)) && $document['action'] === 'resume' && $finished <= $atMs) {
                 $at = min($at ?? $finished, $finished);
                 $ids[] = $manifest->id;
             }

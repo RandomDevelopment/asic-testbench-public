@@ -112,6 +112,7 @@
                             <option value="">Select a profile version</option>
                             @foreach($profiles as $profile)<option value="{{ $profile->id }}">{{ $profile->name }} version {{ $profile->version }}</option>@endforeach
                         </select>
+                        @if(count($profiles) === 0)<p role="alert">No supported test profiles are available. Ask an administrator to publish a profile with a supported timing policy.</p>@endif
                         @if($profilePlanError)<p role="alert">{{ $profilePlanError }}</p>@endif
                         @if($profilePlan)
                             <section aria-label="Selected profile plan">
