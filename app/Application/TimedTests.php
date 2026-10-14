@@ -170,6 +170,9 @@ class TimedTests
                 if ($state['last_at_ms'] !== null && $state['stabilizing_at_ms'] !== null) {
                     $deadlines[] = $state['last_at_ms'] + $policy['max_gap_seconds'] * 1000 + 1;
                 }
+                if ($deadlines === [] && ($state['resume_after_ms'] ?? null) !== null) {
+                    $deadlines[] = now()->getTimestampMs();
+                }
                 if ($deadlines !== []) {
                     $at = min($deadlines);
                     $failed = DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'read')->where('input->sample_at_ms', $at)->whereIn('state', ['failed', 'cancelled'])->count();

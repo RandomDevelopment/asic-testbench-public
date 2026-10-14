@@ -95,7 +95,11 @@ class WorkflowScheduler
             $this->enqueue($action->id);
         }
         foreach (DB::table('workflow_runs')->whereNull('outcome')->whereIn('state', ['resuming', 'stabilizing', 'testing'])->orderBy('id')->cursor() as $timedRun) {
-            app(TimedTests::class)->scheduleProgress($timedRun->id);
+            try {
+                app(TimedTests::class)->scheduleProgress($timedRun->id);
+            } catch (LeaseFailure $failure) {
+                report($failure);
+            }
         }
         foreach (DB::table('workflow_runs')->whereNull('completed_at')->whereNull('outcome')->whereIn('state', ['draft', 'identity_review'])->orderBy('id')->cursor() as $run) {
             DB::transaction(function () use ($run): void {
