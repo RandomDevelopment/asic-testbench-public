@@ -288,6 +288,51 @@ class ComponentTest extends TestCase
         $this->assertSame($source['component']['ref'], 'component-evidence/'.$result['component_id']);
     }
 
+    public function test_component_read_rejects_fact_and_location_timestamp_mismatches(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('component_evidence')->first();
+        foreach (['fact', 'location'] as $kind) {
+            $row = clone $original;
+            $document = json_decode($row->document, true);
+            if ($kind === 'fact') {
+                $document['facts'][0]['source_at_ms']++;
+            } else {
+                $document['location']['identify_light']['source_at_ms']++;
+            }
+            $row->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $row->content_hash = hash('sha256', $row->document);
+            try {
+                app(Components::class)->document($row);
+                $this->fail('Individual fact provenance must match its capture.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+    }
+
+    public function test_imported_sample_cannot_use_another_actions_raw_capture(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = (array) DB::table('telemetry_samples')->first();
+        unset($sample['sequence']);
+        $sample['id'] = (string) Str::ulid();
+        $sample['action_id'] = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->value('id');
+        $this->assertNotNull($sample['action_id']);
+        $sample['parser_version'] = 'synthetic-imported-action';
+        $document = json_decode($sample['document'], true);
+        $document['parser_version'] = $sample['parser_version'];
+        $sample['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $sample['content_hash'] = hash('sha256', $sample['document']);
+        DB::table('telemetry_samples')->insert($sample);
+        $this->expectException(WorkflowFailure::class);
+        app(Components::class)->extract($sample['id']);
+    }
+
     public function test_imported_ordering_and_profile_mismatches_fail_before_extraction(): void
     {
         $target = $this->timedWorkflow();

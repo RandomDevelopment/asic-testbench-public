@@ -36,7 +36,7 @@ A timing append is the sample action's committed effect. Cancellation after that
 
 Same-time captures are conflicting whenever any retained hash differs. Only timestamps whose retained bytes all match qualify as duplicates. Generated board activity follows the fake runtime unless the fixture explicitly supplies activity; provenance labels this generated state and retains the original board payload. It is not physical activity proof.
 
-Committed duplicate-source watchdog events recover through their recorded action ID and retained sample capture. Their input uses deadline/prior-event metadata rather than a sample source reference; recovery preserves that committed state instead of attempting another timing append.
+Committed sampling watchdogs freeze exact sample and component references and hashes alongside their action ID and deadline/prior-event metadata. Recovery reuses those recorded interpretations instead of attempting another timing append. Read deadline watchdogs without a sampling capture retain deadline/prior-event metadata without a sample source reference.
 
 Cadence follows immutable raw-capture collection time, independent of later interpretation insertion time. Replay selection follows the first action's frozen sample_at_ms, independent of retry due_at changes. Normalized empty pools come from the hash-verified fake configuration; nonempty decrypted pool details are redacted before persistence and remain unreadable; the corpus pool remains in source_payload and provenance labels the distinction.
 

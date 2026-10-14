@@ -229,7 +229,7 @@ class Telemetry
     public function document(\stdClass $sample): array
     {
         $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->where('workflow_id', $sample->workflow_id)->first();
-        if ($raw === null || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        if ($raw === null || $sample->action_id !== $raw->action_id || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
         $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
