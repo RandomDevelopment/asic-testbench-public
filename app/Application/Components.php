@@ -75,7 +75,7 @@ class Components
                 throw new WorkflowFailure('malformed_result');
             }
         }
-        if ($row->parser_version === ComponentEvidence::PARSER && $row->schema_version === ComponentEvidence::VERSION) {
+        if ($row->parser_version === ComponentEvidence::PARSER) {
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $expected = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
             foreach (['facts', 'groups', 'location', 'warnings'] as $field) {
