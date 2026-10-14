@@ -14,12 +14,14 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
 #[Title('Workflows')]
 class WorkflowIndex extends Component
 {
+    #[Url(as: 'run')]
     public string $selectedRun = '';
 
     public string $selectedAction = '';
@@ -29,6 +31,13 @@ class WorkflowIndex extends Component
 
     #[Locked]
     public int $version = 0;
+
+    public function mount(): void
+    {
+        if ($this->selectedRun !== '') {
+            $this->loadRun();
+        }
+    }
 
     public function loadRun(): void
     {
@@ -75,6 +84,10 @@ class WorkflowIndex extends Component
         $runs = DB::table('workflow_runs')->whereNull('completed_at')->get()->merge(DB::table('workflow_runs')->whereNotNull('completed_at')->orderByDesc('created_at')->limit(50)->get())->sortByDesc('created_at')->sortByDesc(fn ($run) => $run->safety_state === 'attention_required' || $run->state === 'safety_attention')->values();
         $run = $this->runId === '' ? null : DB::table('workflow_runs')->where('id', $this->runId)->first();
         $targetSlot = $run === null ? null : DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->where('bench_slots.id', $run->slot_id)->select('bench_slots.name', 'sites.name as site_name')->first();
+
+        if ($run !== null && ! $runs->contains('id', $run->id)) {
+            $runs->push($run);
+        }
 
         return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get()]);
     }

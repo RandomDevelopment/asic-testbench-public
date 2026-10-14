@@ -73,6 +73,71 @@
         <p role="status">Identity {{ $decision->outcome }}. {{ $decision->reason }}</p>
         @if($decision->resolution_type)<p>Physical resolution: {{ $decision->resolution_type }}</p>@endif
         @if($decision->miner_id)<p>Miner {{ $decision->miner_id }}</p>@endif
+        @if($intake)
+            @if($intake['target'])
+                <section aria-label="Reviewed target">
+                    <h3>Reviewed target</h3>
+                    <dl>
+                        @foreach(['mac_address' => 'MAC address', 'serial_number' => 'Serial number', 'controller_id' => 'Control board', 'model' => 'Model'] as $field => $label)
+                            <dt>{{ $label }}</dt><dd>{{ $intake['target'][$field] ?? 'Unknown' }}</dd>
+                        @endforeach
+                        <dt>Verified sticker rating</dt>
+                        <dd>{{ isset($intake['chassis_facts']['sticker_hashrate_ths']) ? $intake['chassis_facts']['sticker_hashrate_ths'].' TH/s' : 'Unknown' }}</dd>
+                        <dt>Owner or customer</dt><dd>{{ $intake['chassis_facts']['owner'] ?? 'Unknown' }}</dd>
+                    </dl>
+                </section>
+            @endif
+            <section aria-label="Previous tests and intake warnings">
+                <h3>Previous tests and intake warnings</h3>
+                <p>{{ ['new_equipment' => 'New equipment', 'seen_before' => 'Seen before', 'same_device_retest' => 'Same-device retest', 'duplicate_active' => 'Duplicate active observation', 'probable_match' => 'Probable match', 'conflicting_identity' => 'Conflicting identity'][$intake['kind']] }}.</p>
+                <p>Previous test attempts: {{ $intake['previous_count'] }}. Recorded results: {{ $intake['result_count'] }}.</p>
+                @if($intake['latest'])
+                    <p>Latest outcome {{ $intake['latest']['outcome'] ?? 'Not determined' }} at {{ $intake['latest']['date'] }}. Firmware {{ $intake['latest']['firmware_family'] ?? 'Unknown' }} {{ $intake['latest']['firmware_version'] ?? 'Unknown' }}. Safety {{ $intake['latest']['safety_state'] }}.</p>
+                    <p>Historical workflow {{ $intake['latest']['id'] }}. <a href="/workflows?run={{ $intake['latest']['id'] }}">View workflow history</a>.</p>
+                @endif
+                @if($intake['blocked'])
+                    <p role="alert">Resolve identity uncertainty or the existing workflow's target ownership before starting another attempt.</p>
+                @else
+                    <p>A new attempt preserves every earlier result. This installation uses replay evidence.</p>
+                    <form wire:submit="startAttempt">
+                        <label for="intake-slot">Assigned bench slot</label>
+                        <select id="intake-slot" wire:model="workflowSlot" required>
+                            <option value="">Select the assigned slot</option>
+                            @foreach($slots as $slot)
+                                @if($slot->active_miner_id === $intake['miner_id'])<option value="{{ $slot->id }}">{{ $slot->name }}</option>@endif
+                            @endforeach
+                        </select>
+                        <label for="intake-profile">Test configuration profile version</label>
+                        <select id="intake-profile" wire:model.live="workflowProfile" required>
+                            <option value="">Select a profile version</option>
+                            @foreach($profiles as $profile)<option value="{{ $profile->id }}">{{ $profile->name }} version {{ $profile->version }}</option>@endforeach
+                        </select>
+                        @if($profilePlanError)<p role="alert">{{ $profilePlanError }}</p>@endif
+                        @if($profilePlan)
+                            <section aria-label="Selected profile plan">
+                                <h4>Selected profile plan</h4>
+                                <p>Firmware transition is determined during firmware planning. Approved firmware catalog: {{ implode(', ', $profilePlan['firmware_catalog']) ?: 'None selected' }}.</p>
+                                <p>Pool configuration:</p>
+                                @forelse($profilePlan['pools'] as $pool)
+                                    <p>{{ $pool['url'] }}. Worker template {{ $pool['worker_template'] }}.</p>
+                                @empty
+                                    <p>No pools configured.</p>
+                                @endforelse
+                                <p>Worker template: {{ $profilePlan['worker_template'] }}</p>
+                                <p>No firmware setting changes configured.</p>
+                                <p>Test duration: {{ $profilePlan['test_policy']['duration_seconds'] }} seconds.</p>
+                                <p>Report template: {{ $profilePlan['report_template'] }}. Automatically print report: {{ $profilePlan['print_default'] ? 'Yes' : 'No' }}.</p>
+                                <p>Final state: {{ $profilePlan['final_state'] }}.</p>
+                            </section>
+                            <button type="submit" wire:loading.attr="disabled">{{ $intake['previous_count'] > 0 ? 'Start a new retest' : 'Create test attempt' }}</button>
+                        @else
+                            <p>Select a valid profile version to review its plan before starting.</p>
+                        @endif
+                    </form>
+                @endif
+                @if($workflowId !== '')<p>New workflow {{ $workflowId }}. <a href="/workflows?run={{ $workflowId }}">View workflow progress</a>.</p>@endif
+            </section>
+        @endif
         @if(in_array($decision->outcome, ['ambiguous', 'conflicting']))
             <p>This identity requires operator review before any miner operation.</p>
             <form wire:submit="resolve">
