@@ -370,4 +370,22 @@ class TimedTestTest extends TestCase
         $this->assertSame($version->id, $run->profile_version_id);
         $this->assertSame($version->configuration, DB::table('profile_versions')->where('id', $version->id)->value('configuration'));
     }
+
+    public function test_terminal_outcome_allows_only_independent_safety_pause(): void
+    {
+        $target = $this->timedWorkflow();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(Workflows::class)->abort($target['actor'], $run->id, $run->version, (string) Str::uuid());
+        foreach (['resume' => [], 'pool_replace' => [], 'settings_apply' => ['mode' => 'normal', 'fan_percent' => 100]] as $operation => $payload) {
+            try {
+                app(ExactTargets::class)->plan($target['actor'], $run->id, $operation, $payload, (string) Str::uuid());
+                $this->fail('A terminal run permits only safety pause.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('changed_plan', $failure->getMessage());
+            }
+        }
+        $pause = app(ExactTargets::class)->plan($target['actor'], $run->id, 'pause', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($pause)['state']);
+        $this->assertSame('ABORTED', DB::table('workflow_runs')->where('id', $run->id)->value('outcome'));
+    }
 }
