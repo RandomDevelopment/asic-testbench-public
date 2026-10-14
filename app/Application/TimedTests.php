@@ -31,7 +31,7 @@ class TimedTests
             $previous = DB::table('test_timing_events')->where('workflow_id', $runId)->where('idempotency_key', $key)->first();
             if ($previous !== null) {
                 $saved = $this->document($previous);
-                if ($saved['input'] !== $input || $previous->workflow_version !== $version) {
+                if (CanonicalJson::encode($saved['input']) !== CanonicalJson::encode($input) || $previous->workflow_version !== $version) {
                     throw new WorkflowFailure('idempotency_conflict');
                 }
 
@@ -47,10 +47,14 @@ class TimedTests
             $last = DB::table('test_timing_events')->where('workflow_id', $runId)->orderByDesc('sequence')->first();
             $state = $last === null ? TestTiming::initial($policy) : $this->document($last)['state'];
             $resumed = false;
-            foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $runId)->where('target_attempts.state', 'verified')->select('target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
+            $resumeAt = null;
+            $resumeProof = [];
+            foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $runId)->where('target_attempts.state', 'verified')->select('target_manifests.id', 'target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
                 $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
                 if ($document['action'] === 'resume' && Carbon::parse($manifest->finished_at)->getTimestampMs() <= $atMs) {
                     $resumed = true;
+                    $resumeAt = max($resumeAt ?? 0, Carbon::parse($manifest->finished_at)->getTimestampMs());
+                    $resumeProof[] = $manifest->id;
                 }
             }
             $fresh = $atMs >= 0 && $atMs <= now()->getTimestampMs() && now()->getTimestampMs() - $atMs <= $policy['max_gap_seconds'] * 1000;
@@ -60,9 +64,12 @@ class TimedTests
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= $thresholds[$threshold];
             }
+            if ($state['startup_at_ms'] === null && $resumeAt !== null) {
+                $state['startup_at_ms'] = $resumeAt;
+            }
             $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
             $id = (string) Str::ulid();
-            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'resume_verified' => $resumed, 'healthy' => $healthy, 'state' => $next]);
+            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'resume_verified' => $resumed, 'resume_manifest_ids' => $resumeProof, 'healthy' => $healthy, 'state' => $next]);
             app(WorkflowLeases::class)->run($run->lease_claim_id, $run->mac_fence, $run->slot_fence, function () use ($id, $run, $key, $atMs, $document): void {
                 DB::table('test_timing_events')->insert(['id' => $id, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => $key, 'source_at_ms' => $atMs, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
             });
@@ -84,19 +91,38 @@ class TimedTests
     /** @return array<string, mixed> */
     public function result(\stdClass $run, string $id): array
     {
-        $row = DB::table('test_timing_events')->where('id', $id)->where('workflow_id', $run->id)->where('workflow_version', $run->version)->first();
-        if ($row === null) {
+        $row = DB::table('test_timing_events')->where('id', $id)->where('workflow_id', $run->id)->where('workflow_version', '<=', $run->version)->first();
+        $latest = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->value('id');
+        if ($row === null || $latest !== $id || $row->profile_version_id !== $run->profile_version_id || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
             throw new WorkflowFailure('stale');
         }
         $status = $this->document($row)['state']['status'];
         $to = match (true) {
-            $status === 'contaminated' => 'finalizing',
+            $status === 'contaminated' || $status === 'startup_timeout' => 'finalizing',
             $run->state === 'resuming' && $status !== 'waiting' => 'stabilizing',
             $run->state === 'stabilizing' && in_array($status, ['testing', 'complete'], true) => 'testing',
             $run->state === 'testing' && $status === 'complete' => 'evaluation',
             default => null,
         };
 
-        return ['state' => $to, 'reason' => $status === 'contaminated' ? 'continuity_lost' : 'stage_verified', 'outcome' => $status === 'contaminated' ? 'CONTAMINATED' : null, 'safety_state' => null, 'timing_id' => $row->id, 'timing_sha256' => $row->content_hash];
+        return ['state' => $to, 'reason' => $status === 'contaminated' ? 'continuity_lost' : ($status === 'startup_timeout' ? 'timeout' : 'stage_verified'), 'outcome' => $status === 'contaminated' ? 'CONTAMINATED' : ($status === 'startup_timeout' ? 'BLOCKED' : null), 'safety_state' => null, 'timing_id' => $row->id, 'timing_sha256' => $row->content_hash];
+    }
+
+    public function scheduleProgress(string $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
+            $run = DB::table('workflow_runs')->where('id', $id)->lockForUpdate()->first();
+            $latest = DB::table('test_timing_events')->where('workflow_id', $id)->orderByDesc('sequence')->first();
+            if ($run === null || $latest === null || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true) || $this->result($run, $latest->id)['state'] === null) {
+                return;
+            }
+            $prefix = $id.':'.$run->version.':timing:'.$latest->id;
+            $failed = DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'read')->where('input->artifact_id', $latest->id)->whereIn('state', ['failed', 'cancelled'])->count();
+            $key = hash('sha256', $prefix.':'.$failed);
+            $existing = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
+            $due = $existing === null ? Carbon::now() : Carbon::parse($existing->due_at);
+            app(WorkflowScheduler::class)->schedule($id, 'read', ['artifact_id' => $latest->id], $key, $due);
+        });
     }
 }

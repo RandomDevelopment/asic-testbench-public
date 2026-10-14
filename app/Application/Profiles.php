@@ -125,6 +125,7 @@ class Profiles
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
         self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
 
         try {
@@ -147,6 +148,7 @@ class Profiles
     public function publish(User $actor, string $profile, array $data): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
         self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
 
         return DB::transaction(function () use ($actor, $profile, $data) {

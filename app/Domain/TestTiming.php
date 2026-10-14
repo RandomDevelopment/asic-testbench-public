@@ -19,7 +19,7 @@ final class TestTiming
      */
     public static function initial(array $policy): array
     {
-        return ['version' => self::VERSION, 'status' => 'waiting', 'last_at_ms' => null, 'last_healthy' => null, 'last_resumed' => null, 'stabilizing_at_ms' => null, 'started_at_ms' => null, 'elapsed_ms' => 0, 'required_ms' => $policy['duration_seconds'] * 1000, 'remaining_ms' => $policy['duration_seconds'] * 1000, 'interruptions' => 0];
+        return ['version' => self::VERSION, 'status' => 'waiting', 'last_at_ms' => null, 'last_healthy' => null, 'last_resumed' => null, 'startup_at_ms' => null, 'stabilizing_at_ms' => null, 'started_at_ms' => null, 'elapsed_ms' => 0, 'required_ms' => $policy['duration_seconds'] * 1000, 'remaining_ms' => $policy['duration_seconds'] * 1000, 'interruptions' => 0];
     }
 
     /** @param array<string, mixed> $policy
@@ -31,7 +31,18 @@ final class TestTiming
         if ($atMs < 0 || ($state['last_at_ms'] !== null && ($atMs < $state['last_at_ms'] || ($atMs === $state['last_at_ms'] && ($healthy !== $state['last_healthy'] || $resumed !== $state['last_resumed']))))) {
             throw new InvalidArgumentException('conflicting_timing_evidence');
         }
-        if ($atMs === $state['last_at_ms'] || in_array($state['status'], ['complete', 'contaminated'], true)) {
+        if ($atMs === $state['last_at_ms'] || in_array($state['status'], ['complete', 'contaminated', 'startup_timeout'], true)) {
+            return $state;
+        }
+        if ($resumed) {
+            $state['startup_at_ms'] ??= $atMs;
+        }
+        if ($state['started_at_ms'] === null && $state['startup_at_ms'] !== null && $atMs - $state['startup_at_ms'] >= $policy['startup_timeout_seconds'] * 1000) {
+            $state['status'] = 'startup_timeout';
+            $state['last_at_ms'] = $atMs;
+            $state['last_healthy'] = $healthy;
+            $state['last_resumed'] = $resumed;
+
             return $state;
         }
         $gap = $state['last_at_ms'] !== null && $atMs - $state['last_at_ms'] > $policy['max_gap_seconds'] * 1000;
@@ -45,6 +56,7 @@ final class TestTiming
                 $state['stabilizing_at_ms'] = null;
                 $state['started_at_ms'] = null;
                 $state['elapsed_ms'] = 0;
+                $state['startup_at_ms'] = $state['started_at_ms'] === null && $resumed ? $atMs : null;
             }
         }
         if ($state['status'] !== 'contaminated' && $resumed && $healthy) {

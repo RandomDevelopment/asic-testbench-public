@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\Profiles;
 use App\Application\TimedTests;
+use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowFailure;
 use App\Livewire\WorkflowIndex;
@@ -12,6 +13,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -53,6 +56,7 @@ class TimedTestTest extends TestCase
         $this->assertFalse($document['resume_verified']);
         $this->assertSame($target['profile'], $document['profile_version_id']);
         $this->assertSame($id, $this->observe($target['run'], $time));
+        $this->assertSame($id, $this->observe($target['run'], $time, ['hashrate_ths' => 200.0]));
         $this->expectException(WorkflowFailure::class);
         $this->observe($target['run'], $time, ['paused' => true]);
     }
@@ -103,5 +107,47 @@ class TimedTestTest extends TestCase
         $migration->up();
         $this->expectException(QueryException::class);
         DB::table('test_timing_events')->where('id', $id)->update(['document' => '{}']);
+    }
+
+    public function test_latest_saved_completion_reconciles_without_new_observations(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach (range(0, 1860, 30) as $offset) {
+            $this->observe($target['run'], $start + $offset * 1000);
+        }
+        $count = DB::table('test_timing_events')->count();
+        for ($index = 0; $index < 3; $index++) {
+            app(WorkflowScheduler::class)->reconcile();
+            $action = DB::table('workflow_actions')->where('operation', 'read')->where('state', 'pending')->first();
+            $this->assertNotNull($action);
+            app(WorkflowScheduler::class)->run($action->id);
+        }
+        $this->assertSame('evaluation', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+        $this->assertSame($count, DB::table('test_timing_events')->count());
+    }
+
+    public function test_scalar_policy_returns_validation_feedback_and_legacy_run_has_no_lease(): void
+    {
+        $target = $this->workflowTarget();
+        $data = config('profiles.defaults');
+        $data['test_policy'] = 'invalid';
+        try {
+            app(Profiles::class)->create($target['actor'], 'Scalar policy', $data);
+            $this->fail('Scalar policy accepted');
+        } catch (ValidationException $failure) {
+            $this->assertArrayHasKey('test_policy', $failure->errors());
+        }
+        $data['test_policy'] = ['duration_seconds' => 1800];
+        $profile = app(Profiles::class)->create($target['actor'], 'Legacy run', $data);
+        $version = DB::table('profile_versions')->where('profile_id', $profile)->value('id');
+        try {
+            app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $version, (string) Str::uuid());
+            $this->fail('Legacy timing run accepted');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('unsupported', $failure->getMessage());
+        }
+        $this->assertSame(0, DB::table('workflow_runs')->count());
+        $this->assertSame(0, DB::table('workflow_lease_claims')->count());
     }
 }
