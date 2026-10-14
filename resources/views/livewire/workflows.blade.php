@@ -56,6 +56,10 @@
                 <h3>Saved evaluation</h3>
                 <p>Evidence source: synthetic replay.</p>
                 <p>Evaluator {{ $evaluation->evaluator_version }}. Profile {{ $evaluation->profile_version_id }}. Outcome {{ $evaluation->outcome ?? 'Not determined' }}. Input SHA-256 {{ $assessment['result']['input_sha256'] }}.</p>
+                <h4>Frozen measurement summaries</h4>
+                @foreach($assessment['result']['summaries'] as $name => $summary)
+                    <p>{{ $name }}. Samples {{ $summary['count'] }}. Average {{ $summary['average'] ?? 'Unavailable' }}. Final {{ $summary['final'] ?? 'Unavailable' }}. Minimum {{ $summary['minimum'] ?? 'Unavailable' }}. Maximum {{ $summary['maximum'] ?? 'Unavailable' }}. Standard deviation {{ $summary['standard_deviation'] ?? 'Unavailable' }}. Time within threshold {{ $summary['within_threshold_ms'] }} milliseconds.</p>
+                @endforeach
                 @foreach($assessment['result']['faults'] as $fault)
                     <p>{{ $fault['code'] }}. {{ $fault['severity'] }}. {{ $fault['component'] }}. {{ $fault['classification'] }}. {{ $fault['terminal'] ? 'Terminal' : 'Non-terminal' }}.
                         @if(isset($fault['source']['component_id']))<a href="?run={{ $run->id }}&sample={{ $fault['source']['sample_id'] }}#components-{{ $fault['source']['component_id'] }}">Source evidence</a>. {{ $fault['source']['path'] }}@endif

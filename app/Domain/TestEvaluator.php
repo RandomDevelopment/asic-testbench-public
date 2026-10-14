@@ -6,17 +6,23 @@ final class TestEvaluator
 {
     public const VERSION = 'evaluator-1.0';
 
+    public const MAX_INPUT_BYTES = 2097152;
+
     /** @param array<string, mixed> $policy
      * @param  array<string, mixed>  $timing
      * @param  list<array<string, mixed>>  $samples
      * @param  list<array<string, mixed>>  $components
      * @return array<string, mixed>
      */
-    public static function evaluate(array $policy, array $timing, array $samples, array $components, bool $identityVerified, bool $configurationVerified, bool $final): array
+    public static function evaluate(array $policy, array $timing, array $samples, array $components, bool $identityVerified, bool $configurationVerified, bool $final, bool $evidenceLimitExceeded = false, bool $evidenceMissing = false): array
     {
         $faults = [];
-        $incomplete = count($samples) > 512;
-        if ($incomplete) {
+        $evidenceLimitExceeded = $evidenceLimitExceeded || count($samples) > 512;
+        $incomplete = $evidenceLimitExceeded || $evidenceMissing;
+        if ($evidenceMissing) {
+            $faults[] = self::fault('missing_compatible_interpretation', 'blocking', 'evidence', [], false, 'evidence');
+        }
+        if ($evidenceLimitExceeded) {
             $faults[] = self::fault('evidence_limit_exceeded', 'blocking', 'evidence', [], false, 'evidence');
         }
         $hardwareFailure = false;
@@ -275,7 +281,7 @@ final class TestEvaluator
             }
         }
         $outcome = match (true) {
-            ! $identityVerified || ! $configurationVerified => 'BLOCKED',
+            $evidenceLimitExceeded || ! $identityVerified || ! $configurationVerified => 'BLOCKED',
             $terminal || $startupFailed => 'FAIL',
             $timing['status'] === 'contaminated' => 'CONTAMINATED',
             $timing['status'] === 'startup_timeout' && $hardwareFailure => 'FAIL',
@@ -286,7 +292,7 @@ final class TestEvaluator
             default => null,
         };
 
-        return ['evaluator_version' => self::VERSION, 'policy_version' => $policy['version'], 'outcome' => $outcome, 'terminal' => $terminal, 'eligible' => ! $incomplete && $identityVerified && $configurationVerified, 'coverage_proven' => $coverage, 'shares_progress' => $sharesProgress, 'summaries' => $summaries, 'faults' => $faults, 'input_sha256' => hash('sha256', CanonicalJson::encode([$policy, $timing, $samples, $components, $identityVerified, $configurationVerified, $final]))];
+        return ['evaluator_version' => self::VERSION, 'policy_version' => $policy['version'], 'outcome' => $outcome, 'terminal' => $terminal, 'eligible' => ! $incomplete && $identityVerified && $configurationVerified, 'coverage_proven' => $coverage, 'shares_progress' => $sharesProgress, 'summaries' => $summaries, 'faults' => $faults, 'input_sha256' => hash('sha256', CanonicalJson::encode([$policy, $timing, $samples, $components, $identityVerified, $configurationVerified, $final, $evidenceLimitExceeded, $evidenceMissing]))];
     }
 
     /** @param array<string, mixed> $source

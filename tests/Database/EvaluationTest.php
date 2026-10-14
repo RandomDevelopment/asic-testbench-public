@@ -2,10 +2,12 @@
 
 namespace Tests\Database;
 
+use App\Application\Components;
 use App\Application\Evaluations;
 use App\Application\Telemetry;
 use App\Application\WorkflowScheduler;
 use App\Domain\CanonicalJson;
+use App\Domain\ComponentEvidence;
 use App\Domain\TestEvaluator;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -14,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -56,13 +59,16 @@ class EvaluationTest extends TestCase
         $this->assertSame('finalizing', $run->state);
         $this->assertSame('pending', $run->safety_state);
         $this->assertNull($run->completed_at);
+        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')->assertSee('Frozen measurement summaries')->assertSee('Standard deviation')->assertSee('Time within threshold');
         $row = DB::table('test_evaluations')->where('action_id', $action->id)->first();
         $document = app(Evaluations::class)->document($row);
         $this->assertSame($target['profile'], $document['profile_version_id']);
         $this->assertTrue($document['result']['coverage_proven']);
         $this->assertNotEmpty($document['input_refs']);
-        $inputs = $document['inputs'];
-        $again = TestEvaluator::evaluate($document['policy'], $inputs['timing'], $inputs['samples'], $inputs['components'], $inputs['identity_verified'], $inputs['configuration_proof']['verified'], true);
+        $this->assertArrayNotHasKey('samples', $document['inputs']);
+        $this->assertArrayNotHasKey('components', $document['inputs']);
+        $inputs = app(Evaluations::class)->inputs($document);
+        $again = TestEvaluator::evaluate($document['policy'], $inputs['timing'], $inputs['samples'], $inputs['components'], $inputs['identity_verified'], $inputs['configuration_proof']['verified'], true, $inputs['evidence_limit_exceeded'], $inputs['evidence_missing']);
         $this->assertSame($document['result'], json_decode(CanonicalJson::encode($again), true));
         app(WorkflowScheduler::class)->run($action->id);
         $this->assertSame(1, DB::table('test_evaluations')->where('action_id', $action->id)->count());
@@ -171,5 +177,79 @@ class EvaluationTest extends TestCase
         $this->assertSame('BLOCKED', $result['outcome']);
         $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
         $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
+    public function test_expanded_evidence_limit_blocks_before_loading_payloads(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        $component = ComponentEvidence::parse($capture['raw'], $sample->source_at_ms, $sample->source_at_ms, 45000);
+        $component += ['sample_id' => $sampleId, 'raw_ref' => 'telemetry-artifacts/'.$sample->artifact_id, 'profile_version_id' => $target['profile'], 'synthetic_expansion' => str_repeat('x', TestEvaluator::MAX_INPUT_BYTES)];
+        $json = json_encode($component, JSON_THROW_ON_ERROR);
+        DB::table('component_evidence')->insert(['id' => (string) Str::ulid(), 'sample_id' => $sampleId, 'artifact_id' => $sample->artifact_id, 'schema_version' => ComponentEvidence::VERSION, 'parser_version' => ComponentEvidence::PARSER, 'document' => $json, 'content_hash' => hash('sha256', $json), 'recorded_at' => now()]);
+        $result = app(Evaluations::class)->assess($action, $run, 'sample', false);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('evidence_limit_exceeded', array_column($result['faults'], 'code'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->first());
+        $this->assertTrue($saved['inputs']['evidence_limit_exceeded']);
+        $this->assertLessThan(20000, strlen(json_encode($saved)));
+        $this->assertSame([], app(Evaluations::class)->inputs($saved)['samples']);
+    }
+
+    public function test_selection_uses_one_compatible_interpretation_per_capture(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $currentId = app(Telemetry::class)->store($action, $run, $capture);
+        app(Components::class)->extract($currentId);
+        $old = (array) DB::table('telemetry_samples')->where('id', $currentId)->first();
+        unset($old['sequence']);
+        $old['id'] = (string) Str::ulid();
+        $old['parser_version'] = 'synthetic-previous';
+        $document = json_decode($old['document'], true);
+        $document['parser_version'] = $old['parser_version'];
+        $old['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $old['content_hash'] = hash('sha256', $old['document']);
+        DB::table('telemetry_samples')->insert($old);
+        app(Evaluations::class)->assess($action, $run, 'sample', false);
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->first());
+        $inputs = app(Evaluations::class)->inputs($saved);
+        $this->assertCount(1, $inputs['samples']);
+        $this->assertSame($currentId, $inputs['samples'][0]['id']);
+        $this->assertFalse($inputs['evidence_missing']);
+    }
+
+    public function test_runtime_pools_conflicting_with_readback_block_the_run(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['pools'] = [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker' => 'synthetic.worker']];
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->first());
+        $this->assertSame('pool_evidence_conflict', $saved['inputs']['configuration_proof']['reason']);
     }
 }

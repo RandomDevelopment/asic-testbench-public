@@ -254,4 +254,13 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('BLOCKED', $this->interval(['boards' => $boards])['outcome']);
         $this->assertSame('PASS', $this->interval(['boards' => $boards], ['min_sensors_per_board' => 1])['outcome']);
     }
+
+    public function test_declared_input_budget_blocks_a_checkpoint_without_loading_evidence(): void
+    {
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [], [], true, true, false, true);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('evidence_limit_exceeded', array_column($result['faults'], 'code'));
+        $this->assertFalse($result['eligible']);
+    }
 }

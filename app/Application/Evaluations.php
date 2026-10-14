@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
 use App\Domain\TargetManifest;
+use App\Domain\TelemetrySample;
 use App\Domain\TestEvaluator;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
@@ -33,19 +34,30 @@ class Evaluations
             $timingRow = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
             $timing = $timingRow === null ? TestTiming::initial($policy) : app(TimedTests::class)->document($timingRow)['state'];
             $samples = $components = $refs = [];
-            $query = DB::table('telemetry_samples')->where('workflow_id', $run->id);
+            $query = DB::table('telemetry_samples')->where('workflow_id', $run->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION);
+            $artifacts = DB::table('telemetry_artifacts')->where('workflow_id', $run->id);
             if ($phase === 'interval' || ($phase === 'sample' && $timing['started_at_ms'] === null)) {
                 $query->where('action_id', $action->id);
+                $artifacts->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
                 $query->where('source_at_ms', '>=', $timing['started_at_ms']);
+                $artifacts->where('source_at_ms', '>=', $timing['started_at_ms']);
             }
-            foreach ($query->orderBy('sequence')->limit(513)->get() as $sample) {
-                $samples[] = app(Telemetry::class)->document($sample) + ['id' => $sample->id];
-                $refs[] = ['ref' => 'telemetry-samples/'.$sample->id, 'sha256' => $sample->content_hash];
-                $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->first();
-                if ($component !== null) {
-                    $components[] = app(Components::class)->document($component) + ['id' => $component->id];
-                    $refs[] = ['ref' => 'component-evidence/'.$component->id, 'sha256' => $component->content_hash];
+            $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('sequence')->limit(513)->get();
+            $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->get();
+            $inputBytes = (int) $selected->sum('input_bytes') + (int) $componentRows->sum('input_bytes');
+            $limitExceeded = $selected->count() > 512 || $inputBytes > TestEvaluator::MAX_INPUT_BYTES;
+            $missing = $artifacts->count() !== $selected->count();
+            foreach ($selected as $row) {
+                $refs[] = ['ref' => 'telemetry-samples/'.$row->id, 'sha256' => $row->content_hash];
+                if (! $limitExceeded) {
+                    $samples[] = app(Telemetry::class)->document(DB::table('telemetry_samples')->where('id', $row->id)->first()) + ['id' => $row->id];
+                }
+            }
+            foreach ($componentRows as $row) {
+                $refs[] = ['ref' => 'component-evidence/'.$row->id, 'sha256' => $row->content_hash];
+                if (! $limitExceeded) {
+                    $components[] = app(Components::class)->document(DB::table('component_evidence')->where('id', $row->id)->first()) + ['id' => $row->id];
                 }
             }
             $identity = app(WorkflowExecutor::class)->identityMatches($current);
@@ -53,8 +65,17 @@ class Evaluations
             $identity = $identity && $configProof['identity_verified'];
             $evaluatedSamples = $samples;
             $evaluatedComponents = $components;
-            $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final);
-            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'samples' => $evaluatedSamples, 'components' => $evaluatedComponents, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
+            foreach ($samples as $sample) {
+                $observed = $sample['target_identity'] ?? null;
+                $pools = $sample['fields']['pools'];
+                if (! is_array($observed) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== ($observed['pools_hash'] ?? null) || ($observed['pools_hash'] ?? null) !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
+                    $configProof['verified'] = false;
+                    $configProof['reason'] = 'pool_evidence_conflict';
+                    break;
+                }
+            }
+            $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final, $limitExceeded, $missing);
+            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'input_bytes' => $inputBytes, 'evidence_limit_exceeded' => $limitExceeded, 'evidence_missing' => $missing, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
             $id = (string) Str::ulid();
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $phase, $result, $document): void {
                 DB::table('test_evaluations')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'evaluator_version' => TestEvaluator::VERSION, 'outcome' => $result['outcome'], 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
@@ -120,6 +141,32 @@ class Evaluations
         }
 
         return $document;
+    }
+
+    /** @param array<string, mixed> $document
+     * @return array<string, mixed>
+     */
+    public function inputs(array $document): array
+    {
+        $inputs = $document['inputs'];
+        if (isset($inputs['samples'], $inputs['components'])) {
+            return $inputs;
+        }
+        $inputs['samples'] = $inputs['components'] = [];
+        if ($inputs['evidence_limit_exceeded']) {
+            return $inputs;
+        }
+        foreach ($document['input_refs'] as $reference) {
+            [$kind, $id] = explode('/', $reference['ref'], 2);
+            $table = $kind === 'telemetry-samples' ? 'telemetry_samples' : 'component_evidence';
+            $row = DB::table($table)->where('id', $id)->first();
+            if ($row === null || $row->content_hash !== $reference['sha256']) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $inputs[$kind === 'telemetry-samples' ? 'samples' : 'components'][] = ($kind === 'telemetry-samples' ? app(Telemetry::class)->document($row) : app(Components::class)->document($row)) + ['id' => $row->id];
+        }
+
+        return $inputs;
     }
 
     public function schedule(string $id): void
