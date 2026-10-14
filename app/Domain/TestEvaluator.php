@@ -190,7 +190,7 @@ final class TestEvaluator
                 if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
                     $boardIds++;
                 }
-                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false) {
+                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $fields['mining']['value'] === true && $fields['paused']['value'] === false) {
                     $code = 'dead_board';
                 } elseif ($fact['kind'] === 'chain' && $fact['field'] === 'status' && $fact['value'] === 'failed') {
                     $code = 'failed_chain';

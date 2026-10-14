@@ -393,4 +393,14 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('interval_average', $faults['hashrate_average_below_threshold']['source']['aggregation']);
         $this->assertCount(61, $faults['hashrate_average_below_threshold']['source']['sample_ids']);
     }
+
+    public function test_whole_miner_pause_does_not_invent_dead_hardware_from_inactive_boards(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => false, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertNull($result['outcome']);
+        $this->assertNotContains('dead_board', array_column($result['faults'], 'code'));
+    }
 }
