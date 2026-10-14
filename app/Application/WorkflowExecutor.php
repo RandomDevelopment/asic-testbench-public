@@ -4,14 +4,34 @@ namespace App\Application;
 
 use App\Domain\WorkflowFailure;
 use Closure;
+use Illuminate\Support\Facades\DB;
 
 class WorkflowExecutor
 {
-    /** @return array{state: string|null, reason: string, outcome: string|null, safety_state: string|null} */
+    /** @return array{state: string|null, reason: string, outcome: string|null, safety_state: string|null, verified_manifest_id?: string} */
     public function execute(\stdClass $action, \stdClass $run, int $remainingMs, Closure $cancelled): array
     {
+        $deadlineMs = now()->getTimestampMs() + $remainingMs;
         if ($remainingMs < 1 || $cancelled()) {
             throw new WorkflowFailure('cancelled', noEffect: true);
+        }
+        if (in_array($action->operation, ['configuration', 'resume', 'pause', 'firmware'], true)) {
+            $input = json_decode($action->input, true, flags: JSON_THROW_ON_ERROR);
+            $manifest = isset($input['manifest_id']) ? DB::table('target_manifests')->where('id', $input['manifest_id'])->first() : null;
+            if ($manifest === null || $manifest->workflow_id !== $run->id) {
+                throw new WorkflowFailure('unsupported', noEffect: true);
+            }
+            $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
+            $allowed = $action->operation === 'configuration' ? ['pool_replace', 'settings_apply'] : [$action->operation];
+            if (! in_array($document['action'] ?? null, $allowed, true)) {
+                throw new WorkflowFailure('unsupported', noEffect: true);
+            }
+            $result = app(ExactTargets::class)->execute($manifest->id, $cancelled, $deadlineMs, fresh: true, jobId: $action->attempt_token);
+            if ($result['state'] !== 'verified') {
+                throw new WorkflowFailure(in_array($result['state'], ['unknown', 'running'], true) ? 'unknown' : ($result['code'] ?? 'internal_error'), noEffect: $result['state'] === 'blocked');
+            }
+
+            return ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'verified_manifest_id' => $manifest->id];
         }
         if ($action->operation === 'intake' && $run->state === 'draft') {
             return ['state' => 'identity_review', 'reason' => 'stage_ready', 'outcome' => null, 'safety_state' => null];

@@ -22,6 +22,9 @@ final class ReplayAgent
             $request = Contract::decode($json, 32768, 'invalid_request');
             $now = ($this->clock)();
             Contract::request($request, $now);
+            if (($request['api_version'] ?? null) !== Contract::VERSION) {
+                throw new Failure('unsupported_version');
+            }
             Contract::checkpoint($request, $now, $this->cancelled !== null && ($this->cancelled)());
             $operation = $request['operation'];
             if ($operation === 'health') {

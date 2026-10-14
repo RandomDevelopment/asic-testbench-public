@@ -58,6 +58,44 @@ class MinerAgentContractTest extends TestCase
         return array_map(fn ($operation) => [$operation], ['health', 'capabilities', 'observation', 'telemetry', 'pools', 'runtime_status']);
     }
 
+    public function test_transport_cancellation_is_not_reclassified_when_the_signal_clears(): void
+    {
+        $polls = 0;
+        $cancelled = function () use (&$polls): bool {
+            return ++$polls === 2;
+        };
+        $transport = function ($json) use ($cancelled): string {
+            $request = Contract::decode($json, 32768, 'invalid_request');
+            Contract::checkpoint($request, 1000000, $cancelled());
+
+            throw new \LogicException('The cancelled transport must stop before reading.');
+        };
+        $client = new Client($transport, str_repeat('x', 32), fn () => 1000000, Contract::TARGET_VERSION);
+        $this->expectException(Failure::class);
+        $this->expectExceptionMessage('cancelled');
+        $client->read('observation', '01ARZ3NDEKTSV4RRFFQ69G5FAV', self::ID, cancelled: $cancelled);
+    }
+
+    public function test_targeted_client_preserves_legacy_service_version_rejection(): void
+    {
+        $agent = $this->agent();
+        $client = new Client(fn ($json, $authorization, $timeout) => $agent->handle($json, $authorization), str_repeat('x', 32), fn () => 1000000, Contract::TARGET_VERSION);
+        $this->expectException(Failure::class);
+        $this->expectExceptionMessage('unsupported_version');
+        $client->read('observation', '01ARZ3NDEKTSV4RRFFQ69G5FAV', self::ID);
+    }
+
+    public function test_targeted_client_rejects_other_legacy_errors(): void
+    {
+        $request = array_replace($this->request(), ['api_version' => Contract::TARGET_VERSION, 'target' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+        $response = $this->response($request);
+        $response['error']['code'] = 'timeout';
+        $response['error']['retryable'] = true;
+        $this->expectException(Failure::class);
+        $this->expectExceptionMessage('malformed_result');
+        Contract::response(json_encode($response), $request);
+    }
+
     public function test_raw_evidence_is_hashed_and_false_is_preserved(): void
     {
         $response = $this->response($this->request());

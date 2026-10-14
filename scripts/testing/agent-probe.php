@@ -5,6 +5,7 @@ use App\Infrastructure\MinerAgent\Contract;
 use App\Infrastructure\MinerAgent\ReplayAgent;
 
 $root = dirname(__DIR__, 2);
+require $root.'/app/Domain/CanonicalJson.php';
 foreach (['Failure', 'Contract', 'ReplayAgent', 'Client'] as $class) {
     require $root.'/app/Infrastructure/MinerAgent/'.$class.'.php';
 }

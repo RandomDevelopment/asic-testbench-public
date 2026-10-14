@@ -32,6 +32,7 @@
             <h3>Scheduled actions</h3>
             @foreach($actions as $action)
                 <p>{{ $action->operation }}. {{ $action->state }}. Attempts {{ $action->attempts }}. Due {{ $action->due_at }}. Deadline {{ $action->expires_at }}.</p>
+                @if(in_array($action->id, $cancellations, true))<p>Cancellation requested. Waiting for this action to finish.</p>@endif
                 @if($action->state === 'unknown')<p>This action has an unknown outcome. It requires reconciliation before another write.</p>@endif
             @endforeach
             <form wire:submit="cancelAction">

@@ -74,6 +74,7 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($ability, fn (User $user) => $user->exists);
         }
         Gate::define('safety-mutation', fn (User $user) => false);
+        Gate::define('replay-mutation', fn (User $user) => $user->exists);
         if ($app->environment('testing')) {
             if ($app->configurationIsCached() || config('database.default') !== 'mariadb') {
                 throw new RuntimeException('Tests require uncached MariaDB configuration.');

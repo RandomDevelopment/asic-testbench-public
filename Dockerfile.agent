@@ -1,6 +1,7 @@
 FROM php:8.5.11-fpm-alpine@sha256:fa01fb1645cd0fc566a5f146b099adace33b906571f972f71f2182a7c12d1cd7
 WORKDIR /workspace
 COPY app/Infrastructure/MinerAgent app/Infrastructure/MinerAgent
+COPY app/Domain/CanonicalJson.php app/Domain/CanonicalJson.php
 COPY miner-agent miner-agent
 COPY tests/fixtures/s21/healthy-pass.json tests/fixtures/s21/healthy-pass.json
 COPY scripts/testing/agent-probe.php scripts/testing/agent-probe.php

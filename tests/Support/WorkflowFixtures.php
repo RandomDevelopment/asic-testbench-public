@@ -12,11 +12,13 @@ trait WorkflowFixtures
 {
     use InventoryFixtures;
 
-    /** @return array<string, mixed> */
-    protected function workflowTarget(): array
+    /** @param array<string, mixed> $facts
+     * @return array<string, mixed>
+     */
+    protected function workflowTarget(array $facts = []): array
     {
         $actor = $this->operator(true);
-        $candidate = $this->observation($actor, ['firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0']);
+        $candidate = $this->observation($actor, array_replace(['firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0'], $facts));
         $decision = app(MinerIdentity::class)->match($actor, $candidate);
         $site = (string) Str::ulid();
         $slot = (string) Str::ulid();
