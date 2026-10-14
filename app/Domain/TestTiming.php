@@ -11,7 +11,7 @@ final class TestTiming
     /** @return array<string, mixed> */
     public static function defaults(): array
     {
-        return ['version' => self::VERSION, 'duration_seconds' => 1800, 'stabilization_seconds' => 60, 'startup_timeout_seconds' => 300, 'sample_seconds' => 30, 'max_gap_seconds' => 45, 'continuity' => 'contaminate', 'startup_gates' => ['mining', 'not_paused', 'hashrate', 'power'], 'thresholds' => ['min_hashrate_ths' => 1, 'min_average_hashrate_ths' => 1, 'min_final_hashrate_ths' => 1, 'min_power_w' => 1, 'max_temperature_c' => 90, 'min_fan_rpm' => 1000, 'expected_boards' => 3, 'expected_chips_per_chain' => 108, 'chip_tolerance' => 0, 'min_required_fans' => 2], 'shares_must_increase' => true, 'terminal_faults' => ['dead_fan', 'dead_board', 'failed_chain', 'unsafe_temperature']];
+        return ['version' => self::VERSION, 'duration_seconds' => 1800, 'stabilization_seconds' => 60, 'startup_timeout_seconds' => 300, 'sample_seconds' => 30, 'max_gap_seconds' => 45, 'continuity' => 'contaminate', 'startup_gates' => ['mining', 'not_paused', 'hashrate', 'power'], 'thresholds' => ['min_hashrate_ths' => 1, 'min_average_hashrate_ths' => 1, 'min_final_hashrate_ths' => 1, 'min_power_w' => 1, 'max_temperature_c' => 90, 'min_fan_rpm' => 1000, 'expected_boards' => 3, 'expected_chips_per_chain' => 108, 'chip_tolerance' => 0, 'min_required_fans' => 2, 'min_sensors_per_board' => 2], 'shares_must_increase' => true, 'terminal_faults' => ['dead_fan', 'dead_board', 'failed_chain', 'unsafe_temperature']];
     }
 
     /** @param array<string, mixed> $policy
