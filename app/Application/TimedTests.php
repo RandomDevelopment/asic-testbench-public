@@ -47,6 +47,16 @@ class TimedTests
             if ($run->version !== $version || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
                 throw new WorkflowFailure('stale');
             }
+            $duplicate = null;
+            foreach (DB::table('test_timing_events')->where('workflow_id', $runId)->where('source_at_ms', $atMs)->whereNull('document->input->kind')->orderByDesc('sequence')->cursor() as $sameTime) {
+                if (CanonicalJson::encode($this->document($sameTime)['input']) !== CanonicalJson::encode($input)) {
+                    throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true);
+                }
+                $duplicate ??= $sameTime->id;
+            }
+            if ($duplicate !== null) {
+                return $duplicate;
+            }
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             if (($policy['version'] ?? null) !== TestTiming::VERSION) {
                 throw new WorkflowFailure('unsupported');
