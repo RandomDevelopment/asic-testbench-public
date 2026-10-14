@@ -25,8 +25,9 @@ class Telemetry
         $id = $capture === null ? $existing->id : $this->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
+        $componentId = app(Components::class)->extract($id);
         if ($sample->ordering === 'duplicate') {
-            return ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash];
+            return ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
         $fields = $document['fields'];
         $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
@@ -35,7 +36,7 @@ class Telemetry
         }
         $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : now()->getTimestampMs(), $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash]);
 
-        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash];
+        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
     }
 
     /** Internal synthetic replay captures only.

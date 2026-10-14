@@ -1,0 +1,23 @@
+# Component evidence
+
+`component-evidence-1.0` and parser `asicrs-components-1.0` extract facts from the saved ASIC.rs-shaped telemetry and existing synthetic VNish status/startup captures. Supported captures use `synthetic-vnish-status-v1`, `synthetic-vnish-startup-v1` or `synthetic-miner-status-v1`. Unsupported versions remain explicit. This is offline parser coverage; physical firmware compatibility still requires sanitized captures and separately authorized hardware validation.
+
+Facts record component, kind, field, value state, value, unit, source path and source timestamp. Boards retain IDs and explicit active flags. Chains retain statuses and expected/observed chip counts when supplied. Fan RPM and sensor temperatures retain their board locations. Vendor messages retain codes, text, level and chain fields; the parser does not infer a fault from message wording. Runtime flags remain booleans. Identify lights and their warnings live in a separate location section and never become hardware facts.
+
+False and zero remain present. Absent, unreadable, unsupported, malformed, conflicting and stale evidence remains distinct. Duplicate component IDs or contradictory aliases create warnings instead of selecting a convenient value. A missing expected chip count stays absent; the evaluator applies its frozen profile expectation separately. Missing collections do not become empty healthy collections. Parsing never declares PASS, FAIL or a terminal hardware fault.
+
+`Components::extract` verifies the sample/raw hashes and saves an immutable interpretation linked to both sample and raw artifact. A parser change must use a new parser version and append an interpretation; it cannot rewrite historical rows. The workflow view exposes component facts, exact paths, warnings and raw hashes. Stable sample/component HTML anchors let evaluator findings and future reports link to that evidence. Future report rendering must consume the recorded interpretation, not rerun the latest parser.
+
+Validation:
+
+```sh
+./scripts/testing/run.sh unit --filter ComponentEvidenceTest
+./scripts/testing/run.sh database --filter 'ComponentTest|TelemetryTest'
+./scripts/testing/run.sh test
+./scripts/testing/run.sh browser
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/ci/run.sh full
+```
+
+Golden synthetic tests cover healthy, dead-board, failed-chain, dead-chip, fan, overheat, paused, malformed, unsupported and stale data. Tests also replay the original pinned fixture corpus without modifying its hashes or historical records. #27 alone owns policy decisions; #29 independently handles final pause.

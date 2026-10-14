@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Domain;
+
+final class ComponentEvidence
+{
+    public const VERSION = 'component-evidence-1.0';
+
+    public const PARSER = 'asicrs-components-1.0';
+
+    /** @return array<string, mixed> */
+    public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs): array
+    {
+        $facts = [];
+        $warnings = [];
+        $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
+        $state = 'present';
+        $prefix = '$';
+        try {
+            $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
+            if (! is_array($data) || ! str_starts_with(ltrim($json), '{') || strlen($json) > 65536) {
+                $data = [];
+                $state = 'malformed';
+            }
+        } catch (\JsonException) {
+            $data = [];
+            $state = 'malformed';
+        }
+        if (isset($data['apiVersion'])) {
+            if (! in_array($data['apiVersion'], ['synthetic-vnish-status-v1', 'synthetic-vnish-startup-v1', 'synthetic-miner-status-v1'], true)) {
+                $state = 'unsupported';
+            } elseif (! is_array($data['minerStatus'] ?? null)) {
+                $state = 'malformed';
+            } else {
+                $data = $data['minerStatus'];
+                $prefix = '$.minerStatus';
+            }
+        }
+        $stale = $sourceAtMs < 0 || $sourceAtMs > $collectedAtMs || $collectedAtMs - $sourceAtMs > $maxAgeMs;
+        if ($state !== 'present') {
+            $groups = array_fill_keys(array_keys($groups), $state);
+            $warnings[] = $state.'_payload';
+        } else {
+            foreach (['boards', 'chains', 'fans', 'messages'] as $group) {
+                if (! array_key_exists($group, $data)) {
+                    continue;
+                }
+                if (! is_array($data[$group]) || ! array_is_list($data[$group]) || count($data[$group]) > 256) {
+                    $groups[$group] = 'malformed';
+                    $warnings[] = $group.':malformed';
+
+                    continue;
+                }
+                $groups[$group] = $stale ? 'stale' : 'present';
+                $seen = [];
+                foreach ($data[$group] as $index => $item) {
+                    $path = $prefix.'.'.$group.'['.$index.']';
+                    if (! is_array($item)) {
+                        $groups[$group] = 'malformed';
+                        $warnings[] = $path.':malformed';
+
+                        continue;
+                    }
+                    if ($group === 'messages') {
+                        foreach (['code', 'text', 'level', 'chain'] as $field) {
+                            $facts[] = self::fact($item, [$field], 'message/'.$index, 'message', $field, $field === 'chain' ? 'integer' : 'text', null, $path, $sourceAtMs, $stale, $warnings);
+                        }
+
+                        continue;
+                    }
+                    $aliases = $group === 'fans' ? ['fan'] : ['chain', 'chainId', 'boardId'];
+                    $id = self::fact($item, $aliases, $group.'/'.$index, $group, 'id', 'integer', null, $path, $sourceAtMs, $stale, $warnings);
+                    $identity = $id['state'] === 'present' || $id['state'] === 'stale' ? $id['value'] : 'index-'.$index;
+                    $component = ($group === 'boards' ? 'board' : ($group === 'chains' ? 'chain' : 'fan')).'/'.$identity;
+                    if (isset($seen[$component])) {
+                        $warnings[] = $path.':duplicate_component';
+                        $groups[$group] = 'conflicting';
+                    }
+                    $seen[$component] = true;
+                    $id['component'] = $component;
+                    $facts[] = $id;
+                    if ($group === 'fans') {
+                        $facts[] = self::fact($item, ['rpm'], $component, 'fan', 'rpm', 'integer', 'rpm', $path, $sourceAtMs, $stale, $warnings);
+                        $facts[] = self::fact($item, ['required'], $component, 'fan', 'required', 'boolean', null, $path, $sourceAtMs, $stale, $warnings);
+                        $facts[] = self::fact($item, ['status'], $component, 'fan', 'status', 'text', null, $path, $sourceAtMs, $stale, $warnings);
+
+                        continue;
+                    }
+                    $facts[] = self::fact($item, ['active'], $component, $group === 'boards' ? 'board' : 'chain', 'active', 'boolean', null, $path, $sourceAtMs, $stale, $warnings);
+                    $facts[] = self::fact($item, ['status'], $component, 'chain', 'status', 'text', null, $path, $sourceAtMs, $stale, $warnings);
+                    $facts[] = self::fact($item, ['asic_count', 'asicCount', 'chipCount'], $component, 'chain', 'observed_chips', 'integer', 'chips', $path, $sourceAtMs, $stale, $warnings);
+                    $facts[] = self::fact($item, ['expectedChipCount'], $component, 'chain', 'expected_chips', 'integer', 'chips', $path, $sourceAtMs, $stale, $warnings);
+                    $groups['chips'] = $groups[$group];
+                    if ($group === 'boards') {
+                        $groups['chains'] = $groups['chains'] === 'absent' ? $groups[$group] : $groups['chains'];
+                        foreach (['chip_temp_c', 'pcb_temp_c'] as $sensor) {
+                            $facts[] = self::fact($item, [$sensor], $component.'/'.$sensor, 'sensor', 'temperature', 'number', 'C', $path, $sourceAtMs, $stale, $warnings);
+                        }
+                        $groups['sensors'] = $groups[$group];
+                        if (array_key_exists('fan_rpm', $item)) {
+                            if (! is_array($item['fan_rpm']) || ! array_is_list($item['fan_rpm']) || count($item['fan_rpm']) > 16) {
+                                $groups['fans'] = 'malformed';
+                                $warnings[] = $path.'.fan_rpm:malformed';
+                            } else {
+                                $groups['fans'] = $stale ? 'stale' : 'present';
+                                foreach ($item['fan_rpm'] as $fan => $rpm) {
+                                    $facts[] = self::fact(['rpm' => $rpm], ['rpm'], $component.'/fan/'.$fan, 'fan', 'rpm', 'integer', 'rpm', $path.'.fan_rpm['.$fan.']', $sourceAtMs, $stale, $warnings, true);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            foreach (['mining' => ['mining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
+                $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
+            }
+            $groups['runtime'] = $stale ? 'stale' : 'present';
+        }
+        $locationWarnings = [];
+        $light = self::fact($data, ['identify_light'], 'location', 'location', 'identify_light', 'boolean', null, $prefix, $sourceAtMs, $stale, $locationWarnings);
+
+        return ['schema_version' => self::VERSION, 'parser_version' => self::PARSER, 'raw_sha256' => hash('sha256', $json), 'source_at_ms' => $sourceAtMs, 'collected_at_ms' => $collectedAtMs, 'groups' => $groups, 'facts' => $facts, 'location' => ['identify_light' => $light, 'warnings' => $locationWarnings], 'warnings' => $warnings];
+    }
+
+    /** @param array<string, mixed> $data
+     * @param  list<string>  $aliases
+     * @param  list<string>  $warnings
+     * @return array<string, mixed>
+     */
+    private static function fact(array $data, array $aliases, string $component, string $kind, string $field, string $type, ?string $unit, string $path, int $time, bool $stale, array &$warnings, bool $exactPath = false): array
+    {
+        $keys = array_values(array_filter($aliases, fn ($key) => array_key_exists($key, $data)));
+        $key = $keys[0] ?? $aliases[0];
+        $value = $data[$key] ?? null;
+        $valid = match ($type) {
+            'integer' => is_int($value) && $value >= 0 && $value <= 1000000,
+            'number' => (is_int($value) || is_float($value)) && is_finite((float) $value) && abs($value) <= 1000000,
+            'boolean' => is_bool($value),
+            default => is_string($value) && strlen($value) <= 4096,
+        };
+        $state = $keys === [] ? 'absent' : ($value === null ? 'unreadable' : ($valid ? ($stale ? 'stale' : 'present') : 'malformed'));
+        foreach ($keys as $alias) {
+            if ($data[$alias] !== $value) {
+                $state = 'conflicting';
+            }
+        }
+        if (in_array($state, ['malformed', 'conflicting'], true)) {
+            $warnings[] = $path.'.'.$key.':'.$state;
+        }
+
+        return ['component' => $component, 'kind' => $kind, 'field' => $field, 'value' => $valid ? $value : null, 'state' => $state, 'unit' => $unit, 'path' => $exactPath ? $path : $path.'.'.$key, 'source_at_ms' => $time];
+    }
+}
