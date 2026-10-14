@@ -42,11 +42,11 @@ class Components
     public function document(\stdClass $row): array
     {
         $raw = DB::table('telemetry_artifacts')->where('id', $row->artifact_id)->first();
-        if ($raw === null || $row->parser_version !== ComponentEvidence::PARSER || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        if ($raw === null || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
-        if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version) {
+        if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
         }
 
