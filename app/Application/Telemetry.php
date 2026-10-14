@@ -24,23 +24,19 @@ class Telemetry
         if ($committed !== null) {
             $timing = app(TimedTests::class)->document($committed);
             $reference = $timing['input']['source'] ?? null;
-            if (($timing['input']['kind'] ?? null) === 'watchdog' && ($timing['input']['action_id'] ?? null) === $action->id) {
-                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $run->id)->orderBy('sequence')->first();
-            } else {
-                if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
-                    throw new WorkflowFailure('malformed_result');
-                }
-                $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
-                if ($sample !== null && $sample->content_hash !== $reference['sha256']) {
-                    throw new WorkflowFailure('malformed_result');
-                }
+            if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
+            if ($sample !== null && $sample->content_hash !== ($reference['sha256'] ?? null)) {
+                throw new WorkflowFailure('malformed_result');
             }
             if ($sample === null) {
                 throw new WorkflowFailure('malformed_result');
             }
             $this->document($sample);
 
-            $componentId = app(Components::class)->extract($sample->id);
+            $componentId = app(Components::class)->recorded($sample->id, $reference);
             $progress = app(TimedTests::class)->result($run, $committed->id);
             if ($progress['outcome'] !== null) {
                 $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
@@ -78,7 +74,7 @@ class Telemetry
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]], $action);
 
         $progress = app(TimedTests::class)->result($run, $timing);
         if ($progress['outcome'] !== null) {

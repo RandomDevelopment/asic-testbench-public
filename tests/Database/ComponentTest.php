@@ -168,7 +168,7 @@ class ComponentTest extends TestCase
         $chosen['document'] = json_encode($document, JSON_THROW_ON_ERROR);
         $chosen['content_hash'] = hash('sha256', $chosen['document']);
         DB::table('telemetry_samples')->insert($chosen);
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $chosen['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$chosen['id'], 'sha256' => $chosen['content_hash']], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $chosen['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $this->componentSource($chosen['id']), $action);
         app(WorkflowScheduler::class)->cancel($target['actor'], $id);
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
         $this->assertSame($timing, $result['timing_id']);
@@ -229,5 +229,61 @@ class ComponentTest extends TestCase
         $row->content_hash = hash('sha256', $row->document);
         $this->expectException(WorkflowFailure::class);
         app(Components::class)->document($row);
+    }
+
+    public function test_committed_recovery_uses_the_frozen_component_parser_interpretation(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $source = $this->componentSource($sampleId);
+        $original = (array) DB::table('component_evidence')->where('sample_id', $sampleId)->first();
+        $original['id'] = (string) Str::ulid();
+        $original['parser_version'] = 'synthetic-original-component-parser';
+        $document = json_decode($original['document'], true);
+        $document['parser_version'] = $original['parser_version'];
+        $original['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $original['content_hash'] = hash('sha256', $original['document']);
+        DB::table('component_evidence')->insert($original);
+        $source['component'] = ['ref' => 'component-evidence/'.$original['id'], 'sha256' => $original['content_hash']];
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $source, $action);
+        $recovered = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+        $this->assertSame($original['id'], $recovered['component_id']);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($original['id'], $result['component_id']);
+        $this->assertSame(2, DB::table('component_evidence')->where('sample_id', $sampleId)->count());
+    }
+
+    public function test_sampling_watchdog_freezes_exact_sample_and_component_references(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $raw = DB::table('telemetry_artifacts')->first();
+        $this->timingClock($target['run'], $start + 50000);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $capture['raw'] = $raw->raw;
+        $capture['observed_at_ms'] = $raw->source_at_ms;
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        $timing = app(TimedTests::class)->watchdog($action, $run);
+        $this->assertNotNull($timing);
+        $source = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $timing)->first())['input']['source'];
+        $this->assertSame('telemetry-samples/'.$sampleId, $source['ref']);
+        $this->assertSame(DB::table('telemetry_samples')->where('id', $sampleId)->value('content_hash'), $source['sha256']);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame($source['component']['ref'], 'component-evidence/'.$result['component_id']);
     }
 }

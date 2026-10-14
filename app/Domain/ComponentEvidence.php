@@ -16,6 +16,9 @@ final class ComponentEvidence
         $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
         $state = 'present';
         $prefix = '$';
+        if (! in_array($ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+            $state = 'malformed';
+        }
         $envelope = null;
         try {
             $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
@@ -142,6 +145,9 @@ final class ComponentEvidence
                         if ($facts[$prior]['value'] !== $fact['value']) {
                             $facts[$prior]['state'] = $facts[$index]['state'] = 'conflicting';
                             $groups['chains'] = 'conflicting';
+                            if (str_starts_with($facts[$prior]['component'], 'board/') || str_starts_with($fact['component'], 'board/')) {
+                                $groups['boards'] = 'conflicting';
+                            }
                             $warnings[] = $fact['path'].':conflicting';
                         }
                     }
