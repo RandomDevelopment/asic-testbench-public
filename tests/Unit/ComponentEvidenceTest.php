@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Domain\ComponentEvidence;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+class ComponentEvidenceTest extends TestCase
+{
+    /** @return array<string, array{string, string, mixed}> */
+    public static function goldenCases(): array
+    {
+        return [
+            'healthy' => ['{"boards":[{"chain":0,"asic_count":108,"fan_rpm":[4000],"chip_temp_c":50,"pcb_temp_c":40}]}', 'observed_chips', 108],
+            'dead board' => ['{"apiVersion":"synthetic-vnish-status-v1","minerStatus":{"boards":[{"boardId":1,"active":false}]}}', 'active', false],
+            'failed chain' => ['{"apiVersion":"synthetic-vnish-startup-v1","minerStatus":{"chains":[{"chain":1,"asicCount":0,"status":"failed"}]}}', 'status', 'failed'],
+            'dead chip' => ['{"apiVersion":"synthetic-vnish-status-v1","minerStatus":{"chains":[{"chainId":1,"chipCount":107}]}}', 'observed_chips', 107],
+            'fan' => ['{"apiVersion":"synthetic-vnish-startup-v1","minerStatus":{"fans":[{"fan":0,"required":true,"rpm":0}]}}', 'rpm', 0],
+            'overheat' => ['{"boards":[{"chain":0,"chip_temp_c":100}]}', 'temperature', 100],
+            'paused' => ['{"mining":false,"paused":true,"identify_light":true}', 'paused', true],
+        ];
+    }
+
+    #[DataProvider('goldenCases')]
+    public function test_golden_cases_extract_facts_without_deciding_policy(string $json, string $field, mixed $value): void
+    {
+        $document = ComponentEvidence::parse($json, 1000, 1000, 45000);
+        $facts = array_values(array_filter($document['facts'], fn ($fact) => $fact['field'] === $field && $fact['state'] === 'present'));
+        $this->assertContains($value, array_column($facts, 'value'));
+        $this->assertSame(hash('sha256', $json), $document['raw_sha256']);
+        $this->assertSame(ComponentEvidence::PARSER, $document['parser_version']);
+        $this->assertArrayNotHasKey('outcome', $document);
+        $this->assertArrayNotHasKey('faults', $document);
+        foreach ($facts as $fact) {
+            $this->assertStringStartsWith('$.', $fact['path']);
+            $this->assertSame(1000, $fact['source_at_ms']);
+        }
+    }
+
+    public function test_malformed_unsupported_absent_and_stale_are_distinct_and_lights_are_separate(): void
+    {
+        $this->assertSame('malformed', ComponentEvidence::parse('{', 0, 0, 45000)['groups']['boards']);
+        $this->assertSame('unsupported', ComponentEvidence::parse('{"apiVersion":"future"}', 0, 0, 45000)['groups']['boards']);
+        $this->assertSame('absent', ComponentEvidence::parse('{}', 0, 0, 45000)['groups']['boards']);
+        $stale = ComponentEvidence::parse('{"boards":[{"chain":0,"asic_count":0}],"identify_light":false}', 0, 45001, 45000);
+        $this->assertSame('stale', $stale['facts'][0]['state']);
+        $this->assertSame(false, $stale['location']['identify_light']['value']);
+        $this->assertNotContains('identify_light', array_column($stale['facts'], 'field'));
+    }
+
+    public function test_existing_pinned_corpus_has_the_same_component_values(): void
+    {
+        foreach (['healthy-pass', 'dead-hashboard-startup', 'failed-asic-chain', 'dead-chip', 'dead-fan-startup'] as $name) {
+            $fixture = json_decode(file_get_contents(__DIR__.'/../fixtures/s21/'.$name.'.json'), true);
+            $raw = $fixture['replayInputs']['rawArtifacts'][0];
+            $document = ComponentEvidence::parse(json_encode($raw['payload']), 0, 0, 45000);
+            $this->assertNotEmpty($document['facts']);
+            $this->assertEmpty($document['warnings']);
+        }
+    }
+}
