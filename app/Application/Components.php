@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
 use App\Domain\WorkflowFailure;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -45,10 +46,16 @@ class Components
         if ($sample === null || $sample->artifact_id !== $row->artifact_id || $raw === null || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
-        app(Telemetry::class)->document($sample);
+        $measurement = app(Telemetry::class)->document($sample);
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
         if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
+        }
+
+        foreach (['source_at_ms' => $raw->source_at_ms, 'collected_at_ms' => Carbon::parse($raw->collected_at)->getTimestampMs(), 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class] as $field => $expected) {
+            if (($document[$field] ?? null) !== $expected || ($measurement[$field] ?? null) !== $expected) {
+                throw new WorkflowFailure('malformed_result');
+            }
         }
 
         return $document;

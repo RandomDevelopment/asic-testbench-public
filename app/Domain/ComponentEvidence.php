@@ -125,6 +125,12 @@ final class ComponentEvidence
                     }
                 }
             }
+            foreach ($facts as $fact) {
+                if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
+                    $group = $match[1] === 'board' ? 'boards' : 'chains';
+                    $groups[$group] = self::state([$groups[$group], $fact['state']]);
+                }
+            }
             $groups['chains'] = self::state([$groups['chains'], $groups['boards']]);
             foreach (['mining' => ['mining', 'isMining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
                 $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);

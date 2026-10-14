@@ -33,3 +33,5 @@ Collection validation preserves JSON array/object types, including numeric-key o
 Evidence reads verify the sample-to-artifact binding, document sample/raw references and frozen profile identity as well as payload hashes. Committed cancellation resolves the sample named by the timing input, preserving its exact interpretation across parser upgrades.
 
 Component interpretations retain their immutable sample ordering. Conflicting samples taint non-absent collection states as conflicting; out-of-order samples taint usable groups as stale and retain the explicit ordering warning. Raw measurement values remain available for reproduction. Malformed or unreadable message fields propagate into the message collection state. Exhausted restart recovery retains the committed sample and component interpretation.
+
+Supplied malformed board/chain facts taint their collection state; absent optional fields do not. Component reads verify source/collection timestamps, agent version and source class against both the raw capture and its normalized sample. Rehashed metadata copied from another capture is rejected.
