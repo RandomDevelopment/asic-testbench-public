@@ -249,7 +249,7 @@ class TimedTestTest extends TestCase
 
     public function test_running_and_unknown_mutations_prevent_timing_appends(): void
     {
-        $target = $this->timedWorkflow();
+        $target = $this->timedWorkflow(false);
         $manifest = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'settings_apply', ['ignore_broken_sensors' => false], (string) Str::uuid());
         DB::table('target_attempts')->insert(['manifest_id' => $manifest, 'state' => 'running', 'job_id' => (string) Str::uuid(), 'started_at' => now(), 'deadline_at' => now()->addSeconds(10)]);
         foreach (['running', 'unknown'] as $state) {
