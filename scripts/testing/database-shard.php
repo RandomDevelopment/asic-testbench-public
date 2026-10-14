@@ -3,7 +3,7 @@
 try {
     $index = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT);
     $total = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
-    if ($total !== 4 || $index === false || $index < 1 || $index > $total || count($argv) !== 5) {
+    if ($total !== 6 || $index === false || $index < 1 || $index > $total || count($argv) !== 5) {
         throw new RuntimeException('Invalid database shard.');
     }
     $source = file_get_contents($argv[1]);
