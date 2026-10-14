@@ -14,7 +14,7 @@ class TestEvaluatorTest extends TestCase
     /** @return array{array<string, mixed>, array<string, mixed>} */
     private function measurement(int $at = 0, array $changes = []): array
     {
-        $raw = json_encode(array_replace(['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => intdiv($at, 30000) + 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2])], $changes));
+        $raw = json_encode(array_replace(['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => intdiv($at, 30000) + 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2])], $changes));
         $sample = TelemetrySample::parse($raw) + ['id' => 'sample-'.$at, 'source_at_ms' => $at, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $raw), 'source_class' => 'synthetic'];
         $component = ComponentEvidence::parse($raw, $at, $at, 45000) + ['id' => 'component-'.$at, 'sample_id' => $sample['id']];
 
@@ -96,7 +96,7 @@ class TestEvaluatorTest extends TestCase
     public function test_proven_terminal_sensor_fault_is_not_suppressed_by_an_unrelated_malformed_sensor(): void
     {
         [$sample, $component] = $this->measurement();
-        $raw = ['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => $id === 0 ? 'unreadable' : ($id === 1 ? 100 : 50), 'pcb_temp_c' => 50], [0, 1, 2])];
+        $raw = ['hashrate_ths' => 193, 'rolling_hashrate_ths' => 193, 'theoretical_hashrate_ths' => 200, 'faults' => [], 'power_w' => 3450, 'temperature_c' => 54, 'mining' => true, 'paused' => false, 'shares' => ['accepted' => 1, 'rejected' => 0], 'pools' => [], 'messages' => [], 'boards' => array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => $id === 0 ? 'unreadable' : ($id === 1 ? 100 : 50), 'pcb_temp_c' => 50], [0, 1, 2])];
         $json = json_encode($raw);
         $sample = TelemetrySample::parse($json) + ['id' => 'sample-0', 'source_at_ms' => 0, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $json), 'source_class' => 'synthetic'];
         $component = ComponentEvidence::parse($json, 0, 0, 45000) + ['id' => 'component-0', 'sample_id' => 'sample-0'];
@@ -124,7 +124,7 @@ class TestEvaluatorTest extends TestCase
 
     public function test_frozen_tolerance_and_topology_control_the_outcome(): void
     {
-        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 107, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 107, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
         $this->assertSame('FAIL', $this->interval(['boards' => $boards])['outcome']);
         $this->assertSame('PASS', $this->interval(['boards' => $boards], ['chip_tolerance' => 1])['outcome']);
         $boards[] = array_replace($boards[0], ['chain' => 3]);
@@ -135,7 +135,7 @@ class TestEvaluatorTest extends TestCase
 
     public function test_chassis_fans_follow_the_profile_and_optional_flags(): void
     {
-        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
         $fans = [['fan' => 0, 'rpm' => 4000], ['fan' => 1, 'rpm' => 4000], ['fan' => 2, 'rpm' => 0, 'required' => false]];
         $this->assertSame('PASS', $this->interval(['boards' => $boards, 'fans' => $fans])['outcome']);
         $this->assertSame('BLOCKED', $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3])['outcome']);
@@ -183,5 +183,56 @@ class TestEvaluatorTest extends TestCase
         $result += ['evaluation_id' => 'synthetic-id', 'evaluation_sha256' => str_repeat('a', 64)];
         $this->assertSame('stage_verified', (new Evaluations)->transition($result)['reason']);
         $this->assertContains('configuration_unverified', array_column($result['faults'], 'code'));
+    }
+
+    public function test_average_and_final_hashrate_allow_a_positive_instantaneous_dip(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 60;
+        $policy['stabilization_seconds'] = 0;
+        $policy['thresholds']['min_hashrate_ths'] = 50;
+        $policy['thresholds']['min_average_hashrate_ths'] = 75;
+        $policy['thresholds']['min_final_hashrate_ths'] = 95;
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach ([0 => 100, 30000 => 40, 60000 => 100] as $at => $hashrate) {
+            [$samples[], $components[]] = $this->measurement($at, ['hashrate_ths' => $hashrate]);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('PASS', $result['outcome']);
+        $this->assertSame(80, $result['summaries']['hashrate_ths']['average']);
+        $policy['thresholds']['min_average_hashrate_ths'] = 81;
+        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true)['outcome']);
+        $policy['thresholds']['min_average_hashrate_ths'] = 75;
+        $policy['thresholds']['min_final_hashrate_ths'] = 101;
+        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true)['outcome']);
+    }
+
+    public function test_missing_board_activity_blocks_and_nonterminal_deficit_keeps_valid_evidence(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards])['outcome']);
+        foreach ($boards as &$board) {
+            $board['active'] = true;
+            $board['asic_count'] = 107;
+        }
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertTrue($result['eligible']);
+        $this->assertNull($result['outcome']);
+        $this->assertContains('dead_chip', array_column($result['faults'], 'code'));
+    }
+
+    public function test_rejected_identity_and_provenance_do_not_enter_summaries(): void
+    {
+        [$sample, $component] = $this->measurement();
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], false, true, true);
+        $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+        $sample['warnings'][] = 'stale_source';
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+        $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
     }
 }
