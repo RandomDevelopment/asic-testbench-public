@@ -39,3 +39,5 @@ Same-time captures are conflicting whenever any retained hash differs. Only time
 Committed duplicate-source watchdog events recover through their recorded action ID and retained sample capture. Their input uses deadline/prior-event metadata rather than a sample source reference; recovery preserves that committed state instead of attempting another timing append.
 
 Cadence follows immutable raw-capture collection time, independent of later interpretation insertion time. Replay selection follows the first action's frozen sample_at_ms, independent of retry due_at changes. Normalized pools come from the hash-verified fake configuration; the corpus pool remains in source_payload and provenance labels the distinction.
+
+Sample completeness requires unchanged approved firmware and pool/worker evidence matching both its own readback and the frozen configuration. A self-consistent observation does not approve configuration drift. Firmware transitions and nonempty worker-template bindings need their owner's verified configuration contract before they can be credited. Rejected observations remain retained with explicit conflict warnings.

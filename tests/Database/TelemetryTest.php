@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
+use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -12,6 +13,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -420,5 +422,35 @@ class TelemetryTest extends TestCase
         app(Telemetry::class)->scheduleNext($target['run']);
         $next = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
         $this->assertSame($start + 90000, Carbon::parse($next->due_at)->getTimestampMs());
+    }
+
+    public function test_unapproved_firmware_cannot_credit_timing(): void
+    {
+        $target = $this->timedWorkflow();
+        $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        $state['identity']['firmware_version'] = 'synthetic-unapproved';
+        DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $saved = app(Telemetry::class)->document(DB::table('telemetry_samples')->first());
+        $this->assertFalse($saved['complete']);
+        $this->assertContains('firmware_conflict', $saved['warnings']);
+        $this->assertSame('synthetic-unapproved', $saved['target_identity']['firmware_version']);
+    }
+
+    public function test_self_consistent_fake_pools_must_match_the_frozen_profile(): void
+    {
+        $target = $this->timedWorkflow();
+        $pools = [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker' => 'synthetic.worker']];
+        $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        $state['encrypted_pools'] = Crypt::encryptString(json_encode($pools, JSON_THROW_ON_ERROR));
+        $state['pools_hash'] = TargetManifest::payloadHash($pools, (string) config('app.key'));
+        DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $saved = app(Telemetry::class)->document(DB::table('telemetry_samples')->first());
+        $this->assertFalse($saved['complete']);
+        $this->assertContains('pool_configuration_conflict', $saved['warnings']);
+        $this->assertSame($pools, $saved['fields']['pools']['value']);
     }
 }
