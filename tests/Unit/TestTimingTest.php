@@ -1,0 +1,74 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Domain\TestTiming;
+use PHPUnit\Framework\TestCase;
+
+class TestTimingTest extends TestCase
+{
+    public function test_startup_delay_and_thirty_minutes_are_proven_without_sleeping(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::initial($policy);
+        $state = TestTiming::observe($policy, $state, 0, false, true);
+        $this->assertSame(0, $state['elapsed_ms']);
+        for ($time = 30000; $time <= 1890000; $time += 30000) {
+            $state = TestTiming::observe($policy, $state, $time, true, true);
+        }
+        $this->assertSame('complete', $state['status']);
+        $this->assertSame(1800000, $state['elapsed_ms']);
+        $this->assertSame(90000, $state['started_at_ms']);
+        $this->assertSame(0, $state['remaining_ms']);
+        $this->assertArrayNotHasKey('outcome', $state);
+    }
+
+    public function test_pause_gap_and_restart_cannot_credit_unobserved_time(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::initial($policy);
+        for ($time = 0; $time <= 120000; $time += 30000) {
+            $state = TestTiming::observe($policy, $state, $time, true, true);
+        }
+        $saved = json_decode(json_encode($state), true);
+        $this->assertSame($state, TestTiming::observe($policy, $saved, 120000, true, true));
+        $state = TestTiming::observe($policy, $saved, 240000, true, true);
+        $this->assertSame('contaminated', $state['status']);
+        $this->assertSame(1, $state['interruptions']);
+        $this->assertSame(30000, $state['elapsed_ms']);
+        $state = TestTiming::observe($policy, $state, 270000, true, true);
+        $this->assertSame('contaminated', $state['status']);
+    }
+
+    public function test_reset_requires_new_stabilization_and_never_counts_paused_time(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['continuity'] = 'reset';
+        $state = TestTiming::initial($policy);
+        foreach ([0, 30000, 60000, 90000] as $time) {
+            $state = TestTiming::observe($policy, $state, $time, true, true);
+        }
+        $state = TestTiming::observe($policy, $state, 120000, true, false);
+        $this->assertSame(0, $state['elapsed_ms']);
+        $this->assertNull($state['started_at_ms']);
+        foreach ([150000, 180000, 210000] as $time) {
+            $state = TestTiming::observe($policy, $state, $time, true, true);
+        }
+        $this->assertSame(210000, $state['started_at_ms']);
+        $this->assertSame(1, $state['interruptions']);
+    }
+
+    public function test_old_or_conflicting_timestamps_do_not_credit_time(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::observe($policy, TestTiming::initial($policy), 1000, true, true);
+        foreach ([999, 1000] as $time) {
+            try {
+                TestTiming::observe($policy, $state, $time, true, false);
+                $this->fail('Conflicting time was accepted');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+}
