@@ -63,7 +63,7 @@ class TelemetryTest extends TestCase
             $this->assertSame(30000, Carbon::parse($next->due_at)->getTimestampMs() - $sample->source_at_ms);
             DB::table('jobs')->delete();
             $scheduler->reconcile();
-            $this->assertSame(1, DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('state', 'pending')->count());
+            $this->assertSame(1, DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->count());
         }
         $this->assertSame(4, DB::table('telemetry_artifacts')->count());
         $this->assertSame(4, DB::table('telemetry_samples')->count());
@@ -77,7 +77,7 @@ class TelemetryTest extends TestCase
         foreach ([0, 30, 60, 120] as $offset) {
             $this->timingClock($target['run'], $start + $offset * 1000);
             app(Telemetry::class)->scheduleNext($target['run']);
-            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('state', 'pending')->first();
+            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->first();
             app(WorkflowScheduler::class)->run($action->id);
         }
         $this->assertSame('CONTAMINATED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
@@ -105,7 +105,7 @@ class TelemetryTest extends TestCase
         foreach ([0, 30, 60, 90] as $offset) {
             $this->timingClock($target['run'], $start + $offset * 1000);
             app(Telemetry::class)->scheduleNext($target['run']);
-            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('state', 'pending')->first();
+            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->first();
             app(WorkflowScheduler::class)->run($action->id);
         }
         $this->assertSame(['ordered', 'duplicate', 'conflicting', 'out_of_order'], DB::table('telemetry_samples')->orderBy('sequence')->pluck('ordering')->all());
