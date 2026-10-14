@@ -178,7 +178,7 @@ class TimedTests
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $current = DB::table('workflow_runs')->where('id', $run->id)->lockForUpdate()->first();
             $claim = DB::table('workflow_actions')->where('id', $action->id)->lockForUpdate()->first();
-            if ($current === null || $claim === null || $current->version !== $action->workflow_version || $current->outcome !== null || $claim->operation !== 'read' || $claim->state !== 'running' || $claim->attempt_token !== $action->attempt_token || Carbon::parse($claim->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+            if ($current === null || $claim === null || $current->version !== $action->workflow_version || $current->outcome !== null || ! in_array($claim->operation, ['read', 'sample'], true) || $claim->state !== 'running' || $claim->attempt_token !== $action->attempt_token || Carbon::parse($claim->attempt_deadline_at)->lessThanOrEqualTo(now())) {
                 throw new WorkflowFailure('stale');
             }
             $previous = DB::table('test_timing_events')->where('workflow_id', $run->id)->where('idempotency_key', hash('sha256', $action->id))->first();
