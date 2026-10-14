@@ -90,6 +90,10 @@ class ComponentTest extends TestCase
             app(Telemetry::class)->scheduleNext($target['run']);
             $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
             app(WorkflowScheduler::class)->run($action->id);
+            if ($offset === 0) {
+                $next = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+                app(WorkflowScheduler::class)->cancel($target['actor'], $next->id);
+            }
         }
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $action->id)->value('document'), true)['result'];
         $this->assertSame('BLOCKED', $result['outcome']);
