@@ -4,8 +4,10 @@ namespace Tests\Database;
 
 use App\Application\Components;
 use App\Application\Telemetry;
+use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
 use App\Domain\ComponentEvidence;
+use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Database\QueryException;
@@ -109,5 +111,69 @@ class ComponentTest extends TestCase
         $this->assertSame($sample->id, $result['sample_id']);
         $this->assertSame($sample->content_hash, $result['sample_sha256']);
         $this->assertSame(DB::table('component_evidence')->where('sample_id', $sample->id)->value('id'), $result['component_id']);
+    }
+
+    public function test_component_read_rejects_mismatched_sample_and_raw_references(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->run($action->id);
+        }
+        $rows = DB::table('component_evidence')->orderBy('id')->get();
+        $this->assertCount(2, $rows);
+        $forged = clone $rows[0];
+        $forged->sample_id = $rows[1]->sample_id;
+        try {
+            app(Components::class)->document($forged);
+            $this->fail('Cross-capture evidence must be rejected.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('malformed_result', $failure->getMessage());
+        }
+        foreach (['sample_id', 'raw_ref'] as $field) {
+            $forged = clone $rows[0];
+            $document = json_decode($forged->document, true);
+            $document[$field] = 'synthetic-wrong-reference';
+            $forged->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $forged->content_hash = hash('sha256', $forged->document);
+            try {
+                app(Components::class)->document($forged);
+                $this->fail('Mismatched document references must be rejected.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+    }
+
+    public function test_committed_cancellation_keeps_the_timing_source_interpretation(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $first = app(Telemetry::class)->store($action, $run, $capture);
+        $chosen = (array) DB::table('telemetry_samples')->where('id', $first)->first();
+        unset($chosen['sequence']);
+        $chosen['id'] = (string) Str::ulid();
+        $chosen['parser_version'] = 'synthetic-other-interpretation';
+        $document = json_decode($chosen['document'], true);
+        $document['parser_version'] = $chosen['parser_version'];
+        $chosen['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $chosen['content_hash'] = hash('sha256', $chosen['document']);
+        DB::table('telemetry_samples')->insert($chosen);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $chosen['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$chosen['id'], 'sha256' => $chosen['content_hash']], $action);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($timing, $result['timing_id']);
+        $this->assertSame($chosen['id'], $result['sample_id']);
+        $this->assertSame($chosen['content_hash'], $result['sample_sha256']);
+        $this->assertSame($chosen['id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
     }
 }

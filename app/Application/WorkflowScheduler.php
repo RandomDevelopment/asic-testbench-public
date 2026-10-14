@@ -143,8 +143,22 @@ class WorkflowScheduler
             if ($action->state === 'running' && in_array($action->operation, ['sample', 'read'], true)) {
                 $timing = DB::table('test_timing_events')->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('idempotency_key', hash('sha256', $action->id))->first();
                 if ($timing !== null) {
-                    app(TimedTests::class)->document($timing);
-                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->orderBy('sequence')->first();
+                    $document = app(TimedTests::class)->document($timing);
+                    if (($document['input']['kind'] ?? null) === 'watchdog' && ($document['input']['action_id'] ?? null) === $action->id) {
+                        $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->orderBy('sequence')->first();
+                    } else {
+                        $source = $document['input']['source'] ?? null;
+                        if (! is_array($source) || ! str_starts_with($source['ref'] ?? '', 'telemetry-samples/')) {
+                            throw new WorkflowFailure('malformed_result');
+                        }
+                        $sample = DB::table('telemetry_samples')->where('id', substr($source['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->first();
+                        if ($sample === null || $sample->content_hash !== ($source['sha256'] ?? null)) {
+                            throw new WorkflowFailure('malformed_result');
+                        }
+                    }
+                    if ($sample !== null) {
+                        app(Telemetry::class)->document($sample);
+                    }
                     $evidence = $sample === null ? [] : ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
                     $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()] + $evidence);
                     DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'completed', 'attempt_token' => null]);

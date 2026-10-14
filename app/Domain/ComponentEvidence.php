@@ -16,6 +16,7 @@ final class ComponentEvidence
         $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
         $state = 'present';
         $prefix = '$';
+        $envelope = null;
         try {
             $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
@@ -78,7 +79,7 @@ final class ComponentEvidence
                     $aliases = $group === 'fans' ? ['fan'] : ['chain', 'chainId', 'boardId'];
                     $id = self::fact($item, $aliases, $group.'/'.$index, $group === 'boards' ? 'board' : ($group === 'chains' ? 'chain' : 'fan'), 'id', 'integer', null, $path, $sourceAtMs, $stale, $warnings);
                     if (! in_array($id['state'], ['present', 'stale'], true)) {
-                        $groups[$group] = self::state([$groups[$group], 'malformed']);
+                        $groups[$group] = self::state([$groups[$group], $id['state'] === 'absent' ? 'malformed' : $id['state']]);
                         $warnings[] = $path.':missing_component_id';
                     }
                     $identity = $id['state'] === 'present' || $id['state'] === 'stale' ? $id['value'] : 'index-'.$index;
@@ -131,6 +132,9 @@ final class ComponentEvidence
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true)) {
                         $states[] = $fact['state'];
+                        if (in_array($group, ['fans', 'sensors'], true) && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($groups['boards'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
+                            $states[] = $groups['boards'];
+                        }
                     }
                 }
                 if ($group === 'fans') {
