@@ -298,4 +298,27 @@ class TestEvaluatorTest extends TestCase
         $this->assertContains('dead_board', array_column($final['faults'], 'code'));
         $this->assertNotContains('incomplete_evidence', array_column($final['faults'], 'code'));
     }
+
+    public function test_conflicted_target_samples_cannot_supply_hardware_faults(): void
+    {
+        foreach (['identity_conflict', 'identity_unverified', 'firmware_conflict'] as $warning) {
+            [$sample, $component] = $this->measurement(0, ['boards' => [['chain' => 0, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50]]]);
+            $sample['warnings'][] = $warning;
+            $sample['complete'] = false;
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+            $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+        }
+    }
+
+    public function test_vendor_message_without_severity_prevents_pass(): void
+    {
+        [$sample, $component] = $this->measurement(0, ['messages' => [['code' => 'synthetic', 'text' => 'synthetic unclassified message']]]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertFalse($result['eligible']);
+        $this->assertContains('vendor_error_unclassified', array_column($result['faults'], 'code'));
+    }
 }
