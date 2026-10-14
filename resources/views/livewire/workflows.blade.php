@@ -29,6 +29,21 @@
                     </li>
                 @endforeach
             </ol>
+            <h3>Scheduled actions</h3>
+            @foreach($actions as $action)
+                <p>{{ $action->operation }}. {{ $action->state }}. Attempts {{ $action->attempts }}. Due {{ $action->due_at }}. Deadline {{ $action->expires_at }}.</p>
+                @if($action->state === 'unknown')<p>This action has an unknown outcome. It requires reconciliation before another write.</p>@endif
+            @endforeach
+            <form wire:submit="cancelAction">
+                <label for="workflow-action">Action to cancel</label>
+                <select id="workflow-action" wire:model="selectedAction" required>
+                    <option value="">Select a pending or running action</option>
+                    @foreach($actions as $action)
+                        @if(in_array($action->state, ['pending', 'running']))<option value="{{ $action->id }}">{{ $action->operation }} {{ $action->state }}</option>@endif
+                    @endforeach
+                </select>
+                <button type="submit">Cancel action</button>
+            </form>
         </section>
     @endif
 </div>

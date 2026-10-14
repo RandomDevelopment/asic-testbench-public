@@ -6,6 +6,7 @@ use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
 use App\Jobs\DiscoverAddress;
+use App\Jobs\ExecuteWorkflowAction;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
@@ -62,7 +63,11 @@ class AppServiceProvider extends ServiceProvider
         Queue::createPayloadUsing(function ($connection, $queue, $payload): array {
             $job = $payload['data']['command'] ?? null;
 
-            return $job instanceof DiscoverAddress ? ['discovery_run_id' => $job->runId] : [];
+            return match (true) {
+                $job instanceof DiscoverAddress => ['discovery_run_id' => $job->runId],
+                $job instanceof ExecuteWorkflowAction => ['workflow_action_id' => $job->actionId, 'workflow_action_attempt' => $job->expectedAttempt],
+                default => [],
+            };
         });
         Gate::define('administrative-configuration', fn (User $user) => $user->getAttribute('administrator'));
         foreach (['operator-facts', 'workflow-approval', 'report-correction', 'discovery'] as $ability) {

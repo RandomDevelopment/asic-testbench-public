@@ -1,6 +1,7 @@
 <?php
 
 use App\Application\Discovery;
+use App\Application\WorkflowScheduler;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
@@ -9,3 +10,5 @@ Schedule::call(function (Discovery $discovery): void {
         $discovery->enqueue($run->id);
     }
 })->name('discovery:reconcile')->everyMinute();
+
+Schedule::call(fn (WorkflowScheduler $scheduler) => $scheduler->reconcile())->name('workflows:reconcile')->everyMinute();

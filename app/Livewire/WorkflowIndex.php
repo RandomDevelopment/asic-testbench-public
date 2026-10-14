@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Application\Workflows;
+use App\Application\WorkflowScheduler;
+use App\Domain\LeaseFailure;
 use App\Domain\WorkflowFailure;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -19,6 +21,8 @@ use Livewire\Component;
 class WorkflowIndex extends Component
 {
     public string $selectedRun = '';
+
+    public string $selectedAction = '';
 
     #[Locked]
     public string $runId = '';
@@ -44,6 +48,17 @@ class WorkflowIndex extends Component
         $this->version = (int) DB::table('workflow_runs')->where('id', $this->runId)->value('version');
     }
 
+    public function cancelAction(WorkflowScheduler $scheduler): void
+    {
+        abort_unless(DB::table('workflow_actions')->where('id', $this->selectedAction)->where('workflow_id', $this->runId)->exists(), 404);
+        try {
+            $scheduler->cancel($this->actor(), $this->selectedAction);
+        } catch (LeaseFailure|WorkflowFailure) {
+            throw ValidationException::withMessages(['selectedAction' => 'The workflow changed or cannot be cancelled safely. Reload its current state.']);
+        }
+        $this->version = (int) DB::table('workflow_runs')->where('id', $this->runId)->value('version');
+    }
+
     private function actor(): User
     {
         $actor = auth()->guard()->user();
@@ -61,6 +76,6 @@ class WorkflowIndex extends Component
         $run = $this->runId === '' ? null : DB::table('workflow_runs')->where('id', $this->runId)->first();
         $targetSlot = $run === null ? null : DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->where('bench_slots.id', $run->slot_id)->select('bench_slots.name', 'sites.name as site_name')->first();
 
-        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get()]);
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get()]);
     }
 }
