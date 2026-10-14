@@ -275,8 +275,8 @@ class Telemetry
             if (($policy['version'] ?? null) !== TestTiming::VERSION) {
                 return;
             }
-            $last = DB::table('telemetry_samples')->where('workflow_id', $id)->orderByDesc('sequence')->first();
-            $at = $last === null ? now()->getTimestampMs() : max($last->source_at_ms, Carbon::parse($last->recorded_at)->getTimestampMs()) + $policy['sample_seconds'] * 1000;
+            $last = DB::table('telemetry_artifacts')->where('workflow_id', $id)->orderByDesc('collected_at')->orderByDesc('id')->first();
+            $at = $last === null ? now()->getTimestampMs() : max($last->source_at_ms, Carbon::parse($last->collected_at)->getTimestampMs()) + $policy['sample_seconds'] * 1000;
             // An expired sampling slot is evidence of a gap, never an infinite redispatch.
             if ($at + 120000 <= now()->getTimestampMs()) {
                 $at = now()->getTimestampMs();
