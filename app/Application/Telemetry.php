@@ -33,12 +33,13 @@ class Telemetry
             }
             $this->document($sample);
 
+            $componentId = app(Components::class)->extract($sample->id);
             $progress = app(TimedTests::class)->result($run, $committed->id);
             if ($progress['outcome'] !== null) {
-                return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
+                $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
             }
 
-            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -53,11 +54,16 @@ class Telemetry
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
-            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
+            $progress = $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $watchdog);
+            if ($progress['outcome'] !== null) {
+                $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
+            }
+
+            return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
         $assessment = app(Evaluations::class)->assess($action, $run, 'sample', false);
         if ($assessment['outcome'] !== null) {
-            return app(Evaluations::class)->transition($assessment);
+            return app(Evaluations::class)->transition($assessment) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
 
         $fields = $document['fields'];
@@ -69,7 +75,7 @@ class Telemetry
 
         $progress = app(TimedTests::class)->result($run, $timing);
         if ($progress['outcome'] !== null) {
-            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false));
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false)) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
 
         return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
@@ -216,7 +222,10 @@ class Telemetry
                 throw new WorkflowFailure('malformed_result');
             }
 
-            return $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            $id = $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            app(Components::class)->extract($id);
+
+            return $id;
         });
     }
 

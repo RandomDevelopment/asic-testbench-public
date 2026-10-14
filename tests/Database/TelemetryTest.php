@@ -279,6 +279,7 @@ class TelemetryTest extends TestCase
         $before = DB::table('test_timing_events')->count();
         $id = app(Telemetry::class)->reparse($target['actor'], $raw['id']);
         $this->assertNotSame($sample['id'], $id);
+        $this->assertSame(1, DB::table('component_evidence')->where('sample_id', $id)->count());
         $this->assertSame(2, DB::table('telemetry_samples')->where('artifact_id', $raw['id'])->count());
         $this->assertSame($id, app(Telemetry::class)->reparse($target['actor'], $raw['id']));
         $this->assertSame($before, DB::table('test_timing_events')->count());

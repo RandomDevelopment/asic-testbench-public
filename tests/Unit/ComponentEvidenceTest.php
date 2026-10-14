@@ -105,4 +105,24 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('conflicting', ComponentEvidence::parse('{"mining":true,"isMining":false}', 0, 0, 45000)['groups']['runtime']);
         $this->assertSame('present', ComponentEvidence::parse('{"paused":false}', 0, 0, 45000)['groups']['runtime']);
     }
+
+    public function test_chip_and_sensor_groups_remain_absent_without_measurements(): void
+    {
+        $parsed = ComponentEvidence::parse('{"boards":[{"boardId":1,"active":true}]}', 0, 0, 45000);
+        $this->assertSame('absent', $parsed['groups']['chips']);
+        $this->assertSame('absent', $parsed['groups']['sensors']);
+        $parsed = ComponentEvidence::parse('{"boards":[{"boardId":1,"asic_count":0,"chip_temp_c":null}]}', 0, 0, 45000);
+        $this->assertSame('present', $parsed['groups']['chips']);
+        $this->assertSame('unreadable', $parsed['groups']['sensors']);
+    }
+
+    public function test_later_valid_fans_cannot_clear_malformed_collection_state(): void
+    {
+        foreach ([false, true] as $reverse) {
+            $boards = [['boardId' => 0, 'fan_rpm' => 'broken'], ['boardId' => 1, 'fan_rpm' => [4000]]];
+            $parsed = ComponentEvidence::parse(json_encode(['boards' => $reverse ? array_reverse($boards) : $boards]), 0, 0, 45000);
+            $this->assertSame('malformed', $parsed['groups']['fans']);
+            $this->assertNotEmpty($parsed['warnings']);
+        }
+    }
 }
