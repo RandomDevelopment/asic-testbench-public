@@ -12,6 +12,7 @@ use App\Domain\ComponentEvidence;
 use App\Domain\TestEvaluator;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -60,7 +61,15 @@ class EvaluationTest extends TestCase
         $this->assertSame('finalizing', $run->state);
         $this->assertSame('pending', $run->safety_state);
         $this->assertNull($run->completed_at);
+        $componentQueries = [];
+        DB::listen(function (QueryExecuted $query) use (&$componentQueries): void {
+            if (str_contains($query->sql, 'component_evidence')) {
+                $componentQueries[] = $query->sql;
+            }
+        });
         Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')->assertSee('Frozen measurement summaries')->assertSee('Standard deviation')->assertSee('Time within threshold');
+        // Livewire renders once for construction and once per update/call.
+        $this->assertLessThanOrEqual(6, count($componentQueries));
         $row = DB::table('test_evaluations')->where('action_id', $action->id)->first();
         $document = app(Evaluations::class)->document($row);
         $this->assertSame($target['profile'], $document['profile_version_id']);
@@ -268,5 +277,29 @@ class EvaluationTest extends TestCase
         $new = DB::table('workflow_actions')->where('operation', 'evaluate')->where('state', 'pending')->first();
         $this->assertNotNull($new);
         $this->assertNotSame($old->id, $new->id);
+    }
+
+    public function test_contamination_freezes_all_saved_interval_evidence(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30, 60, 90, 150] as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->run($action->id);
+            $this->assertSame('completed', DB::table('workflow_actions')->where('id', $action->id)->value('state'));
+        }
+        $this->assertSame('CONTAMINATED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $row = DB::table('test_evaluations')->where('action_id', $action->id)->where('phase', 'interval')->first();
+        $this->assertNotNull($row);
+        $saved = app(Evaluations::class)->document($row);
+        $inputs = app(Evaluations::class)->inputs($saved);
+        $this->assertCount(3, $inputs['samples']);
+        $this->assertCount(3, $inputs['components']);
+        $this->assertSame([$start + 60000, $start + 90000, $start + 150000], array_column($inputs['samples'], 'source_at_ms'));
+        $this->assertSame(3, $saved['result']['summaries']['hashrate_ths']['count']);
+        $this->assertCount(6, $saved['input_refs']);
+        $this->assertFalse($saved['result']['coverage_proven']);
     }
 }

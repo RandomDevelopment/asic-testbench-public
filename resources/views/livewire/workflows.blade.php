@@ -52,14 +52,13 @@
                 </details>
             @endforeach
             @if($evaluation)
-                @php($assessment = app(\App\Application\Evaluations::class)->document($evaluation))
                 <h3>Saved evaluation</h3>
                 <p>Evidence source: synthetic replay.</p>
                 <p>Evaluator {{ $evaluation->evaluator_version }}. Profile {{ $evaluation->profile_version_id }}. Outcome {{ $evaluation->outcome ?? 'Not determined' }}. Input SHA-256 {{ $assessment['result']['input_sha256'] }}.</p>
                 <h4>Frozen evidence manifest</h4>
                 @foreach($assessment['input_refs'] as $reference)
                     @php([$kind, $referenceId] = explode('/', $reference['ref'], 2))
-                    @php($sampleId = $kind === 'telemetry-samples' ? $referenceId : \Illuminate\Support\Facades\DB::table('component_evidence')->where('id', $referenceId)->value('sample_id'))
+                    @php($sampleId = $kind === 'telemetry-samples' ? $referenceId : ($evaluationSamples[$referenceId] ?? null))
                     <p><a href="?run={{ $run->id }}&sample={{ $sampleId }}{{ $kind === 'component-evidence' ? '#components-'.$referenceId : '' }}">{{ $reference['ref'] }}</a>. SHA-256 {{ $reference['sha256'] }}.</p>
                 @endforeach
                 <h4>Frozen measurement summaries</h4>

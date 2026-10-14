@@ -36,7 +36,7 @@ class Evaluations
             $samples = $components = $refs = [];
             $query = DB::table('telemetry_samples')->where('workflow_id', $run->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION);
             $artifacts = DB::table('telemetry_artifacts')->where('workflow_id', $run->id);
-            if ($phase === 'interval' || ($phase === 'sample' && $timing['started_at_ms'] === null)) {
+            if (in_array($phase, ['interval', 'sample'], true) && $timing['started_at_ms'] === null) {
                 $query->where('action_id', $action->id);
                 $artifacts->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
