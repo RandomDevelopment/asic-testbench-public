@@ -263,4 +263,17 @@ class TestEvaluatorTest extends TestCase
         $this->assertContains('evidence_limit_exceeded', array_column($result['faults'], 'code'));
         $this->assertFalse($result['eligible']);
     }
+
+    public function test_unrelated_chips_cannot_cover_observed_boards_and_faults_explain_thresholds(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $chains = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108], [3, 4, 5]);
+        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards, 'chains' => $chains])['outcome']);
+        $result = $this->interval([], ['min_average_hashrate_ths' => 200]);
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'hashrate_average_below_threshold'))[0];
+        $this->assertSame('Average hashrate is below the frozen minimum.', $fault['explanation']);
+        $this->assertSame(193, $fault['observed']);
+        $this->assertSame(200, $fault['expected']);
+        $this->assertNull($result['summaries']['theoretical_hashrate_ths']['within_threshold_ms']);
+    }
 }

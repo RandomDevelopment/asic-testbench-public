@@ -189,7 +189,9 @@ final class TestEvaluator
                     $code = $fact['value'] > $thresholds['max_temperature_c'] ? 'unsafe_temperature' : null;
                 }
                 if ($code !== null) {
-                    $faults[] = self::fault($code, 'error', $fact['component'], $factSource, in_array($code, $policy['terminal_faults'], true), 'hardware');
+                    $faults[] = self::fault($code, 'error', $fact['component'], $factSource, in_array($code, $policy['terminal_faults'], true), 'hardware', $fact['value'], match ($fact['field']) {
+                        'rpm' => $thresholds['min_fan_rpm'], 'temperature' => $thresholds['max_temperature_c'], 'active' => true, 'observed_chips' => $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'], default => 'healthy'
+                    });
                 }
             }
             if ($sample['complete'] && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {

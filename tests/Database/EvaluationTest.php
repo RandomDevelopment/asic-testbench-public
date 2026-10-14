@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\Components;
 use App\Application\Evaluations;
 use App\Application\Telemetry;
+use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
@@ -251,5 +252,21 @@ class EvaluationTest extends TestCase
         $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
         $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->first());
         $this->assertSame('pool_evidence_conflict', $saved['inputs']['configuration_proof']['reason']);
+    }
+
+    public function test_cancelled_evaluation_gets_a_fresh_bounded_action(): void
+    {
+        $target = $this->timedWorkflow();
+        foreach (['stabilizing', 'testing', 'evaluation'] as $state) {
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            app(Workflows::class)->advance($run->id, $run->version, $state, 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        }
+        app(Evaluations::class)->schedule($target['run']);
+        $old = DB::table('workflow_actions')->where('operation', 'evaluate')->first();
+        app(WorkflowScheduler::class)->cancel($target['actor'], $old->id);
+        app(Evaluations::class)->schedule($target['run']);
+        $new = DB::table('workflow_actions')->where('operation', 'evaluate')->where('state', 'pending')->first();
+        $this->assertNotNull($new);
+        $this->assertNotSame($old->id, $new->id);
     }
 }
