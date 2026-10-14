@@ -20,6 +20,21 @@ class Telemetry
     /** @return array<string, mixed> */
     public function execute(\stdClass $action, \stdClass $run, int $remainingMs, Closure $cancelled): array
     {
+        $committed = DB::table('test_timing_events')->where('workflow_id', $run->id)->where('idempotency_key', hash('sha256', $action->id))->first();
+        if ($committed !== null) {
+            $timing = app(TimedTests::class)->document($committed);
+            $reference = $timing['input']['source'] ?? null;
+            if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
+            if ($sample === null || $sample->content_hash !== $reference['sha256']) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $this->document($sample);
+
+            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+        }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
         $capture = $existing === null ? ($raw === null ? app(ReplayTelemetry::class)->collect($run->id, $remainingMs, $cancelled) : ['raw' => $raw->raw, 'observed_at_ms' => $raw->source_at_ms, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class, 'provenance' => json_decode($raw->provenance, true, flags: JSON_THROW_ON_ERROR)]) : null;
