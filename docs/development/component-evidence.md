@@ -31,3 +31,5 @@ Collection state precedence is deterministic across item order: conflicting, mal
 Collection validation preserves JSON array/object types, including numeric-key objects. ASIC.rs board collections are bounded to 16 entries. Malformed chain identity propagates into chip state, and nested fan warnings use the exact raw JSON path. Committed cancellation retains sample/component references alongside timing proof.
 
 Evidence reads verify the sample-to-artifact binding, document sample/raw references and frozen profile identity as well as payload hashes. Committed cancellation resolves the sample named by the timing input, preserving its exact interpretation across parser upgrades.
+
+Component interpretations retain their immutable sample ordering. Conflicting samples taint non-absent collection states as conflicting; out-of-order samples taint usable groups as stale and retain the explicit ordering warning. Raw measurement values remain available for reproduction. Malformed or unreadable message fields propagate into the message collection state. Exhausted restart recovery retains the committed sample and component interpretation.

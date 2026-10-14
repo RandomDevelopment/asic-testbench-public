@@ -352,7 +352,7 @@ class WorkflowScheduler
                         throw new WorkflowFailure('malformed_result');
                     }
                     app(Telemetry::class)->document($sample);
-                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
                 } elseif (($document['input']['action_id'] ?? null) !== $action->id) {
                     throw new WorkflowFailure('malformed_result');
                 }

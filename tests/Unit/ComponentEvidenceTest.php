@@ -173,4 +173,25 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('absent', $result['groups']['sensors']);
         $this->assertSame('absent', $result['groups']['fans']);
     }
+
+    public function test_message_field_failures_propagate_to_the_collection(): void
+    {
+        foreach (['[]' => 'malformed', 'null' => 'unreadable'] as $code => $expected) {
+            $result = ComponentEvidence::parse('{"messages":[{"code":'.$code.',"text":"synthetic","level":"error","chain":0}]}', 0, 0, 45000);
+            $this->assertSame($expected, $result['groups']['messages']);
+        }
+    }
+
+    public function test_conflicting_and_out_of_order_samples_are_explicit_component_context(): void
+    {
+        foreach (['conflicting' => 'conflicting', 'out_of_order' => 'stale'] as $ordering => $expected) {
+            $result = ComponentEvidence::parse('{"boards":[{"chain":0,"asic_count":108,"fan_rpm":[4000],"chip_temp_c":50}]}', 0, 0, 45000, $ordering);
+            $this->assertSame($ordering, $result['ordering']);
+            foreach (['boards', 'chains', 'chips', 'fans', 'sensors'] as $group) {
+                $this->assertSame($expected, $result['groups'][$group]);
+            }
+            $this->assertSame(108, array_values(array_filter($result['facts'], fn ($fact) => $fact['field'] === 'observed_chips'))[0]['value']);
+            $this->assertArrayNotHasKey('outcome', $result);
+        }
+    }
 }
