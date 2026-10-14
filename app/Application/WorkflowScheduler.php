@@ -98,6 +98,18 @@ class WorkflowScheduler
             app(TimedTests::class)->scheduleProgress($timedRun->id);
             app(Telemetry::class)->scheduleNext($timedRun->id);
         }
+        foreach (DB::table('workflow_actions')->join('workflow_runs', 'workflow_runs.id', '=', 'workflow_actions.workflow_id')->where('workflow_actions.state', 'failed')->whereIn('workflow_actions.operation', ['sample', 'evaluate'])->whereNull('workflow_runs.outcome')->whereIn('workflow_runs.state', ['resuming', 'stabilizing', 'testing', 'evaluation'])->whereColumn('workflow_actions.workflow_version', 'workflow_runs.version')->select('workflow_actions.*')->orderBy('workflow_actions.id')->cursor() as $failed) {
+            DB::transaction(function () use ($failed): void {
+                $this->registry();
+                $current = DB::table('workflow_actions')->where('id', $failed->id)->lockForUpdate()->first();
+                if ($current === null || $current->state !== 'failed') {
+                    return;
+                }
+                $code = DB::table('workflow_action_rejections')->where('action_id', $current->id)->where('attempt', $current->attempts)->value('code')
+                    ?? (DB::table('workflow_action_expirations')->where('action_id', $current->id)->exists() ? 'timeout' : DB::table('workflow_action_results')->where('action_id', $current->id)->orderByDesc('attempt')->value('code'));
+                $this->blockFailedStage($current, is_string($code) ? $code : 'internal_error');
+            });
+        }
         foreach (DB::table('workflow_runs')->whereNull('completed_at')->whereNull('outcome')->whereIn('state', ['draft', 'identity_review'])->orderBy('id')->cursor() as $run) {
             DB::transaction(function () use ($run): void {
                 $this->registry();

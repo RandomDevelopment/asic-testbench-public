@@ -283,4 +283,17 @@ class TimedTestTest extends TestCase
         }
         $this->assertSame(1, DB::table('test_timing_events')->count());
     }
+
+    public function test_verified_resume_prevents_pre_stabilization_mutations(): void
+    {
+        $target = $this->timedWorkflow();
+        foreach (['pause', 'resume', 'settings_apply'] as $operation) {
+            try {
+                app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, $operation === 'settings_apply' ? ['ignore_broken_sensors' => false] : [], (string) Str::uuid());
+                $this->fail('A later mutation reused old resume proof');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('changed_plan', $failure->getMessage());
+            }
+        }
+    }
 }
