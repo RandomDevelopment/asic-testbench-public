@@ -42,9 +42,11 @@
                         <div id="components-{{ $interpretation->id }}">
                             <h4>Component evidence</h4>
                             <p>Parser {{ $component['parser_version'] }}. Source {{ $component['raw_ref'] }}. SHA-256 {{ $component['raw_sha256'] }}.</p>
+                            @foreach($component['groups'] as $group => $state)<p>Collection {{ $group }}: {{ $state }}.</p>@endforeach
                             @foreach($component['facts'] as $fact)<p>{{ $fact['component'] }}. {{ $fact['field'] }}: {{ $fact['state'] }}. Value {{ json_encode($fact['value']) }} {{ $fact['unit'] }}. Source path {{ $fact['path'] }}.</p>@endforeach
                             @foreach($component['warnings'] as $warning)<p>{{ $warning }}</p>@endforeach
-                            <p>Location light {{ json_encode($component['location']['identify_light']['value']) }}. This is separate from fault evidence.</p>
+                            <p>Location light {{ $component['location']['identify_light']['state'] }}. Value {{ json_encode($component['location']['identify_light']['value']) }}. This is separate from fault evidence.</p>
+                            @foreach($component['location']['warnings'] as $warning)<p>Location warning {{ $warning }}.</p>@endforeach
                         </div>
                     @endforeach
                 </details>

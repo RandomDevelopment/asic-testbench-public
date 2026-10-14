@@ -283,4 +283,54 @@ class TelemetryTest extends TestCase
         $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
         $this->assertSame($sample['parser_version'], app(Telemetry::class)->document((object) $sample)['parser_version']);
     }
+
+    public function test_cancellation_after_committed_timing_completes_the_action(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(TimedTests::class, new class($target['actor']) extends TimedTests
+        {
+            public function __construct(private User $actor) {}
+
+            public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
+            {
+                $id = parent::record($runId, $version, $key, $atMs, $facts, $source, $action);
+                app(WorkflowScheduler::class)->cancel($this->actor, $action->id);
+
+                return $id;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $action = DB::table('workflow_actions')->where('operation', 'sample')->first();
+        app(WorkflowScheduler::class)->run($action->id);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $action->id)->value('state'));
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+        $this->assertSame(0, DB::table('workflow_action_cancellations')->where('action_id', $action->id)->count());
+        $this->assertSame('success', DB::table('workflow_action_results')->where('action_id', $action->id)->value('code'));
+    }
+
+    public function test_recovery_reuses_the_interpretation_bound_to_committed_timing(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $current = app(Telemetry::class)->store($action, $run, $capture);
+        $old = (array) DB::table('telemetry_samples')->where('id', $current)->first();
+        unset($old['sequence']);
+        $old['id'] = (string) Str::ulid();
+        $old['parser_version'] = 'synthetic-parser-previous';
+        $document = json_decode($old['document'], true);
+        $document['parser_version'] = $old['parser_version'];
+        $old['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $old['content_hash'] = hash('sha256', $old['document']);
+        DB::table('telemetry_samples')->insert($old);
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $old['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$old['id'], 'sha256' => $old['content_hash']], $action);
+        $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+        $this->assertSame($old['id'], $result['sample_id']);
+        $this->assertSame(2, DB::table('telemetry_samples')->count());
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+    }
 }

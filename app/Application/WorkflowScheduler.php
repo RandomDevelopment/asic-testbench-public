@@ -131,6 +131,20 @@ class WorkflowScheduler
             $this->registry();
             $action = DB::table('workflow_actions')->where('id', $actionId)->lockForUpdate()->first();
             abort_unless($action !== null, 404);
+            if ($action->state === 'running' && in_array($action->operation, ['sample', 'read'], true)) {
+                $timing = DB::table('test_timing_events')->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('idempotency_key', hash('sha256', $action->id))->first();
+                if ($timing !== null) {
+                    app(TimedTests::class)->document($timing);
+                    $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()]);
+                    DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'completed', 'attempt_token' => null]);
+                    DB::afterCommit(function () use ($action): void {
+                        app(TimedTests::class)->scheduleProgress($action->workflow_id);
+                        app(Telemetry::class)->scheduleNext($action->workflow_id);
+                    });
+
+                    return;
+                }
+            }
             if (in_array($action->state, ['pending', 'running'], true)) {
                 $request = DB::table('workflow_action_cancellations')->where('action_id', $actionId)->first();
                 if ($request === null) {
