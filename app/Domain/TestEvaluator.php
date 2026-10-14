@@ -69,44 +69,42 @@ final class TestEvaluator
             $activity = [];
             $observedCounts = [];
             $conflictingComponents = [];
-            if ($component !== null) {
-                foreach ($component['facts'] as $fact) {
-                    if ($fact['field'] === 'observed_chips' && $fact['state'] === 'present') {
-                        $key = preg_replace('#^board/#', 'chain/', $fact['component']);
-                        if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
-                            $conflictingComponents[$key] = true;
-                            $incomplete = true;
-                        }
-                        $observedCounts[$key] = $fact['value'];
-                    }
-                }
-            }
-            if ($component !== null) {
-                foreach ($component['facts'] as $fact) {
-                    if ($fact['state'] !== 'present' || ! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
-                        continue;
-                    }
+            foreach ($component['facts'] as $fact) {
+                if ($fact['field'] === 'observed_chips' && $fact['state'] === 'present') {
                     $key = preg_replace('#^board/#', 'chain/', $fact['component']);
-                    $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
-                    if ($fact['field'] === 'status' && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
+                    if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
                         $conflictingComponents[$key] = true;
                         $incomplete = true;
-                        $faults[] = self::fault('unclassified_component_status', 'blocking', $key, $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
-
-                        continue;
                     }
-                    if ($fact['field'] === 'status' && $fact['value'] === 'failed') {
-                        continue;
-                    }
-                    $active = $fact['field'] === 'active' ? $fact['value'] : true;
-                    if (isset($activity[$key]) && $activity[$key] !== $active) {
-                        $conflictingComponents[$key] = true;
-                        $incomplete = true;
-                        $faults[] = self::fault('conflicting_activity', 'blocking', $key, $factSource, false, 'evidence', $active, $activity[$key]);
-                    }
-                    $activity[$key] = $active;
+                    $observedCounts[$key] = $fact['value'];
                 }
             }
+
+            foreach ($component['facts'] as $fact) {
+                if ($fact['state'] !== 'present' || ! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
+                    continue;
+                }
+                $key = preg_replace('#^board/#', 'chain/', $fact['component']);
+                $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
+                if ($fact['field'] === 'status' && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
+                    $conflictingComponents[$key] = true;
+                    $incomplete = true;
+                    $faults[] = self::fault('unclassified_component_status', 'blocking', $key, $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
+
+                    continue;
+                }
+                if ($fact['field'] === 'status' && $fact['value'] === 'failed') {
+                    continue;
+                }
+                $active = $fact['field'] === 'active' ? $fact['value'] : true;
+                if (isset($activity[$key]) && $activity[$key] !== $active) {
+                    $conflictingComponents[$key] = true;
+                    $incomplete = true;
+                    $faults[] = self::fault('conflicting_activity', 'blocking', $key, $factSource, false, 'evidence', $active, $activity[$key]);
+                }
+                $activity[$key] = $active;
+            }
+
             $fields = $sample['fields'];
             $required = ['hashrate_ths', 'power_w', 'temperature_c', 'mining', 'paused', 'boards', 'pools', 'faults', 'messages'];
             if ($policy['shares_must_increase']) {
