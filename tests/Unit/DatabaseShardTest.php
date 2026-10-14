@@ -28,18 +28,18 @@ class DatabaseShardTest extends TestCase
 
     public function test_partitions_are_complete_disjoint_and_keep_datasets_together(): void
     {
-        $ids = ['Tests\\Database\\Alpha::test_first', 'Tests\\Database\\Alpha::test_second#0', 'Tests\\Database\\Alpha::test_second#1', 'Tests\\Database\\Beta::test_third', 'Tests\\Database\\Gamma::test_fourth'];
+        $ids = ['Tests\\Database\\Alpha::test_first', 'Tests\\Database\\Alpha::test_second#0', 'Tests\\Database\\Alpha::test_second#1', 'Tests\\Database\\Beta::test_third', 'Tests\\Database\\Gamma::test_fourth', 'Tests\\Database\\Gamma::test_fifth', 'Tests\\Database\\Gamma::test_sixth'];
         $xml = '<testSuite xmlns="https://xml.phpunit.de/testSuite"><tests><testClass>';
         foreach (array_reverse($ids) as $id) {
             $xml .= '<testMethod id="'.$id.'"/>';
         }
         $xml .= '</testClass></tests></testSuite>';
         $partitions = [];
-        foreach ([1, 2, 3, 4] as $index) {
-            [$status, $filter, $selection] = $this->select($xml, $index, 4);
+        foreach (range(1, 6) as $index) {
+            [$status, $filter, $selection] = $this->select($xml, $index, 6);
             $this->assertSame(0, $status);
             $this->assertStringStartsWith('~^', $filter);
-            $this->assertSame(5, $selection['discovered']);
+            $this->assertSame(count($ids), $selection['discovered']);
             $partitions[] = $selection['selected'];
         }
         $combined = array_merge(...$partitions);
@@ -55,9 +55,9 @@ class DatabaseShardTest extends TestCase
     public function test_invalid_inventory_and_shards_fail_closed(): void
     {
         $valid = '<testSuite><testMethod id="Tests\\Database\\Alpha::test_first"/></testSuite>';
-        [$status] = $this->select($valid, 1, 4);
+        [$status] = $this->select($valid, 1, 6);
         $this->assertSame(0, $status);
-        foreach ([['<broken>', 1, 4], ['<testSuite/>', 1, 4], [$valid, 0, 4], [$valid, 5, 4], [$valid, 1, 2], [$valid, 1, 3], ['<!DOCTYPE testSuite [<!ENTITY x SYSTEM "file:///etc/passwd">]>'.$valid, 1, 4]] as [$xml, $index, $total]) {
+        foreach ([['<broken>', 1, 6], ['<testSuite/>', 1, 6], [$valid, 0, 6], [$valid, 7, 6], [$valid, 1, 2], [$valid, 1, 3], [$valid, 1, 4], ['<!DOCTYPE testSuite [<!ENTITY x SYSTEM "file:///etc/passwd">]>'.$valid, 1, 6]] as [$xml, $index, $total]) {
             [$status, $filter, $selection] = $this->select($xml, $index, $total);
             $this->assertNotSame(0, $status);
             $this->assertSame('', $filter);
