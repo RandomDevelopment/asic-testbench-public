@@ -13,6 +13,7 @@ final class TelemetrySample
     {
         $warnings = [];
         try {
+            $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
             if (! is_array($data) || ! str_starts_with(ltrim($json), '{') || strlen($json) > 65536) {
                 $data = [];
@@ -29,7 +30,7 @@ final class TelemetrySample
             $valid = match ($type) {
                 'number' => (is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= 0 && $value <= 1000000,
                 'boolean' => is_bool($value),
-                'list' => is_array($value) && array_is_list($value) && count($value) <= 256,
+                'list' => is_array($envelope->{$name} ?? null) && is_array($value) && array_is_list($value) && count($value) <= 256,
                 default => is_array($value) && is_int($value['accepted'] ?? null) && $value['accepted'] >= 0 && is_int($value['rejected'] ?? null) && $value['rejected'] >= 0,
             };
             $state = $warnings !== [] ? 'malformed' : (! array_key_exists($name, $data) ? 'absent' : ($value === null ? 'unreadable' : ($valid ? 'present' : 'malformed')));

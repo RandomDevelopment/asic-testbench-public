@@ -20,6 +20,18 @@ class TelemetrySampleTest extends TestCase
         $this->assertFalse($sample['complete']);
     }
 
+    public function test_json_objects_cannot_become_present_empty_collections(): void
+    {
+        foreach (['boards', 'pools', 'faults', 'messages'] as $field) {
+            $sample = TelemetrySample::parse('{"'.$field.'":{}}');
+            $this->assertSame('malformed', $sample['fields'][$field]['state']);
+            $this->assertNull($sample['fields'][$field]['value']);
+            $sample = TelemetrySample::parse('{"'.$field.'":[]}');
+            $this->assertSame('present', $sample['fields'][$field]['state']);
+            $this->assertSame([], $sample['fields'][$field]['value']);
+        }
+    }
+
     public function test_malformed_and_partial_payloads_are_saved_as_incomplete_facts(): void
     {
         foreach (['{', '[]', '{"boards":"bad","mining":"false","hashrate_ths":-1}'] as $json) {
