@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Application\Evaluations;
 use App\Domain\ComponentEvidence;
 use App\Domain\TelemetrySample;
 use App\Domain\TestEvaluator;
@@ -168,5 +169,19 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
         $this->assertSame('BLOCKED', $result['outcome']);
         $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+    }
+
+    public function test_transition_reason_matches_timeout_and_configuration_evidence(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        $result = TestEvaluator::evaluate($policy, $timing, [], [], true, true, true);
+        $result += ['evaluation_id' => 'synthetic-id', 'evaluation_sha256' => str_repeat('a', 64)];
+        $this->assertSame('timeout', (new Evaluations)->transition($result)['reason']);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [], [], true, false, true);
+        $result += ['evaluation_id' => 'synthetic-id', 'evaluation_sha256' => str_repeat('a', 64)];
+        $this->assertSame('stage_verified', (new Evaluations)->transition($result)['reason']);
+        $this->assertContains('configuration_unverified', array_column($result['faults'], 'code'));
     }
 }

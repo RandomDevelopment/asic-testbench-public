@@ -104,7 +104,7 @@ class Evaluations
      */
     public function transition(array $result): array
     {
-        return ['state' => 'finalizing', 'reason' => $result['outcome'] === 'CONTAMINATED' ? 'continuity_lost' : (in_array('identity_conflict', array_column($result['faults'], 'code'), true) ? 'identity_conflict' : ($result['terminal'] ? 'terminal_fault' : (in_array('no_start', array_column($result['faults'], 'code'), true) ? 'timeout' : 'stage_verified'))), 'outcome' => $result['outcome'], 'safety_state' => null, 'evaluation_id' => $result['evaluation_id'], 'evaluation_sha256' => $result['evaluation_sha256']];
+        return ['state' => 'finalizing', 'reason' => $result['outcome'] === 'CONTAMINATED' ? 'continuity_lost' : (in_array('identity_conflict', array_column($result['faults'], 'code'), true) ? 'identity_conflict' : ($result['terminal'] ? 'terminal_fault' : (array_intersect(['no_start', 'startup_deadline'], array_column($result['faults'], 'code')) !== [] ? 'timeout' : 'stage_verified'))), 'outcome' => $result['outcome'], 'safety_state' => null, 'evaluation_id' => $result['evaluation_id'], 'evaluation_sha256' => $result['evaluation_sha256']];
     }
 
     /** @return array<string, mixed> */

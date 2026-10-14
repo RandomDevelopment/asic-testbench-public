@@ -60,7 +60,12 @@ class WorkflowExecutor
                 throw new WorkflowFailure('unsupported', noEffect: true);
             }
 
-            return app(TimedTests::class)->result($run, $input['artifact_id']);
+            $progress = app(TimedTests::class)->result($run, $input['artifact_id']);
+            if ($progress['outcome'] !== null) {
+                return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
+            }
+
+            return $progress;
         }
         if ($action->operation === 'sample' && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
             return app(Telemetry::class)->execute($action, $run, $remainingMs, $cancelled);

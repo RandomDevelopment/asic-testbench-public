@@ -200,6 +200,9 @@ final class TestEvaluator
             $hardwareFailure = $hardwareFailure || in_array($fault['classification'], ['hardware', 'performance'], true);
             $terminal = $terminal || $fault['terminal'];
         }
+        if ($timing['status'] === 'startup_timeout') {
+            $faults[] = self::fault('startup_deadline', 'blocking', 'runtime', [], false, 'evidence');
+        }
         $sharesProgress = $firstShares !== null && $lastShares !== null && $lastShares > $firstShares && ! $shareReset;
         if ($policy['shares_must_increase'] && ($shareReset || ($final && ! $sharesProgress))) {
             $incomplete = true;

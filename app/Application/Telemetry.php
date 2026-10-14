@@ -33,7 +33,12 @@ class Telemetry
             }
             $this->document($sample);
 
-            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+            $progress = app(TimedTests::class)->result($run, $committed->id);
+            if ($progress['outcome'] !== null) {
+                return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
+            }
+
+            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
