@@ -35,3 +35,5 @@ The generated cumulative share counter sums the fixture's period counts and reta
 A timing append is the sample action's committed effect. Cancellation after that commit records successful completion and schedules ordinary timing reconciliation rather than labelling the action cancelled. Cancellation before commit still prevents the append. Recovery reuses the interpretation referenced by the committed timing event, even after a parser deployment; explicit reparsing remains a separate administrative action.
 
 Same-time captures are conflicting whenever any retained hash differs. Only timestamps whose retained bytes all match qualify as duplicates. Generated board activity follows the fake runtime unless the fixture explicitly supplies activity; provenance labels this generated state and retains the original board payload. It is not physical activity proof.
+
+Committed duplicate-source watchdog events recover through their recorded action ID and retained sample capture. Their input uses deadline/prior-event metadata rather than a sample source reference; recovery preserves that committed state instead of attempting another timing append.

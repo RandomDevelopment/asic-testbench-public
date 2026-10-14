@@ -24,11 +24,18 @@ class Telemetry
         if ($committed !== null) {
             $timing = app(TimedTests::class)->document($committed);
             $reference = $timing['input']['source'] ?? null;
-            if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
-                throw new WorkflowFailure('malformed_result');
+            if (($timing['input']['kind'] ?? null) === 'watchdog' && ($timing['input']['action_id'] ?? null) === $action->id) {
+                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $run->id)->orderBy('sequence')->first();
+            } else {
+                if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+                $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
+                if ($sample !== null && $sample->content_hash !== $reference['sha256']) {
+                    throw new WorkflowFailure('malformed_result');
+                }
             }
-            $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
-            if ($sample === null || $sample->content_hash !== $reference['sha256']) {
+            if ($sample === null) {
                 throw new WorkflowFailure('malformed_result');
             }
             $this->document($sample);
