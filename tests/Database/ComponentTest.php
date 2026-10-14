@@ -177,4 +177,32 @@ class ComponentTest extends TestCase
         $this->assertSame($chosen['id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
     }
+
+    public function test_expired_committed_watchdog_keeps_duplicate_sample_references(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $raw = DB::table('telemetry_artifacts')->first();
+        $this->timingClock($target['run'], $start + 50000);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $capture['raw'] = $raw->raw;
+        $capture['observed_at_ms'] = $raw->source_at_ms;
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        $timing = app(TimedTests::class)->watchdog($action, $run);
+        $this->assertNotNull($timing);
+        Carbon::setTestNow(now()->addSeconds(11));
+        app(WorkflowScheduler::class)->reconcile();
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($timing, $result['timing_id']);
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame(DB::table('telemetry_samples')->where('id', $sampleId)->value('content_hash'), $result['sample_sha256']);
+        $this->assertSame($sampleId, DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+    }
 }
