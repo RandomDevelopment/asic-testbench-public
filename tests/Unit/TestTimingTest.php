@@ -93,4 +93,20 @@ class TestTimingTest extends TestCase
         $this->assertSame('startup_timeout', $state['status']);
         $this->assertSame(0, $state['startup_at_ms']);
     }
+
+    public function test_watchdog_expires_startup_and_continuity_without_new_measurements(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::initial($policy);
+        $state['startup_at_ms'] = 0;
+        $this->assertSame('startup_timeout', TestTiming::watchdog($policy, $state, 300000)['status']);
+        foreach ([0, 30000, 60000] as $at) {
+            $state = TestTiming::observe($policy, $state, $at, true, true);
+        }
+        $this->assertSame($state, TestTiming::watchdog($policy, $state, 105000));
+        $expired = TestTiming::watchdog($policy, $state, 105001);
+        $this->assertSame('contaminated', $expired['status']);
+        $this->assertSame(0, $expired['elapsed_ms']);
+        $this->assertSame(60000, $expired['last_at_ms']);
+    }
 }
