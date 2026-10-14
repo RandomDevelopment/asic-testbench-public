@@ -201,8 +201,10 @@ class Telemetry
                 $document['warnings'][] = 'firmware_conflict';
             }
             $pools = $document['fields']['pools'];
-            $expectedPoolsHash = TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'));
-            if ($pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== ($identity['pools_hash'] ?? null) || ($identity['pools_hash'] ?? null) !== $expectedPoolsHash) {
+            if ($configuration['pools'] !== []) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'configuration_binding_missing';
+            } elseif ($pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== ($identity['pools_hash'] ?? null) || ($identity['pools_hash'] ?? null) !== TargetManifest::payloadHash([], (string) config('app.key'))) {
                 $document['complete'] = false;
                 $document['warnings'][] = 'pool_configuration_conflict';
             }

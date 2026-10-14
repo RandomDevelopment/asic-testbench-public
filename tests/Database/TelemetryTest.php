@@ -252,6 +252,10 @@ class TelemetryTest extends TestCase
         app(Telemetry::class)->scheduleNext($target['run']);
         app(Telemetry::class)->scheduleNext($target['run']);
         $this->assertSame($count, DB::table('workflow_actions')->where('operation', 'sample')->count());
+        DB::table('bench_slots')->where('id', $target['slot'])->update(['active_miner_id' => $target['miner']]);
+        app(WorkflowScheduler::class)->reconcile();
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
     }
 
     public function test_completed_run_can_append_a_new_interpretation_to_old_parser_evidence(): void
