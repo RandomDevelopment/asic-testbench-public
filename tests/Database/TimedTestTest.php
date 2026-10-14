@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\Profiles;
 use App\Application\TimedTests;
+use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowFailure;
 use App\Livewire\WorkflowIndex;
@@ -12,6 +13,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -105,6 +108,7 @@ class TimedTestTest extends TestCase
         $this->expectException(QueryException::class);
         DB::table('test_timing_events')->where('id', $id)->update(['document' => '{}']);
     }
+
     public function test_latest_saved_completion_reconciles_without_new_observations(): void
     {
         $target = $this->timedWorkflow();
@@ -131,14 +135,14 @@ class TimedTestTest extends TestCase
         try {
             app(Profiles::class)->create($target['actor'], 'Scalar policy', $data);
             $this->fail('Scalar policy accepted');
-        } catch (\Illuminate\Validation\ValidationException $failure) {
+        } catch (ValidationException $failure) {
             $this->assertArrayHasKey('test_policy', $failure->errors());
         }
         $data['test_policy'] = ['duration_seconds' => 1800];
         $profile = app(Profiles::class)->create($target['actor'], 'Legacy run', $data);
         $version = DB::table('profile_versions')->where('profile_id', $profile)->value('id');
         try {
-            app(\App\Application\Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $version, (string) \Illuminate\Support\Str::uuid());
+            app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $version, (string) Str::uuid());
             $this->fail('Legacy timing run accepted');
         } catch (WorkflowFailure $failure) {
             $this->assertSame('unsupported', $failure->getMessage());
@@ -146,5 +150,4 @@ class TimedTestTest extends TestCase
         $this->assertSame(0, DB::table('workflow_runs')->count());
         $this->assertSame(0, DB::table('workflow_lease_claims')->count());
     }
-
 }
