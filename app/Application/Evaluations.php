@@ -43,11 +43,12 @@ class Evaluations
                 $query->where('source_at_ms', '>=', $timing['started_at_ms']);
                 $artifacts->where('source_at_ms', '>=', $timing['started_at_ms']);
             }
-            $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('sequence')->limit(513)->get();
+            $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('source_at_ms')->orderBy('artifact_id')->limit(513)->get();
             $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->get();
             $inputBytes = (int) $selected->sum('input_bytes') + (int) $componentRows->sum('input_bytes');
             $limitExceeded = $selected->count() > 512 || $inputBytes > TestEvaluator::MAX_INPUT_BYTES;
-            $missing = $artifacts->count() !== $selected->count();
+            $artifactCount = $artifacts->count();
+            $missing = $artifactCount !== $selected->count();
             foreach ($selected as $row) {
                 $refs[] = ['ref' => 'telemetry-samples/'.$row->id, 'sha256' => $row->content_hash];
                 if (! $limitExceeded) {
@@ -68,14 +69,15 @@ class Evaluations
             foreach ($samples as $sample) {
                 $observed = $sample['target_identity'] ?? null;
                 $pools = $sample['fields']['pools'];
-                if (! is_array($observed) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== ($observed['pools_hash'] ?? null) || ($observed['pools_hash'] ?? null) !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
+                $observedPoolHash = is_array($observed) ? ($observed['pools_hash'] ?? null) : null;
+                if (! is_string($observedPoolHash) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== $observedPoolHash || $observedPoolHash !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
                     $configProof['verified'] = false;
                     $configProof['reason'] = 'pool_evidence_conflict';
                     break;
                 }
             }
             $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final, $limitExceeded, $missing);
-            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'input_bytes' => $inputBytes, 'evidence_limit_exceeded' => $limitExceeded, 'evidence_missing' => $missing, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
+            $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'input_bytes' => $inputBytes, 'raw_capture_count' => $artifactCount, 'selected_sample_count' => $selected->count(), 'evidence_limit_exceeded' => $limitExceeded, 'evidence_missing' => $missing, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
             $id = (string) Str::ulid();
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $phase, $result, $document): void {
                 DB::table('test_evaluations')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'evaluator_version' => TestEvaluator::VERSION, 'outcome' => $result['outcome'], 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
@@ -158,6 +160,9 @@ class Evaluations
         }
         foreach ($document['input_refs'] as $reference) {
             [$kind, $id] = explode('/', $reference['ref'], 2);
+            if (! in_array($kind, ['telemetry-samples', 'component-evidence'], true)) {
+                throw new WorkflowFailure('malformed_result');
+            }
             $table = $kind === 'telemetry-samples' ? 'telemetry_samples' : 'component_evidence';
             $row = DB::table($table)->where('id', $id)->first();
             if ($row === null || $row->content_hash !== $reference['sha256']) {
