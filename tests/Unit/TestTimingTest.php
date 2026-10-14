@@ -71,4 +71,15 @@ class TestTimingTest extends TestCase
             }
         }
     }
+
+    public function test_startup_deadline_blocks_late_success(): void
+    {
+        $policy = TestTiming::defaults();
+        $state = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $state = TestTiming::observe($policy, $state, 300000, true, true);
+        $this->assertSame('startup_timeout', $state['status']);
+        $this->assertSame(0, $state['elapsed_ms']);
+        $state = TestTiming::observe($policy, $state, 400000, true, true);
+        $this->assertSame('startup_timeout', $state['status']);
+    }
 }

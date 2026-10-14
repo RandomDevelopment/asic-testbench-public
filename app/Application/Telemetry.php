@@ -116,6 +116,12 @@ class Telemetry
             if ($run === null || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
                 return;
             }
+            $timing = DB::table('test_timing_events')->where('workflow_id', $id)->orderByDesc('sequence')->first();
+            if ($timing !== null && app(TimedTests::class)->result($run, $timing->id)['state'] !== null) {
+                app(TimedTests::class)->scheduleProgress($id);
+
+                return;
+            }
             if (DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'sample')->whereIn('state', ['pending', 'running'])->exists()) {
                 return;
             }

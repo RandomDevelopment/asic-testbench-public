@@ -4,6 +4,7 @@ namespace App\Application;
 
 use App\Domain\HistoryFacts;
 use App\Domain\LeaseFailure;
+use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
 use App\Domain\WorkflowState;
 use App\Models\User;
@@ -19,7 +20,10 @@ class Workflows
     {
         Gate::forUser($actor)->authorize('workflow-approval');
         Validator::make(['key' => $idempotencyKey], ['key' => 'required|uuid'])->validate();
-        app(Profiles::class)->configuration($profileVersionId);
+        $configuration = app(Profiles::class)->configuration($profileVersionId);
+        if (($configuration['test_policy']['version'] ?? null) !== TestTiming::VERSION) {
+            throw new WorkflowFailure('unsupported', noEffect: true);
+        }
 
         return DB::transaction(function () use ($actor, $minerId, $slotId, $profileVersionId, $idempotencyKey): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();

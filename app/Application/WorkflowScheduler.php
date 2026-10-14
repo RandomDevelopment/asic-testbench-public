@@ -95,6 +95,7 @@ class WorkflowScheduler
             $this->enqueue($action->id);
         }
         foreach (DB::table('workflow_runs')->whereNull('outcome')->whereIn('state', ['resuming', 'stabilizing', 'testing'])->orderBy('id')->cursor() as $timedRun) {
+            app(TimedTests::class)->scheduleProgress($timedRun->id);
             app(Telemetry::class)->scheduleNext($timedRun->id);
         }
         foreach (DB::table('workflow_runs')->whereNull('completed_at')->whereNull('outcome')->whereIn('state', ['draft', 'identity_review'])->orderBy('id')->cursor() as $run) {
@@ -271,7 +272,10 @@ class WorkflowScheduler
             $state = $code === 'success' ? 'completed' : ($code === 'unknown' ? 'unknown' : ($retry ? 'pending' : ($code === 'cancelled' || $code === 'stale' ? 'cancelled' : 'failed')));
             DB::table('workflow_actions')->where('id', $current->id)->update(['state' => $state, 'attempt_token' => null, 'due_at' => $retry ? now()->addSeconds(2) : $current->due_at]);
             if ($state === 'completed' && in_array($current->operation, ['read', 'sample'], true)) {
-                DB::afterCommit(fn () => app(Telemetry::class)->scheduleNext($current->workflow_id));
+                DB::afterCommit(function () use ($current): void {
+                    app(TimedTests::class)->scheduleProgress($current->workflow_id);
+                    app(Telemetry::class)->scheduleNext($current->workflow_id);
+                });
             }
             if ($retry) {
                 DB::afterCommit(fn () => $this->enqueue($current->id));
