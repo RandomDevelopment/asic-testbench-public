@@ -41,3 +41,5 @@ Direct fan required/status fields participate in fan collection usability. Confl
 Recognizable minerStatus envelopes require their explicit supported API version. Matching board/direct-chain identities reconcile same-field measurements; different values remain retained but conflicting. Evidence reads also verify the sample row source-time column against the raw capture.
 
 Sample ordering is validated before extraction and historical reads. The sample profile must match its workflow before applying freshness policy. Board/direct-chain conflicts taint both collections. Timing and sampling watchdog inputs freeze exact sample and component references/hashes before commit; recovery resolves those recorded interpretations rather than selecting an older sample or running a newer component parser. Missing references fail closed.
+
+Raw captures must belong to the sample action as well as its workflow. Every retained component and location-light fact must carry the linked raw capture timestamp; recomputed document hashes cannot authorize mismatched provenance.

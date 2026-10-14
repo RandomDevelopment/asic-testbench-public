@@ -99,8 +99,12 @@ class WorkflowScheduler
             app(Evaluations::class)->schedule($evaluationRun->id);
         }
         foreach (DB::table('workflow_runs')->whereNull('outcome')->whereIn('state', ['resuming', 'stabilizing', 'testing'])->orderBy('id')->cursor() as $timedRun) {
-            app(TimedTests::class)->scheduleProgress($timedRun->id);
-            app(Telemetry::class)->scheduleNext($timedRun->id);
+            try {
+                app(TimedTests::class)->scheduleProgress($timedRun->id);
+                app(Telemetry::class)->scheduleNext($timedRun->id);
+            } catch (LeaseFailure $failure) {
+                report($failure);
+            }
         }
         foreach (DB::table('workflow_actions')->join('workflow_runs', 'workflow_runs.id', '=', 'workflow_actions.workflow_id')->where('workflow_actions.state', 'failed')->whereIn('workflow_actions.operation', ['sample', 'evaluate'])->whereNull('workflow_runs.outcome')->whereIn('workflow_runs.state', ['resuming', 'stabilizing', 'testing', 'evaluation'])->whereColumn('workflow_actions.workflow_version', 'workflow_runs.version')->select('workflow_actions.*')->orderBy('workflow_actions.id')->cursor() as $failed) {
             DB::transaction(function () use ($failed): void {

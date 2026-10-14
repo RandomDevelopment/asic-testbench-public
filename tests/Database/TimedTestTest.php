@@ -332,22 +332,28 @@ class TimedTestTest extends TestCase
         $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
         $this->assertFalse($document['resume_verified']);
         $this->assertNull($document['state']['stabilizing_at_ms']);
+        Carbon::setTestNow(Carbon::createFromTimestampMs($start + 156000));
+        app(WorkflowScheduler::class)->reconcile();
+        $recovery = DB::table('workflow_actions')->where('workflow_id', $run->id)->where('operation', 'read')->where('state', 'pending')->where('input->sample_at_ms', now()->getTimestampMs())->first();
+        $this->assertNotNull($recovery);
+        app(WorkflowScheduler::class)->run($recovery->id);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $recovery->id)->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $run->id)->value('outcome'));
         try {
             app(ExactTargets::class)->plan($target['actor'], $run->id, 'pause', [], (string) Str::uuid());
             $this->fail('Reset recovery permits only resume.');
         } catch (WorkflowFailure $failure) {
             $this->assertSame('changed_plan', $failure->getMessage());
         }
-        $this->timingClock($run->id, $start + 96000);
         $resume = app(ExactTargets::class)->plan($target['actor'], $run->id, 'resume', [], (string) Str::uuid());
         $this->assertSame('verified', app(ExactTargets::class)->execute($resume)['state']);
-        foreach ([120000, 150000, 180000] as $offset) {
+        foreach ([180000, 210000, 240000] as $offset) {
             $this->timingClock($run->id, $start + $offset);
             $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'new-interval-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/new-interval-'.$offset, 'sha256' => hash('sha256', 'new-interval-'.$offset)]);
         }
         $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
         $this->assertSame([$resume], $document['resume_manifest_ids']);
-        $this->assertSame($start + 180000, $document['state']['started_at_ms']);
+        $this->assertSame($start + 240000, $document['state']['started_at_ms']);
         $this->assertSame(0, $document['state']['elapsed_ms']);
     }
 
@@ -369,6 +375,22 @@ class TimedTestTest extends TestCase
         $this->assertNull($run->completed_at);
         $this->assertSame($version->id, $run->profile_version_id);
         $this->assertSame($version->configuration, DB::table('profile_versions')->where('id', $version->id)->value('configuration'));
+    }
+
+    public function test_legacy_ownership_conflict_does_not_stop_unrelated_reconciliation(): void
+    {
+        $target = $this->timedWorkflow(false);
+        $data = config('profiles.defaults');
+        $data['test_policy'] = ['duration_seconds' => 1800];
+        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic conflicted legacy run', $data);
+        DB::table('workflow_runs')->where('id', $target['run'])->update(['profile_version_id' => DB::table('profile_versions')->where('profile_id', $profile)->value('id')]);
+        DB::table('bench_slots')->where('id', $target['slot'])->update(['active_miner_id' => null]);
+        Carbon::setTestNow(now()->addSeconds(61));
+        $other = $this->workflowTarget(['mac_address' => '02:60:ed:20:2a:73', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
+        $draft = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
+        app(WorkflowScheduler::class)->reconcile();
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertTrue(DB::table('workflow_actions')->where('workflow_id', $draft)->where('operation', 'intake')->where('state', 'pending')->exists());
     }
 
     public function test_terminal_outcome_allows_only_independent_safety_pause(): void

@@ -64,6 +64,11 @@ class Components
                 throw new WorkflowFailure('malformed_result');
             }
         }
+        foreach ([...$document['facts'], $document['location']['identify_light']] as $fact) {
+            if (($fact['source_at_ms'] ?? null) !== $raw->source_at_ms) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
 
         return $document;
     }
