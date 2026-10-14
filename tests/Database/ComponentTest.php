@@ -134,10 +134,10 @@ class ComponentTest extends TestCase
         } catch (WorkflowFailure $failure) {
             $this->assertSame('malformed_result', $failure->getMessage());
         }
-        foreach (['sample_id', 'raw_ref'] as $field) {
+        foreach (['sample_id' => 'synthetic-wrong-reference', 'raw_ref' => 'synthetic-wrong-reference', 'source_at_ms' => 0, 'collected_at_ms' => 0, 'agent_version' => 'synthetic-other-agent', 'source_class' => 'synthetic-other-source'] as $field => $value) {
             $forged = clone $rows[0];
             $document = json_decode($forged->document, true);
-            $document[$field] = 'synthetic-wrong-reference';
+            $document[$field] = $value;
             $forged->document = json_encode($document, JSON_THROW_ON_ERROR);
             $forged->content_hash = hash('sha256', $forged->document);
             try {

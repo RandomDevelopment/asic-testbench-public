@@ -194,4 +194,12 @@ class ComponentEvidenceTest extends TestCase
             $this->assertArrayNotHasKey('outcome', $result);
         }
     }
+
+    public function test_supplied_malformed_board_facts_taint_the_collection(): void
+    {
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"active":"yes"}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $result['groups']['boards']);
+        $this->assertSame('malformed', $result['groups']['chains']);
+        $this->assertSame('present', ComponentEvidence::parse('{"boards":[{"chain":0}]}', 0, 0, 45000)['groups']['boards']);
+    }
 }
