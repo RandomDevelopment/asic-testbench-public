@@ -51,6 +51,9 @@ class TimedTests
             if (($policy['version'] ?? null) !== TestTiming::VERSION) {
                 throw new WorkflowFailure('unsupported');
             }
+            if (DB::table('target_attempts')->join('target_manifests', 'target_manifests.id', '=', 'target_attempts.manifest_id')->where('target_manifests.workflow_id', $runId)->whereIn('target_attempts.state', ['running', 'unknown'])->exists()) {
+                throw new WorkflowFailure('unresolved_outcome', noEffect: true);
+            }
             $entry = DB::table('workflow_events')->where('workflow_id', $runId)->where('accepted', true)->where('to_state', 'resuming')->orderByDesc('sequence')->first();
             $last = DB::table('test_timing_events')->where('workflow_id', $runId)->orderByDesc('sequence')->first();
             $state = $last === null ? TestTiming::initial($policy) : $this->document($last)['state'];
@@ -205,7 +208,12 @@ class TimedTests
         $ids = [];
         foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $id)->where('target_attempts.state', 'verified')->select('target_manifests.id', 'target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
             $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
-            $finished = Carbon::parse($manifest->finished_at)->getTimestampMs();
+            $postflight = DB::table('target_evidence')->where('manifest_id', $manifest->id)->where('phase', 'postflight')->first();
+            $readback = $postflight === null ? null : json_decode($postflight->document, true, flags: JSON_THROW_ON_ERROR)['runtime_status'] ?? null;
+            if ($postflight === null || ! hash_equals($postflight->content_hash, hash('sha256', $postflight->document)) || ! is_array($readback) || ! is_int($readback['observed_at_ms'] ?? null) || ($readback['data']['mining'] ?? null) !== true || ($readback['data']['paused'] ?? null) !== false) {
+                continue;
+            }
+            $finished = $readback['observed_at_ms'];
             if ($document['workflow_version'] === $version && $document['action'] === 'resume' && $finished <= $atMs) {
                 $at = min($at ?? $finished, $finished);
                 $ids[] = $manifest->id;
