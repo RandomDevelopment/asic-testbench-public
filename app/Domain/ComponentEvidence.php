@@ -17,6 +17,7 @@ final class ComponentEvidence
         $state = 'present';
         $prefix = '$';
         try {
+            $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
             if (! is_array($data) || ! str_starts_with(ltrim($json), '{') || strlen($json) > 65536) {
                 $data = [];
@@ -29,7 +30,7 @@ final class ComponentEvidence
         if (isset($data['apiVersion'])) {
             if (! in_array($data['apiVersion'], ['synthetic-vnish-status-v1', 'synthetic-vnish-startup-v1', 'synthetic-miner-status-v1'], true)) {
                 $state = 'unsupported';
-            } elseif (! is_array($data['minerStatus'] ?? null)) {
+            } elseif (! is_object($envelope->minerStatus ?? null) || ! is_array($data['minerStatus'] ?? null)) {
                 $state = 'malformed';
             } else {
                 $data = $data['minerStatus'];
@@ -43,6 +44,11 @@ final class ComponentEvidence
         } else {
             foreach (['boards', 'chains', 'fans', 'messages'] as $group) {
                 if (! array_key_exists($group, $data)) {
+                    continue;
+                }
+                if ($data[$group] === null) {
+                    $groups[$group] = 'unreadable';
+
                     continue;
                 }
                 if (! is_array($data[$group]) || ! array_is_list($data[$group]) || count($data[$group]) > 256) {
@@ -115,13 +121,18 @@ final class ComponentEvidence
                     }
                 }
             }
-            foreach (['mining' => ['mining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
+            foreach (['mining' => ['mining', 'isMining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
                 $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
             }
             $groups['runtime'] = $stale ? 'stale' : 'present';
         }
         $locationWarnings = [];
         $light = self::fact($data, ['identify_light'], 'location', 'location', 'identify_light', 'boolean', null, $prefix, $sourceAtMs, $stale, $locationWarnings);
+        if ($state !== 'present') {
+            $light['state'] = $state;
+            $light['value'] = null;
+            $locationWarnings[] = $state.'_payload';
+        }
 
         return ['schema_version' => self::VERSION, 'parser_version' => self::PARSER, 'raw_sha256' => hash('sha256', $json), 'source_at_ms' => $sourceAtMs, 'collected_at_ms' => $collectedAtMs, 'groups' => $groups, 'facts' => $facts, 'location' => ['identify_light' => $light, 'warnings' => $locationWarnings], 'warnings' => $warnings];
     }

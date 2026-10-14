@@ -35,16 +35,16 @@
                     <p>Source time {{ $sample->source_at_ms }}. Collection time {{ $measurement['collected_at_ms'] }}. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>. SHA-256 {{ $measurement['raw_sha256'] }}.</p>
                     @foreach($measurement['fields'] as $name => $field)<p>{{ $name }}: {{ $field['state'] }}. Value {{ json_encode($field['value']) }} {{ $field['unit'] }}.</p>@endforeach
                     @foreach($measurement['warnings'] as $warning)<p>{{ $warning }}</p>@endforeach
-                    @if(isset($components[$sample->id]))
-                        @php($component = app(\App\Application\Components::class)->document($components[$sample->id]))
-                        <div id="components-{{ $components[$sample->id]->id }}">
+                    @foreach(($components[$sample->id] ?? collect()) as $interpretation)
+                        @php($component = app(\App\Application\Components::class)->document($interpretation))
+                        <div id="components-{{ $interpretation->id }}">
                             <h4>Component evidence</h4>
                             <p>Parser {{ $component['parser_version'] }}. Source {{ $component['raw_ref'] }}. SHA-256 {{ $component['raw_sha256'] }}.</p>
                             @foreach($component['facts'] as $fact)<p>{{ $fact['component'] }}. {{ $fact['field'] }}: {{ $fact['state'] }}. Value {{ json_encode($fact['value']) }} {{ $fact['unit'] }}. Source path {{ $fact['path'] }}.</p>@endforeach
                             @foreach($component['warnings'] as $warning)<p>{{ $warning }}</p>@endforeach
                             <p>Location light {{ json_encode($component['location']['identify_light']['value']) }}. This is separate from fault evidence.</p>
                         </div>
-                    @endif
+                    @endforeach
                 </details>
             @endforeach
             <h3>Workflow timeline</h3>
