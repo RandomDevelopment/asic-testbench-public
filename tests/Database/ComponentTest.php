@@ -3,6 +3,7 @@
 namespace Tests\Database;
 
 use App\Application\Components;
+use App\Application\Profiles;
 use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
@@ -285,5 +286,34 @@ class ComponentTest extends TestCase
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
         $this->assertSame($sampleId, $result['sample_id']);
         $this->assertSame($source['component']['ref'], 'component-evidence/'.$result['component_id']);
+    }
+
+    public function test_imported_ordering_and_profile_mismatches_fail_before_extraction(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic foreign component profile', config('profiles.defaults'));
+        $foreign = DB::table('profile_versions')->where('profile_id', $profile)->value('id');
+        foreach (['ordering', 'profile_version_id'] as $field) {
+            $sample = (array) DB::table('telemetry_samples')->orderBy('sequence')->first();
+            unset($sample['sequence']);
+            $sample['id'] = (string) Str::ulid();
+            $sample['parser_version'] = 'synthetic-imported-'.$field;
+            $sample[$field] = $field === 'ordering' ? 'unexpected' : $foreign;
+            $document = json_decode($sample['document'], true);
+            $document[$field] = $sample[$field];
+            $document['parser_version'] = $sample['parser_version'];
+            $sample['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample['content_hash'] = hash('sha256', $sample['document']);
+            DB::table('telemetry_samples')->insert($sample);
+            try {
+                app(Components::class)->extract($sample['id']);
+                $this->fail('Imported provenance must match the frozen workflow.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+            $this->assertFalse(DB::table('component_evidence')->where('sample_id', $sample['id'])->exists());
+        }
     }
 }
