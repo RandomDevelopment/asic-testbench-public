@@ -34,6 +34,7 @@
                     <summary>{{ $sample->recorded_at }}. {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
                     <p>{{ $measurement['source_class'] }} replay. Agent {{ $measurement['agent_version'] }}.</p>
                     <p>Source time {{ $sample->source_at_ms }}. Collection time {{ $measurement['collected_at_ms'] }}. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>. SHA-256 {{ $measurement['raw_sha256'] }}.</p>
+
                     @foreach($measurement['fields'] as $name => $field)<p>{{ $name }}: {{ $field['state'] }}. Value {{ json_encode($field['value']) }} {{ $field['unit'] }}.</p>@endforeach
                     @foreach($measurement['warnings'] as $warning)<p>{{ $warning }}</p>@endforeach
                     @foreach(($components[$sample->id] ?? collect()) as $interpretation)

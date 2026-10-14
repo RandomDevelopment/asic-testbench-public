@@ -3,13 +3,16 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\TargetManifest;
 use App\Domain\TelemetrySample;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
+use App\Models\User;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 class Telemetry
@@ -27,15 +30,18 @@ class Telemetry
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
         $componentId = app(Components::class)->extract($id);
+
         if ($sample->ordering === 'duplicate') {
-            return ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+            $watchdog = app(TimedTests::class)->watchdog($action, $run);
+
+            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(TimedTests::class)->result($run, $watchdog);
         }
         $fields = $document['fields'];
         $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : now()->getTimestampMs(), $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash], $action);
 
         return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
     }
@@ -53,7 +59,7 @@ class Telemetry
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
 
-        return DB::transaction(function () use ($action, $run, $capture, $input): string {
+        return DB::transaction(function () use ($action, $run, $capture): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $current = DB::table('workflow_runs')->where('id', $run->id)->lockForUpdate()->first();
             $claim = DB::table('workflow_actions')->where('id', $action->id)->lockForUpdate()->first();
@@ -83,45 +89,105 @@ class Telemetry
             if ($retainedRaw !== null) {
                 $ordering = DB::table('telemetry_samples')->where('artifact_id', $retainedRaw->id)->orderBy('sequence')->value('ordering') ?? $ordering;
             }
-            $collectedAt = $retainedRaw === null ? now() : Carbon::parse($retainedRaw->collected_at);
-            $document = TelemetrySample::parse($capture['raw']);
             $artifact = $retainedRaw->id ?? (string) Str::ulid();
-            $id = (string) Str::ulid();
-            $document += ['artifact_id' => $artifact, 'raw_sha256' => $hash, 'source_at_ms' => $capture['observed_at_ms'], 'collected_at_ms' => $collectedAt->getTimestampMs(), 'agent_version' => $capture['agent_version'], 'source_class' => $capture['source_class'], 'profile_version_id' => $run->profile_version_id, 'ordering' => $ordering];
-            if ($collectedAt->getTimestampMs() - $capture['observed_at_ms'] > $policy['max_gap_seconds'] * 1000) {
-                $document['complete'] = false;
-                $document['warnings'][] = 'stale_source';
-            }
-            foreach (['fixture_api_version', 'runtime_api_version', 'observation_api_version', 'observation_artifact', 'runtime_artifact'] as $required) {
-                if (! array_key_exists($required, $capture['provenance'])) {
-                    $document['complete'] = false;
-                    $document['warnings'][] = 'missing_provenance:'.$required;
-                }
-            }
-            foreach (['fixture_api_version' => 'synthetic-vnish-status-v1', 'runtime_api_version' => '1.1', 'observation_api_version' => '1.1'] as $required => $expected) {
-                if (($capture['provenance'][$required] ?? null) !== $expected) {
-                    $document['complete'] = false;
-                    $document['warnings'][] = 'unsupported_provenance:'.$required;
-                }
-            }
-            foreach (['runtime_artifact' => 'runtime_status', 'observation_artifact' => 'observation'] as $required => $operation) {
-                $reference = $capture['provenance'][$required] ?? null;
-                $read = is_array($reference) && is_string($reference['ref'] ?? null) && preg_match('#^target-read-artifacts/([0-7][0-9A-HJKMNP-TV-Z]{25})$#D', $reference['ref'], $match)
-                    ? DB::table('target_read_artifacts')->where('id', $match[1])->where('workflow_id', $run->id)->where('operation', $operation)->first() : null;
-                if ($read === null || $read->content_hash !== ($reference['sha256'] ?? null) || ! hash_equals($read->content_hash, hash('sha256', $read->document))) {
-                    $document['complete'] = false;
-                    $document['warnings'][] = 'unsupported_provenance:'.$required;
-                }
-            }
-            $encoded = CanonicalJson::encode($document);
-            app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($artifact, $id, $run, $action, $input, $capture, $hash, $encoded, $ordering, $retainedRaw, $collectedAt): void {
-                if ($retainedRaw === null) {
-                    DB::table('telemetry_artifacts')->insert(['id' => $artifact, 'workflow_id' => $run->id, 'action_id' => $action->id, 'source_class' => $capture['source_class'], 'agent_version' => $capture['agent_version'], 'source_at_ms' => $capture['observed_at_ms'], 'collected_at' => $collectedAt, 'raw' => $capture['raw'], 'content_hash' => $hash, 'provenance' => CanonicalJson::encode($capture['provenance'])]);
-                }
-                DB::table('telemetry_samples')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'artifact_id' => $artifact, 'source_at_ms' => $capture['observed_at_ms'], 'scheduled_at_ms' => $input['sample_at_ms'], 'schema_version' => TelemetrySample::VERSION, 'parser_version' => TelemetrySample::PARSER, 'ordering' => $ordering, 'document' => $encoded, 'content_hash' => hash('sha256', $encoded), 'recorded_at' => now()]);
-            });
 
-            return $id;
+            return app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($artifact, $run, $action, $capture, $hash, $ordering, $retainedRaw): string {
+                if ($retainedRaw === null) {
+                    DB::table('telemetry_artifacts')->insert(['id' => $artifact, 'workflow_id' => $run->id, 'action_id' => $action->id, 'source_class' => $capture['source_class'], 'agent_version' => $capture['agent_version'], 'source_at_ms' => $capture['observed_at_ms'], 'collected_at' => now()->format('Y-m-d H:i:s.v'), 'raw' => $capture['raw'], 'content_hash' => $hash, 'provenance' => CanonicalJson::encode($capture['provenance'])]);
+                }
+                $raw = DB::table('telemetry_artifacts')->where('id', $artifact)->first();
+
+                return $this->interpret($raw, $action, $run, $ordering);
+            });
+        });
+    }
+
+    private function interpret(\stdClass $raw, \stdClass $action, \stdClass $run, string $ordering, ?int $actorId = null): string
+    {
+        if (! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $existing = DB::table('telemetry_samples')->where('artifact_id', $raw->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
+        if ($existing !== null) {
+            $this->document($existing);
+
+            return $existing->id;
+        }
+        $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+        $capture = ['raw' => $raw->raw, 'observed_at_ms' => $raw->source_at_ms, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class, 'provenance' => json_decode($raw->provenance, true, flags: JSON_THROW_ON_ERROR)];
+        $input = json_decode($action->input, true, flags: JSON_THROW_ON_ERROR);
+        $hash = $raw->content_hash;
+        $collectedAt = Carbon::parse($raw->collected_at);
+        $document = TelemetrySample::parse($capture['raw']);
+        $artifact = $raw->id;
+        $id = (string) Str::ulid();
+        $document += ['artifact_id' => $artifact, 'raw_sha256' => $hash, 'source_at_ms' => $capture['observed_at_ms'], 'collected_at_ms' => $collectedAt->getTimestampMs(), 'agent_version' => $capture['agent_version'], 'source_class' => $capture['source_class'], 'profile_version_id' => $run->profile_version_id, 'ordering' => $ordering];
+        if ($collectedAt->getTimestampMs() - $capture['observed_at_ms'] > $policy['max_gap_seconds'] * 1000) {
+            $document['complete'] = false;
+            $document['warnings'][] = 'stale_source';
+        }
+        foreach (['fixture_api_version', 'runtime_api_version', 'observation_api_version', 'observation_artifact', 'runtime_artifact'] as $required) {
+            if (! array_key_exists($required, $capture['provenance'])) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'missing_provenance:'.$required;
+            }
+        }
+        foreach (['fixture_api_version' => 'synthetic-vnish-status-v1', 'runtime_api_version' => '1.1', 'observation_api_version' => '1.1'] as $required => $expected) {
+            if (($capture['provenance'][$required] ?? null) !== $expected) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'unsupported_provenance:'.$required;
+            }
+        }
+        foreach (['runtime_artifact' => 'runtime_status', 'observation_artifact' => 'observation'] as $required => $operation) {
+            $reference = $capture['provenance'][$required] ?? null;
+            $read = is_array($reference) && is_string($reference['ref'] ?? null) && preg_match('#^target-read-artifacts/([0-7][0-9A-HJKMNP-TV-Z]{25})$#D', $reference['ref'], $match)
+                ? DB::table('target_read_artifacts')->where('id', $match[1])->where('workflow_id', $run->id)->where('operation', $operation)->first() : null;
+            if ($read === null || $read->content_hash !== ($reference['sha256'] ?? null) || ! hash_equals($read->content_hash, hash('sha256', $read->document))) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'unsupported_provenance:'.$required;
+            }
+        }
+        $reference = $capture['provenance']['observation_artifact'] ?? null;
+        $read = is_array($reference) && is_string($reference['ref'] ?? null) ? DB::table('target_read_artifacts')->where('id', substr($reference['ref'], strlen('target-read-artifacts/')))->where('workflow_id', $run->id)->where('operation', 'observation')->first() : null;
+        $identity = $read === null ? null : json_decode($read->document, true, flags: JSON_THROW_ON_ERROR);
+        $document['target_identity'] = $identity;
+        if ($identity !== null) {
+            $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+            $expected = $snapshot['identity'] + ['ip_address' => $identity['ip_address'], 'firmware_family' => $identity['firmware_family'], 'firmware_version' => $identity['firmware_version']];
+            try {
+                TargetManifest::assertMatches($expected, $identity);
+            } catch (WorkflowFailure) {
+                $document['complete'] = false;
+                $document['warnings'][] = 'identity_conflict';
+            }
+        } else {
+            $document['complete'] = false;
+            $document['warnings'][] = 'identity_unverified';
+        }
+        $document['interpreted_by'] = $actorId;
+        $encoded = CanonicalJson::encode($document);
+        DB::table('telemetry_samples')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $action->id, 'workflow_version' => $action->workflow_version, 'profile_version_id' => $run->profile_version_id, 'artifact_id' => $raw->id, 'source_at_ms' => $raw->source_at_ms, 'scheduled_at_ms' => $input['sample_at_ms'], 'schema_version' => TelemetrySample::VERSION, 'parser_version' => TelemetrySample::PARSER, 'ordering' => $ordering, 'document' => $encoded, 'content_hash' => hash('sha256', $encoded), 'recorded_at' => now()->format('Y-m-d H:i:s.v')]);
+
+        return $id;
+    }
+
+    public function reparse(User $actor, string $artifactId): string
+    {
+        Gate::forUser($actor)->authorize('administrative-configuration');
+
+        return DB::transaction(function () use ($actor, $artifactId): string {
+            $raw = DB::table('telemetry_artifacts')->where('id', $artifactId)->lockForUpdate()->first();
+            if ($raw === null) {
+                throw new WorkflowFailure('unavailable');
+            }
+            $run = DB::table('workflow_runs')->where('id', $raw->workflow_id)->first();
+            $action = DB::table('workflow_actions')->where('id', $raw->action_id)->first();
+            $old = DB::table('telemetry_samples')->where('artifact_id', $artifactId)->orderBy('sequence')->first();
+            if ($run === null || $action === null || $old === null) {
+                throw new WorkflowFailure('malformed_result');
+            }
+
+            return $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
         });
     }
 
@@ -148,6 +214,9 @@ class Telemetry
             if ($run === null || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
                 return;
             }
+            if (DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'sample')->where('state', 'failed')->exists()) {
+                return;
+            }
             $timing = DB::table('test_timing_events')->where('workflow_id', $id)->orderByDesc('sequence')->first();
             if ($timing !== null && app(TimedTests::class)->result($run, $timing->id)['state'] !== null) {
                 app(TimedTests::class)->scheduleProgress($id);
@@ -169,9 +238,10 @@ class Telemetry
             }
             $key = hash('sha256', $id.':'.$run->version.':sample:'.$at);
             $previous = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
-            if ($previous !== null && in_array($previous->state, ['failed', 'cancelled'], true)) {
+            while ($previous !== null && in_array($previous->state, ['failed', 'cancelled'], true)) {
                 $at = max($at + $policy['sample_seconds'] * 1000, now()->getTimestampMs());
                 $key = hash('sha256', $id.':'.$run->version.':sample:'.$at);
+                $previous = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
             }
             app(WorkflowScheduler::class)->schedule($id, 'sample', ['sample_at_ms' => $at], $key, Carbon::createFromTimestampMs($at));
         });
