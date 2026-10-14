@@ -226,7 +226,7 @@ class TimedTestTest extends TestCase
         $this->observe($target['run'], now()->getTimestampMs());
         foreach (['pause', 'resume', 'settings_apply'] as $operation) {
             try {
-                app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, [], (string) Str::uuid());
+                app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, $operation === 'settings_apply' ? ['ignore_broken_sensors' => false] : [], (string) Str::uuid());
                 $this->fail('Mutation was accepted within stabilization');
             } catch (WorkflowFailure $failure) {
                 $this->assertSame('changed_plan', $failure->getMessage());
@@ -245,5 +245,22 @@ class TimedTestTest extends TestCase
         $state = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first())['state'];
         $this->assertSame('testing', $state['status']);
         $this->assertSame(30000, $state['elapsed_ms']);
+    }
+
+    public function test_running_and_unknown_mutations_prevent_timing_appends(): void
+    {
+        $target = $this->timedWorkflow();
+        $manifest = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'settings_apply', ['ignore_broken_sensors' => false], (string) Str::uuid());
+        DB::table('target_attempts')->insert(['manifest_id' => $manifest, 'state' => 'running', 'job_id' => (string) Str::uuid(), 'started_at' => now(), 'deadline_at' => now()->addSeconds(10)]);
+        foreach (['running', 'unknown'] as $state) {
+            DB::table('target_attempts')->where('manifest_id', $manifest)->update(['state' => $state]);
+            try {
+                $this->observe($target['run'], now()->getTimestampMs());
+                $this->fail('An unresolved mutation credited timing');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('unresolved_outcome', $failure->getMessage());
+            }
+        }
+        $this->assertSame(0, DB::table('test_timing_events')->count());
     }
 }
