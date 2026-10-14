@@ -59,6 +59,13 @@ final class TestEvaluator
             }
             $component = $bySample[$sample['id']] ?? null;
             $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:') || in_array($warning, ['identity_conflict', 'identity_unverified', 'firmware_conflict', 'pool_configuration_conflict', 'configuration_binding_missing'], true));
+            if (! $valid || ($lastAt !== null && $sample['source_at_ms'] <= $lastAt)) {
+                $incomplete = true;
+                $faults[] = self::fault('conflicting_evidence', 'blocking', 'evidence', $source, false, 'evidence');
+
+                continue;
+            }
+            $lastAt = $sample['source_at_ms'];
             $activity = [];
             $observedCounts = [];
             $conflictingComponents = [];
@@ -88,7 +95,10 @@ final class TestEvaluator
 
                         continue;
                     }
-                    $active = $fact['field'] === 'active' ? $fact['value'] : $fact['value'] !== 'failed';
+                    if ($fact['field'] === 'status' && $fact['value'] === 'failed') {
+                        continue;
+                    }
+                    $active = $fact['field'] === 'active' ? $fact['value'] : true;
                     if (isset($activity[$key]) && $activity[$key] !== $active) {
                         $conflictingComponents[$key] = true;
                         $incomplete = true;
@@ -97,13 +107,6 @@ final class TestEvaluator
                     $activity[$key] = $active;
                 }
             }
-            if (! $valid || ($lastAt !== null && $sample['source_at_ms'] <= $lastAt)) {
-                $incomplete = true;
-                $faults[] = self::fault('conflicting_evidence', 'blocking', 'evidence', $source, false, 'evidence');
-
-                continue;
-            }
-            $lastAt = $sample['source_at_ms'];
             $fields = $sample['fields'];
             $required = ['hashrate_ths', 'power_w', 'temperature_c', 'mining', 'paused', 'boards', 'pools', 'faults', 'messages'];
             if ($policy['shares_must_increase']) {
