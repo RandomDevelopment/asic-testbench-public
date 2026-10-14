@@ -138,7 +138,44 @@ class TestEvaluatorTest extends TestCase
         $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
         $fans = [['fan' => 0, 'rpm' => 4000], ['fan' => 1, 'rpm' => 4000], ['fan' => 2, 'rpm' => 0, 'required' => false]];
         $this->assertSame('PASS', $this->interval(['boards' => $boards, 'fans' => $fans])['outcome']);
-        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3])['outcome']);
+        $this->assertSame('FAIL', $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3])['outcome']);
+    }
+
+    public function test_complete_required_fan_deficit_uses_terminal_policy(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $fans = [['fan' => 0, 'rpm' => 4000], ['fan' => 1, 'rpm' => 4000]];
+        $result = $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3]);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertTrue($result['terminal']);
+        $policy = TestTiming::defaults();
+        $policy['thresholds']['min_required_fans'] = 3;
+        $policy['terminal_faults'] = [];
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'fans' => $fans]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertNull($result['outcome']);
+        $this->assertFalse($result['terminal']);
+        $this->assertTrue($result['eligible']);
+        $this->assertContains('dead_fan', array_column($result['faults'], 'code'));
+        $fans[1]['rpm'] = null;
+        $result = $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+    }
+
+    public function test_optional_fan_rpm_and_status_do_not_make_required_evidence_incomplete(): void
+    {
+        foreach ([['rpm' => null, 'status' => null], ['rpm' => 'unreadable', 'status' => 7]] as $values) {
+            $fan = ['fan' => 99, 'required' => false] + $values;
+            $this->assertSame('PASS', $this->interval(['fans' => [$fan]])['outcome']);
+            $fan['required'] = true;
+            $this->assertSame('BLOCKED', $this->interval(['fans' => [$fan]])['outcome']);
+            $fan['required'] = false;
+            $fan['fan'] = null;
+            $this->assertSame('BLOCKED', $this->interval(['fans' => [$fan]])['outcome']);
+        }
+        $fan = ['fan' => 99, 'required' => false, 'rpm' => null];
+        $this->assertSame('BLOCKED', $this->interval(['fans' => [$fan, $fan]])['outcome']);
     }
 
     public function test_nonprogressing_and_reset_shares_block_pass_and_summaries_are_frozen(): void

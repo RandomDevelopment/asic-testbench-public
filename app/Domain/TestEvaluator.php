@@ -66,6 +66,32 @@ final class TestEvaluator
                 continue;
             }
             $lastAt = $sample['source_at_ms'];
+            $fanIds = [];
+            foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'id' && $fact['state'] === 'present') {
+                    $fanIds[$fact['component']] = ($fanIds[$fact['component']] ?? 0) + 1;
+                }
+            }
+            $optionalFans = [];
+            foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'required' && $fact['state'] === 'present' && $fact['value'] === false && ($fanIds[$fact['component']] ?? 0) === 1) {
+                    $optionalFans[$fact['component']] = true;
+                }
+            }
+            $ignoredWarnings = [];
+            $component['facts'] = array_values(array_filter($component['facts'], function ($fact) use ($optionalFans, &$ignoredWarnings): bool {
+                if ($fact['kind'] === 'fan' && isset($optionalFans[$fact['component']]) && in_array($fact['field'], ['rpm', 'status'], true)) {
+                    $ignoredWarnings[] = $fact['path'].':'.$fact['state'];
+
+                    return false;
+                }
+
+                return true;
+            }));
+            $component['warnings'] = array_values(array_diff($component['warnings'], $ignoredWarnings));
+            if ($optionalFans !== [] && $component['groups']['fans'] !== 'absent' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && ! in_array($fact['state'], ['present', 'absent'], true)) && ! array_filter($component['warnings'], fn ($warning) => str_contains($warning, '.fan_rpm') || preg_match('/(?:^|\.)fans(?:\[|:)/', $warning)) && ! in_array($component['groups']['boards'], ['stale', 'malformed', 'conflicting', 'unreadable', 'unsupported'], true)) {
+                $component['groups']['fans'] = 'present';
+            }
             $sampleInvalid = false;
             $activity = [];
             $observedCounts = [];
@@ -145,13 +171,7 @@ final class TestEvaluator
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
                 $faults[] = self::fault('unsafe_temperature', 'error', 'miner', $source + ['field' => 'temperature_c'], in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
             }
-            $boardIds = $fanCount = $fanTotal = $fanFactCount = $sensorCount = 0;
-            $optionalFans = [];
-            foreach ($component['facts'] as $fact) {
-                if ($fact['field'] === 'required' && $fact['state'] === 'present' && $fact['value'] === false) {
-                    $optionalFans[$fact['component']] = true;
-                }
-            }
+            $boardIds = $fanCount = $sensorCount = 0;
             $counts = [];
             $activityBoards = $boardKeys = $sensorsByBoard = [];
             foreach ($component['facts'] as $fact) {
@@ -160,9 +180,6 @@ final class TestEvaluator
                 }
             }
             foreach ($component['facts'] as $fact) {
-                if ($fact['field'] === 'rpm') {
-                    $fanFactCount++;
-                }
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
                 if ($fact['kind'] === 'message' && $fact['field'] === 'level' && $fact['state'] !== 'present') {
                     $sampleInvalid = $incomplete = true;
@@ -214,7 +231,6 @@ final class TestEvaluator
                 } elseif ($fact['field'] === 'expected_chips' && $fact['value'] !== $thresholds['expected_chips_per_chain']) {
                     $sampleInvalid = $incomplete = true;
                 } elseif ($fact['field'] === 'rpm') {
-                    $fanTotal++;
                     if (isset($optionalFans[$fact['component']])) {
                         continue;
                     }
@@ -238,10 +254,11 @@ final class TestEvaluator
                 $sampleInvalid = $incomplete = true;
                 $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
             }
-            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
-                $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
+            $fanEvidenceComplete = $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($optionalFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
+            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
+                $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
+            if ($component['groups']['boards'] !== 'present' || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
                 $sampleInvalid = $incomplete = true;
             }
             if (! $sampleInvalid && $conflictingComponents === []) {
