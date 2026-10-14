@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -148,6 +149,12 @@ class TimedTests
             if ($latest === null || $this->result($run, $latest->id)['state'] === null) {
                 $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
                 if (($policy['version'] ?? null) !== TestTiming::VERSION) {
+                    $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+                    $lease = app(WorkflowLeases::class)->acquire(User::query()->findOrFail($run->actor_id), $run->miner_id, $run->slot_id, $snapshot['identity']['mac_address'], $id, 60);
+                    DB::table('workflow_runs')->where('id', $id)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
+                    $profile = DB::table('profile_versions')->where('id', $run->profile_version_id)->first();
+                    app(Workflows::class)->advance($id, $run->version, 'finalizing', 'internal_error', (string) Str::uuid(), [['ref' => 'profile-versions/'.$profile->id, 'sha256' => $profile->content_hash]], 'BLOCKED', (string) Str::uuid());
+
                     return;
                 }
                 $entry = DB::table('workflow_events')->where('workflow_id', $id)->where('accepted', true)->where('to_state', 'resuming')->orderByDesc('sequence')->first();
