@@ -28,10 +28,11 @@
                 <p>Time advances only with saved qualifying evidence. Completion of this interval does not declare PASS.</p>
             @endif
             <h3>Recent telemetry</h3>
+            <p>Evaluation applies the test profile's requirements.</p>
             @foreach($samples as $sample)
                 @php($measurement = app(\App\Application\Telemetry::class)->document($sample))
                 <details id="sample-{{ $sample->id }}">
-                    <summary>Captured {{ $measurement['collected_at_ms'] }}. Interpreted {{ $sample->recorded_at }}. {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
+                    <summary>Captured {{ $measurement['collected_at_ms'] }}. Interpreted {{ $sample->recorded_at }}. Measurement fields {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
                     <p>{{ $measurement['source_class'] }} replay. Agent {{ $measurement['agent_version'] }}.</p>
                     <p>Source time {{ $sample->source_at_ms }}. Collection time {{ $measurement['collected_at_ms'] }}. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>. SHA-256 {{ $measurement['raw_sha256'] }}.</p>
 
