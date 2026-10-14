@@ -440,7 +440,7 @@ class WorkflowScheduler
         $hashes = array_column($document['input_refs'], 'sha256', 'ref');
         $sampleIds = array_map(fn ($ref) => substr($ref, strlen('telemetry-samples/')), array_filter(array_keys($hashes), fn ($ref) => str_starts_with($ref, 'telemetry-samples/')));
         $sample = DB::table('telemetry_samples')->whereIn('id', $sampleIds)->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->orderBy('sequence')->first();
-        if ($action->operation === 'sample' && $sample === null) {
+        if ($action->operation === 'sample' && $sample === null && ! $document['inputs']['evidence_limit_exceeded']) {
             throw new WorkflowFailure('malformed_result');
         }
         if ($sample !== null) {
@@ -462,7 +462,7 @@ class WorkflowScheduler
         if ($run !== null && $run->version === $action->workflow_version && $run->outcome === null) {
             $this->renewLease($run);
             $artifact = $this->record($action, 'success', $result);
-            app(Workflows::class)->advance($run->id, $run->version, $result['state'], $result['reason'], $action->transition_key, [$artifact], $result['outcome'], $action->attempt_token ?? (string) Str::uuid());
+            app(Workflows::class)->advance($run->id, $run->version, $result['state'], $result['reason'], $action->transition_key, [$artifact, ['ref' => 'test-evaluations/'.$row->id, 'sha256' => $row->content_hash]], $result['outcome'], $action->attempt_token ?? (string) Str::uuid());
         } else {
             $this->record($action, 'success', $result);
         }
