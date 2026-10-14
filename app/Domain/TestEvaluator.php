@@ -80,9 +80,6 @@ final class TestEvaluator
                 if (str_contains($warning, ':duplicate_component') || str_contains($warning, ':missing_component_id')) {
                     $prefix = substr($warning, 0, strpos($warning, ':'));
                     foreach ($component['facts'] as $fact) {
-                        if (($fact['field'] === 'active' && $fact['value'] === true) || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running'], true))) {
-                            $activeBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
-                        }
                         if ($fact['field'] === 'id' && str_starts_with($fact['path'], $prefix.'.')) {
                             $conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])] = true;
                         }
@@ -121,7 +118,12 @@ final class TestEvaluator
                 }
             }
             $counts = [];
-            $activeBoards = [];
+            $activeBoards = $boardKeys = $sensorsByBoard = [];
+            foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'board' && $fact['field'] === 'id' && $fact['state'] === 'present') {
+                    $boardKeys[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
+                }
+            }
             foreach ($component['facts'] as $fact) {
                 if ($fact['field'] === 'rpm') {
                     $fanFactCount++;
@@ -142,16 +144,19 @@ final class TestEvaluator
                     $faults[] = self::fault('vendor_error_unclassified', 'blocking', $fact['component'], $factSource, false, 'evidence');
                 }
                 $code = null;
-                if (($fact['field'] === 'active' && $fact['value'] === true) || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running'], true))) {
+                $boardKey = preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component']);
+                if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && (($fact['field'] === 'active' && $fact['value'] === true) || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running'], true)))) {
                     $activeBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
                 if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
                     $boardIds++;
                 }
-                if ($fact['field'] === 'active' && $fact['value'] === false) {
+                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false) {
                     $code = 'dead_board';
-                } elseif ($fact['field'] === 'status' && $fact['value'] === 'failed') {
+                } elseif ($fact['kind'] === 'chain' && $fact['field'] === 'status' && $fact['value'] === 'failed') {
                     $code = 'failed_chain';
+                } elseif ($fact['kind'] === 'fan' && $fact['field'] === 'status' && $fact['value'] === 'failed' && ! isset($optionalFans[$fact['component']])) {
+                    $code = 'dead_fan';
                 } elseif ($fact['field'] === 'observed_chips') {
                     $counts[preg_replace('#^board/#', 'chain/', $fact['component'])] = $fact['value'];
                     $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
@@ -169,6 +174,7 @@ final class TestEvaluator
                     $code = $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
                 } elseif ($fact['field'] === 'temperature') {
                     $sensorCount++;
+                    $sensorsByBoard[$boardKey][$fact['component']] = true;
                     $code = $fact['value'] > $thresholds['max_temperature_c'] ? 'unsafe_temperature' : null;
                 }
                 if ($code !== null) {
@@ -185,7 +191,7 @@ final class TestEvaluator
             if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || count($activeBoards) < $thresholds['expected_boards'] || $sensorCount < $boardIds * 2 || $fanCount < $thresholds['min_required_fans']) {
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || count($activeBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
             $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;

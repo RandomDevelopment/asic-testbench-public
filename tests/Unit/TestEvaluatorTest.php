@@ -238,4 +238,20 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
         $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
     }
+
+    public function test_fan_status_cannot_prove_board_activity_or_fail_an_optional_chain(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $fans = array_map(fn ($id) => ['fan' => $id, 'rpm' => 4000, 'status' => 'healthy'], [0, 1, 2]);
+        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards, 'fans' => $fans])['outcome']);
+        $fans[] = ['fan' => 3, 'rpm' => 4000, 'status' => 'failed', 'required' => false];
+        $this->assertSame('PASS', $this->interval(['fans' => $fans])['outcome']);
+    }
+
+    public function test_sensor_coverage_is_profile_driven(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55], [0, 1, 2]);
+        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards])['outcome']);
+        $this->assertSame('PASS', $this->interval(['boards' => $boards], ['min_sensors_per_board' => 1])['outcome']);
+    }
 }
