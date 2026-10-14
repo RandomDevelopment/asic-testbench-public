@@ -97,9 +97,9 @@ class Telemetry
             if (($policy['version'] ?? null) !== TestTiming::VERSION) {
                 throw new WorkflowFailure('unsupported');
             }
-            $sameTime = DB::table('telemetry_artifacts')->where('workflow_id', $run->id)->where('source_at_ms', $capture['observed_at_ms'])->when($retainedRaw !== null, fn ($query) => $query->where('id', '!=', $retainedRaw->id))->first();
+            $sameTimeHashes = DB::table('telemetry_artifacts')->where('workflow_id', $run->id)->where('source_at_ms', $capture['observed_at_ms'])->when($retainedRaw !== null, fn ($query) => $query->where('id', '!=', $retainedRaw->id))->pluck('content_hash')->all();
             $latestAt = DB::table('telemetry_samples')->where('workflow_id', $run->id)->max('source_at_ms');
-            $ordering = $sameTime !== null ? ($sameTime->content_hash === $hash ? 'duplicate' : 'conflicting') : ($latestAt !== null && $capture['observed_at_ms'] < $latestAt ? 'out_of_order' : 'ordered');
+            $ordering = $sameTimeHashes !== [] ? (array_diff($sameTimeHashes, [$hash]) === [] ? 'duplicate' : 'conflicting') : ($latestAt !== null && $capture['observed_at_ms'] < $latestAt ? 'out_of_order' : 'ordered');
             if ($retainedRaw !== null) {
                 $ordering = DB::table('telemetry_samples')->where('artifact_id', $retainedRaw->id)->orderBy('sequence')->value('ordering') ?? $ordering;
             }
