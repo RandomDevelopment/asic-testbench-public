@@ -100,13 +100,11 @@ final class ComponentEvidence
                     $facts[] = self::fact($item, ['status'], $component, 'chain', 'status', 'text', null, $path, $sourceAtMs, $stale, $warnings);
                     $facts[] = self::fact($item, ['asic_count', 'asicCount', 'chipCount'], $component, 'chain', 'observed_chips', 'integer', 'chips', $path, $sourceAtMs, $stale, $warnings);
                     $facts[] = self::fact($item, ['expectedChipCount'], $component, 'chain', 'expected_chips', 'integer', 'chips', $path, $sourceAtMs, $stale, $warnings);
-                    $groups['chips'] = $groups[$group];
                     if ($group === 'boards') {
                         $groups['chains'] = $groups['chains'] === 'absent' ? $groups[$group] : $groups['chains'];
                         foreach (['chip_temp_c', 'pcb_temp_c'] as $sensor) {
                             $facts[] = self::fact($item, [$sensor], $component.'/'.$sensor, 'sensor', 'temperature', 'number', 'C', $path, $sourceAtMs, $stale, $warnings);
                         }
-                        $groups['sensors'] = $groups[$group];
                         if (array_key_exists('fan_rpm', $item)) {
                             if (! is_array($item['fan_rpm']) || ! array_is_list($item['fan_rpm']) || count($item['fan_rpm']) > 16) {
                                 $groups['fans'] = 'malformed';
@@ -121,16 +119,24 @@ final class ComponentEvidence
                     }
                 }
             }
-            $runtimeStates = [];
             foreach (['mining' => ['mining', 'isMining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
-                $fact = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
-                $facts[] = $fact;
-                $runtimeStates[] = $fact['state'];
+                $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
             }
-            foreach (['conflicting', 'malformed', 'unreadable', 'stale', 'present', 'absent'] as $runtimeState) {
-                if (in_array($runtimeState, $runtimeStates, true)) {
-                    $groups['runtime'] = $runtimeState;
-                    break;
+            foreach (['chips' => ['observed_chips', 'expected_chips'], 'sensors' => ['temperature'], 'runtime' => ['mining', 'paused'], 'fans' => ['rpm']] as $group => $fields) {
+                $states = [$group === 'fans' ? $groups['fans'] : 'absent'];
+                foreach ($facts as $fact) {
+                    if (in_array($fact['field'], $fields, true)) {
+                        $states[] = $fact['state'];
+                    }
+                }
+                if ($group === 'fans' && array_filter($warnings, fn ($warning) => str_ends_with($warning, '.fan_rpm:malformed'))) {
+                    $states[] = 'malformed';
+                }
+                foreach (['conflicting', 'malformed', 'unsupported', 'unreadable', 'stale', 'present', 'absent'] as $valueState) {
+                    if (in_array($valueState, $states, true)) {
+                        $groups[$group] = $valueState;
+                        break;
+                    }
                 }
             }
         }

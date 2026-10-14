@@ -23,3 +23,5 @@ Validation:
 Golden synthetic tests cover healthy, dead-board, failed-chain, dead-chip, fan, overheat, paused, malformed, unsupported and stale data. Tests also replay the original pinned fixture corpus without modifying its hashes or historical records. #27 alone owns policy decisions; #29 independently handles final pause.
 
 The view renders collection states even when a collection contains no facts. Location light value, state and nested warnings remain visible separately. Runtime groups are absent when neither mining nor pause evidence is supplied; unreadable, malformed, conflicting and stale facts propagate into the group state.
+
+Chip and sensor groups follow their count/temperature facts rather than board identity alone. A malformed fan collection remains malformed when later boards supply valid fans. Administrative telemetry reparsing also appends the corresponding component interpretation. Duplicate/watchdog and committed-timing recovery results retain sample/hash/component references.

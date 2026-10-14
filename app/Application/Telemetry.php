@@ -33,7 +33,7 @@ class Telemetry
             }
             $this->document($sample);
 
-            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -49,7 +49,7 @@ class Telemetry
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
-            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(TimedTests::class)->result($run, $watchdog);
+            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(TimedTests::class)->result($run, $watchdog) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
         }
         $fields = $document['fields'];
         $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
@@ -202,7 +202,10 @@ class Telemetry
                 throw new WorkflowFailure('malformed_result');
             }
 
-            return $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            $id = $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            app(Components::class)->extract($id);
+
+            return $id;
         });
     }
 
