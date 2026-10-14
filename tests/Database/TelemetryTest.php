@@ -25,6 +25,34 @@ class TelemetryTest extends TestCase
 {
     use TimedWorkflowFixtures;
 
+    public function test_current_sample_parser_rejects_measurements_not_in_the_raw_capture(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach (['hashrate_ths', 'mining'] as $field) {
+            $sample = clone $original;
+            $document = json_decode($sample->document, true);
+            $document['fields'][$field]['value'] = $field === 'mining' ? false : 0;
+            $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample->content_hash = hash('sha256', $sample->document);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('A sample hash cannot authorize measurements absent from the raw capture.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $sample = clone $original;
+        $document = json_decode($sample->document, true);
+        $sample->schema_version = $document['schema_version'] = 'synthetic-foreign-schema';
+        $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+        $sample->content_hash = hash('sha256', $sample->document);
+        $this->expectException(WorkflowFailure::class);
+        app(Telemetry::class)->document($sample);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -49,3 +49,5 @@ Pool templates contain worker_template, whereas mutation payloads contain resolv
 Restart recovery checks immutable committed timing before exhausting or expiring a sampling attempt. A committed effect records success with its exact sample/hash and lets ordinary fenced progress reconciliation consume it; it does not become BLOCKED merely because the worker died on its third attempt.
 
 Runtime pool URLs, resolved workers and secret references from nonempty encrypted fake configuration never enter raw telemetry, normalized fields or the workflow display. Readback hashes and redaction provenance remain retained. An approved profile-bound sanitized configuration contract is required before nonempty pools can contribute eligible evidence.
+
+Reads of the current telemetry parser require its supported schema and reproduce measurement values, states, units and paths from immutable raw bytes. Recomputing a sample hash cannot authorize changed measurements. Historical parser interpretations retain their original version and are not reinterpreted through the current parser.
