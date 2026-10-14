@@ -171,7 +171,8 @@ class TimedTests
                     $deadlines[] = $state['last_at_ms'] + $policy['max_gap_seconds'] * 1000 + 1;
                 }
                 if ($deadlines === [] && ($state['resume_after_ms'] ?? null) !== null) {
-                    $deadlines[] = now()->getTimestampMs();
+                    // Reuse one recovery read per window instead of immediately redispatching.
+                    $deadlines[] = intdiv(now()->getTimestampMs(), 30000) * 30000;
                 }
                 if ($deadlines !== []) {
                     $at = min($deadlines);

@@ -334,7 +334,7 @@ class TimedTestTest extends TestCase
         $this->assertNull($document['state']['stabilizing_at_ms']);
         Carbon::setTestNow(Carbon::createFromTimestampMs($start + 156000));
         app(WorkflowScheduler::class)->reconcile();
-        $recovery = DB::table('workflow_actions')->where('workflow_id', $run->id)->where('operation', 'read')->where('state', 'pending')->where('input->sample_at_ms', now()->getTimestampMs())->first();
+        $recovery = DB::table('workflow_actions')->where('workflow_id', $run->id)->where('operation', 'read')->where('state', 'pending')->where('input->sample_at_ms', intdiv(now()->getTimestampMs(), 30000) * 30000)->first();
         $this->assertNotNull($recovery);
         app(WorkflowScheduler::class)->run($recovery->id);
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $recovery->id)->value('state'));
