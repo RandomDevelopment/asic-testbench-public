@@ -28,7 +28,7 @@ final class TestTiming
      */
     public static function observe(array $policy, array $state, int $atMs, bool $resumed, bool $healthy): array
     {
-        if ($atMs < 0 || ($state['watermark_ms'] !== null && $atMs < $state['watermark_ms']) || ($state['last_at_ms'] !== null && ($atMs < $state['last_at_ms'] || ($atMs === $state['last_at_ms'] && ($healthy !== $state['last_healthy'] || $resumed !== $state['last_resumed']))))) {
+        if ($atMs < 0 || (($state['watermark_ms'] ?? null) !== null && $atMs < $state['watermark_ms']) || ($state['last_at_ms'] !== null && ($atMs < $state['last_at_ms'] || ($atMs === $state['last_at_ms'] && ($healthy !== $state['last_healthy'] || $resumed !== $state['last_resumed']))))) {
             throw new InvalidArgumentException('conflicting_timing_evidence');
         }
         if ($atMs === $state['last_at_ms'] || in_array($state['status'], ['complete', 'contaminated', 'startup_timeout'], true)) {
