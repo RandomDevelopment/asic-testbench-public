@@ -47,6 +47,9 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('stale', $stale['facts'][0]['state']);
         $this->assertSame(false, $stale['location']['identify_light']['value']);
         $this->assertNotContains('identify_light', array_column($stale['facts'], 'field'));
+        $unknownId = ComponentEvidence::parse('{"boards":[{"asic_count":108}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $unknownId['groups']['boards']);
+        $this->assertContains('$.boards[0]:missing_component_id', $unknownId['warnings']);
     }
 
     public function test_existing_pinned_corpus_has_the_same_component_values(): void
