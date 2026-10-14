@@ -3,14 +3,18 @@
 namespace Tests\Database;
 
 use App\Application\Telemetry;
+use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
+use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -52,6 +56,9 @@ class TelemetryTest extends TestCase
             $this->assertSame(false, $document['fields']['paused']['value']);
             $this->assertSame($target['profile'], $sample->profile_version_id);
             $this->assertSame(ReplayTelemetry::VERSION, $document['agent_version']);
+            $provenance = json_decode(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('provenance'), true);
+            $this->assertSame('synthetic-vnish-status-v1', $provenance['fixture_api_version']);
+            $this->assertSame('1.1', $provenance['runtime_api_version']);
             $next = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->first();
             $this->assertSame(30000, Carbon::parse($next->due_at)->getTimestampMs() - $sample->source_at_ms);
             DB::table('jobs')->delete();
@@ -116,5 +123,87 @@ class TelemetryTest extends TestCase
         $migration->up();
         $this->expectException(QueryException::class);
         DB::table('telemetry_artifacts')->update(['raw' => '{}']);
+    }
+
+    public function test_cancellation_after_capture_cannot_append_timing_state(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(TimedTests::class, new class($target['actor']) extends TimedTests
+        {
+            public function __construct(private User $actor) {}
+
+            public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
+            {
+                $id = DB::table('workflow_actions')->where('workflow_id', $runId)->where('state', 'running')->value('id');
+                app(WorkflowScheduler::class)->cancel($this->actor, $id);
+
+                return parent::record($runId, $version, $key, $atMs, $facts, $source, $action);
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $action = DB::table('workflow_actions')->where('operation', 'sample')->first();
+        app(WorkflowScheduler::class)->run($action->id);
+        $this->assertSame(1, DB::table('telemetry_artifacts')->count());
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $action->id)->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_binary_boundary_payload_and_versioned_interpretations_are_retained(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                return ['raw' => str_repeat('x', 65535).chr(255), 'observed_at_ms' => now()->getTimestampMs(), 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['case' => 'binary-boundary']];
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $raw = DB::table('telemetry_artifacts')->first();
+        $this->assertNotNull($raw);
+        $this->assertSame(65536, strlen($raw->raw));
+        $this->assertSame(chr(255), substr($raw->raw, -1));
+        $sample = (array) DB::table('telemetry_samples')->first();
+        $document = json_decode($sample['document'], true);
+        $this->assertFalse($document['complete']);
+        $document['parser_version'] = 'synthetic-parser-2.0';
+        $sample['id'] = (string) Str::ulid();
+        unset($sample['sequence']);
+        $sample['parser_version'] = 'synthetic-parser-2.0';
+        $sample['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $sample['content_hash'] = hash('sha256', $sample['document']);
+        DB::table('telemetry_samples')->insert($sample);
+        $historical = app(Telemetry::class)->document((object) $sample);
+        $this->assertSame('synthetic-parser-2.0', $historical['parser_version']);
+        $this->assertSame(2, DB::table('telemetry_samples')->where('artifact_id', $raw->id)->count());
+        $this->assertSame(1, DB::table('telemetry_artifacts')->count());
+    }
+
+    public function test_exhausted_sampling_reads_freeze_blocked_without_hardware_fault_or_lost_safety(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                throw new WorkflowFailure('retryable', noEffect: true);
+            }
+        });
+        $this->timingClock($target['run'], $start);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        foreach ([0, 2, 4] as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(WorkflowScheduler::class)->run($id);
+        }
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('BLOCKED', $run->outcome);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertNull($run->completed_at);
+        $this->assertSame(3, DB::table('workflow_action_results')->where('action_id', $id)->count());
+        $this->assertSame(0, DB::table('telemetry_artifacts')->count());
     }
 }
