@@ -76,7 +76,7 @@ class Evaluations
                     $configProof['reason'] = 'settings_evidence_conflict';
                     break;
                 }
-                $observedPoolHash = is_array($observed) ? ($observed['pools_hash'] ?? null) : null;
+                $observedPoolHash = $observed['pools_hash'] ?? null;
                 if (! is_string($observedPoolHash) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== $observedPoolHash || $observedPoolHash !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
                     $configProof['verified'] = false;
                     $configProof['reason'] = 'pool_evidence_conflict';
