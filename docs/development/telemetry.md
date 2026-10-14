@@ -24,6 +24,6 @@ Validation:
 
 #28 consumes immutable raw artifacts for component facts. #27 must require complete, nonconflicting saved evidence before PASS, record evaluator versions, and freeze terminal faults independently of #29's final-pause safety work.
 
-Timing append atomically rechecks the action token/deadline and cancellation state. A cancelled worker cannot append interval state after retaining raw capture evidence. Missing required source API provenance makes a sample incomplete. Both replay reads share the original bounded action deadline.
+Timing append atomically rechecks the action token/deadline and cancellation state. A cancelled worker cannot append interval state after retaining raw capture evidence. Missing or incompatible required source API provenance makes a sample incomplete. Artifact references must match the workflow, operation and immutable read bytes. Both replay reads share the original bounded action deadline.
 
 Exhausted or expired sampling/evaluation reads use the existing fenced failure finalization and freeze BLOCKED with safety pending. Their action results retain the actual timeout/error codes; no hardware fault or safety success is invented. Lost target ownership still requires reviewed recovery.

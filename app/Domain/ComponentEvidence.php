@@ -27,7 +27,7 @@ final class ComponentEvidence
             $data = [];
             $state = 'malformed';
         }
-        if (isset($data['apiVersion'])) {
+        if (array_key_exists('apiVersion', $data)) {
             if (! in_array($data['apiVersion'], ['synthetic-vnish-status-v1', 'synthetic-vnish-startup-v1', 'synthetic-miner-status-v1'], true)) {
                 $state = 'unsupported';
             } elseif (! is_object($envelope->minerStatus ?? null) || ! is_array($data['minerStatus'] ?? null)) {
