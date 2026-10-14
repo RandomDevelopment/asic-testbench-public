@@ -24,23 +24,19 @@ class Telemetry
         if ($committed !== null) {
             $timing = app(TimedTests::class)->document($committed);
             $reference = $timing['input']['source'] ?? null;
-            if (($timing['input']['kind'] ?? null) === 'watchdog' && ($timing['input']['action_id'] ?? null) === $action->id) {
-                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $run->id)->orderBy('sequence')->first();
-            } else {
-                if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
-                    throw new WorkflowFailure('malformed_result');
-                }
-                $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
-                if ($sample !== null && $sample->content_hash !== $reference['sha256']) {
-                    throw new WorkflowFailure('malformed_result');
-                }
+            if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
+            if ($sample !== null && $sample->content_hash !== ($reference['sha256'] ?? null)) {
+                throw new WorkflowFailure('malformed_result');
             }
             if ($sample === null) {
                 throw new WorkflowFailure('malformed_result');
             }
             $this->document($sample);
 
-            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
+            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $reference ?? [])];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -63,7 +59,7 @@ class Telemetry
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]], $action);
 
         return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
     }

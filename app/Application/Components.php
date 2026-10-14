@@ -18,6 +18,10 @@ class Components
             if ($sample === null) {
                 throw new WorkflowFailure('unavailable');
             }
+            $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
+            if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+                throw new WorkflowFailure('malformed_result');
+            }
             $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
             if ($previous !== null) {
@@ -26,6 +30,9 @@ class Components
                 return $previous->id;
             }
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
+            if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+                throw new WorkflowFailure('malformed_result');
+            }
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
             $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
@@ -46,6 +53,10 @@ class Components
         if ($sample === null || $sample->artifact_id !== $row->artifact_id || $raw === null || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($row->content_hash, hash('sha256', $row->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
+        $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
+        if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+            throw new WorkflowFailure('malformed_result');
+        }
         $measurement = app(Telemetry::class)->document($sample);
         $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
         if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
@@ -59,5 +70,21 @@ class Components
         }
 
         return $document;
+    }
+
+    /** @param array<string, mixed> $source */
+    public function recorded(string $sampleId, array $source): string
+    {
+        $reference = $source['component'] ?? null;
+        if (! is_array($reference) || ! is_string($reference['ref'] ?? null) || ! str_starts_with($reference['ref'], 'component-evidence/')) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $row = DB::table('component_evidence')->where('id', substr($reference['ref'], strlen('component-evidence/')))->where('sample_id', $sampleId)->first();
+        if ($row === null || $row->content_hash !== ($reference['sha256'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $this->document($row);
+
+        return $row->id;
     }
 }

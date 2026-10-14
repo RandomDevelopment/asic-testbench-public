@@ -230,4 +230,13 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame([108, 0], array_column($counts, 'value'));
         $this->assertSame(['conflicting', 'conflicting'], array_column($counts, 'state'));
     }
+
+    public function test_invalid_ordering_and_board_chain_conflicts_taint_board_state(): void
+    {
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"active":true}]}', 0, 0, 45000, 'unexpected');
+        $this->assertSame('malformed', $result['groups']['boards']);
+        $result = ComponentEvidence::parse('{"boards":[{"chain":0,"active":true}],"chains":[{"chain":0,"active":false}]}', 0, 0, 45000);
+        $this->assertSame('conflicting', $result['groups']['boards']);
+        $this->assertSame('conflicting', $result['groups']['chains']);
+    }
 }

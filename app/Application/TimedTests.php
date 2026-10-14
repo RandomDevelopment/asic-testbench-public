@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\TelemetrySample;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
 use App\Models\User;
@@ -14,7 +15,7 @@ class TimedTests
 {
     /** Application evidence writers only. No browser endpoint accepts timing facts.
      * @param  array<string, mixed>  $facts
-     * @param  array{ref: string, sha256: string}  $source
+     * @param  array{ref: string, sha256: string, component?: array{ref: string, sha256: string}}  $source
      */
     public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
     {
@@ -91,6 +92,9 @@ class TimedTests
             foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
+            }
+            if (str_starts_with($source['ref'], 'telemetry-samples/')) {
+                app(Components::class)->recorded(substr($source['ref'], strlen('telemetry-samples/')), $source);
             }
             $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
             if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
@@ -216,8 +220,20 @@ class TimedTests
             if ($after === $before) {
                 return null;
             }
+            $source = null;
+            if ($action->operation === 'sample') {
+                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $run->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
+                if ($sample === null) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+                $componentId = app(Components::class)->extract($sample->id);
+                $source = ['ref' => 'telemetry-samples/'.$sample->id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]];
+            }
+            if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                throw new WorkflowFailure('timeout', noEffect: true);
+            }
             $id = (string) Str::ulid();
-            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => ['kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $action->id, 'prior_id' => $latest?->id, 'prior_sha256' => $latest?->content_hash], 'resume_verified' => $resume['at_ms'] !== null, 'resume_manifest_ids' => $resume['ids'], 'healthy' => false, 'state' => $after]);
+            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => ['source' => $source, 'kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $action->id, 'prior_id' => $latest?->id, 'prior_sha256' => $latest?->content_hash], 'resume_verified' => $resume['at_ms'] !== null, 'resume_manifest_ids' => $resume['ids'], 'healthy' => false, 'state' => $after]);
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $document): void {
                 DB::table('test_timing_events')->insert(['id' => $id, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => hash('sha256', $action->id), 'source_at_ms' => now()->getTimestampMs(), 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()->format('Y-m-d H:i:s.v')]);
             });

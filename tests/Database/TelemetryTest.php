@@ -331,7 +331,7 @@ class TelemetryTest extends TestCase
         $old['document'] = json_encode($document, JSON_THROW_ON_ERROR);
         $old['content_hash'] = hash('sha256', $old['document']);
         DB::table('telemetry_samples')->insert($old);
-        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $old['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$old['id'], 'sha256' => $old['content_hash']], $action);
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $old['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $this->componentSource($old['id']), $action);
         $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
         $this->assertSame($old['id'], $result['sample_id']);
         $this->assertSame(2, DB::table('telemetry_samples')->count());
@@ -471,7 +471,7 @@ class TelemetryTest extends TestCase
         $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
         $sampleId = app(Telemetry::class)->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $this->componentSource($sampleId), $action);
         Carbon::setTestNow(now()->addSeconds(11));
         app(WorkflowScheduler::class)->reconcile();
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));

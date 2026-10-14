@@ -39,3 +39,5 @@ Supplied malformed board/chain facts taint their collection state; absent option
 Direct fan required/status fields participate in fan collection usability. Conflicting/out-of-order capture ordering also taints non-absent location-light state while preserving its raw boolean separately from hardware faults. Committed watchdog recovery retains its sampling action's sample/hash/component references.
 
 Recognizable minerStatus envelopes require their explicit supported API version. Matching board/direct-chain identities reconcile same-field measurements; different values remain retained but conflicting. Evidence reads also verify the sample row source-time column against the raw capture.
+
+Sample ordering is validated before extraction and historical reads. The sample profile must match its workflow before applying freshness policy. Board/direct-chain conflicts taint both collections. Timing and sampling watchdog inputs freeze exact sample and component references/hashes before commit; recovery resolves those recorded interpretations rather than selecting an older sample or running a newer component parser. Missing references fail closed.
