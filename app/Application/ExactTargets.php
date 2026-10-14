@@ -353,6 +353,13 @@ class ExactTargets
 
     private function assertOutsideTimedInterval(\stdClass $run, string $action): void
     {
+        if ($run->outcome !== null) {
+            if ($action !== 'pause') {
+                throw new WorkflowFailure('changed_plan', noEffect: true);
+            }
+
+            return;
+        }
         $timing = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
         $state = $timing === null ? null : app(TimedTests::class)->document($timing)['state'];
         if ($action === 'resume' && ($state['status'] ?? null) === 'waiting' && ($state['resume_after_ms'] ?? null) !== null && ($state['started_at_ms'] ?? null) === null && ($state['stabilizing_at_ms'] ?? null) === null && ($timing === null ? null : app(TimedTests::class)->document($timing)['policy']['continuity']) === 'reset') {
