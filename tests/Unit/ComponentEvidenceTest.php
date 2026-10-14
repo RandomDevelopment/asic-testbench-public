@@ -202,4 +202,19 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('malformed', $result['groups']['chains']);
         $this->assertSame('present', ComponentEvidence::parse('{"boards":[{"chain":0}]}', 0, 0, 45000)['groups']['boards']);
     }
+
+    public function test_direct_fan_metadata_and_location_ordering_remain_unusable(): void
+    {
+        foreach (['"yes"' => 'malformed', 'null' => 'unreadable'] as $required => $expected) {
+            $parsed = ComponentEvidence::parse('{"fans":[{"fan":0,"rpm":4000,"required":'.$required.'}]}', 0, 0, 45000);
+            $this->assertSame($expected, $parsed['groups']['fans']);
+        }
+        foreach (['conflicting' => 'conflicting', 'out_of_order' => 'stale'] as $ordering => $expected) {
+            $parsed = ComponentEvidence::parse('{"identify_light":false}', 0, 0, 45000, $ordering);
+            $this->assertSame($expected, $parsed['location']['identify_light']['state']);
+            $this->assertSame(false, $parsed['location']['identify_light']['value']);
+            $this->assertNotEmpty($parsed['location']['warnings']);
+            $this->assertSame('absent', ComponentEvidence::parse('{}', 0, 0, 45000, $ordering)['location']['identify_light']['state']);
+        }
+    }
 }

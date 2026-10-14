@@ -135,10 +135,10 @@ final class ComponentEvidence
             foreach (['mining' => ['mining', 'isMining'], 'paused' => ['paused', 'isPaused']] as $field => $aliases) {
                 $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
             }
-            foreach (['chips' => ['observed_chips', 'expected_chips'], 'sensors' => ['temperature'], 'runtime' => ['mining', 'paused'], 'fans' => ['rpm']] as $group => $fields) {
+            foreach (['chips' => ['observed_chips', 'expected_chips'], 'sensors' => ['temperature'], 'runtime' => ['mining', 'paused'], 'fans' => ['rpm', 'required', 'status']] as $group => $fields) {
                 $states = [$group === 'fans' ? $groups['fans'] : ($group === 'chips' && in_array($groups['chains'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true) ? $groups['chains'] : 'absent')];
                 foreach ($facts as $fact) {
-                    if (in_array($fact['field'], $fields, true)) {
+                    if (in_array($fact['field'], $fields, true) && ($group !== 'fans' || $fact['kind'] === 'fan')) {
                         $states[] = $fact['state'];
                         if (in_array($group, ['fans', 'sensors'], true) && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($groups['boards'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
                             $states[] = $groups['boards'];
@@ -166,6 +166,10 @@ final class ComponentEvidence
         }
         $locationWarnings = [];
         $light = self::fact($data, ['identify_light'], 'location', 'location', 'identify_light', 'boolean', null, $prefix, $sourceAtMs, $stale, $locationWarnings);
+        if ($light['state'] !== 'absent' && in_array($ordering, ['conflicting', 'out_of_order'], true)) {
+            $light['state'] = self::state([$light['state'], $ordering === 'conflicting' ? 'conflicting' : 'stale']);
+            $locationWarnings[] = 'sample_ordering:'.$ordering;
+        }
         if ($state !== 'present') {
             $light['state'] = $state;
             $light['value'] = null;
