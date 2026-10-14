@@ -244,4 +244,38 @@ class TelemetryTest extends TestCase
         app(Telemetry::class)->scheduleNext($target['run']);
         $this->assertSame($count, DB::table('workflow_actions')->where('operation', 'sample')->count());
     }
+
+    public function test_completed_run_can_append_a_new_interpretation_to_old_parser_evidence(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = (array) DB::table('telemetry_samples')->first();
+        $raw = (array) DB::table('telemetry_artifacts')->first();
+        $action = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], hash('sha256', 'historical-reparse'), Carbon::now());
+        DB::table('workflow_actions')->where('id', $action)->update(['state' => 'completed']);
+        $raw['id'] = (string) Str::ulid();
+        $raw['action_id'] = $action;
+        DB::table('telemetry_artifacts')->insert($raw);
+        $sample['id'] = (string) Str::ulid();
+        $sample['action_id'] = $action;
+        $sample['artifact_id'] = $raw['id'];
+        $sample['parser_version'] = 'synthetic-parser-previous';
+        unset($sample['sequence']);
+        $document = json_decode($sample['document'], true);
+        $document['artifact_id'] = $raw['id'];
+        $document['parser_version'] = $sample['parser_version'];
+        $sample['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+        $sample['content_hash'] = hash('sha256', $sample['document']);
+        DB::table('telemetry_samples')->insert($sample);
+        DB::table('workflow_runs')->where('id', $target['run'])->update(['state' => 'completed', 'outcome' => 'BLOCKED', 'completed_at' => now()]);
+        $before = DB::table('test_timing_events')->count();
+        $id = app(Telemetry::class)->reparse($target['actor'], $raw['id']);
+        $this->assertNotSame($sample['id'], $id);
+        $this->assertSame(2, DB::table('telemetry_samples')->where('artifact_id', $raw['id'])->count());
+        $this->assertSame($id, app(Telemetry::class)->reparse($target['actor'], $raw['id']));
+        $this->assertSame($before, DB::table('test_timing_events')->count());
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame($sample['parser_version'], app(Telemetry::class)->document((object) $sample)['parser_version']);
+    }
 }

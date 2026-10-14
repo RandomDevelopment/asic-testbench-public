@@ -3,6 +3,7 @@
 namespace Tests\Database;
 
 use App\Application\Profiles;
+use App\Domain\TestTiming;
 use App\Livewire\ProfileEditor;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -416,5 +417,17 @@ class ProfileTest extends TestCase
         Livewire::actingAs($admin)->test(ProfileEditor::class)
             ->call('installDefaults')->assertSee('MegaMiner')->assertSee('Random Development')->assertSee('Generic/custom');
         $this->assertSame(3, DB::table('profile_versions')->count());
+    }
+
+    public function test_profile_rejects_duration_and_cadence_exceeding_supported_interval(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'large-window@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 3600;
+        $policy['sample_seconds'] = 5;
+        $this->expectException(ValidationException::class);
+        $data = config('profiles.defaults');
+        $data['test_policy'] = $policy;
+        app(Profiles::class)->create($admin, 'Unsupported evidence window', $data);
     }
 }

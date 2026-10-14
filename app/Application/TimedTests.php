@@ -54,20 +54,10 @@ class TimedTests
             $entry = DB::table('workflow_events')->where('workflow_id', $runId)->where('accepted', true)->where('to_state', 'resuming')->orderByDesc('sequence')->first();
             $last = DB::table('test_timing_events')->where('workflow_id', $runId)->orderByDesc('sequence')->first();
             $state = $last === null ? TestTiming::initial($policy) : $this->document($last)['state'];
-            $resumed = false;
-            $resumeAt = null;
-            $resumeProof = [];
-            foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $runId)->where('target_attempts.state', 'verified')->select('target_manifests.id', 'target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
-                $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
-                if ($entry !== null && $document['workflow_version'] === $entry->version && $document['action'] === 'resume' && Carbon::parse($manifest->finished_at)->getTimestampMs() <= $atMs) {
-                    $resumed = true;
-                    $resumeAt = max($resumeAt ?? 0, Carbon::parse($manifest->finished_at)->getTimestampMs());
-                    $resumeProof[] = $manifest->id;
-                }
-            }
-            if ($state['startup_at_ms'] === null && $entry !== null) {
-                $state['startup_at_ms'] = Carbon::parse($entry->recorded_at)->getTimestampMs();
-            }
+            $resume = $entry === null ? ['at_ms' => null, 'ids' => []] : $this->resumeProof($runId, $entry->version, $atMs);
+            $resumed = $resume['at_ms'] !== null;
+            $resumeProof = $resume['ids'];
+            $state['startup_at_ms'] ??= $resume['at_ms'];
             if ($action !== null) {
                 $sampleId = str_starts_with($source['ref'], 'telemetry-samples/') ? substr($source['ref'], strlen('telemetry-samples/')) : '';
                 $sample = DB::table('telemetry_samples')->where('id', $sampleId)->where('action_id', $action->id)->where('workflow_id', $runId)->first();
@@ -83,9 +73,6 @@ class TimedTests
             foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= $thresholds[$threshold];
-            }
-            if ($last === null && $resumeAt !== null) {
-                $state['startup_at_ms'] = $resumeAt;
             }
             $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
             $id = (string) Str::ulid();
@@ -147,9 +134,9 @@ class TimedTests
                     return;
                 }
                 $state = $latest === null ? TestTiming::initial($policy) : $this->document($latest)['state'];
-                $state['startup_at_ms'] ??= Carbon::parse($entry->recorded_at)->getTimestampMs();
+                $state['startup_at_ms'] ??= $this->resumeProof($id, $entry->version, now()->getTimestampMs())['at_ms'];
                 $deadlines = [];
-                if ($state['started_at_ms'] === null) {
+                if ($state['started_at_ms'] === null && $state['startup_at_ms'] !== null) {
                     $deadlines[] = $state['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000;
                 }
                 if ($state['last_at_ms'] !== null && $state['stabilizing_at_ms'] !== null) {
@@ -157,8 +144,11 @@ class TimedTests
                 }
                 if ($deadlines !== []) {
                     $at = min($deadlines);
-                    $key = hash('sha256', $id.':'.$run->version.':watchdog:'.($latest->id ?? 'initial').':'.$at);
-                    app(WorkflowScheduler::class)->schedule($id, 'read', ['sample_at_ms' => $at], $key, Carbon::createFromTimestampMs($at));
+                    $failed = DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'read')->where('input->sample_at_ms', $at)->whereIn('state', ['failed', 'cancelled'])->count();
+                    $key = hash('sha256', $id.':'.$run->version.':watchdog:'.($latest->id ?? 'initial').':'.$at.':'.$failed);
+                    $existing = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
+                    $due = $existing === null ? Carbon::createFromTimestampMs(max($at, now()->getTimestampMs())) : Carbon::parse($existing->due_at);
+                    app(WorkflowScheduler::class)->schedule($id, 'read', ['sample_at_ms' => $at], $key, $due);
                 }
 
                 return;
@@ -192,18 +182,36 @@ class TimedTests
                 throw new WorkflowFailure('unsupported');
             }
             $before = $latest === null ? TestTiming::initial($policy) : $this->document($latest)['state'];
-            $before['startup_at_ms'] ??= Carbon::parse($entry->recorded_at)->getTimestampMs();
+            $resume = $this->resumeProof($run->id, $entry->version, now()->getTimestampMs());
+            $before['startup_at_ms'] ??= $resume['at_ms'];
             $after = TestTiming::watchdog($policy, $before, now()->getTimestampMs());
             if ($after === $before) {
                 return null;
             }
             $id = (string) Str::ulid();
-            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => ['kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $action->id, 'prior_id' => $latest?->id, 'prior_sha256' => $latest?->content_hash], 'resume_verified' => $latest === null ? false : ($this->document($latest)['resume_verified'] ?? false), 'healthy' => false, 'state' => $after]);
+            $document = CanonicalJson::encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => ['kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $action->id, 'prior_id' => $latest?->id, 'prior_sha256' => $latest?->content_hash], 'resume_verified' => $resume['at_ms'] !== null, 'resume_manifest_ids' => $resume['ids'], 'healthy' => false, 'state' => $after]);
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($id, $run, $action, $document): void {
                 DB::table('test_timing_events')->insert(['id' => $id, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => hash('sha256', $action->id), 'source_at_ms' => now()->getTimestampMs(), 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()->format('Y-m-d H:i:s.v')]);
             });
 
             return $id;
         });
+    }
+
+    /** @return array{at_ms: int|null, ids: list<string>} */
+    private function resumeProof(string $id, int $version, int $atMs): array
+    {
+        $at = null;
+        $ids = [];
+        foreach (DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')->where('target_manifests.workflow_id', $id)->where('target_attempts.state', 'verified')->select('target_manifests.id', 'target_manifests.document', 'target_attempts.finished_at')->get() as $manifest) {
+            $document = json_decode($manifest->document, true, flags: JSON_THROW_ON_ERROR);
+            $finished = Carbon::parse($manifest->finished_at)->getTimestampMs();
+            if ($document['workflow_version'] === $version && $document['action'] === 'resume' && $finished <= $atMs) {
+                $at = min($at ?? $finished, $finished);
+                $ids[] = $manifest->id;
+            }
+        }
+
+        return ['at_ms' => $at, 'ids' => $ids];
     }
 }
