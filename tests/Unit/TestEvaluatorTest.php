@@ -463,6 +463,12 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
         $this->assertNull($result['outcome']);
         $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+        $timing = TestTiming::initial($policy);
+        $timing['started_at_ms'] = 0;
+        $timing['status'] = 'contaminated';
+        $stopped = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+        $this->assertSame(1, $stopped['summaries']['power_w']['count']);
+        $this->assertSame(0, $stopped['summaries']['power_w']['minimum']);
         [$sample, $component] = $this->measurement(0, ['fans' => [['fan' => 0, 'required' => true, 'rpm' => 0, 'status' => 'failed']], 'mining' => false, 'paused' => true]);
         $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
     }

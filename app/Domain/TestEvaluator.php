@@ -244,10 +244,13 @@ final class TestEvaluator
             if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $sampleInvalid = $incomplete = true;
             }
+            if (! $sampleInvalid && $conflictingComponents === []) {
+                $summarySamples[] = $sample;
+            }
             $healthy = $sampleComplete && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] >= $timing['started_at_ms']) {
                 if (! $healthy || ($intervalLast !== null && $sample['source_at_ms'] - $intervalLast > $policy['max_gap_seconds'] * 1000)) {
-                    $sampleInvalid = $incomplete = true;
+                    $incomplete = true;
                     $faults[] = self::fault('runtime_interruption', 'error', 'runtime', $source, false, 'interval');
                 }
                 foreach (['power_w' => 'min_power_w'] as $field => $threshold) {
@@ -261,9 +264,6 @@ final class TestEvaluator
             if ($timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                 $startupFailed = true;
                 $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
-            }
-            if (! $sampleInvalid && $conflictingComponents === []) {
-                $summarySamples[] = $sample;
             }
         }
         foreach ($faults as $fault) {
