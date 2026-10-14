@@ -51,3 +51,5 @@ Restart recovery checks immutable committed timing before exhausting or expiring
 Runtime pool URLs, resolved workers and secret references from nonempty encrypted fake configuration never enter raw telemetry, normalized fields or the workflow display. Readback hashes and redaction provenance remain retained. An approved profile-bound sanitized configuration contract is required before nonempty pools can contribute eligible evidence.
 
 The parser completeness flag describes all normalized measurement dimensions. Evaluation separately applies the frozen profile criteria, including conditional shares and unavailable summary dimensions, before timing can advance or PASS can be frozen.
+
+Reads of the current telemetry parser require its supported schema and reproduce measurement values, states, units and paths from immutable raw bytes. Recomputing a sample hash cannot authorize changed measurements. Historical parser interpretations retain their original version and are not reinterpreted through the current parser.
