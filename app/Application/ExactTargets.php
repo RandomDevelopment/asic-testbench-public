@@ -57,6 +57,7 @@ class ExactTargets
             if ($run->completed_at !== null || $this->unresolved($run)->exists()) {
                 throw new WorkflowFailure('unresolved_outcome');
             }
+            $this->assertOutsideTimedInterval($run);
             $link = app(MinerIdentity::class)->currentLinks()->firstWhere('miner_id', $run->miner_id);
             $frozen = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
             if ($link === null || $link->chassis_id !== $run->chassis_id || $link->controller_id !== $frozen['controller_id'] || app(MinerHistory::class)->conflicts($run->miner_id)->isNotEmpty()) {
@@ -115,6 +116,7 @@ class ExactTargets
                     throw new WorkflowFailure('changed_plan', noEffect: true);
                 }
             }
+            $this->assertOutsideTimedInterval($run);
             $this->recoverUnresolved($run);
             $other = $this->unresolved($run)->where('target_attempts.manifest_id', '!=', $id)->first();
             if ($other !== null) {
@@ -347,5 +349,14 @@ class ExactTargets
     {
         $body = Contract::canonicalJson($document);
         DB::table('target_evidence')->insert(['id' => (string) Str::ulid(), 'manifest_id' => $manifestId, 'phase' => $phase, 'document' => $body, 'content_hash' => hash('sha256', $body), 'recorded_at' => now()]);
+    }
+
+    private function assertOutsideTimedInterval(\stdClass $run): void
+    {
+        $timing = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
+        $state = $timing === null ? null : app(TimedTests::class)->document($timing)['state'];
+        if (in_array($run->state, ['stabilizing', 'testing', 'evaluation'], true) || ($run->state === 'resuming' && ($state['stabilizing_at_ms'] ?? null) !== null)) {
+            throw new WorkflowFailure('changed_plan', noEffect: true);
+        }
     }
 }
