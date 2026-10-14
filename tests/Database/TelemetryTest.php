@@ -61,6 +61,8 @@ class TelemetryTest extends TestCase
             $provenance = json_decode(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('provenance'), true);
             $this->assertSame('synthetic-vnish-status-v1', $provenance['fixture_api_version']);
             $this->assertSame('1.1', $provenance['runtime_api_version']);
+            $this->assertSame('generated from fake runtime unless present in source', $provenance['board_activity_semantics']);
+            $this->assertTrue($document['fields']['boards']['value'][0]['active']);
             $next = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->first();
             $this->assertSame(30000, Carbon::parse($next->due_at)->getTimestampMs() - $sample->source_at_ms);
             DB::table('jobs')->delete();
@@ -327,5 +329,24 @@ class TelemetryTest extends TestCase
         $this->assertSame($old['id'], $result['sample_id']);
         $this->assertSame(2, DB::table('telemetry_samples')->count());
         $this->assertSame(1, DB::table('test_timing_events')->count());
+    }
+
+    public function test_any_differing_same_time_hash_keeps_repeated_payload_conflicting(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([1, 2, 2] as $index => $value) {
+            $this->timingClock($target['run'], $start + $index * 30000);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], hash('sha256', 'same-time-'.$index), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            $capture['raw'] = json_encode(['mining' => true, 'hashrate_ths' => $value], JSON_THROW_ON_ERROR);
+            $capture['observed_at_ms'] = $start;
+            app(Telemetry::class)->store($action, $run, $capture);
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed', 'attempt_token' => null]);
+        }
+        $this->assertSame(['ordered', 'conflicting', 'conflicting'], DB::table('telemetry_samples')->orderBy('sequence')->pluck('ordering')->all());
     }
 }
