@@ -56,7 +56,7 @@ final class TestTiming
                 $state['stabilizing_at_ms'] = null;
                 $state['started_at_ms'] = null;
                 $state['elapsed_ms'] = 0;
-                $state['startup_at_ms'] = $state['started_at_ms'] === null && $resumed ? $atMs : null;
+                $state['startup_at_ms'] = $resumed ? $atMs : null;
             }
         }
         if ($state['status'] !== 'contaminated' && $resumed && $healthy) {
