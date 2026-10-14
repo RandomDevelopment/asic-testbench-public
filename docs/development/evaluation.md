@@ -49,3 +49,5 @@ Faults freeze a human-readable explanation and available observed/expected value
 Contamination after the timed interval starts freezes the complete retained interval, including earlier samples and component interpretations. Pre-start interval timeouts remain limited to the current action. The workflow view resolves manifest component links in one database query before rendering.
 
 Explicit inactive boards and failed chain statuses remain known evidence when their fault codes are non-terminal in the frozen profile. They preserve eligibility for continuous timing and eventual FAIL; missing or invalid activity still blocks completeness.
+
+Each retained sample must match the frozen settings hash even if a later capture restores the settings. Identity-conflicted, unverified or firmware-incompatible samples cannot supply hardware faults or summaries. A reported vendor message with absent/unreadable severity remains unclassified incomplete evidence and cannot contribute to PASS.

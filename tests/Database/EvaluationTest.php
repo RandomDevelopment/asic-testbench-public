@@ -302,4 +302,34 @@ class EvaluationTest extends TestCase
         $this->assertCount(6, $saved['input_refs']);
         $this->assertFalse($saved['result']['coverage_proven']);
     }
+
+    public function test_restored_settings_cannot_erase_an_earlier_capture_conflict(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $original = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        foreach ([0, 30000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            $state = $original;
+            if ($offset === 0) {
+                $state['settings_hash'] = str_repeat('a', 64);
+            }
+            DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $start + $offset], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
+            if ($offset === 0) {
+                DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+            }
+        }
+        $result = app(Evaluations::class)->assess($action, $run, 'recovery', false);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $action->id)->first());
+        $this->assertSame(2, $saved['inputs']['selected_sample_count']);
+        $this->assertSame('settings_evidence_conflict', $saved['inputs']['configuration_proof']['reason']);
+        $this->assertFalse($saved['inputs']['configuration_proof']['verified']);
+    }
 }

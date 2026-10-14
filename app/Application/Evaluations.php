@@ -71,6 +71,11 @@ class Evaluations
             foreach ($samples as $sample) {
                 $observed = $sample['target_identity'] ?? null;
                 $pools = $sample['fields']['pools'];
+                if (! is_array($observed) || ($observed['settings_hash'] ?? null) !== TargetManifest::payloadHash($configuration['settings'], (string) config('app.key'))) {
+                    $configProof['verified'] = false;
+                    $configProof['reason'] = 'settings_evidence_conflict';
+                    break;
+                }
                 $observedPoolHash = is_array($observed) ? ($observed['pools_hash'] ?? null) : null;
                 if (! is_string($observedPoolHash) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== $observedPoolHash || $observedPoolHash !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
                     $configProof['verified'] = false;

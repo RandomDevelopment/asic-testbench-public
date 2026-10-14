@@ -58,7 +58,7 @@ final class TestEvaluator
                 continue;
             }
             $component = $bySample[$sample['id']] ?? null;
-            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:'));
+            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:') || in_array($warning, ['identity_conflict', 'identity_unverified', 'firmware_conflict', 'pool_configuration_conflict', 'configuration_binding_missing'], true));
             $observedCounts = [];
             $conflictingComponents = [];
             if ($component !== null) {
@@ -135,6 +135,10 @@ final class TestEvaluator
                     $fanFactCount++;
                 }
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
+                if ($fact['kind'] === 'message' && $fact['field'] === 'level' && $fact['state'] !== 'present') {
+                    $incomplete = true;
+                    $faults[] = self::fault('vendor_error_unclassified', 'blocking', $fact['component'], $factSource, false, 'evidence');
+                }
                 if ($fact['state'] !== 'present') {
                     if (in_array($fact['state'], ['stale', 'malformed', 'conflicting', 'unreadable'], true)) {
                         $incomplete = true;
