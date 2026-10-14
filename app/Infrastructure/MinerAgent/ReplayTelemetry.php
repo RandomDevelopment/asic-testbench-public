@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Infrastructure\MinerAgent;
+
+use App\Domain\CanonicalJson;
+use App\Domain\WorkflowFailure;
+use Closure;
+use Illuminate\Support\Str;
+
+class ReplayTelemetry
+{
+    public const VERSION = 'replay-telemetry-1.0';
+
+    /** @return array<string, mixed> */
+    public function collect(string $runId, int $remainingMs, Closure $cancelled): array
+    {
+        if ($remainingMs < 1 || $cancelled()) {
+            throw new WorkflowFailure('cancelled', noEffect: true);
+        }
+        $json = file_get_contents(base_path('tests/fixtures/s21/healthy-pass.json'));
+        if ($json === false) {
+            throw new WorkflowFailure('malformed_result', noEffect: true);
+        }
+        $fixture = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $hash = $fixture['sourceHash'];
+        unset($fixture['sourceHash']);
+        if ($hash !== Contract::FIXTURE_HASH || hash('sha256', CanonicalJson::encode($fixture)) !== $hash) {
+            throw new WorkflowFailure('malformed_result', noEffect: true);
+        }
+        $raw = $fixture['replayInputs']['rawArtifacts'][0];
+        if ($raw['sha256'] !== Contract::RAW_HASH || hash('sha256', CanonicalJson::encode($raw['payload'])) !== $raw['sha256']) {
+            throw new WorkflowFailure('malformed_result', noEffect: true);
+        }
+        // Replay the fixed synthetic measurements against this workflow's fake runtime.
+        $runtime = app(ReplayMutations::class)->client($runId, $cancelled)->read('runtime_status', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $remainingMs), $cancelled);
+        $status = $raw['payload']['minerStatus'];
+        $data = ['hashrate_ths' => $runtime['data']['mining'] === true ? $status['hashrate']['instant_ths'] : 0, 'power_w' => $runtime['data']['mining'] === true ? $status['power_w'] : 0, 'temperature_c' => $status['temperature_c'], 'boards' => $status['boards'], 'shares' => $status['shares'], 'pools' => [$status['pool']], 'messages' => $status['messages'], 'mining' => $runtime['data']['mining'], 'paused' => $runtime['data']['paused']];
+
+        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000, 'runtime_artifact' => $runtime['artifact']]];
+    }
+}

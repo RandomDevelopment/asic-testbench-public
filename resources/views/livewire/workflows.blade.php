@@ -27,6 +27,16 @@
                 <p>{{ $interval['status'] }}. Elapsed {{ $interval['elapsed_ms'] / 1000 }} seconds. Required {{ $interval['required_ms'] / 1000 }} seconds. Remaining {{ $interval['remaining_ms'] / 1000 }} seconds. Interruptions {{ $interval['interruptions'] }}.</p>
                 <p>Time advances only with saved qualifying evidence. Completion of this interval does not declare PASS.</p>
             @endif
+            <h3>Recent telemetry</h3>
+            @foreach($samples as $sample)
+                @php($measurement = app(\App\Application\Telemetry::class)->document($sample))
+                <details id="sample-{{ $sample->id }}">
+                    <summary>{{ $sample->recorded_at }}. {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
+                    <p>Source time {{ $sample->source_at_ms }}. Collection time {{ $measurement['collected_at_ms'] }}. Parser {{ $sample->parser_version }}. Raw artifact {{ $sample->artifact_id }}. SHA-256 {{ $measurement['raw_sha256'] }}.</p>
+                    @foreach($measurement['fields'] as $name => $field)<p>{{ $name }}: {{ $field['state'] }}. Value {{ json_encode($field['value']) }} {{ $field['unit'] }}.</p>@endforeach
+                    @foreach($measurement['warnings'] as $warning)<p>{{ $warning }}</p>@endforeach
+                </details>
+            @endforeach
             <h3>Workflow timeline</h3>
             <ol>
                 @foreach($events as $event)
