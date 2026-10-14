@@ -350,4 +350,24 @@ class TimedTestTest extends TestCase
         $this->assertSame($start + 180000, $document['state']['started_at_ms']);
         $this->assertSame(0, $document['state']['elapsed_ms']);
     }
+
+    public function test_legacy_active_run_finalizes_blocked_after_lease_expiry(): void
+    {
+        $target = $this->timedWorkflow(false);
+        $data = config('profiles.defaults');
+        $data['test_policy'] = ['duration_seconds' => 1800];
+        $profile = app(Profiles::class)->create($target['actor'], 'Synthetic legacy active run', $data);
+        $version = DB::table('profile_versions')->where('profile_id', $profile)->first();
+        // Import the pre-upgrade frozen profile binding into a synthetic existing run.
+        DB::table('workflow_runs')->where('id', $target['run'])->update(['profile_version_id' => $version->id]);
+        Carbon::setTestNow(now()->addSeconds(61));
+        app(WorkflowScheduler::class)->reconcile();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('finalizing', $run->state);
+        $this->assertSame('BLOCKED', $run->outcome);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertNull($run->completed_at);
+        $this->assertSame($version->id, $run->profile_version_id);
+        $this->assertSame($version->configuration, DB::table('profile_versions')->where('id', $version->id)->value('configuration'));
+    }
 }

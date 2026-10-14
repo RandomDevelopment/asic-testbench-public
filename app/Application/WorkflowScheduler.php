@@ -359,6 +359,13 @@ class WorkflowScheduler
                     $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
                 } elseif (($document['input']['action_id'] ?? null) !== $action->id) {
                     throw new WorkflowFailure('malformed_result');
+                } elseif ($action->operation === 'sample') {
+                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->orderBy('sequence')->first();
+                    if ($sample === null) {
+                        throw new WorkflowFailure('malformed_result');
+                    }
+                    app(Telemetry::class)->document($sample);
+                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->extract($sample->id)];
                 }
                 $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_recovery' => true] + $evidence);
                 DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'completed', 'attempt_token' => null]);
