@@ -84,4 +84,16 @@ class ComponentEvidenceTest extends TestCase
             }
         }
     }
+
+    public function test_conflicting_aliases_have_no_selected_value_and_message_lists_are_malformed(): void
+    {
+        $parsed = ComponentEvidence::parse('{"mining":true,"isMining":false}', 0, 0, 45000);
+        $mining = array_values(array_filter($parsed['facts'], fn ($fact) => $fact['field'] === 'mining'))[0];
+        $this->assertSame('conflicting', $mining['state']);
+        $this->assertNull($mining['value']);
+        $this->assertSame('malformed', ComponentEvidence::parse('{"messages":[["fatal"]]}', 0, 0, 45000)['groups']['messages']);
+        $this->assertSame('unsupported', ComponentEvidence::parse('{"apiVersion":null}', 0, 0, 45000)['groups']['boards']);
+        $board = ComponentEvidence::parse('{"boards":[{"chain":0}]}', 0, 0, 45000)['facts'][0];
+        $this->assertSame('board', $board['kind']);
+    }
 }

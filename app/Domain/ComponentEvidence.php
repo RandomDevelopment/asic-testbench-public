@@ -61,7 +61,7 @@ final class ComponentEvidence
                 $seen = [];
                 foreach ($data[$group] as $index => $item) {
                     $path = $prefix.'.'.$group.'['.$index.']';
-                    if (! is_array($item)) {
+                    if (! is_array($item) || ($group === 'messages' && array_is_list($item))) {
                         $groups[$group] = 'malformed';
                         $warnings[] = $path.':malformed';
 
@@ -75,7 +75,7 @@ final class ComponentEvidence
                         continue;
                     }
                     $aliases = $group === 'fans' ? ['fan'] : ['chain', 'chainId', 'boardId'];
-                    $id = self::fact($item, $aliases, $group.'/'.$index, $group, 'id', 'integer', null, $path, $sourceAtMs, $stale, $warnings);
+                    $id = self::fact($item, $aliases, $group.'/'.$index, $group === 'boards' ? 'board' : ($group === 'chains' ? 'chain' : 'fan'), 'id', 'integer', null, $path, $sourceAtMs, $stale, $warnings);
                     if (! in_array($id['state'], ['present', 'stale'], true)) {
                         $groups[$group] = 'malformed';
                         $warnings[] = $path.':missing_component_id';
@@ -163,6 +163,6 @@ final class ComponentEvidence
             $warnings[] = $path.'.'.$key.':'.$state;
         }
 
-        return ['component' => $component, 'kind' => $kind, 'field' => $field, 'value' => $valid ? $value : null, 'state' => $state, 'unit' => $unit, 'path' => $exactPath ? $path : $path.'.'.$key, 'source_at_ms' => $time];
+        return ['component' => $component, 'kind' => $kind, 'field' => $field, 'value' => $valid && $state !== 'conflicting' ? $value : null, 'state' => $state, 'unit' => $unit, 'path' => $exactPath ? $path : $path.'.'.$key, 'source_at_ms' => $time];
     }
 }

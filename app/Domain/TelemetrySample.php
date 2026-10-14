@@ -23,7 +23,7 @@ final class TelemetrySample
             $warnings[] = 'malformed_payload';
         }
         $fields = [];
-        $types = ['hashrate_ths' => ['number', 'TH/s'], 'power_w' => ['number', 'W'], 'temperature_c' => ['number', 'C'], 'mining' => ['boolean', null], 'paused' => ['boolean', null], 'boards' => ['list', null], 'pools' => ['list', null], 'shares' => ['shares', 'shares'], 'messages' => ['list', null]];
+        $types = ['hashrate_ths' => ['number', 'TH/s'], 'rolling_hashrate_ths' => ['number', 'TH/s'], 'theoretical_hashrate_ths' => ['number', 'TH/s'], 'faults' => ['list', null], 'power_w' => ['number', 'W'], 'temperature_c' => ['number', 'C'], 'mining' => ['boolean', null], 'paused' => ['boolean', null], 'boards' => ['list', null], 'pools' => ['list', null], 'shares' => ['shares', 'shares'], 'messages' => ['list', null]];
         foreach ($types as $name => [$type, $unit]) {
             $value = $data[$name] ?? null;
             $valid = match ($type) {

@@ -21,11 +21,8 @@ class Workflows
         Gate::forUser($actor)->authorize('workflow-approval');
         Validator::make(['key' => $idempotencyKey], ['key' => 'required|uuid'])->validate();
         $configuration = app(Profiles::class)->configuration($profileVersionId);
-        if (($configuration['test_policy']['version'] ?? null) !== TestTiming::VERSION) {
-            throw new WorkflowFailure('unsupported', noEffect: true);
-        }
 
-        return DB::transaction(function () use ($actor, $minerId, $slotId, $profileVersionId, $idempotencyKey): string {
+        return DB::transaction(function () use ($actor, $minerId, $slotId, $profileVersionId, $idempotencyKey, $configuration): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $previous = DB::table('workflow_runs')->where('idempotency_key', $idempotencyKey)->first();
             if ($previous !== null) {
@@ -34,6 +31,9 @@ class Workflows
                 }
 
                 return $previous->id;
+            }
+            if (($configuration['test_policy']['version'] ?? null) !== TestTiming::VERSION) {
+                throw new WorkflowFailure('unsupported', noEffect: true);
             }
             if (DB::table('workflow_runs')->whereNull('completed_at')->where(function ($query) use ($minerId, $slotId): void {
                 $query->where('miner_id', $minerId)->orWhere('slot_id', $slotId);

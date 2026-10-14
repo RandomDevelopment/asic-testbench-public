@@ -79,4 +79,35 @@ final class TestTiming
 
         return $state;
     }
+
+    /** @param array<string, mixed> $policy
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    public static function watchdog(array $policy, array $state, int $atMs): array
+    {
+        if (in_array($state['status'], ['complete', 'contaminated', 'startup_timeout'], true)) {
+            return $state;
+        }
+        if ($state['started_at_ms'] === null && $state['startup_at_ms'] !== null && $atMs >= $state['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000) {
+            $state['status'] = 'startup_timeout';
+        } elseif ($state['last_at_ms'] !== null && $state['stabilizing_at_ms'] !== null && $atMs > $state['last_at_ms'] + $policy['max_gap_seconds'] * 1000) {
+            $state['interruptions']++;
+            if ($state['started_at_ms'] !== null && $policy['continuity'] === 'contaminate') {
+                $state['status'] = 'contaminated';
+            } else {
+                $wasTesting = $state['started_at_ms'] !== null;
+                $state['status'] = 'waiting';
+                $state['stabilizing_at_ms'] = null;
+                $state['started_at_ms'] = null;
+                $state['elapsed_ms'] = 0;
+                $state['remaining_ms'] = $state['required_ms'];
+                if ($wasTesting) {
+                    $state['startup_at_ms'] = $atMs;
+                }
+            }
+        }
+
+        return $state;
+    }
 }
