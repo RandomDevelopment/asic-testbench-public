@@ -415,6 +415,46 @@ class TestEvaluatorTest extends TestCase
         $this->assertTrue($result['terminal']);
     }
 
+    public function test_unknown_required_fan_health_blocks_pass_without_inventing_failure(): void
+    {
+        $fans = [['fan' => 99, 'required' => true, 'rpm' => 4000, 'status' => 'error']];
+        $result = $this->interval(['fans' => $fans]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('unclassified_component_status', array_column($result['faults'], 'code'));
+        $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+        $fans[0]['required'] = false;
+        $this->assertSame('PASS', $this->interval(['fans' => $fans])['outcome']);
+        $fans[0]['required'] = true;
+        $fans[0]['status'] = 'healthy';
+        $this->assertSame('PASS', $this->interval(['fans' => $fans])['outcome']);
+    }
+
+    public function test_incomplete_component_evidence_does_not_enter_frozen_summaries(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55], [0, 1, 2]);
+        foreach ([['messages' => [['code' => 'synthetic', 'text' => 'Missing severity', 'chain' => 0]]], ['boards' => $boards]] as $changes) {
+            $result = $this->interval($changes);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+            $this->assertNull($result['summaries']['hashrate_ths']['average']);
+        }
+        $this->assertSame(3, $this->interval()['summaries']['hashrate_ths']['count']);
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 60;
+        $policy['stabilization_seconds'] = 0;
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach ([0, 30000, 60000] as $at) {
+            $changes = $at === 30000 ? ['hashrate_ths' => 900, 'messages' => [['code' => 'synthetic', 'text' => 'Missing severity', 'chain' => 0]]] : [];
+            [$samples[], $components[]] = $this->measurement($at, $changes);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertSame(2, $result['summaries']['hashrate_ths']['count']);
+        $this->assertSame(193, $result['summaries']['hashrate_ths']['average']);
+    }
+
     public function test_whole_miner_pause_does_not_diagnose_zero_rpm_as_dead_fans(): void
     {
         $boards = array_map(fn ($id) => ['chain' => $id, 'active' => false, 'asic_count' => 108, 'fan_rpm' => [0, 0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);

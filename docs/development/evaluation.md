@@ -61,3 +61,5 @@ Inactive boards during an explicit whole-miner pause do not prove dead hardware.
 A recognized failed-chain status remains affirmative failure evidence even if the board continues some activity. Healthy status cannot contradict explicit inactivity. Source compatibility is checked before component fault extraction.
 
 Zero RPM during a whole-miner pause does not diagnose dead fans. Numeric fan-speed failure requires mining/unpaused runtime; an explicit supported failed-fan status remains failure evidence.
+
+Required fan status, when reported, must use the supported healthy/active/running/failed vocabulary. Unknown status blocks grading without inventing a dead-fan diagnosis. Frozen measurement summaries admit each sample only after its required component, message-severity and coverage checks pass; an earlier rejected sample cannot prevent a later valid sample from contributing.

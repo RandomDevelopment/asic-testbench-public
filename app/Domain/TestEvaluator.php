@@ -66,6 +66,7 @@ final class TestEvaluator
                 continue;
             }
             $lastAt = $sample['source_at_ms'];
+            $sampleInvalid = false;
             $activity = [];
             $observedCounts = [];
             $conflictingComponents = [];
@@ -74,7 +75,7 @@ final class TestEvaluator
                     $key = preg_replace('#^board/#', 'chain/', $fact['component']);
                     if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
                         $conflictingComponents[$key] = true;
-                        $incomplete = true;
+                        $sampleInvalid = $incomplete = true;
                     }
                     $observedCounts[$key] = $fact['value'];
                 }
@@ -88,7 +89,7 @@ final class TestEvaluator
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
                 if ($fact['field'] === 'status' && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
                     $conflictingComponents[$key] = true;
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('unclassified_component_status', 'blocking', $key, $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
 
                     continue;
@@ -99,7 +100,7 @@ final class TestEvaluator
                 $active = $fact['field'] === 'active' ? $fact['value'] : true;
                 if (isset($activity[$key]) && $activity[$key] !== $active) {
                     $conflictingComponents[$key] = true;
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('conflicting_activity', 'blocking', $key, $factSource, false, 'evidence', $active, $activity[$key]);
                 }
                 $activity[$key] = $active;
@@ -111,7 +112,8 @@ final class TestEvaluator
                 $required[] = 'shares';
             }
             $sampleComplete = ! array_filter($required, fn ($field) => ($fields[$field]['state'] ?? null) !== 'present');
-            $incomplete = $incomplete || ! $sampleComplete || $component['warnings'] !== [];
+            $sampleInvalid = $sampleInvalid || ! $sampleComplete || $component['warnings'] !== [];
+            $incomplete = $incomplete || $sampleInvalid;
             foreach ($component['warnings'] as $warning) {
                 if (str_contains($warning, ':duplicate_component') || str_contains($warning, ':missing_component_id')) {
                     $prefix = substr($warning, 0, strpos($warning, ':'));
@@ -123,16 +125,13 @@ final class TestEvaluator
                 }
             }
             if (($fields['mining']['value'] ?? null) === true && ($fields['paused']['value'] ?? null) === true) {
-                $incomplete = true;
+                $sampleInvalid = $incomplete = true;
                 $faults[] = self::fault('contradictory_runtime', 'blocking', 'runtime', $source, false, 'evidence');
 
                 continue;
             }
-            if ($sampleComplete && $component['warnings'] === [] && $conflictingComponents === []) {
-                $summarySamples[] = $sample;
-            }
             if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
-                $incomplete = true;
+                $sampleInvalid = $incomplete = true;
                 $faults[] = self::fault('vendor_fault_unclassified', 'blocking', 'vendor', $source + ['field' => 'faults'], false, 'evidence');
             }
             if ($fields['shares']['state'] === 'present') {
@@ -166,12 +165,12 @@ final class TestEvaluator
                 }
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
                 if ($fact['kind'] === 'message' && $fact['field'] === 'level' && $fact['state'] !== 'present') {
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('vendor_error_unclassified', 'blocking', $fact['component'], $factSource, false, 'evidence');
                 }
                 if ($fact['state'] !== 'present') {
                     if (in_array($fact['state'], ['stale', 'malformed', 'conflicting', 'unreadable'], true)) {
-                        $incomplete = true;
+                        $sampleInvalid = $incomplete = true;
                     }
 
                     continue;
@@ -179,8 +178,12 @@ final class TestEvaluator
                 if (isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])) {
                     continue;
                 }
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'status' && ! isset($optionalFans[$fact['component']]) && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
+                    $sampleInvalid = $incomplete = true;
+                    $faults[] = self::fault('unclassified_component_status', 'blocking', $fact['component'], $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
+                }
                 if ($fact['kind'] === 'message' && $fact['field'] === 'level' && ! in_array($fact['value'], ['info', 'warning'], true)) {
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('vendor_error_unclassified', 'blocking', $fact['component'], $factSource, false, 'evidence');
                 }
                 $code = null;
@@ -199,17 +202,17 @@ final class TestEvaluator
                     $code = 'dead_fan';
                 } elseif ($fact['field'] === 'observed_chips') {
                     if (! isset($boardKeys[$boardKey])) {
-                        $incomplete = true;
+                        $sampleInvalid = $incomplete = true;
 
                         continue;
                     }
                     $counts[$boardKey] = $fact['value'];
                     $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
-                        $incomplete = true;
+                        $sampleInvalid = $incomplete = true;
                     }
                 } elseif ($fact['field'] === 'expected_chips' && $fact['value'] !== $thresholds['expected_chips_per_chain']) {
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                 } elseif ($fact['field'] === 'rpm') {
                     $fanTotal++;
                     if (isset($optionalFans[$fact['component']])) {
@@ -232,19 +235,19 @@ final class TestEvaluator
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
             if ($boardIds > $thresholds['expected_boards']) {
-                $incomplete = true;
+                $sampleInvalid = $incomplete = true;
                 $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
             }
             if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
             if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
-                $incomplete = true;
+                $sampleInvalid = $incomplete = true;
             }
             $healthy = $sampleComplete && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] >= $timing['started_at_ms']) {
                 if (! $healthy || ($intervalLast !== null && $sample['source_at_ms'] - $intervalLast > $policy['max_gap_seconds'] * 1000)) {
-                    $incomplete = true;
+                    $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('runtime_interruption', 'error', 'runtime', $source, false, 'interval');
                 }
                 foreach (['power_w' => 'min_power_w'] as $field => $threshold) {
@@ -258,6 +261,9 @@ final class TestEvaluator
             if ($timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                 $startupFailed = true;
                 $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
+            }
+            if (! $sampleInvalid && $conflictingComponents === []) {
+                $summarySamples[] = $sample;
             }
         }
         foreach ($faults as $fault) {
