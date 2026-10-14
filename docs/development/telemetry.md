@@ -43,3 +43,5 @@ Cadence follows immutable raw-capture collection time, independent of later inte
 Sample completeness requires unchanged approved firmware and pool/worker evidence matching both its own readback and the frozen configuration. A self-consistent observation does not approve configuration drift. Firmware transitions and nonempty worker-template bindings need their owner's verified configuration contract before they can be credited. Rejected observations remain retained with explicit conflict warnings.
 
 The recent panel orders raw captures by immutable collection time and displays the latest interpretation of each capture. Interpretation time remains labelled separately. Failed sample/evaluation stages are reconsidered during reconciliation; restored reviewed ownership permits BLOCKED finalization and independent final pause without another sample or write.
+
+Pool templates contain worker_template, whereas mutation payloads contain resolved worker values. Nonempty templates therefore remain incomplete with configuration_binding_missing until an approved profile-bound resolved payload is supplied. Template bytes are never treated as a runtime payload hash.
