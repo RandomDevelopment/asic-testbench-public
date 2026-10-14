@@ -32,10 +32,17 @@ class ReplayTelemetry
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
         // Replay the fixed synthetic measurements against this workflow's fake runtime.
-        $runtime = app(ReplayMutations::class)->client($runId, $cancelled)->read('runtime_status', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $remainingMs), $cancelled);
+        $deadlineMs = now()->getTimestampMs() + $remainingMs;
+        $client = app(ReplayMutations::class)->client($runId, $cancelled);
+        $observation = $client->read('observation', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $remainingMs), $cancelled);
+        $left = $deadlineMs - now()->getTimestampMs();
+        if ($left < 1 || $cancelled()) {
+            throw new WorkflowFailure('timeout', noEffect: true);
+        }
+        $runtime = $client->read('runtime_status', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $left), $cancelled);
         $status = $raw['payload']['minerStatus'];
         $data = ['hashrate_ths' => $runtime['data']['mining'] === true ? $status['hashrate']['instant_ths'] : 0, 'power_w' => $runtime['data']['mining'] === true ? $status['power_w'] : 0, 'temperature_c' => $status['temperature_c'], 'boards' => $status['boards'], 'shares' => $status['shares'], 'pools' => [$status['pool']], 'messages' => $status['messages'], 'mining' => $runtime['data']['mining'], 'paused' => $runtime['data']['paused']];
 
-        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000, 'runtime_artifact' => $runtime['artifact']]];
+        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'fixture_api_version' => $raw['payload']['apiVersion'], 'runtime_api_version' => $runtime['api_version'], 'observation_api_version' => $observation['api_version'], 'observation_artifact' => $observation['artifact'], 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000, 'runtime_artifact' => $runtime['artifact']]];
     }
 }
