@@ -79,7 +79,7 @@ class Profiles
     private static function validateTiming(array $policy): void
     {
         Validator::make(['policy' => $policy], [
-            'policy' => 'required|array:version,duration_seconds,stabilization_seconds,startup_timeout_seconds,sample_seconds,max_gap_seconds,continuity,startup_gates,thresholds,terminal_faults',
+            'policy' => 'required|array:version,duration_seconds,stabilization_seconds,startup_timeout_seconds,sample_seconds,max_gap_seconds,continuity,startup_gates,thresholds,shares_must_increase,terminal_faults',
             'policy.version' => 'required|in:timing-1.0',
             'policy.duration_seconds' => 'required|integer:strict|min:1800|max:86400',
             'policy.stabilization_seconds' => 'required|integer:strict|min:1|max:600',
@@ -89,16 +89,22 @@ class Profiles
             'policy.continuity' => 'required|in:reset,contaminate',
             'policy.startup_gates' => 'required|array|list|size:4',
             'policy.startup_gates.*' => 'required|distinct|in:mining,not_paused,hashrate,power',
-            'policy.thresholds' => 'required|array:min_hashrate_ths,min_power_w,max_temperature_c,min_fan_rpm,expected_boards,expected_chips_per_chain',
+            'policy.thresholds' => 'required|array:min_hashrate_ths,min_power_w,max_temperature_c,min_fan_rpm,expected_boards,expected_chips_per_chain,chip_tolerance,min_required_fans',
             'policy.thresholds.min_hashrate_ths' => 'required|numeric|min:0.001|max:1000000',
             'policy.thresholds.min_power_w' => 'required|numeric|min:0.001|max:1000000',
             'policy.thresholds.max_temperature_c' => 'required|numeric|min:1|max:200',
             'policy.thresholds.min_fan_rpm' => 'required|integer:strict|min:1|max:100000',
             'policy.thresholds.expected_boards' => 'required|integer:strict|min:1|max:16',
             'policy.thresholds.expected_chips_per_chain' => 'required|integer:strict|min:1|max:10000',
+            'policy.shares_must_increase' => 'required|boolean:strict',
+            'policy.thresholds.chip_tolerance' => 'required|integer:strict|min:0|lt:policy.thresholds.expected_chips_per_chain',
+            'policy.thresholds.min_required_fans' => 'required|integer:strict|min:1|max:64',
             'policy.terminal_faults' => 'present|array|list|max:6',
             'policy.terminal_faults.*' => 'required|distinct|in:dead_fan,dead_board,failed_chain,unsafe_temperature,dead_chip,no_start',
         ])->validate();
+        if ((int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
+            throw ValidationException::withMessages(['test_policy' => 'Duration and cadence exceed the supported 512-sample evaluation window.']);
+        }
     }
 
     public function installDefaults(User $actor): void
