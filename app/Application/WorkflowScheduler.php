@@ -114,7 +114,7 @@ class WorkflowScheduler
                     if ($action !== null && $action->state === 'failed') {
                         $code = DB::table('workflow_action_rejections')->where('action_id', $action->id)->where('attempt', $action->attempts)->value('code')
                             ?? (DB::table('workflow_action_expirations')->where('action_id', $action->id)->exists() ? 'timeout' : DB::table('workflow_action_results')->where('action_id', $action->id)->orderByDesc('attempt')->value('code'));
-                        $this->blockInitialRun($action, is_string($code) ? $code : 'internal_error');
+                        $this->blockFailedStage($action, is_string($code) ? $code : 'internal_error');
                     }
                 }
             });
@@ -180,7 +180,7 @@ class WorkflowScheduler
             if (Carbon::parse($action->expires_at)->lessThanOrEqualTo(now()) || $action->attempts >= 3) {
                 $this->record($action, 'timeout', []);
                 DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'failed']);
-                $this->blockInitialRun($action, 'timeout');
+                $this->blockFailedStage($action, 'timeout');
 
                 return null;
             }
@@ -280,7 +280,7 @@ class WorkflowScheduler
             if ($retry) {
                 DB::afterCommit(fn () => $this->enqueue($current->id));
             } elseif ($state === 'failed') {
-                $this->blockInitialRun($current, $code);
+                $this->blockFailedStage($current, $code);
             }
         });
     }
@@ -297,7 +297,7 @@ class WorkflowScheduler
         if ($action->state === 'pending' && Carbon::parse($action->expires_at)->lessThanOrEqualTo(now())) {
             $this->record($action, 'timeout', []);
             DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'failed']);
-            $this->blockInitialRun($action, 'timeout');
+            $this->blockFailedStage($action, 'timeout');
 
             return true;
         }
@@ -328,7 +328,7 @@ class WorkflowScheduler
         $state = $action->mutation ? 'unknown' : ($action->attempts >= 3 || Carbon::parse($action->expires_at)->lessThanOrEqualTo(now()) ? 'failed' : 'pending');
         DB::table('workflow_actions')->where('id', $action->id)->update(['state' => $state, 'attempt_token' => null, 'due_at' => now()]);
         if ($state === 'failed') {
-            $this->blockInitialRun($action, Carbon::parse($action->expires_at)->lessThanOrEqualTo(now()) ? 'timeout' : 'interrupted');
+            $this->blockFailedStage($action, Carbon::parse($action->expires_at)->lessThanOrEqualTo(now()) ? 'timeout' : 'interrupted');
         }
 
         return true;
@@ -369,16 +369,18 @@ class WorkflowScheduler
         $run->slot_fence = $lease['slot_fence'];
     }
 
-    private function blockInitialRun(\stdClass $action, string $code): void
+    private function blockFailedStage(\stdClass $action, string $code): void
     {
-        $stage = match ($action->operation) {
-            'intake' => 'draft', 'review_identity' => 'identity_review', default => null
-        };
-        if ($action->mutation || $stage === null) {
+        if ($action->mutation || ! in_array($action->operation, ['intake', 'review_identity', 'sample', 'evaluate'], true)) {
             return;
         }
         $run = DB::table('workflow_runs')->where('id', $action->workflow_id)->lockForUpdate()->first();
-        if ($run === null || $run->completed_at !== null || $run->outcome !== null || $run->schema_version !== WorkflowState::VERSION || $run->version !== $action->workflow_version || $run->state !== $stage) {
+        $stage = match ($action->operation) {
+            'intake' => 'draft', 'review_identity' => 'identity_review', 'evaluate' => 'evaluation',
+            'sample' => $run !== null && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true) ? $run->state : null,
+            default => null,
+        };
+        if ($run === null || $stage === null || $run->completed_at !== null || $run->outcome !== null || $run->schema_version !== WorkflowState::VERSION || $run->version !== $action->workflow_version || $run->state !== $stage) {
             return;
         }
         try {
