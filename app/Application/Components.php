@@ -29,10 +29,6 @@ class Components
 
                 return $previous->id;
             }
-            $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
-            if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
-                throw new WorkflowFailure('malformed_result');
-            }
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
             $parsed = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
