@@ -97,6 +97,12 @@ class Telemetry
                     $document['warnings'][] = 'missing_provenance:'.$required;
                 }
             }
+            foreach (['fixture_api_version' => 'synthetic-vnish-status-v1', 'runtime_api_version' => '1.1', 'observation_api_version' => '1.1'] as $required => $expected) {
+                if (($capture['provenance'][$required] ?? null) !== $expected) {
+                    $document['complete'] = false;
+                    $document['warnings'][] = 'unsupported_provenance:'.$required;
+                }
+            }
             $encoded = CanonicalJson::encode($document);
             app(WorkflowLeases::class)->run($current->lease_claim_id, $current->mac_fence, $current->slot_fence, function () use ($artifact, $id, $run, $action, $input, $capture, $hash, $encoded, $ordering, $retainedRaw, $collectedAt): void {
                 if ($retainedRaw === null) {
