@@ -34,7 +34,7 @@ class Evaluations
             $timing = $timingRow === null ? TestTiming::initial($policy) : app(TimedTests::class)->document($timingRow)['state'];
             $samples = $components = $refs = [];
             $query = DB::table('telemetry_samples')->where('workflow_id', $run->id);
-            if ($phase === 'sample' || $phase === 'interval') {
+            if ($phase === 'interval') {
                 $query->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
                 $query->where('source_at_ms', '>=', $timing['started_at_ms']);
@@ -51,8 +51,8 @@ class Evaluations
             $identity = app(WorkflowExecutor::class)->identityMatches($current);
             $configProof = $this->configurationProof($run, $configuration);
             $identity = $identity && $configProof['identity_verified'];
-            $evaluatedSamples = $phase === 'sample' ? array_slice($samples, -1) : $samples;
-            $evaluatedComponents = $phase === 'sample' ? array_values(array_filter($components, fn ($component) => $component['sample_id'] === ($evaluatedSamples[0]['id'] ?? null))) : $components;
+            $evaluatedSamples = $samples;
+            $evaluatedComponents = $components;
             $result = TestEvaluator::evaluate($policy, $timing, $evaluatedSamples, $evaluatedComponents, $identity, $configProof['verified'], $final);
             $document = CanonicalJson::encode(['evaluator_version' => TestEvaluator::VERSION, 'profile_version_id' => $run->profile_version_id, 'workflow_version' => $run->version, 'phase' => $phase, 'final' => $final, 'policy' => $policy, 'timing_id' => $timingRow?->id, 'timing_sha256' => $timingRow?->content_hash, 'input_refs' => $refs, 'inputs' => ['timing' => $timing, 'samples' => $evaluatedSamples, 'components' => $evaluatedComponents, 'identity_verified' => $identity, 'configuration_proof' => $configProof], 'result' => $result]);
             $id = (string) Str::ulid();
@@ -84,7 +84,7 @@ class Evaluations
         }
         $data = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
         $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
-        $expected = $snapshot['identity'] + ['ip_address' => $snapshot['ip_address'], 'firmware_family' => $snapshot['firmware_family'], 'firmware_version' => $snapshot['firmware_version']];
+        $expected = $snapshot['identity'] + ['ip_address' => $data['ip_address'], 'firmware_family' => $data['firmware_family'], 'firmware_version' => $data['firmware_version']];
         $identity = true;
         try {
             TargetManifest::assertMatches($expected, $data);
@@ -94,7 +94,7 @@ class Evaluations
         // Nonempty templates need the separately approved configuration-stage binding.
         $empty = $configuration['pools'] === [] && $configuration['settings'] === [];
         $emptyHash = TargetManifest::payloadHash([], (string) config('app.key'));
-        $verified = $empty && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
+        $verified = $empty && $data['firmware_family'] === $snapshot['firmware_family'] && $data['firmware_version'] === $snapshot['firmware_version'] && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
 
         return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'reason' => $verified ? 'configuration_verified' : 'configuration_binding_missing'];
     }
@@ -104,7 +104,7 @@ class Evaluations
      */
     public function transition(array $result): array
     {
-        return ['state' => 'finalizing', 'reason' => $result['outcome'] === 'CONTAMINATED' ? 'continuity_lost' : ($result['outcome'] === 'PASS' ? 'stage_verified' : ($result['outcome'] === 'BLOCKED' ? 'identity_conflict' : 'terminal_fault')), 'outcome' => $result['outcome'], 'safety_state' => null, 'evaluation_id' => $result['evaluation_id'], 'evaluation_sha256' => $result['evaluation_sha256']];
+        return ['state' => 'finalizing', 'reason' => $result['outcome'] === 'CONTAMINATED' ? 'continuity_lost' : (in_array('identity_conflict', array_column($result['faults'], 'code'), true) ? 'identity_conflict' : ($result['terminal'] ? 'terminal_fault' : (in_array('no_start', array_column($result['faults'], 'code'), true) ? 'timeout' : 'stage_verified'))), 'outcome' => $result['outcome'], 'safety_state' => null, 'evaluation_id' => $result['evaluation_id'], 'evaluation_sha256' => $result['evaluation_sha256']];
     }
 
     /** @return array<string, mixed> */

@@ -31,6 +31,8 @@ final class TestEvaluator
         $lastAt = null;
         $intervalFirst = $intervalLast = null;
         $startupFailed = false;
+        $firstShares = $lastShares = null;
+        $shareReset = false;
         if (! $identityVerified || ! $configurationVerified) {
             $faults[] = self::fault(! $identityVerified ? 'identity_conflict' : 'configuration_unverified', 'blocking', 'target', [], false, 'authorization');
         }
@@ -93,6 +95,12 @@ final class TestEvaluator
                 $incomplete = true;
                 $faults[] = self::fault('vendor_fault_unclassified', 'blocking', 'vendor', $source + ['field' => 'faults'], false, 'evidence');
             }
+            if ($fields['shares']['state'] === 'present') {
+                $accepted = $fields['shares']['value']['accepted'];
+                $shareReset = $shareReset || ($lastShares !== null && $accepted < $lastShares);
+                $firstShares ??= $accepted;
+                $lastShares = $accepted;
+            }
             $thresholds = $policy['thresholds'];
             $temperature = $fields['temperature_c'];
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
@@ -135,7 +143,7 @@ final class TestEvaluator
                     $code = 'failed_chain';
                 } elseif ($fact['field'] === 'observed_chips') {
                     $counts[preg_replace('#^board/#', 'chain/', $fact['component'])] = $fact['value'];
-                    $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] ? 'dead_chip' : null);
+                    $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
                         $incomplete = true;
                     }
@@ -159,10 +167,14 @@ final class TestEvaluator
             if ($sample['complete'] && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
+            if ($boardIds > $thresholds['expected_boards']) {
+                $incomplete = true;
+                $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
+            }
             if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || $sensorCount < $boardIds * 2 || $fanCount < $boardIds) {
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || $sensorCount < $boardIds * 2 || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
             $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] >= $thresholds['min_hashrate_ths'] && $fields['power_w']['value'] >= $thresholds['min_power_w'];
@@ -188,6 +200,11 @@ final class TestEvaluator
             $hardwareFailure = $hardwareFailure || in_array($fault['classification'], ['hardware', 'performance'], true);
             $terminal = $terminal || $fault['terminal'];
         }
+        $sharesProgress = $firstShares !== null && $lastShares !== null && $lastShares > $firstShares && ! $shareReset;
+        if ($policy['shares_must_increase'] && ($shareReset || ($final && ! $sharesProgress))) {
+            $incomplete = true;
+            $faults[] = self::fault('shares_not_progressing', 'blocking', 'shares', [], false, 'evidence');
+        }
         $coverage = $samples !== [] && $timing['status'] === 'complete' && $intervalFirst === $timing['started_at_ms'] && $intervalLast !== null && $intervalLast - $intervalFirst >= $policy['duration_seconds'] * 1000;
         $outcome = match (true) {
             ! $identityVerified || ! $configurationVerified => 'BLOCKED',
@@ -204,7 +221,40 @@ final class TestEvaluator
             $faults[] = self::fault('incomplete_evidence', 'blocking', 'evidence', [], false, 'evidence');
         }
 
-        return ['evaluator_version' => self::VERSION, 'policy_version' => $policy['version'], 'outcome' => $outcome, 'terminal' => $terminal, 'eligible' => ! $incomplete && ! $hardwareFailure && $identityVerified && $configurationVerified, 'coverage_proven' => $coverage, 'faults' => $faults, 'input_sha256' => hash('sha256', CanonicalJson::encode([$policy, $timing, $samples, $components, $identityVerified, $configurationVerified, $final]))];
+        $summaries = [];
+        foreach (['hashrate_ths', 'rolling_hashrate_ths', 'theoretical_hashrate_ths', 'power_w', 'temperature_c'] as $name) {
+            $values = [];
+            $withinMs = 0;
+            $prior = null;
+            foreach ($samples as $sample) {
+                if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] < $timing['started_at_ms']) {
+                    continue;
+                }
+                $field = $sample['fields'][$name] ?? null;
+                if ($sample['ordering'] !== 'ordered' || $field === null || $field['state'] !== 'present') {
+                    $prior = null;
+
+                    continue;
+                }
+                $value = $field['value'];
+                $inside = match ($name) {
+                    'hashrate_ths', 'rolling_hashrate_ths' => $value >= $policy['thresholds']['min_hashrate_ths'],
+                    'power_w' => $value >= $policy['thresholds']['min_power_w'],
+                    'temperature_c' => $value <= $policy['thresholds']['max_temperature_c'],
+                    default => true,
+                };
+                if ($prior !== null && $inside && $prior['inside'] && $sample['source_at_ms'] - $prior['at'] <= $policy['max_gap_seconds'] * 1000) {
+                    $withinMs += max(0, $sample['source_at_ms'] - $prior['at']);
+                }
+                $prior = ['at' => $sample['source_at_ms'], 'inside' => $inside];
+                $values[] = $value;
+            }
+            $average = $values === [] ? null : array_sum($values) / count($values);
+            $variance = $values === [] ? null : array_sum(array_map(fn ($value) => ($value - $average) ** 2, $values)) / count($values);
+            $summaries[$name] = ['count' => count($values), 'average' => $average, 'final' => $values === [] ? null : $values[count($values) - 1], 'minimum' => $values === [] ? null : min($values), 'maximum' => $values === [] ? null : max($values), 'standard_deviation' => $variance === null ? null : sqrt($variance), 'within_threshold_ms' => $withinMs];
+        }
+
+        return ['evaluator_version' => self::VERSION, 'policy_version' => $policy['version'], 'outcome' => $outcome, 'terminal' => $terminal, 'eligible' => ! $incomplete && ! $hardwareFailure && $identityVerified && $configurationVerified, 'coverage_proven' => $coverage, 'shares_progress' => $sharesProgress, 'summaries' => $summaries, 'faults' => $faults, 'input_sha256' => hash('sha256', CanonicalJson::encode([$policy, $timing, $samples, $components, $identityVerified, $configurationVerified, $final]))];
     }
 
     /** @param array<string, mixed> $source

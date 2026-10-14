@@ -49,7 +49,12 @@ class WorkflowExecutor
             if (isset($input['sample_at_ms'])) {
                 $id = app(TimedTests::class)->watchdog($action, $run);
 
-                return $id === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $id);
+                $progress = $id === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $id);
+                if ($progress['outcome'] !== null) {
+                    return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
+                }
+
+                return $progress;
             }
             if (! is_string($input['artifact_id'] ?? null)) {
                 throw new WorkflowFailure('unsupported', noEffect: true);
