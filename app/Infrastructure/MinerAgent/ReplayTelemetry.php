@@ -33,13 +33,17 @@ class ReplayTelemetry
         }
         // Replay the fixed synthetic measurements against this workflow's fake runtime.
         $deadlineMs = now()->getTimestampMs() + $remainingMs;
-        $client = app(ReplayMutations::class)->client($runId, $cancelled);
-        $observation = $client->read('observation', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $remainingMs), $cancelled);
-        $left = $deadlineMs - now()->getTimestampMs();
-        if ($left < 1 || $cancelled()) {
-            throw new WorkflowFailure('timeout', noEffect: true);
+        try {
+            $client = app(ReplayMutations::class)->client($runId, $cancelled);
+            $observation = $client->read('observation', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $remainingMs), $cancelled);
+            $left = $deadlineMs - now()->getTimestampMs();
+            if ($left < 1) {
+                throw new WorkflowFailure('timeout', noEffect: true);
+            }
+            $runtime = $client->read('runtime_status', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $left), $cancelled);
+        } catch (Failure $failure) {
+            throw new WorkflowFailure($failure->getMessage() === 'transport_error' ? 'retryable' : $failure->getMessage(), previous: $failure, noEffect: true);
         }
-        $runtime = $client->read('runtime_status', $runId, (string) Str::uuid(), now()->getTimestampMs(), min(5000, $left), $cancelled);
         $status = $raw['payload']['minerStatus'];
         $data = ['hashrate_ths' => $runtime['data']['mining'] === true ? $status['hashrate']['instant_ths'] : 0, 'power_w' => $runtime['data']['mining'] === true ? $status['power_w'] : 0, 'temperature_c' => $status['temperature_c'], 'boards' => $status['boards'], 'shares' => $status['shares'], 'pools' => [$status['pool']], 'messages' => $status['messages'], 'mining' => $runtime['data']['mining'], 'paused' => $runtime['data']['paused']];
 
