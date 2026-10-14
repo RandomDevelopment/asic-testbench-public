@@ -33,7 +33,7 @@ class Telemetry
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
-            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(TimedTests::class)->result($run, $watchdog);
+            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId] : app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
         }
         $assessment = app(Evaluations::class)->assess($action, $run, 'sample', false);
         if ($assessment['outcome'] !== null) {

@@ -191,7 +191,7 @@ final class TestEvaluator
                 $intervalFirst ??= $sample['source_at_ms'];
                 $intervalLast = $sample['source_at_ms'];
             }
-            if ($timing['status'] === 'startup_timeout' && $sample['source_at_ms'] >= $timing['last_at_ms'] && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
+            if ($timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                 $startupFailed = true;
                 $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
             }

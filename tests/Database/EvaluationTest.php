@@ -110,4 +110,66 @@ class EvaluationTest extends TestCase
         $this->assertContains('configuration_unverified', array_column($document['result']['faults'], 'code'));
         $this->assertEmpty(array_filter($document['result']['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
     }
+
+    public function test_incomplete_startup_sample_can_recover_without_poisoning_the_interval(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            private int $reads = 0;
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                if ($this->reads++ === 0) {
+                    $raw = json_decode($capture['raw'], true);
+                    unset($raw['rolling_hashrate_ths']);
+                    $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+                }
+
+                return $capture;
+            }
+        });
+        foreach ([0, 30, 60, 90] as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $action = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+            app(WorkflowScheduler::class)->run($action->id);
+        }
+        $this->assertSame('testing', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame(4, DB::table('telemetry_artifacts')->count());
+    }
+
+    public function test_startup_watchdog_freezes_evaluation_without_inventing_hardware_failure(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['mining'] = false;
+                $raw['paused'] = true;
+                $raw['hashrate_ths'] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $this->timingClock($target['run'], $start + 300000);
+        $watchdog = DB::table('workflow_actions')->where('operation', 'read')->whereNotNull('input->sample_at_ms')->first();
+        app(WorkflowScheduler::class)->run($watchdog->id);
+        $row = DB::table('test_evaluations')->where('action_id', $watchdog->id)->first();
+        $this->assertNotNull($row);
+        $result = app(Evaluations::class)->document($row)['result'];
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
 }

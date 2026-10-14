@@ -34,7 +34,7 @@ class Evaluations
             $timing = $timingRow === null ? TestTiming::initial($policy) : app(TimedTests::class)->document($timingRow)['state'];
             $samples = $components = $refs = [];
             $query = DB::table('telemetry_samples')->where('workflow_id', $run->id);
-            if ($phase === 'interval') {
+            if ($phase === 'interval' || ($phase === 'sample' && $timing['started_at_ms'] === null)) {
                 $query->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
                 $query->where('source_at_ms', '>=', $timing['started_at_ms']);

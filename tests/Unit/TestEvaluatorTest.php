@@ -103,4 +103,70 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('FAIL', $result['outcome']);
         $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
     }
+
+    /** @return array<string, mixed> */
+    private function interval(array $changes = [], array $thresholds = []): array
+    {
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 60;
+        $policy['stabilization_seconds'] = 0;
+        $policy['thresholds'] = array_replace($policy['thresholds'], $thresholds);
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach ([0, 30000, 60000] as $at) {
+            [$samples[], $components[]] = $this->measurement($at, $changes);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+
+        return TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+    }
+
+    public function test_frozen_tolerance_and_topology_control_the_outcome(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 107, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $this->assertSame('FAIL', $this->interval(['boards' => $boards])['outcome']);
+        $this->assertSame('PASS', $this->interval(['boards' => $boards], ['chip_tolerance' => 1])['outcome']);
+        $boards[] = array_replace($boards[0], ['chain' => 3]);
+        $result = $this->interval(['boards' => $boards], ['chip_tolerance' => 1]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+    }
+
+    public function test_chassis_fans_follow_the_profile_and_optional_flags(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $fans = [['fan' => 0, 'rpm' => 4000], ['fan' => 1, 'rpm' => 4000], ['fan' => 2, 'rpm' => 0, 'required' => false]];
+        $this->assertSame('PASS', $this->interval(['boards' => $boards, 'fans' => $fans])['outcome']);
+        $this->assertSame('BLOCKED', $this->interval(['boards' => $boards, 'fans' => $fans], ['min_required_fans' => 3])['outcome']);
+    }
+
+    public function test_nonprogressing_and_reset_shares_block_pass_and_summaries_are_frozen(): void
+    {
+        $result = $this->interval(['shares' => ['accepted' => 0, 'rejected' => 0]]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('shares_not_progressing', array_column($result['faults'], 'code'));
+        $result = $this->interval();
+        $this->assertSame(['count' => 3, 'average' => 193, 'final' => 193, 'minimum' => 193, 'maximum' => 193, 'standard_deviation' => 0.0, 'within_threshold_ms' => 60000], $result['summaries']['hashrate_ths']);
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 60;
+        $policy['stabilization_seconds'] = 0;
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach ([0 => 5, 30000 => 2, 60000 => 7] as $at => $accepted) {
+            [$samples[], $components[]] = $this->measurement($at, ['shares' => ['accepted' => $accepted, 'rejected' => 0]]);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        $this->assertSame('BLOCKED', TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true)['outcome']);
+    }
+
+    public function test_watchdog_does_not_diagnose_no_start_from_old_runtime(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        [$sample, $component] = $this->measurement(0, ['mining' => false, 'paused' => true, 'hashrate_ths' => 0]);
+        $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+    }
 }
