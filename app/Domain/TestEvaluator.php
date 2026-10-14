@@ -114,7 +114,7 @@ final class TestEvaluator
             $thresholds = $policy['thresholds'];
             $temperature = $fields['temperature_c'];
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
-                $faults[] = self::fault('unsafe_temperature', 'error', 'miner', $source + ['field' => 'temperature_c'], in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware');
+                $faults[] = self::fault('unsafe_temperature', 'error', 'miner', $source + ['field' => 'temperature_c'], in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
             }
             $boardIds = $fanCount = $fanTotal = $fanFactCount = $sensorCount = 0;
             $optionalFans = [];
@@ -164,7 +164,12 @@ final class TestEvaluator
                 } elseif ($fact['kind'] === 'fan' && $fact['field'] === 'status' && $fact['value'] === 'failed' && ! isset($optionalFans[$fact['component']])) {
                     $code = 'dead_fan';
                 } elseif ($fact['field'] === 'observed_chips') {
-                    $counts[preg_replace('#^board/#', 'chain/', $fact['component'])] = $fact['value'];
+                    if (! isset($boardKeys[$boardKey])) {
+                        $incomplete = true;
+
+                        continue;
+                    }
+                    $counts[$boardKey] = $fact['value'];
                     $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
                         $incomplete = true;
@@ -197,7 +202,7 @@ final class TestEvaluator
             if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || count($counts) < $thresholds['expected_boards'] || count($activeBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activeBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
             $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
@@ -208,7 +213,7 @@ final class TestEvaluator
                 }
                 foreach (['power_w' => 'min_power_w'] as $field => $threshold) {
                     if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
-                        $faults[] = self::fault('performance_below_threshold', 'error', $field, $source, false, 'performance');
+                        $faults[] = self::fault('performance_below_threshold', 'error', $field, $source, false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
                     }
                 }
                 $intervalFirst ??= $sample['source_at_ms'];
@@ -256,7 +261,7 @@ final class TestEvaluator
                     'hashrate_ths', 'rolling_hashrate_ths' => $value >= $policy['thresholds']['min_hashrate_ths'],
                     'power_w' => $value >= $policy['thresholds']['min_power_w'],
                     'temperature_c' => $value <= $policy['thresholds']['max_temperature_c'],
-                    default => true,
+                    default => null,
                 };
                 if ($prior !== null && $inside && $prior['inside'] && $sample['source_at_ms'] - $prior['at'] <= $policy['max_gap_seconds'] * 1000) {
                     $withinMs += max(0, $sample['source_at_ms'] - $prior['at']);
@@ -266,7 +271,7 @@ final class TestEvaluator
             }
             $average = $values === [] ? null : array_sum($values) / count($values);
             $variance = $values === [] ? null : array_sum(array_map(fn ($value) => ($value - $average) ** 2, $values)) / count($values);
-            $summaries[$name] = ['count' => count($values), 'average' => $average, 'final' => $values === [] ? null : $values[count($values) - 1], 'minimum' => $values === [] ? null : min($values), 'maximum' => $values === [] ? null : max($values), 'standard_deviation' => $variance === null ? null : sqrt($variance), 'within_threshold_ms' => $withinMs];
+            $summaries[$name] = ['count' => count($values), 'average' => $average, 'final' => $values === [] ? null : $values[count($values) - 1], 'minimum' => $values === [] ? null : min($values), 'maximum' => $values === [] ? null : max($values), 'standard_deviation' => $variance === null ? null : sqrt($variance), 'within_threshold_ms' => $name === 'theoretical_hashrate_ths' ? null : $withinMs];
         }
 
         if ($final && $coverage) {
@@ -276,7 +281,7 @@ final class TestEvaluator
                     $incomplete = true;
                 } elseif ($value < $policy['thresholds'][$threshold]) {
                     $hardwareFailure = true;
-                    $faults[] = self::fault('hashrate_'.$metric.'_below_threshold', 'error', 'hashrate_ths', [], false, 'performance');
+                    $faults[] = self::fault('hashrate_'.$metric.'_below_threshold', 'error', 'hashrate_ths', [], false, 'performance', $value, $policy['thresholds'][$threshold]);
                 }
             }
         }
@@ -298,8 +303,31 @@ final class TestEvaluator
     /** @param array<string, mixed> $source
      * @return array<string, mixed>
      */
-    private static function fault(string $code, string $severity, string $component, array $source, bool $terminal, string $classification): array
+    private static function fault(string $code, string $severity, string $component, array $source, bool $terminal, string $classification, mixed $observed = null, mixed $expected = null): array
     {
-        return ['code' => $code, 'severity' => $severity, 'component' => $component, 'source' => $source, 'terminal' => $terminal, 'classification' => $classification];
+        $explanation = match ($code) {
+            'identity_conflict' => 'The observation does not match the approved miner identity.',
+            'configuration_unverified' => 'The saved configuration is missing approval or conflicts with readback.',
+            'dead_board' => 'A required hashboard is inactive or missing.',
+            'failed_chain' => 'An ASIC chain explicitly failed or reported no detected chips.',
+            'dead_chip' => 'The detected chip count is below the profile tolerance.',
+            'dead_fan' => 'A required fan failed or is below its minimum speed.',
+            'unsafe_temperature' => 'A reported temperature exceeds the profile safety limit.',
+            'no_start' => 'Fresh runtime evidence confirms mining did not start before the deadline.',
+            'startup_deadline' => 'The bounded startup deadline was reached.',
+            'runtime_interruption' => 'The saved interval contains an interruption or an evidence gap.',
+            'performance_below_threshold' => 'A saved measurement is below its required performance threshold.',
+            'hashrate_average_below_threshold' => 'Average hashrate is below the frozen minimum.',
+            'hashrate_final_below_threshold' => 'Final hashrate is below the frozen minimum.',
+            'shares_not_progressing' => 'Accepted shares did not increase or the counter reset.',
+            'topology_conflict' => 'Reported boards do not match the frozen topology.',
+            'vendor_fault_unclassified', 'vendor_error_unclassified' => 'Firmware reported a fault without an approved classification.',
+            'evidence_limit_exceeded' => 'Evidence exceeds the supported row or byte limit.',
+            'contradictory_runtime' => 'Mining and paused flags contradict each other.',
+            'conflicting_evidence' => 'Saved observations are conflicting or incompatible.',
+            default => 'Required evidence is missing or cannot be verified.',
+        };
+
+        return ['explanation' => $explanation, 'observed' => $observed, 'expected' => $expected, 'code' => $code, 'severity' => $severity, 'component' => $component, 'source' => $source, 'terminal' => $terminal, 'classification' => $classification];
     }
 }

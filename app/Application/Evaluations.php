@@ -44,7 +44,9 @@ class Evaluations
                 $artifacts->where('source_at_ms', '>=', $timing['started_at_ms']);
             }
             $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('source_at_ms')->orderBy('artifact_id')->limit(513)->get();
-            $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->get();
+            $componentRows = DB::table('component_evidence')->whereIn('sample_id', $selected->pluck('id'))->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->select(['id', 'sample_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('sample_id')->orderBy('id')->get();
+            $sampleOrder = $selected->pluck('id')->flip();
+            $componentRows = $componentRows->sort(fn ($a, $b) => [$sampleOrder[$a->sample_id], $a->id] <=> [$sampleOrder[$b->sample_id], $b->id])->values();
             $inputBytes = (int) $selected->sum('input_bytes') + (int) $componentRows->sum('input_bytes');
             $limitExceeded = $selected->count() > 512 || $inputBytes > TestEvaluator::MAX_INPUT_BYTES;
             $artifactCount = $artifacts->count();
@@ -182,7 +184,11 @@ class Evaluations
             if ($run === null || $run->state !== 'evaluation' || $run->outcome !== null) {
                 return;
             }
-            $key = hash('sha256', $id.':'.$run->version.':evaluate');
+            if (DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'evaluate')->where('state', 'failed')->exists()) {
+                return;
+            }
+            $cancelled = DB::table('workflow_actions')->where('workflow_id', $id)->where('workflow_version', $run->version)->where('operation', 'evaluate')->where('state', 'cancelled')->count();
+            $key = hash('sha256', $id.':'.$run->version.':evaluate:'.$cancelled);
             $existing = DB::table('workflow_actions')->where('workflow_id', $id)->where('idempotency_key', $key)->first();
             app(WorkflowScheduler::class)->schedule($id, 'evaluate', [], $key, $existing === null ? Carbon::now() : Carbon::parse($existing->due_at));
         });
