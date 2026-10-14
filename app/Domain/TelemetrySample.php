@@ -12,6 +12,7 @@ final class TelemetrySample
     public static function parse(string $json): array
     {
         $warnings = [];
+        $envelope = null;
         try {
             $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
