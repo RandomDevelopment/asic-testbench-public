@@ -124,7 +124,7 @@ final class TestEvaluator
                 }
             }
             $counts = [];
-            $activeBoards = $boardKeys = $sensorsByBoard = [];
+            $activityBoards = $boardKeys = $sensorsByBoard = [];
             foreach ($component['facts'] as $fact) {
                 if ($fact['kind'] === 'board' && $fact['field'] === 'id' && $fact['state'] === 'present') {
                     $boardKeys[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
@@ -151,8 +151,8 @@ final class TestEvaluator
                 }
                 $code = null;
                 $boardKey = preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component']);
-                if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && (($fact['field'] === 'active' && $fact['value'] === true) || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running'], true)))) {
-                    $activeBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
+                if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && ($fact['field'] === 'active' || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)))) {
+                    $activityBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
                 if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
                     $boardIds++;
@@ -204,7 +204,7 @@ final class TestEvaluator
             if ($component['groups']['fans'] === 'present' && $fanTotal === 0 && $fanFactCount === 0) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activeBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
+            if ($component['groups']['boards'] !== 'present' || $component['groups']['fans'] !== 'present' || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < $thresholds['expected_boards'] || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== [] || $fanCount < $thresholds['min_required_fans']) {
                 $incomplete = true;
             }
             $healthy = $sample['complete'] && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;

@@ -276,4 +276,26 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame(200, $fault['expected']);
         $this->assertNull($result['summaries']['theoretical_hashrate_ths']['within_threshold_ms']);
     }
+
+    public function test_explicit_nonterminal_inactive_board_remains_eligible_and_grades_fail(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['terminal_faults'] = array_values(array_diff($policy['terminal_faults'], ['dead_board']));
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            $boards = array_map(fn ($id) => ['chain' => $id, 'active' => $id !== 1, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+            [$samples[], $components[]] = $this->measurement($at, ['boards' => $boards]);
+            $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, false);
+            $this->assertTrue($result['eligible']);
+            $this->assertNull($result['outcome']);
+            $this->assertFalse($result['terminal']);
+            $timing = TestTiming::observe($policy, $timing, $at, true, $result['eligible']);
+        }
+        $final = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('FAIL', $final['outcome']);
+        $this->assertTrue($final['coverage_proven']);
+        $this->assertContains('dead_board', array_column($final['faults'], 'code'));
+        $this->assertNotContains('incomplete_evidence', array_column($final['faults'], 'code'));
+    }
 }
