@@ -84,7 +84,7 @@ class TimedTests
             if ($duplicate !== null) {
                 return $duplicate;
             }
-            $fresh = $atMs >= 0 && $atMs <= now()->getTimestampMs() && now()->getTimestampMs() - $atMs <= $policy['max_gap_seconds'] * 1000;
+            $fresh = $atMs <= now()->getTimestampMs() && now()->getTimestampMs() - $atMs <= $policy['max_gap_seconds'] * 1000;
             $thresholds = $policy['thresholds'];
             $healthy = $fresh && ($facts['complete'] ?? null) === true && ($facts['mining'] ?? null) === true && ($facts['paused'] ?? null) === false;
             foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
