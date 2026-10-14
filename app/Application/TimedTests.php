@@ -72,7 +72,7 @@ class TimedTests
             $healthy = $fresh && ($facts['complete'] ?? null) === true && ($facts['mining'] ?? null) === true && ($facts['paused'] ?? null) === false;
             foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                 $value = $facts[$field] ?? null;
-                $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= $thresholds[$threshold];
+                $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
             }
             $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
             $id = (string) Str::ulid();

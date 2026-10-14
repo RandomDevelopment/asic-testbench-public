@@ -233,4 +233,17 @@ class TimedTestTest extends TestCase
             }
         }
     }
+
+    public function test_positive_hashrate_dip_does_not_invent_a_continuity_gap(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30, 60] as $offset) {
+            $this->observe($target['run'], $start + $offset * 1000);
+        }
+        $id = $this->observe($target['run'], $start + 90000, ['hashrate_ths' => 0.5]);
+        $state = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first())['state'];
+        $this->assertSame('testing', $state['status']);
+        $this->assertSame(30000, $state['elapsed_ms']);
+    }
 }
