@@ -205,6 +205,12 @@ final class TestEvaluator
                 }
                 $code = null;
                 $boardKey = preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component']);
+                if (in_array($fact['kind'], ['board', 'chain'], true) && ! isset($boardKeys[$boardKey])) {
+                    $sampleInvalid = $incomplete = true;
+                    $faults[] = self::fault('topology_conflict', 'blocking', $boardKey, $factSource, false, 'evidence');
+
+                    continue;
+                }
                 if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && ($fact['field'] === 'active' || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)))) {
                     $activityBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
@@ -224,7 +230,9 @@ final class TestEvaluator
                         continue;
                     }
                     $counts[$boardKey] = $fact['value'];
-                    $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
+                    if ($fields['mining']['value'] === true && $fields['paused']['value'] === false) {
+                        $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
+                    }
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
                         $sampleInvalid = $incomplete = true;
                     }
@@ -247,7 +255,7 @@ final class TestEvaluator
                     });
                 }
             }
-            if ($sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
+            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
             if ($boardIds > $thresholds['expected_boards']) {

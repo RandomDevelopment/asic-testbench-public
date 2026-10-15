@@ -65,3 +65,5 @@ Zero RPM during a whole-miner pause does not diagnose dead fans. Numeric fan-spe
 Required fan status, when reported, must use the supported healthy/active/running/failed vocabulary. Unknown status blocks grading without inventing a dead-fan diagnosis. Frozen measurement summaries admit each sample only after its required component, message-severity and coverage checks pass; an earlier rejected sample cannot prevent a later valid sample from contributing.
 
 A complete required-fan collection below the frozen minimum emits a profile-controlled dead_fan fault while mining/unpaused. Missing or unreadable required RPM and conflicted board-linked fan evidence remain incomplete. Explicit optional flags require a unique, valid fan identity; their RPM/status facts and attributable warnings stay in retained evidence but do not participate in required grading. Malformed or duplicate fan identities cannot make a fan optional.
+
+Numeric chip deficits and missing-board counts require affirmative mining/unpaused runtime. Explicit supported failed-chain status remains a proven fault. Unmatched chain identities are topology conflicts and cannot supply hardware diagnoses.

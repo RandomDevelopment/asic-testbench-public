@@ -492,6 +492,31 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame(193, $result['summaries']['hashrate_ths']['average']);
     }
 
+    public function test_paused_chip_and_board_deficits_wait_for_resume(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => false, 'asic_count' => 0, 'fan_rpm' => [0, 0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        foreach ([$boards, []] as $reported) {
+            [$sample, $component] = $this->measurement(0, ['boards' => $reported, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0]);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertNull($result['outcome']);
+            $this->assertEmpty(array_filter($result['faults'], fn ($fault) => in_array($fault['code'], ['dead_board', 'failed_chain', 'dead_chip'], true)));
+        }
+        $boards[0]['status'] = 'failed';
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0]);
+        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
+    }
+
+    public function test_unmatched_chain_facts_block_without_inventing_hardware_failure(): void
+    {
+        foreach ([['status' => 'failed'], ['active' => false], ['asic_count' => 0]] as $fault) {
+            $result = $this->interval(['chains' => [['chain' => 99] + $fault]]);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+            $this->assertEmpty(array_filter($result['faults'], fn ($item) => $item['classification'] === 'hardware'));
+        }
+    }
+
     public function test_whole_miner_pause_does_not_diagnose_zero_rpm_as_dead_fans(): void
     {
         $boards = array_map(fn ($id) => ['chain' => $id, 'active' => false, 'asic_count' => 108, 'fan_rpm' => [0, 0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
