@@ -6,6 +6,8 @@ Issue #29 adds `terminal-safety-1.0`. Every newly frozen PASS, FAIL, BLOCKED, AB
 
 The job has a ten-second application deadline and a fifteen-second queue timeout. Each automatic request permits three attempts within 120 seconds. Only a target attempt recorded as blocked before any mutation, with a transport, timeout, or busy result, may automatically retry. Acknowledgement without matching stopped readback becomes an unknown target outcome and requires attention. Unknown or interrupted mutations are never automatically replayed.
 
+Reconciliation expires pending requests after their 120-second window even when no queue worker consumes them. It records timeout attention without dispatching another mutation. Before verified completion commits, the same transaction repeats current exact-target and operator-authorization checks while holding the identity registry lock. A concurrent controller replacement or authorization loss cannot inherit an earlier stopped-state proof.
+
 The worker renews its existing paired leases before planning. An expired, displaced, or conflicting lease requires operator attention. It reuses the signed exact-target pause manifest, current operator authorization, immediate identity preflight, original fencing checks, and typed replay mutation from [exact targets](exact-targets.md). No hardware operation or external network request is added.
 
 ## Fresh stopped-state evidence

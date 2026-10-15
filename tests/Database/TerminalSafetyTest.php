@@ -3,8 +3,10 @@
 namespace Tests\Database;
 
 use App\Application\ExactTargets;
+use App\Application\MinerIdentity;
 use App\Application\TerminalSafety;
 use App\Application\WorkflowExecutor;
+use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowFailure;
@@ -134,6 +136,68 @@ class TerminalSafetyTest extends TestCase
         app(TerminalSafety::class)->reconcile();
         $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('state'));
         $this->assertSame('complete', DB::table('workflow_runs')->where('id', $run->id)->value('state'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function changedCompletionGuards(): array
+    {
+        return ['controller replacement' => ['identity'], 'authorization revoked' => ['authorization']];
+    }
+
+    #[DataProvider('changedCompletionGuards')]
+    public function test_completion_rechecks_the_target_and_authorization_under_its_commit_lock(string $change): void
+    {
+        $target = $this->terminal();
+        $changed = function () use ($target, $change): void {
+            if ($change === 'authorization') {
+                Gate::define('replay-mutation', fn () => false);
+            } else {
+                $decision = app(MinerIdentity::class)->match($target['actor'], $this->observation($target['actor'], ['serial_number' => 'synthetic-replacement', 'controller_id' => 'synthetic-replacement-controller']));
+                app(MinerIdentity::class)->resolve($target['actor'], $decision['id'], $target['miner'], 'Synthetic controller replacement before safety commit', 'replacement');
+            }
+        };
+        $this->app->instance(WorkflowLeases::class, new class($target['run'], $changed) extends WorkflowLeases
+        {
+            private bool $changed = false;
+
+            public function __construct(private string $workflowId, private \Closure $change) {}
+
+            public function run(string $claimId, int $macFence, int $slotFence, \Closure $stage, bool $allowPostStageLoss = false): mixed
+            {
+                $result = parent::run($claimId, $macFence, $slotFence, $stage, $allowPostStageLoss);
+                if (! $this->changed && DB::table('target_read_artifacts')->where('workflow_id', $this->workflowId)->where('operation', 'stop_metrics')->exists()) {
+                    $this->changed = true;
+                    ($this->change)();
+                }
+
+                return $result;
+            }
+        });
+        app(TerminalSafety::class)->run($target['run']);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('attention_required', $run->safety_state);
+        $this->assertNull($run->completed_at);
+        $this->assertSame(0, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('state', 'verified_stopped')->count());
+        $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+    }
+
+    public function test_reconciliation_expires_pending_safety_without_a_queue_worker_or_new_mutation(): void
+    {
+        $target = $this->terminal();
+        Carbon::setTestNow(now()->addSeconds(121));
+        try {
+            $service = app(TerminalSafety::class);
+            $service->reconcile();
+            $service->reconcile();
+            $service->run($target['run'], 0);
+            $this->assertSame('attention_required', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+            $this->assertSame('safety_attention', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+            $this->assertSame(0, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+            $this->assertSame(1, DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->where('reason', 'timeout')->count());
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_runtime_pause_with_nonzero_power_does_not_complete_the_workflow(): void

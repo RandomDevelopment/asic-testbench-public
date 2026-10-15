@@ -51,7 +51,16 @@ class TerminalSafety
             $this->request($run->id);
         }
         foreach (DB::table('terminal_safety_requests')->whereIn('state', ['pending', 'running'])->orderBy('workflow_id')->cursor() as $request) {
-            if ($request->state === 'running' && Carbon::parse($request->deadline_at)->lessThanOrEqualTo(now())) {
+            if ($request->state === 'pending' && Carbon::parse($request->expires_at)->lessThanOrEqualTo(now())) {
+                DB::transaction(function () use ($request): void {
+                    $this->registry();
+                    DB::table('workflow_runs')->where('id', $request->workflow_id)->lockForUpdate()->first();
+                    $current = DB::table('terminal_safety_requests')->where('workflow_id', $request->workflow_id)->lockForUpdate()->first();
+                    if ($current !== null && $current->state === 'pending' && Carbon::parse($current->expires_at)->lessThanOrEqualTo(now())) {
+                        $this->finish($current, 'attention_required', 'timeout', []);
+                    }
+                });
+            } elseif ($request->state === 'running' && Carbon::parse($request->deadline_at)->lessThanOrEqualTo(now())) {
                 DB::transaction(function () use ($request): void {
                     $this->registry();
                     $current = DB::table('terminal_safety_requests')->where('workflow_id', $request->workflow_id)->lockForUpdate()->first();
@@ -291,6 +300,10 @@ class TerminalSafety
             }
             if ($state === 'verified_stopped' && ($run->version !== $request->workflow_version || Carbon::parse($current->deadline_at)->lessThanOrEqualTo(now()))) {
                 throw new WorkflowFailure('stale');
+            }
+            if ($state === 'verified_stopped') {
+                // Keep exact-target and authorization checks locked until the proof commits.
+                $this->guardRead($run, User::query()->findOrFail($current->actor_id), $evidence['reading']['identity'], fn () => Carbon::parse($current->deadline_at)->lessThanOrEqualTo(now()));
             }
             $artifact = $this->event($current, $state, $reason, $evidence);
             $job = $request->attempt_token ?? (string) Str::uuid();
