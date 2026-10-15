@@ -31,8 +31,8 @@ Route::middleware('auth')->group(function () {
             ->where('workflow_actions.workflow_id', $workflow)
             ->where('workflow_actions.workflow_version', $row->workflow_version)
             ->where('workflow_actions.operation', 'sample')
-            ->select('telemetry_artifacts.*')->first();
-        abort_unless($artifact !== null && hash_equals($artifact->content_hash, hash('sha256', $artifact->raw)), 404);
+            ->select('telemetry_artifacts.*', 'workflow_actions.workflow_id as source_workflow_id', 'workflow_actions.workflow_version as source_workflow_version', 'workflow_actions.operation as source_operation')->first();
+        abort_unless($artifact !== null && $artifact->source_workflow_id === $row->workflow_id && $artifact->source_workflow_version === $row->workflow_version && $artifact->source_operation === 'sample' && hash_equals($artifact->content_hash, hash('sha256', $artifact->raw)), 404);
 
         return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
     })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
