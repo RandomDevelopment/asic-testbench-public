@@ -66,6 +66,113 @@ class FirmwareTransitionTest extends TestCase
         $this->assertSame(FirmwarePlan::DRIVER, $receipt['firmware_result']['driver_version']);
     }
 
+    public function test_verified_firmware_allows_new_resume_and_pause_without_rewriting_source_history(): void
+    {
+        $target = $this->transition();
+        $runBefore = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $observations = DB::table('miner_observations')->orderBy('id')->get()->toJson();
+        $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
+        $firmwareEffects = DB::table('target_evidence')->where('phase', 'firmware_effect')->count();
+        foreach (['resume', 'pause'] as $operation) {
+            $id = app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, [], (string) Str::uuid());
+            $manifest = json_decode(DB::table('target_manifests')->where('id', $id)->value('document'), true);
+            $this->assertSame('vnish', $manifest['expected']['firmware_family']);
+            $this->assertSame('synthetic-2.0', $manifest['expected']['firmware_version']);
+            $this->assertSame('verified', app(ExactTargets::class)->execute($id)['state']);
+            foreach (['preflight', 'postflight'] as $phase) {
+                $read = json_decode(DB::table('target_evidence')->where('manifest_id', $id)->where('phase', $phase)->value('document'), true);
+                $this->assertSame('synthetic-2.0', $read['observation']['data']['firmware_version']);
+            }
+        }
+        $this->assertSame($firmwareEffects, DB::table('target_evidence')->where('phase', 'firmware_effect')->count());
+        $this->assertSame(3, DB::table('replay_mutation_effects')->count());
+        $this->assertSame($runBefore->target_snapshot, DB::table('workflow_runs')->where('id', $target['run'])->value('target_snapshot'));
+        $this->assertSame($observations, DB::table('miner_observations')->orderBy('id')->get()->toJson());
+    }
+
+    public function test_source_version_plans_are_stale_after_a_verified_transition_and_never_write(): void
+    {
+        $target = $this->transition();
+        $old = [];
+        foreach (['resume', 'pause'] as $operation) {
+            $old[] = app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, [], (string) Str::uuid());
+        }
+        $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
+        foreach ($old as $id) {
+            $this->assertSame(['state' => 'blocked', 'code' => 'target_mismatch', 'manifest_id' => $id], app(ExactTargets::class)->execute($id));
+        }
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+    }
+
+    public function test_foreign_and_unexecuted_transitions_do_not_change_another_targets_expectation(): void
+    {
+        $foreign = $this->transition();
+        $this->assertSame('verified', app(ExactTargets::class)->execute($foreign['manifest'])['state']);
+        $target = $this->transition();
+        $id = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+        $manifest = json_decode(DB::table('target_manifests')->where('id', $id)->value('document'), true);
+        $this->assertSame('stock', $manifest['expected']['firmware_family']);
+        $this->assertSame('synthetic-1.0', $manifest['expected']['firmware_version']);
+        $this->assertSame('verified', app(ExactTargets::class)->execute($id)['state']);
+    }
+
+    public function test_damaged_retained_verification_blocks_new_authority_without_falling_back_to_source(): void
+    {
+        $target = $this->transition();
+        $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
+        $verification = DB::table('target_evidence')->where('manifest_id', $target['manifest'])->where('phase', 'firmware_verification')->first();
+        DB::table('target_evidence')->insert(['id' => (string) Str::ulid(), 'manifest_id' => $target['manifest'], 'phase' => 'firmware_verification', 'document' => $verification->document, 'content_hash' => str_repeat('0', 64), 'recorded_at' => now()]);
+        $this->expectException(WorkflowFailure::class);
+        app(ExactTargets::class)->plan($target['actor'], $target['run'], 'pause', [], (string) Str::uuid());
+    }
+
+    public function test_verified_firmware_then_independent_safety_uses_fresh_destination_bound_sources_once(): void
+    {
+        if (! class_exists('App\Application\TerminalSafety')) {
+            $this->markTestSkipped('TerminalSafety is a separately owned feature; this test must execute after integration.');
+        }
+        $target = $this->transition();
+        $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
+        $firmwareEffects = DB::table('target_evidence')->where('phase', 'firmware_effect')->count();
+        $effects = DB::table('replay_mutation_effects')->count();
+        $version = DB::table('workflow_runs')->where('id', $target['run'])->value('version');
+        app(Workflows::class)->abort($target['actor'], $target['run'], $version, (string) Str::uuid());
+        $frozenResult = DB::table('workflow_runs')->where('id', $target['run'])->value('result_at');
+        $safety = app('App\Application\TerminalSafety');
+        $safety->run($target['run']);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('complete', $run->state);
+        $this->assertSame('verified_stopped', $run->safety_state);
+        $this->assertSame('ABORTED', $run->outcome);
+        $this->assertSame($frozenResult, $run->result_at);
+        $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $event = DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->where('state', 'verified_stopped')->orderByDesc('sequence')->first();
+        $document = $safety->document($event);
+        $this->assertSame('terminal-safety-1.0', $document['schema_version']);
+        $reading = $document['reading'];
+        $this->assertSame('stopped-evidence-1.0', $reading['schema_version']);
+        $this->assertSame('synthetic', $reading['source_class']);
+        $this->assertSame('synthetic-2.0', $reading['identity']['firmware_version']);
+        $this->assertGreaterThanOrEqual($document['not_before_ms'], $reading['observed_at_ms']);
+        $this->assertLessThanOrEqual($document['deadline_ms'], $reading['observed_at_ms']);
+        $this->assertCount(3, $reading['read_refs']);
+        $operations = [];
+        foreach ($reading['read_refs'] as $reference) {
+            $row = DB::table('target_read_artifacts')->where('id', basename($reference['ref']))->first();
+            $this->assertSame($target['run'], $row->workflow_id);
+            $this->assertSame($reference['sha256'], $row->content_hash);
+            $this->assertSame(hash('sha256', $row->document), $row->content_hash);
+            $this->assertGreaterThanOrEqual($document['not_before_ms'], Carbon::parse($row->recorded_at)->getTimestampMs());
+            $operations[] = $row->operation;
+        }
+        $this->assertSame(['observation', 'runtime_status', 'stop_metrics'], $operations);
+        $this->assertSame($firmwareEffects, DB::table('target_evidence')->where('phase', 'firmware_effect')->count());
+        $this->assertSame($effects + 1, DB::table('replay_mutation_effects')->count());
+        $safety->run($target['run']);
+        $this->assertSame($effects + 1, DB::table('replay_mutation_effects')->count());
+        $this->assertSame($firmwareEffects, DB::table('target_evidence')->where('phase', 'firmware_effect')->count());
+    }
+
     public function test_existing_scheduler_dispatches_the_fake_driver_without_advancing_workflow_state(): void
     {
         $target = $this->transition();
