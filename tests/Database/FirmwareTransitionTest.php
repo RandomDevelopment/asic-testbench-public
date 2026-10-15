@@ -7,6 +7,7 @@ use App\Application\FirmwareTransitions;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\FirmwarePlan;
+use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\Firmware\ReplayFirmware;
 use Illuminate\Support\Carbon;
@@ -104,6 +105,25 @@ class FirmwareTransitionTest extends TestCase
         $this->assertSame(1, DB::table('replay_mutation_effects')->count());
     }
 
+    public function test_verified_firmware_proof_never_retargets_a_swapped_miner_or_repairs_its_live_identity(): void
+    {
+        $target = $this->transition();
+        $sourcePlan = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
+        $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        $state['identity']['mac_address'] = '020000000099';
+        DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+        $newPlan = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'pause', [], (string) Str::uuid());
+        foreach ([$sourcePlan, $newPlan] as $id) {
+            $result = app(ExactTargets::class)->execute($id);
+            $this->assertSame('blocked', $result['state']);
+            $this->assertSame('target_mismatch', $result['code']);
+        }
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $after = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        $this->assertSame('020000000099', $after['identity']['mac_address']);
+    }
+
     public function test_foreign_and_unexecuted_transitions_do_not_change_another_targets_expectation(): void
     {
         $foreign = $this->transition();
@@ -163,6 +183,14 @@ class FirmwareTransitionTest extends TestCase
             $this->assertSame($reference['sha256'], $row->content_hash);
             $this->assertSame(hash('sha256', $row->document), $row->content_hash);
             $this->assertGreaterThanOrEqual($document['not_before_ms'], Carbon::parse($row->recorded_at)->getTimestampMs());
+            $payload = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+            if ($row->operation === 'observation') {
+                TargetManifest::assertMatches($reading['identity'], $payload);
+            } elseif ($row->operation === 'runtime_status') {
+                $this->assertSame($reading['runtime'], $payload);
+            } else {
+                $this->assertStringContainsString('replay-stop-metrics-1.0', $row->document);
+            }
             $operations[] = $row->operation;
         }
         $this->assertSame(['observation', 'runtime_status', 'stop_metrics'], $operations);

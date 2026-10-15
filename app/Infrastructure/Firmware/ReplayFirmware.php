@@ -7,11 +7,41 @@ use App\Domain\FirmwarePlan;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use Closure;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 class ReplayFirmware
 {
     public const VERSION = 'replay-firmware-1.0';
+
+    /** @param array<string, mixed> $canonical
+     * @return array<string, mixed>
+     */
+    public function currentExpected(\stdClass $run, array $canonical): array
+    {
+        $manifest = DB::table('target_manifests')->join('target_attempts', 'target_attempts.manifest_id', '=', 'target_manifests.id')
+            ->where('target_manifests.workflow_id', $run->id)->where('target_manifests.document->action', 'firmware')->where('target_attempts.state', 'verified')
+            ->orderByDesc('target_attempts.finished_at')->orderByDesc('target_manifests.id')->first(['target_manifests.*']);
+        if ($manifest === null) {
+            return $canonical;
+        }
+        try {
+            $verification = DB::table('target_evidence')->where('manifest_id', $manifest->id)->where('phase', 'firmware_verification')->orderByDesc('sequence')->first();
+            $reference = json_decode($verification->document ?? '{}', true, flags: JSON_THROW_ON_ERROR)['evidence'] ?? [];
+            $read = DB::table('target_read_artifacts')->where('id', basename($reference['ref'] ?? ''))->first();
+            $body = json_decode($read->document ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+            $proof = ['manifest' => $manifest, 'plan' => json_decode(Crypt::decryptString($manifest->encrypted_payload), true, flags: JSON_THROW_ON_ERROR),
+                'attempt' => DB::table('target_attempts')->where('manifest_id', $manifest->id)->first(),
+                'effect' => DB::table('replay_mutation_effects')->where('manifest_id', $manifest->id)->first(),
+                'mutation' => DB::table('target_evidence')->where('manifest_id', $manifest->id)->where('phase', 'mutation')->orderByDesc('sequence')->first(),
+                'verification' => $verification, 'read' => $read,
+                'agent_read' => DB::table('target_read_artifacts')->where('id', basename($body['agent_evidence']['ref'] ?? ''))->first()];
+
+            return VerifiedTransition::expected($run, $canonical, $proof, (string) config('app.key'));
+        } catch (\Throwable $failure) {
+            throw new WorkflowFailure('invalid_manifest', previous: $failure);
+        }
+    }
 
     public function driver(): FakeDriver
     {

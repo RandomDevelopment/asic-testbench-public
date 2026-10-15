@@ -68,7 +68,7 @@ class ExactTargets
             if ($observation === null) {
                 throw new WorkflowFailure('target_mismatch');
             }
-            $expected = json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version];
+            $expected = app(ReplayFirmware::class)->currentExpected($run, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
             $slot = DB::table('bench_slots')->where('id', $run->slot_id)->first();
             abort_unless($slot !== null, 404);
             if ($slot->site_id !== $frozen['site_id']) {
@@ -317,7 +317,7 @@ class ExactTargets
             if ($observation === null) {
                 throw new WorkflowFailure('target_mismatch');
             }
-            TargetManifest::assertMatches($document['expected'], json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
+            TargetManifest::assertMatches($document['expected'], app(ReplayFirmware::class)->currentExpected($run, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]));
             app(WorkflowLeases::class)->run($document['lease']['id'], $document['lease']['mac_fence'], $document['lease']['slot_fence'], fn () => null);
         });
     }
