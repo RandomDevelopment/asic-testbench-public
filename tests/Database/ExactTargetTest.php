@@ -871,6 +871,7 @@ class ExactTargetTest extends TestCase
 
     public function test_identity_registry_is_locked_during_initial_and_final_guard_checks(): void
     {
+        Carbon::setTestNow(Carbon::createFromTimestampMs(Carbon::now()->getTimestampMs()));
         $target = $this->workflow();
         $service = app(ExactTargets::class);
         $id = $service->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
