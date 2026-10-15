@@ -81,3 +81,5 @@ After row and byte guards pass, evaluation loads samples, raw artifacts, actions
 An extra-board topology blocks board/chain fault attribution and board-linked fan inference before terminal grading. Independent unsafe-temperature observations and standalone fan failures retain their meaning. An ambiguous topology cannot identify an inactive extra entry as a proven dead board.
 
 Contradictory mining/pause flags block timing, summaries and runtime-dependent diagnoses. They do not hide independently proven unsafe temperature or explicit failed chain/fan status. Those facts still follow the frozen terminal-fault policy, while contradictory runtime alone cannot prove no-start.
+
+If a terminal evaluation commits and its workflow transition is rejected, the scheduler retains the running action and attempt token. It does not record a stale cancellation that would hide the decision from reconciliation. After the attempt deadline, ordinary fenced recovery retries the saved evaluation transition when target ownership permits it; it does not collect another sample or replace the terminal decision. Unclassified top-level vendor faults record `$.faults` as their source path.

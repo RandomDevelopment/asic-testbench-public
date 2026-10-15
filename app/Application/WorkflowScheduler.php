@@ -328,6 +328,10 @@ class WorkflowScheduler
                         }
                     });
                 } catch (LeaseFailure|WorkflowFailure $failure) {
+                    if (DB::table('test_evaluations')->where('action_id', $current->id)->where('workflow_id', $current->workflow_id)->where('workflow_version', $current->workflow_version)->whereNotNull('outcome')->exists()) {
+                        // Keep the committed decision recoverable until ownership permits its transition.
+                        return;
+                    }
                     $identityFailure = in_array($current->operation, ['intake', 'review_identity'], true) && ($failure instanceof LeaseFailure || in_array($failure->getMessage(), ['identity_conflict', 'stale_lease'], true));
                     $code = $current->mutation ? 'unknown' : ($identityFailure ? 'identity_conflict' : 'stale');
                 }
