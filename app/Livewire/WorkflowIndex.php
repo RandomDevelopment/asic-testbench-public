@@ -121,6 +121,5 @@ class WorkflowIndex extends Component
 
         return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'evaluation' => $evaluation, 'assessment' => $assessment, 'evaluationSamples' => $evaluationSamples, 'components' => $components, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
 
-
     }
 }
