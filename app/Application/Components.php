@@ -32,6 +32,9 @@ class Components
             if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
                 throw new WorkflowFailure('malformed_result');
             }
+            if ($action !== null && ($run->version !== $action->workflow_version || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true))) {
+                throw new WorkflowFailure('stale');
+            }
             $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
             if ($previous !== null) {
