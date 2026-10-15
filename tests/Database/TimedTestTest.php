@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 
@@ -356,6 +357,61 @@ class TimedTestTest extends TestCase
         $this->assertSame(0, DB::table('test_timing_events')->count());
         $this->assertSame('resuming', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function startupPausePolicies(): array
+    {
+        return [
+            'contaminate before stabilization' => ['contaminate', false],
+            'contaminate during stabilization' => ['contaminate', true],
+            'reset before stabilization' => ['reset', false],
+            'reset during stabilization' => ['reset', true],
+        ];
+    }
+
+    #[DataProvider('startupPausePolicies')]
+    public function test_startup_pause_requires_new_authorized_resume_under_either_policy(string $continuity, bool $stabilizing): void
+    {
+        config(['profiles.defaults.test_policy.continuity' => $continuity]);
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        if ($stabilizing) {
+            $this->observe($target['run'], $start);
+            app(Workflows::class)->advance($target['run'], 6, 'stabilizing', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
+        }
+        $id = $this->observe($target['run'], $start + 30000, ['mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0]);
+        $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+        $this->assertSame('waiting', $document['state']['status']);
+        $this->assertSame($start + 30000, $document['state']['resume_after_ms']);
+        $this->assertNull($document['state']['startup_at_ms']);
+        foreach ([60000, 90000, 120000] as $offset) {
+            $id = $this->observe($target['run'], $start + $offset);
+            $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+            $this->assertFalse($document['resume_verified']);
+            $this->assertSame([], $document['resume_manifest_ids']);
+            $this->assertNull($document['state']['stabilizing_at_ms']);
+            $this->assertNull($document['state']['started_at_ms']);
+        }
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->timingClock($target['run'], $start + 150000);
+        foreach (['pause' => [], 'settings_apply' => ['ignore_broken_sensors' => false]] as $operation => $payload) {
+            try {
+                app(ExactTargets::class)->plan($target['actor'], $target['run'], $operation, $payload, (string) Str::uuid());
+                $this->fail('Pause recovery permits only an authorized resume.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('changed_plan', $failure->getMessage());
+            }
+        }
+        $resume = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($resume)['state']);
+        foreach ([180000, 210000, 240000] as $offset) {
+            $id = $this->observe($target['run'], $start + $offset);
+        }
+        $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+        $this->assertSame([$resume], $document['resume_manifest_ids']);
+        $this->assertSame($start + 240000, $document['state']['started_at_ms']);
+        $this->assertSame(0, $document['state']['elapsed_ms']);
     }
 
     public function test_paused_reset_requires_new_stage_bound_resume_and_restabilization(): void

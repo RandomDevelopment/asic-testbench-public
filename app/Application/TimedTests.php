@@ -100,7 +100,7 @@ class TimedTests
             } catch (\InvalidArgumentException $failure) {
                 throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true, previous: $failure);
             }
-            if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
+            if (($facts['paused'] ?? null) === true && $next['status'] === 'waiting') {
                 $next['resume_after_ms'] = $atMs;
                 $next['startup_at_ms'] = null;
             }
