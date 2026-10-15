@@ -22,27 +22,14 @@ class Telemetry
     {
         $committed = DB::table('test_timing_events')->where('workflow_id', $run->id)->where('idempotency_key', hash('sha256', $action->id))->first();
         if ($committed !== null) {
-            $timing = app(TimedTests::class)->document($committed);
-            $reference = $timing['input']['source'] ?? null;
-            if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
-                throw new WorkflowFailure('malformed_result');
-            }
-            $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
-            if ($sample !== null && $sample->content_hash !== ($reference['sha256'] ?? null)) {
-                throw new WorkflowFailure('malformed_result');
-            }
-            if ($sample === null) {
-                throw new WorkflowFailure('malformed_result');
-            }
-            $this->document($sample);
+            $evidence = $this->committedEvidence($action, $committed);
 
-            $componentId = app(Components::class)->recorded($sample->id, $reference);
             $progress = app(TimedTests::class)->result($run, $committed->id);
             if ($progress['outcome'] !== null) {
                 $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
             }
 
-            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+            return $progress + $evidence;
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -83,6 +70,38 @@ class Telemetry
         }
 
         return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+    }
+
+    /** @return array<string, mixed> */
+    public function committedEvidence(\stdClass $action, \stdClass $timing): array
+    {
+        if ($timing->workflow_id !== $action->workflow_id || $timing->workflow_version !== $action->workflow_version || $timing->idempotency_key !== hash('sha256', $action->id)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $document = app(TimedTests::class)->document($timing);
+        $source = $document['input']['source'] ?? null;
+        if ($source === null) {
+            if (($document['input']['kind'] ?? null) !== 'watchdog' || ($document['input']['action_id'] ?? null) !== $action->id) {
+                throw new WorkflowFailure('malformed_result');
+            }
+
+            return $action->operation === 'sample' ? ['legacy_sample_source_missing' => true] : [];
+        }
+        if (! is_array($source) || ! is_string($source['ref'] ?? null) || ! str_starts_with($source['ref'], 'telemetry-samples/')) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $sample = DB::table('telemetry_samples')->where('id', substr($source['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->first();
+        if ($sample === null || $sample->content_hash !== ($source['sha256'] ?? null) || $sample->profile_version_id !== $timing->profile_version_id) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $this->document($sample);
+        $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+        if (! array_key_exists('component', $source)) {
+            // Pre-component timing remains immutable; recovery cannot invent its interpretation.
+            return $evidence + ['legacy_component_reference_missing' => true];
+        }
+
+        return $evidence + ['component_id' => app(Components::class)->recorded($sample->id, $source), 'component_sha256' => $source['component']['sha256']];
     }
 
     /** Internal synthetic replay captures only.

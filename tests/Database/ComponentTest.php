@@ -10,6 +10,7 @@ use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\ComponentEvidence;
 use App\Domain\TelemetrySample;
+use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -74,6 +75,136 @@ class ComponentTest extends TestCase
         $migration->up();
         $this->expectException(QueryException::class);
         DB::table('component_evidence')->update(['document' => '{}']);
+    }
+
+    public function test_raw_download_does_not_require_a_valid_interpretation(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = (array) DB::table('telemetry_samples')->first();
+        unset($sample['sequence']);
+        $sample['id'] = (string) Str::ulid();
+        $sample['parser_version'] = 'malformed-historical-import';
+        $sample['document'] = '{}';
+        $sample['content_hash'] = hash('sha256', $sample['document']);
+        DB::table('telemetry_samples')->insert($sample);
+        $raw = DB::table('telemetry_artifacts')->where('id', $sample['artifact_id'])->first();
+        Livewire::actingAs($target['actor'])->withQueryParams(['run' => $target['run']])->test(WorkflowIndex::class)->assertSee('Telemetry interpretation unavailable');
+        $this->actingAs($target['actor'])->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample['id']]))
+            ->assertOk()->assertContent($raw->raw)->assertHeader('X-Content-Type-Options', 'nosniff');
+        $wrong = $sample;
+        $wrong['id'] = (string) Str::ulid();
+        $wrong['parser_version'] = 'wrong-action-import';
+        $wrong['action_id'] = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->addSecond()->getTimestampMs()], hash('sha256', 'wrong-action-import'), now()->addSecond());
+        DB::table('telemetry_samples')->insert($wrong);
+        $this->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $wrong['id']]))->assertNotFound();
+        $this->get(route('workflow.sample.raw', ['workflow' => (string) Str::ulid(), 'sample' => $sample['id']]))->assertNotFound();
+        $this->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => (string) Str::ulid()]))->assertNotFound();
+        auth()->logout();
+        $this->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample['id']]))->assertRedirect(route('login'));
+    }
+
+    public function test_rejected_component_link_names_the_sample_artifact_it_serves(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = DB::table('telemetry_samples')->first();
+        $component = (array) DB::table('component_evidence')->first();
+        $this->timingClock($target['run'], $start + 30000);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        $component['id'] = (string) Str::ulid();
+        $component['parser_version'] = 'wrong-artifact-import';
+        $component['artifact_id'] = DB::table('telemetry_artifacts')->where('id', '!=', $sample->artifact_id)->value('id');
+        DB::table('component_evidence')->insert($component);
+        $page = Livewire::actingAs($target['actor'])->withQueryParams(['run' => $target['run']])->test(WorkflowIndex::class);
+        $page->assertSee('Component interpretation unavailable');
+        $url = route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample->id]);
+        $this->assertStringContainsString('href="'.$url.'">Raw artifact '.$sample->artifact_id.'</a>', $page->html());
+        $this->assertStringNotContainsString('href="'.$url.'">Raw artifact '.$component['artifact_id'].'</a>', $page->html());
+        $this->actingAs($target['actor'])->get($url)->assertOk()->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
+    }
+
+    public static function legacyTimingRecoveryPaths(): array
+    {
+        $paths = [];
+        foreach (['worker', 'cancel', 'reconcile'] as $path) {
+            foreach (['sample', 'watchdog'] as $kind) {
+                $paths[$path.' '.$kind] = [$path, $kind];
+            }
+        }
+
+        return $paths;
+    }
+
+    #[DataProvider('legacyTimingRecoveryPaths')]
+    public function test_pre_component_committed_timing_recovers_without_inventing_evidence(string $path, string $kind): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+        $input = $kind === 'sample' ? ['source' => ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]] : ['kind' => 'watchdog', 'action_id' => $id];
+        $document = json_encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'state' => TestTiming::initial($policy)], JSON_THROW_ON_ERROR);
+        $timing = (string) Str::ulid();
+        DB::table('test_timing_events')->insert(['id' => $timing, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => hash('sha256', $id), 'source_at_ms' => $sample->source_at_ms, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
+        if ($path === 'worker') {
+            $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+        } else {
+            if ($path === 'cancel') {
+                app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+            } else {
+                DB::table('workflow_actions')->where('id', $id)->update(['attempt_deadline_at' => now()->subSecond()]);
+                $later = app(WorkflowScheduler::class)->schedule($run->id, 'sample', ['sample_at_ms' => now()->addMinute()->getTimestampMs()], hash('sha256', 'later-action'), now()->addMinute());
+                app(WorkflowScheduler::class)->reconcile();
+                $this->assertSame('pending', DB::table('workflow_actions')->where('id', $later)->value('state'));
+            }
+            $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+            $this->assertSame('success', DB::table('workflow_action_results')->where('action_id', $id)->value('code'));
+            $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        }
+        $this->assertSame($timing, $result['timing_id']);
+        $this->assertTrue($result[$kind === 'sample' ? 'legacy_component_reference_missing' : 'legacy_sample_source_missing']);
+        $this->assertSame($kind === 'sample' ? $sampleId : null, $result['sample_id'] ?? null);
+        $this->assertArrayNotHasKey('component_id', $result);
+        $this->assertSame(0, DB::table('component_evidence')->count());
+        $this->assertSame($document, DB::table('test_timing_events')->where('id', $timing)->value('document'));
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+    }
+
+    public function test_explicit_invalid_committed_references_are_not_legacy_evidence(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $timing = DB::table('test_timing_events')->first();
+        $action = DB::table('workflow_actions')->where('id', DB::table('telemetry_samples')->value('action_id'))->first();
+        $document = json_decode($timing->document, true);
+        $source = $document['input']['source'];
+        foreach ([null, array_replace($source, ['component' => null]), array_replace($source, ['sha256' => str_repeat('0', 64)]), array_replace($source, ['component' => ['ref' => 'component-evidence/missing', 'sha256' => str_repeat('0', 64)]])] as $index => $invalid) {
+            $bad = clone $timing;
+            $input = $document;
+            $input['input']['source'] = $invalid;
+            if ($index === 0) {
+                $input['input'] = ['kind' => 'watchdog', 'action_id' => 'wrong-action'];
+            }
+            $bad->document = json_encode($input, JSON_THROW_ON_ERROR);
+            $bad->content_hash = hash('sha256', $bad->document);
+            try {
+                app(Telemetry::class)->committedEvidence($action, $bad);
+                $this->fail('Explicit invalid references must not use legacy recovery.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $this->assertSame($timing->document, DB::table('test_timing_events')->where('id', $timing->id)->value('document'));
     }
 
     public function test_duplicate_startup_watchdog_retains_sample_and_component_references(): void
