@@ -362,7 +362,7 @@ class ExactTargets
         }
         $timing = DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first();
         $state = $timing === null ? null : app(TimedTests::class)->document($timing)['state'];
-        if ($action === 'resume' && ($state['status'] ?? null) === 'waiting' && ($state['resume_after_ms'] ?? null) !== null && ($state['started_at_ms'] ?? null) === null && ($state['stabilizing_at_ms'] ?? null) === null && ($timing === null ? null : app(TimedTests::class)->document($timing)['policy']['continuity']) === 'reset') {
+        if ($action === 'resume' && ($state['status'] ?? null) === 'waiting' && ($state['resume_after_ms'] ?? null) !== null && ($state['started_at_ms'] ?? null) === null && ($state['stabilizing_at_ms'] ?? null) === null) {
             return;
         }
         $resumed = $run->state === 'resuming' && DB::table('target_attempts')->join('target_manifests', 'target_manifests.id', '=', 'target_attempts.manifest_id')->where('target_manifests.workflow_id', $run->id)->where('target_manifests.document->workflow_version', $run->version)->where('target_manifests.document->action', 'resume')->where('target_attempts.state', 'verified')->exists();
