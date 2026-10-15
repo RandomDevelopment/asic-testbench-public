@@ -101,6 +101,7 @@ class FakeDriver implements Driver
                 $stages[] = $event;
                 $evidence[] = $before['evidence'];
             }
+            $this->checkpoint($deadlineMs, $cancelled);
 
             return $this->result('verified', null, ! $effect, $stages, $evidence);
         } catch (Throwable $failure) {
