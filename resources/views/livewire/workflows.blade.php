@@ -46,7 +46,7 @@
                         <div id="components-{{ $interpretation->id }}">
                             <h4>Component evidence</h4>
                             @if($component === null)
-                                <p>Component interpretation unavailable. Parser {{ $interpretation->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $interpretation->artifact_id }}</a>.</p>
+                                <p>Component interpretation unavailable. Parser {{ $interpretation->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>.</p>
                             @else
                             <p>Parser {{ $component['parser_version'] }}. Source {{ $component['raw_ref'] }}. SHA-256 {{ $component['raw_sha256'] }}.</p>
                             @foreach($component['groups'] as $group => $state)<p>Collection {{ $group }}: {{ $state }}.</p>@endforeach
