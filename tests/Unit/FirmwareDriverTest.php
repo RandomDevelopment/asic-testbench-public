@@ -3,8 +3,10 @@
 namespace Tests\Unit;
 
 use App\Domain\FirmwarePlan;
+use App\Domain\LeaseFailure;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
+use App\Infrastructure\Firmware\Driver;
 use App\Infrastructure\Firmware\FakeDriver;
 use App\Infrastructure\Firmware\Session;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -80,7 +82,7 @@ class FirmwareDriverTest extends TestCase
 
     public static function outcomes(): array
     {
-        return ['identity mismatch' => ['identity', 'blocked', 'target_mismatch', 0], 'stale authorization' => ['authorization', 'blocked', 'unauthorized', 0],
+        return ['identity mismatch' => ['identity', 'blocked', 'target_mismatch', 0], 'stale authorization' => ['authorization', 'blocked', 'unauthorized', 0], 'stale fence' => ['fence', 'blocked', 'stale_lease', 0],
             'failure before write' => ['failure', 'blocked', 'unreachable', 0], 'interruption' => ['interruption', 'unknown', 'interrupted', 1],
             'unknown outcome' => ['unknown', 'unknown', 'unknown', 1], 'destination mismatch' => ['destination', 'unknown', 'readback_mismatch', 1],
             'cancelled after write' => ['cancel', 'unknown', 'cancelled', 1], 'timeout after write' => ['timeout', 'unknown', 'timeout', 1],
@@ -91,12 +93,18 @@ class FirmwareDriverTest extends TestCase
     public function test_failure_classification_preserves_effect_uncertainty(string $mode, string $state, string $code, int $writes): void
     {
         $clock = 100;
-        $driver = new FakeDriver(function () use (&$clock) { return $clock; });
+        $driver = new FakeDriver(function () use (&$clock) {
+            return $clock;
+        });
         $plan = $driver->plan(self::request($mode === 'stock' ? 'braiins' : 'stock'));
         $manifest = self::manifest($plan);
         $session = new MemoryFirmwareSession($manifest);
         $session->mode = $mode;
-        $session->afterWrite = function () use (&$clock, $mode) { if ($mode === 'timeout') { $clock = 1001; } };
+        $session->afterWrite = function () use (&$clock, $mode) {
+            if ($mode === 'timeout') {
+                $clock = 1001;
+            }
+        };
         $result = $driver->execute($manifest, $plan, $session, fn () => $mode === 'cancel' && $session->writes > 0, 1000);
         $this->assertSame($state, $result['state']);
         $this->assertSame($code, $result['code']);
@@ -117,6 +125,51 @@ class FirmwareDriverTest extends TestCase
         FirmwarePlan::result($result);
     }
 
+    public function test_partial_or_wrong_configuration_reconciliation_requires_manual_recovery_without_writing(): void
+    {
+        $driver = new FakeDriver(fn () => 100);
+        $plan = $driver->plan(self::request('braiins'));
+        $manifest = self::manifest($plan);
+        $session = new MemoryFirmwareSession($manifest);
+        $this->assertSame('unknown', $driver->reconcile($manifest, $plan, $session, fn () => false, 1000)['state']);
+        $this->assertSame(0, $session->writes);
+        $this->assertSame('verified', $driver->execute($manifest, $plan, $session, fn () => false, 1000)['state']);
+        $session->observation['settings_hash'] = str_repeat('0', 64);
+        $result = $driver->reconcile($manifest, $plan, $session, fn () => false, 1000);
+        $this->assertSame('unknown', $result['state']);
+        $this->assertSame('readback_mismatch', $result['code']);
+        $this->assertSame('manual_recovery', $result['recovery']['action']);
+        $this->assertSame(4, $session->writes);
+    }
+
+    public function test_capabilities_pin_versions_and_plan_cannot_skip_required_stages(): void
+    {
+        $driver = new FakeDriver;
+        $this->assertInstanceOf(Driver::class, $driver);
+        $this->assertSame(FirmwarePlan::VERSION, $driver->capabilities()['schema_version']);
+        $this->assertFalse($driver->capabilities()['hardware_validated']);
+        $this->assertNull($driver->capabilities()['tool_version']);
+        $plan = $driver->plan(self::request());
+        array_pop($plan['stages']);
+        $this->expectException(WorkflowFailure::class);
+        $this->expectExceptionMessage('changed_plan');
+        FirmwarePlan::validate($plan);
+    }
+
+    public function test_bounded_deadline_and_cancellation_before_dispatch_have_no_effect(): void
+    {
+        foreach ([[fn () => false, 100], [fn () => true, 1000]] as [$cancelled, $deadline]) {
+            $driver = new FakeDriver(fn () => 100);
+            $plan = $driver->plan(self::request());
+            $manifest = self::manifest($plan);
+            $session = new MemoryFirmwareSession($manifest);
+            $result = $driver->execute($manifest, $plan, $session, $cancelled, $deadline);
+            $this->assertSame('blocked', $result['state']);
+            $this->assertTrue($result['no_effect']);
+            $this->assertSame(0, $session->writes);
+        }
+    }
+
     public function test_plan_tampering_and_wrong_destination_are_rejected(): void
     {
         $driver = new FakeDriver;
@@ -131,10 +184,15 @@ class FirmwareDriverTest extends TestCase
 class MemoryFirmwareSession implements Session
 {
     public array $observation;
+
     public array $events = [];
+
     public array $settings = [];
+
     public int $writes = 0;
+
     public string $mode = '';
+
     public ?\Closure $afterWrite = null;
 
     public function __construct(array $manifest)
@@ -144,37 +202,57 @@ class MemoryFirmwareSession implements Session
 
     public function guard(): void
     {
-        if ($this->mode === 'authorization') { throw new WorkflowFailure('unauthorized', noEffect: true); }
+        if ($this->mode === 'fence') {
+            throw new LeaseFailure('stale');
+        }
+        if ($this->mode === 'authorization') {
+            throw new WorkflowFailure('unauthorized', noEffect: true);
+        }
     }
 
     public function observe(int $deadlineMs, \Closure $cancelled): array
     {
         $read = $this->observation;
-        if ($this->mode === 'identity') { $read['identity']['mac_address'] = '020000000002'; }
+        if ($this->mode === 'identity') {
+            $read['identity']['mac_address'] = '020000000002';
+        }
 
         return $read;
     }
 
     public function apply(string $stage, array $plan, array $before, int $deadlineMs, \Closure $cancelled): void
     {
-        if ($this->mode === 'failure') { throw new WorkflowFailure('unreachable', noEffect: true); }
+        if ($this->mode === 'failure') {
+            throw new WorkflowFailure('unreachable', noEffect: true);
+        }
         $this->writes++;
-        if ($this->mode === 'interruption') { throw new WorkflowFailure('interrupted'); }
-        if ($this->mode === 'unknown') { throw new WorkflowFailure('unknown'); }
+        if ($this->mode === 'interruption') {
+            throw new WorkflowFailure('interrupted');
+        }
+        if ($this->mode === 'unknown') {
+            throw new WorkflowFailure('unknown');
+        }
         if (in_array($stage, ['restore_stock', 'install_destination'], true)) {
             $artifact = $plan['request'][$stage === 'restore_stock' ? 'intermediate' : 'destination'];
             $this->observation['firmware'] = array_intersect_key($artifact, array_flip(['family', 'version', 'distributor', 'control_board', 'sha256']));
             $this->observation['identity']['firmware_family'] = $artifact['family'];
             $this->observation['identity']['firmware_version'] = $artifact['version'];
-            if (in_array($this->mode, ['destination', 'stock'], true)) { $this->observation['firmware']['version'] = 'wrong'; }
+            if (in_array($this->mode, ['destination', 'stock'], true)) {
+                $this->observation['firmware']['version'] = 'wrong';
+            }
         } elseif ($stage === 'pool_replace') {
             $this->observation['pools_hash'] = FirmwarePlan::configHash($plan['request']['configuration']['pools']);
         } else {
             $this->settings = $plan['request']['configuration']['settings'];
             $this->observation['settings_hash'] = FirmwarePlan::configHash($this->settings);
         }
-        if ($this->afterWrite !== null) { ($this->afterWrite)(); }
+        if ($this->afterWrite !== null) {
+            ($this->afterWrite)();
+        }
     }
 
-    public function record(array $event): void { $this->events[] = $event; }
+    public function record(array $event): void
+    {
+        $this->events[] = $event;
+    }
 }

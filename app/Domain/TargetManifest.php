@@ -36,8 +36,11 @@ final class TargetManifest
         if (! in_array($action, self::ACTIONS, true)) {
             throw new WorkflowFailure('unsupported');
         }
-        if (in_array($action, ['resume', 'pause', 'firmware'], true) && $payload !== []) {
+        if (in_array($action, ['resume', 'pause'], true) && $payload !== []) {
             throw new WorkflowFailure('invalid_payload');
+        }
+        if ($action === 'firmware' && $payload !== []) {
+            FirmwarePlan::validate($payload);
         }
         if ($action === 'settings_apply' && (array_keys($payload) !== ['ignore_broken_sensors'] || ! is_bool($payload['ignore_broken_sensors']))) {
             throw new WorkflowFailure('invalid_payload');

@@ -113,6 +113,8 @@ See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.
 
 The [read-only miner-agent contract](docs/development/miner-agent.md) runs an authenticated replay service on the private container network. Its tests use the approved synthetic corpus and fake transports. Live ASIC.rs access and mutations require later implementation and separate authorization.
 
+The [firmware-driver contract](docs/development/firmware-drivers.md) adds signed exact-target synthetic transitions, optional stock intermediates, configuration readback, dry-run planning, and read-only reconciliation. It does not establish vendor or hardware compatibility.
+
 ### Rollback
 
 Before cutover, revert the merge commit for this PR. That restores the previous README and removes every additive contract file together:
