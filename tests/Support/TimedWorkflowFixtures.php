@@ -42,6 +42,17 @@ trait TimedWorkflowFixtures
         DB::table('workflow_runs')->where('id', $id)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
     }
 
+    protected function importActionRequest(\Closure $import): void
+    {
+        $definition = DB::selectOne('SHOW CREATE TRIGGER freeze_workflow_action_request')->{'SQL Original Statement'};
+        DB::unprepared('DROP TRIGGER freeze_workflow_action_request');
+        try {
+            $import();
+        } finally {
+            DB::unprepared($definition);
+        }
+    }
+
     protected function importEvidence(string $table, \Closure $import): void
     {
         if (! in_array($table, ['telemetry_samples', 'component_evidence'], true)) {
