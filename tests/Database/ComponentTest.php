@@ -88,7 +88,7 @@ class ComponentTest extends TestCase
                 $capture = parent::collect($runId, $remainingMs, $cancelled);
                 $raw = json_decode($capture['raw'], true);
                 $raw['mining'] = false;
-                $raw['paused'] = true;
+                $raw['paused'] = false;
                 $raw['hashrate_ths'] = 0;
                 $this->cached ??= json_encode($raw, JSON_THROW_ON_ERROR);
                 $capture['raw'] = $this->cached;
@@ -368,6 +368,96 @@ class ComponentTest extends TestCase
             try {
                 app(Components::class)->document($row);
                 $this->fail('A recomputed hash cannot authorize facts absent from the raw capture.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+    }
+
+    public function test_cancellation_between_capture_and_extraction_prevents_unrecorded_interpretations(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        try {
+            app(Components::class)->extract($sampleId, $action);
+            $this->fail('A cancelled sampling worker cannot insert a new interpretation.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('stale', $failure->getMessage());
+        }
+        $this->assertSame(0, DB::table('component_evidence')->count());
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertArrayNotHasKey('component_id', $result);
+        $this->assertNotEmpty(app(Components::class)->extract($sampleId));
+    }
+
+    public function test_untimed_duplicate_action_freezes_the_component_hash(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class($start) extends ReplayTelemetry
+        {
+            private ?string $raw = null;
+
+            public function __construct(private int $start) {}
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $this->raw ??= $capture['raw'];
+                $capture['raw'] = $this->raw;
+                $capture['observed_at_ms'] = $this->start;
+
+                return $capture;
+            }
+        });
+        foreach ([0, 30000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+            app(WorkflowScheduler::class)->run($id);
+        }
+        $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->first();
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame('duplicate', $sample->ordering);
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+        $this->assertSame($component->id, $result['component_id']);
+        $this->assertSame($component->content_hash, $result['component_sha256']);
+    }
+
+    public function test_malformed_component_document_shapes_are_structured_failures(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $row = DB::table('component_evidence')->first();
+        $document = json_decode($row->document, true);
+        foreach (['missing_facts', 'scalar_facts', 'scalar_fact', 'missing_light', 'scalar_light', 'invalid_json'] as $shape) {
+            $bad = $document;
+            switch ($shape) {
+                case 'missing_facts': unset($bad['facts']);
+                    break;
+                case 'scalar_facts': $bad['facts'] = false;
+                    break;
+                case 'scalar_fact': $bad['facts'] = [false];
+                    break;
+                case 'missing_light': unset($bad['location']['identify_light']);
+                    break;
+                case 'scalar_light': $bad['location']['identify_light'] = 'bad';
+                    break;
+            }
+            $row->document = $shape === 'invalid_json' ? '{' : json_encode($bad, JSON_THROW_ON_ERROR);
+            $row->content_hash = hash('sha256', $row->document);
+            try {
+                app(Components::class)->document($row);
+                $this->fail('Malformed imported documents must return the workflow failure contract.');
             } catch (WorkflowFailure $failure) {
                 $this->assertSame('malformed_result', $failure->getMessage());
             }
