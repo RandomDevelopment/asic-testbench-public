@@ -131,6 +131,9 @@ class TelemetryTest extends TestCase
         $this->assertTrue($result['duplicate_noop']);
         $this->assertSame($sample->id, $result['sample_id']);
         $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->first();
+        $this->assertSame($component->id, $result['component_id']);
+        $this->assertSame($component->content_hash, $result['component_sha256']);
         $this->assertSame(1, DB::table('test_timing_events')->count());
         $this->assertSame(2, DB::table('telemetry_artifacts')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));

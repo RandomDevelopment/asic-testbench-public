@@ -448,7 +448,12 @@ class WorkflowScheduler
             return false;
         }
         app(Telemetry::class)->document($sample);
-        $this->record($action, 'success', ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'duplicate_noop' => true, 'committed_before_recovery' => true]);
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
+        if ($component === null || $component->parser_version !== ComponentEvidence::PARSER) {
+            return false;
+        }
+        app(Components::class)->document($component);
+        $this->record($action, 'success', ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $component->id, 'component_sha256' => $component->content_hash, 'duplicate_noop' => true, 'committed_before_recovery' => true]);
         DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'completed', 'attempt_token' => null]);
         DB::afterCommit(function () use ($action): void {
             app(TimedTests::class)->scheduleProgress($action->workflow_id);
