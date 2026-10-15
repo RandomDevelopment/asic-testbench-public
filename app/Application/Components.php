@@ -90,9 +90,27 @@ class Components
                 throw new WorkflowFailure('malformed_result');
             }
         }
-        foreach ([...$document['facts'], $document['location']['identify_light']] as $fact) {
-            if (! is_array($fact) || ($fact['source_at_ms'] ?? null) !== $raw->source_at_ms) {
+        if (! is_array($document['groups'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        foreach ($document['groups'] as $group => $state) {
+            if (! is_string($group) || ! is_string($state)) {
                 throw new WorkflowFailure('malformed_result');
+            }
+        }
+        foreach ([$document['warnings'] ?? null, $document['location']['warnings'] ?? null] as $warnings) {
+            if (! is_array($warnings) || ! array_is_list($warnings) || array_filter($warnings, fn ($warning) => ! is_string($warning))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
+        foreach ([...$document['facts'], $document['location']['identify_light']] as $fact) {
+            if (! is_array($fact) || ($fact['source_at_ms'] ?? null) !== $raw->source_at_ms || ! array_key_exists('value', $fact) || ! array_key_exists('unit', $fact) || ($fact['unit'] !== null && ! is_string($fact['unit']))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            foreach (['component', 'kind', 'field', 'state', 'path'] as $field) {
+                if (! is_string($fact[$field] ?? null)) {
+                    throw new WorkflowFailure('malformed_result');
+                }
             }
         }
         if ($row->parser_version === ComponentEvidence::PARSER) {

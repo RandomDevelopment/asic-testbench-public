@@ -46,7 +46,35 @@ class TimedTestTest extends TestCase
         $this->timingClock($id, $time);
         $run = DB::table('workflow_runs')->where('id', $id)->first();
 
-        return app(TimedTests::class)->record($id, $run->version, hash('sha256', (string) $time), $time, array_replace(['mining' => true, 'paused' => false, 'hashrate_ths' => 200, 'power_w' => 3500, 'complete' => true], $facts), ['ref' => 'synthetic/timing', 'sha256' => hash('sha256', 'synthetic timing')]);
+        return app(TimedTests::class)->record($id, $run->version, hash('sha256', (string) $time), $time, array_replace(['mining' => true, 'paused' => false, 'hashrate_ths' => 200, 'power_w' => 3500, 'complete' => true, 'accepted_shares' => $time], $facts), ['ref' => 'synthetic/timing', 'sha256' => hash('sha256', 'synthetic timing')]);
+    }
+
+    public function test_share_progression_is_frozen_and_optional_only_by_profile(): void
+    {
+        config(['profiles.defaults.test_policy.shares_must_increase' => false]);
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30000, 60000] as $offset) {
+            $id = $this->observe($target['run'], $start + $offset, ['accepted_shares' => null]);
+        }
+        $saved = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+        $this->assertSame($start + 60000, $saved['state']['started_at_ms']);
+        $this->assertFalse($saved['policy']['shares_must_increase']);
+    }
+
+    public function test_missing_or_reset_share_counts_break_the_timed_interval(): void
+    {
+        foreach ([null, 0] as $accepted) {
+            $target = $this->timedWorkflow();
+            $start = now()->getTimestampMs();
+            foreach ([0, 30000, 60000] as $offset) {
+                $this->observe($target['run'], $start + $offset);
+            }
+            $id = $this->observe($target['run'], $start + 90000, ['accepted_shares' => $accepted]);
+            $saved = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+            $this->assertSame('contaminated', $saved['state']['status']);
+            $this->assertFalse($saved['healthy']);
+        }
     }
 
     public function test_hashing_without_verified_resume_never_starts_and_inputs_are_frozen(): void
@@ -330,7 +358,7 @@ class TimedTestTest extends TestCase
         foreach ([0, 5000, 10000, 15000] as $offset) {
             $this->timingClock($target['run'], $start + $offset + 6000);
             $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
-            $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'latency-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/latency', 'sha256' => hash('sha256', 'latency')]);
+            $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'latency-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450, 'accepted_shares' => $offset], ['ref' => 'synthetic/latency', 'sha256' => hash('sha256', 'latency')]);
         }
         $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
         $this->assertSame('testing', $document['state']['status']);
@@ -430,7 +458,7 @@ class TimedTestTest extends TestCase
         foreach ([0, 30000, 60000] as $offset) {
             $this->timingClock($target['run'], $start + $offset);
             $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
-            app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'reset-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/reset-'.$offset, 'sha256' => hash('sha256', 'reset-'.$offset)]);
+            app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'reset-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450, 'accepted_shares' => $offset], ['ref' => 'synthetic/reset-'.$offset, 'sha256' => hash('sha256', 'reset-'.$offset)]);
             if ($offset === 0 || $offset === 60000) {
                 app(Workflows::class)->advance($run->id, $run->version, $offset === 0 ? 'stabilizing' : 'testing', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
             }
@@ -439,7 +467,7 @@ class TimedTestTest extends TestCase
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'reset-pause'), $start + 90000, ['complete' => true, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0], ['ref' => 'synthetic/reset-pause', 'sha256' => hash('sha256', 'reset-pause')]);
         $this->timingClock($run->id, $start + 95000);
-        $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'unapproved-unpause'), $start + 95000, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/unapproved-unpause', 'sha256' => hash('sha256', 'unapproved-unpause')]);
+        $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'unapproved-unpause'), $start + 95000, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450, 'accepted_shares' => 95000], ['ref' => 'synthetic/unapproved-unpause', 'sha256' => hash('sha256', 'unapproved-unpause')]);
         $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
         $this->assertFalse($document['resume_verified']);
         $this->assertNull($document['state']['stabilizing_at_ms']);
@@ -460,7 +488,7 @@ class TimedTestTest extends TestCase
         $this->assertSame('verified', app(ExactTargets::class)->execute($resume)['state']);
         foreach ([180000, 210000, 240000] as $offset) {
             $this->timingClock($run->id, $start + $offset);
-            $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'new-interval-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/new-interval-'.$offset, 'sha256' => hash('sha256', 'new-interval-'.$offset)]);
+            $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'new-interval-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450, 'accepted_shares' => $offset], ['ref' => 'synthetic/new-interval-'.$offset, 'sha256' => hash('sha256', 'new-interval-'.$offset)]);
         }
         $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
         $this->assertSame([$resume], $document['resume_manifest_ids']);

@@ -13,12 +13,14 @@ use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 
@@ -233,7 +235,14 @@ class ComponentTest extends TestCase
         app(Components::class)->document($row);
     }
 
-    public function test_committed_recovery_uses_the_frozen_component_parser_interpretation(): void
+    /** @return array<string, array{bool}> */
+    public static function committedRecoveryPaths(): array
+    {
+        return ['cancellation' => [false], 'expired restart' => [true]];
+    }
+
+    #[DataProvider('committedRecoveryPaths')]
+    public function test_committed_recovery_uses_the_frozen_component_parser_interpretation(bool $expire): void
     {
         $target = $this->timedWorkflow();
         app(Telemetry::class)->scheduleNext($target['run']);
@@ -256,9 +265,16 @@ class ComponentTest extends TestCase
         app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $source, $action);
         $recovered = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
         $this->assertSame($original['id'], $recovered['component_id']);
-        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $this->assertSame($original['content_hash'], $recovered['component_sha256']);
+        if ($expire) {
+            DB::table('workflow_actions')->where('id', $id)->update(['attempt_deadline_at' => now()->subSecond()]);
+            app(WorkflowScheduler::class)->reconcile();
+        } else {
+            app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        }
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
         $this->assertSame($original['id'], $result['component_id']);
+        $this->assertSame($original['content_hash'], $result['component_sha256']);
         $this->assertSame(2, DB::table('component_evidence')->where('sample_id', $sampleId)->count());
     }
 
@@ -430,6 +446,41 @@ class ComponentTest extends TestCase
         $this->assertSame(1, DB::table('test_timing_events')->count());
         $this->assertSame($component->id, $result['component_id']);
         $this->assertSame($component->content_hash, $result['component_sha256']);
+    }
+
+    public function test_historical_component_rendering_requires_complete_document_shapes(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $row = DB::table('component_evidence')->first();
+        $row->parser_version = 'historical-components-0.9';
+        $document = json_decode($row->document, true);
+        $document['parser_version'] = $row->parser_version;
+        foreach (['groups', 'warnings', 'location.warnings', 'facts.0.component', 'facts.0.kind', 'facts.0.field', 'facts.0.value', 'facts.0.state', 'facts.0.unit', 'facts.0.path', 'location.identify_light.value'] as $path) {
+            $bad = $document;
+            Arr::forget($bad, $path);
+            $row->document = json_encode($bad, JSON_THROW_ON_ERROR);
+            $row->content_hash = hash('sha256', $row->document);
+            try {
+                app(Components::class)->document($row);
+                $this->fail('Historical rendering accepted a missing required field: '.$path);
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        foreach (['groups' => false, 'warnings' => 'bad', 'location.warnings' => [false], 'facts.0.component' => [], 'facts.0.unit' => false, 'facts.0.path' => 0] as $path => $value) {
+            $bad = $document;
+            Arr::set($bad, $path, $value);
+            $row->document = json_encode($bad, JSON_THROW_ON_ERROR);
+            $row->content_hash = hash('sha256', $row->document);
+            try {
+                app(Components::class)->document($row);
+                $this->fail('Historical rendering accepted a malformed field: '.$path);
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
     }
 
     public function test_malformed_component_document_shapes_are_structured_failures(): void

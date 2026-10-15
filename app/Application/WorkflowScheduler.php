@@ -173,7 +173,7 @@ class WorkflowScheduler
                     if ($sample !== null) {
                         app(Telemetry::class)->document($sample);
                     }
-                    $evidence = $sample === null ? [] : ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $source)];
+                    $evidence = $sample === null ? [] : ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $source), 'component_sha256' => $source['component']['sha256']];
                     $this->record($action, 'success', ['timing_id' => $timing->id, 'timing_sha256' => $timing->content_hash, 'committed_before_cancellation' => true, 'actor_id' => $actor->getKey()] + $evidence);
                     DB::table('workflow_actions')->where('id', $actionId)->update(['state' => 'completed', 'attempt_token' => null]);
                     DB::afterCommit(function () use ($action): void {
@@ -410,7 +410,7 @@ class WorkflowScheduler
                         throw new WorkflowFailure('malformed_result');
                     }
                     app(Telemetry::class)->document($sample);
-                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $source)];
+                    $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $source), 'component_sha256' => $source['component']['sha256']];
                 } elseif (($document['input']['action_id'] ?? null) !== $action->id) {
                     throw new WorkflowFailure('malformed_result');
                 } elseif ($action->operation === 'sample') {
