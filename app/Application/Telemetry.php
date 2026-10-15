@@ -36,7 +36,7 @@ class Telemetry
             }
             $this->document($sample);
 
-            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $reference)];
+            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => app(Components::class)->recorded($sample->id, $reference), 'component_sha256' => $reference['component']['sha256']];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
