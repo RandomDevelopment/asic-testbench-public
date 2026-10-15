@@ -599,9 +599,9 @@ class EvaluationTest extends TestCase
         app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
         $this->app->instance(Components::class, new class extends Components
         {
-            public function document(\stdClass $row): array
+            public function documentFromRows(\stdClass $row, ?\stdClass $sample, ?\stdClass $raw, ?\stdClass $run, ?array $measurement = null, ?array $policy = null): array
             {
-                $document = parent::document($row);
+                $document = parent::documentFromRows($row, $sample, $raw, $run, $measurement, $policy);
                 Carbon::setTestNow(now()->addSeconds(11));
 
                 return $document;
