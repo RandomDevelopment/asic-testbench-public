@@ -540,6 +540,16 @@ class WorkflowScheduler
         if ($existing !== null) {
             return ['ref' => $prefix.$existing->id, 'sha256' => $existing->content_hash];
         }
+        if (! $claimRejected && $code !== 'success' && $action->operation === 'sample' && ! isset($result['sample_id'])) {
+            $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
+            if ($sample !== null && $sample->parser_version === TelemetrySample::PARSER && $sample->schema_version === TelemetrySample::VERSION) {
+                $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+                $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
+                if ($component !== null && $component->parser_version === ComponentEvidence::PARSER && $component->schema_version === ComponentEvidence::VERSION) {
+                    $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
+                }
+            }
+        }
         $id = (string) Str::ulid();
         $document = json_encode(['operation' => $action->operation, 'attempt' => $action->attempts, 'code' => $code, 'result' => $result], JSON_THROW_ON_ERROR);
         $hash = hash('sha256', $document);
