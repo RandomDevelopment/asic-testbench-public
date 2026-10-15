@@ -180,12 +180,12 @@ class TelemetryTest extends TestCase
             app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
             if ($mode === 'schema') {
                 $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
-                DB::table('component_evidence')->where('sample_id', $sample->id)->update(['schema_version' => strtoupper(ComponentEvidence::VERSION)]);
+                $this->importEvidence('component_evidence', fn () => DB::table('component_evidence')->where('sample_id', $sample->id)->update(['schema_version' => strtoupper(ComponentEvidence::VERSION)]));
             }
             if (in_array($mode, ['bad_sample', 'bad_component'], true)) {
                 $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
                 $table = $mode === 'bad_sample' ? 'telemetry_samples' : 'component_evidence';
-                DB::table($table)->where($mode === 'bad_sample' ? 'id' : 'sample_id', $sample->id)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]);
+                $this->importEvidence($table, fn () => DB::table($table)->where($mode === 'bad_sample' ? 'id' : 'sample_id', $sample->id)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]));
             }
             Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
             app(WorkflowScheduler::class)->reconcile();

@@ -187,7 +187,7 @@ final class TestEvaluator
             }
             if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
                 $sampleInvalid = $incomplete = true;
-                $faults[] = self::fault('vendor_fault_unclassified', 'blocking', 'vendor', $source + ['field' => 'faults'], false, 'evidence');
+                $faults[] = self::fault('vendor_fault_unclassified', 'blocking', 'vendor', array_replace($source, ['path' => '$.faults']), false, 'evidence');
             }
             if ($fields['shares']['state'] === 'present') {
                 $accepted = $fields['shares']['value']['accepted'];

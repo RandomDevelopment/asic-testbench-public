@@ -435,6 +435,18 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_unclassified_vendor_fault_names_its_exact_raw_field(): void
+    {
+        [$sample, $component] = $this->measurement(0, ['faults' => ['synthetic vendor fault']]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'vendor_fault_unclassified'))[0];
+        $this->assertSame('$.faults', $fault['source']['path']);
+        $this->assertSame($sample['id'], $fault['source']['sample_id']);
+        $this->assertSame($component['id'], $fault['source']['component_id']);
+        $this->assertFalse($result['eligible']);
+    }
+
     public function test_supported_vendor_error_codes_fail_even_without_component_measurements(): void
     {
         foreach (['2004' => 'dead_fan', '1005' => 'failed_chain'] as $vendor => $code) {

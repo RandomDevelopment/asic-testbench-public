@@ -42,6 +42,20 @@ trait TimedWorkflowFixtures
         DB::table('workflow_runs')->where('id', $id)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
     }
 
+    protected function importEvidence(string $table, \Closure $import): void
+    {
+        if (! in_array($table, ['telemetry_samples', 'component_evidence'], true)) {
+            throw new \InvalidArgumentException('Unsupported synthetic import table.');
+        }
+        // Simulate restored evidence only in the disposable test database.
+        DB::unprepared("DROP TRIGGER immutable_{$table}_UPDATE");
+        try {
+            $import();
+        } finally {
+            DB::unprepared("CREATE TRIGGER immutable_{$table}_UPDATE BEFORE UPDATE ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Evidence is immutable'");
+        }
+    }
+
     /** @return array{ref: string, sha256: string, component: array{ref: string, sha256: string}} */
     protected function componentSource(string $sampleId): array
     {

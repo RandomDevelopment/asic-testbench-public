@@ -520,6 +520,51 @@ class EvaluationTest extends TestCase
         $this->assertSame($result['sample_id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
     }
 
+    public function test_rejected_transition_keeps_the_committed_terminal_evaluation_recoverable(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['boards'][1]['fan_rpm'][0] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        $this->app->instance(Workflows::class, new class extends Workflows
+        {
+            public function advance(string $id, int $expectedVersion, string $to, string $reason, string $idempotencyKey, array $evidence, ?string $outcome, string $attemptToken, ?string $safetyState = null): void
+            {
+                throw new WorkflowFailure('stale');
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        app(WorkflowScheduler::class)->run($id);
+        $evaluation = DB::table('test_evaluations')->where('action_id', $id)->first();
+        $this->assertSame('FAIL', $evaluation->outcome);
+        $this->assertSame('running', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame(0, DB::table('workflow_action_results')->where('action_id', $id)->count());
+        $this->app->forgetInstance(Workflows::class);
+        Carbon::setTestNow(now()->addSeconds(11));
+        app(WorkflowScheduler::class)->reconcile();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $this->assertSame('FAIL', $run->outcome);
+        $this->assertSame('finalizing', $run->state);
+        $this->assertSame('pending', $run->safety_state);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($evaluation->id, $result['evaluation_id']);
+        $this->assertSame($evaluation->content_hash, $result['evaluation_sha256']);
+        $this->assertSame(1, DB::table('test_evaluations')->whereNotNull('outcome')->count());
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+    }
+
     public function test_evaluation_loads_sample_dependencies_in_a_bounded_query_count(): void
     {
         $target = $this->timedWorkflow();
