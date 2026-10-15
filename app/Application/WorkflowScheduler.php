@@ -412,7 +412,7 @@ class WorkflowScheduler
             return false;
         }
         $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->where('ordering', 'duplicate')->first();
-        if ($sample === null) {
+        if ($sample === null || $sample->parser_version !== TelemetrySample::PARSER || $sample->schema_version !== TelemetrySample::VERSION) {
             return false;
         }
         app(Telemetry::class)->document($sample);
