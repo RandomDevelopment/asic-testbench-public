@@ -30,13 +30,7 @@
             <h3>Recent telemetry</h3>
             <p>Evaluation applies the test profile's requirements.</p>
             @foreach($samples as $sample)
-                @php
-                    try {
-                        $measurement = app(\App\Application\Telemetry::class)->document($sample);
-                    } catch (\App\Domain\WorkflowFailure|\JsonException) {
-                        $measurement = null;
-                    }
-                @endphp
+                @php($measurement = $measurements[$sample->id])
                 @if($measurement === null)
                     <p>Telemetry interpretation unavailable. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>.</p>
                     @continue
