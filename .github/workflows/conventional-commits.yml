@@ -38,7 +38,9 @@ env:
           docker rm --force --volumes "$1" >/dev/null
         fi
         if docker container inspect "$1" >/dev/null 2>"$2/inspect.log"; then exit 1; fi
-        test "$(cat "$2/inspect.log")" = "Error: No such container: $1"
+        message=$(cat "$2/inspect.log")
+        test "$message" = "Error: No such container: $1" ||
+          test "$message" = "Error response from daemon: No such container: $1"
       ' -- "$name" "$report" "$token" || cleanup_status=$?
       printf '{"exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"run_id":"%s","run_attempt":"%s","job":"%s"}\n' \
         "$status" "$cleanup_status" "$(($(date +%s)-started))" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" > "$report/result.json"
@@ -57,6 +59,8 @@ env:
     trap 'cancel 130' INT
     trap 'cancel 143' TERM
     # A tar stream works even when the runner and Docker daemon have different filesystems.
+    # The container shell expands its own work path and arguments.
+    # shellcheck disable=SC2016
     tar -C "$input" -cf - . | timeout --signal=TERM --kill-after=5s "${remaining}s" \
       docker run --rm -i --name "$name" --label "asic.helper-token=$token" \
         --label "io.randomdevelopment.ci-fleet.repository=$GITHUB_REPOSITORY" \
@@ -68,7 +72,7 @@ env:
         --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
         --env CI_HELPER_TOKEN \
         python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 \
-        sh -c 'tar --no-same-owner -xf - -C /tmp && cd /tmp && exec "$@"' sh "$@" &
+        sh -c 'work=$(mktemp -d /tmp/asic-input.XXXXXX) && tar --no-same-owner -xf - -C "$work" && cd "$work" && exec "$@"' sh "$@" &
     payload_pid=$!
     wait "$payload_pid"
 

@@ -47,7 +47,7 @@ class HelperMigrationTests(unittest.TestCase):
 
 # Replay Docker's transport and failure behavior without requiring a local daemon.
 FAKE_DOCKER = r'''#!/usr/bin/env python3
-import io, json, os, subprocess, sys, tarfile, tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 args = sys.argv[1:]
 if args[:2] == ['container', 'inspect']:
@@ -59,7 +59,8 @@ if args[:2] == ['container', 'inspect']:
             sys.exit(0)
         print('[{"Id":"unrelated"}]')
         sys.exit(0)
-    sys.exit('Error: No such container: ' + args[-1])
+    prefix = 'Error response from daemon: ' if os.environ.get('FAKE_DAEMON_STYLE') else 'Error: '
+    sys.exit(prefix + 'No such container: ' + args[-1])
 if args[:1] == ['rm']:
     sys.exit('Unexpected resource deletion in replay')
 assert args[0] == 'run', args
@@ -77,9 +78,19 @@ env = {'PATH': os.environ['PATH']}
 if 'CI_HELPER_TOKEN' in os.environ:
     env['CI_HELPER_TOKEN'] = os.environ['CI_HELPER_TOKEN']
 with tempfile.TemporaryDirectory() as tmp:
-    with tarfile.open(fileobj=io.BytesIO(sys.stdin.buffer.read())) as archive:
-        archive.extractall(tmp, filter='data')
-    result = subprocess.run(command, cwd=tmp, env=env)
+    Path(tmp).chmod(0o755)
+    container_tmp = Path(tmp) / 'tmp'
+    container_tmp.mkdir(mode=0o1777)
+    container_tmp.chmod(0o1777)
+    before_mode = container_tmp.stat().st_mode
+    # Execute the real extraction shell and GNU tar, with only /tmp redirected.
+    shell = args[image + 3].replace('/tmp', str(container_tmp))
+    result = subprocess.run(['sh', '-c', shell, 'sh', *command],
+                            input=sys.stdin.buffer.read(), env=env,
+                            user=65534 if os.geteuid() == 0 else None,
+                            group=65534 if os.geteuid() == 0 else None)
+    if os.environ.get('FAKE_REQUIRE_TMP_PERMISSIONS'):
+        assert container_tmp.stat().st_mode == before_mode, 'extraction changed tmpfs root permissions'
     sys.exit(result.returncode)
 '''
 
@@ -128,6 +139,17 @@ class HelperReplayTests(unittest.TestCase):
         self.assertEqual(report['exit_code'], 0)
         self.assertEqual(report['cleanup_exit_code'], 0)
         self.assertEqual(report['run_id'], self.env['GITHUB_RUN_ID'])
+
+    def test_input_extraction_preserves_existing_tmpfs_root_permissions(self):
+        result, report = self.run_helper('python3', '-c', 'pass', FAKE_REQUIRE_TMP_PERMISSIONS='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(report['exit_code'], 0)
+        self.assertEqual(report['cleanup_exit_code'], 0)
+
+    def test_daemon_style_missing_container_response_proves_cleanup(self):
+        result, report = self.run_helper('python3', '-c', 'pass', FAKE_DAEMON_STYLE='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(report['cleanup_exit_code'], 0)
 
     def test_payload_failure_is_preserved(self):
         result, report = self.run_helper('python3', '-c', 'raise SystemExit(17)')

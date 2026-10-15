@@ -67,8 +67,10 @@ container. The workflow-owned helper launcher uses
 `python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7`
 without installing additional packages. Inputs stream through tar into a
 non-root container's disposable tmpfs, so the runner and Docker daemon can use
-different filesystems. Containers have a read-only root, dropped capabilities,
-no bind mounts, resource limits and no network by default.
+different filesystems. The non-root user creates a fresh directory inside the
+tmpfs and extracts there. GNU tar can restore the archive's directory metadata
+without trying to change the root-owned mount. Containers have a read-only root,
+dropped capabilities, no bind mounts, resource limits and no network by default.
 
 Only the workflow-embedded API checker receives the job's read-only GitHub token
 and bridge networking. It reads the current PR head/base and both branch refs.
@@ -81,7 +83,9 @@ tagged revision's validator. No tag is created by validation.
 
 Each helper invocation has a unique repository/run/attempt/job/random container
 name and ownership label. Cleanup verifies that ownership before removal and
-checks container absence afterward. A daemon error cannot prove absence.
+checks container absence afterward. It accepts the exact container-specific
+`Error: No such container: NAME` and `Error response from daemon: No such container: NAME`
+responses. Other daemon errors cannot prove absence.
 Helper metadata under `helper-results/` records payload and cleanup exit codes,
 run, attempt, job and elapsed time. The workflows upload it as
 `helper-JOB-ATTEMPT` even after a failure. A cleanup error fails the helper.
@@ -101,8 +105,12 @@ python3 scripts/ci/check-repository.py
 ```
 
 The replay executes the workflow's tag step against synthetic valid and invalid
-refs through a fake Docker transport. It creates no Git tags and proves no
-hosted tag trigger. Docker-backed local reproduction of the same validator uses:
+refs through a fake Docker transport. The transport runs the actual launcher
+shell and GNU tar against a temporary directory. When the harness runs as root,
+it drops the payload to UID/GID 65534. It checks preservation of the tmpfs root
+permissions and both supported container-absence messages. It creates no Git tags
+and proves no container isolation or hosted tag trigger. Docker-backed local
+reproduction of the same validator uses:
 
 ```bash
 input=$(mktemp -d)
@@ -114,7 +122,7 @@ tar -C "$input" -cf - . |
     --security-opt no-new-privileges --user 65534:65534 \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=4m \
     python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 \
-    sh -c 'tar --no-same-owner -xf - -C /tmp && python3 /tmp/commitlint.py --version-tag "$1"' sh v1.2.3
+    sh -c 'work=$(mktemp -d /tmp/asic-input.XXXXXX) && tar --no-same-owner -xf - -C "$work" && cd "$work" && python3 commitlint.py --version-tag "$1"' sh v1.2.3
 ```
 
 Self-hosted execution does not consume GitHub-hosted compute minutes.
