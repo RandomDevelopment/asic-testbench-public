@@ -121,6 +121,9 @@ class Workflows
                         if ($to === 'complete') {
                             app(WorkflowLeases::class)->release($run->lease_claim_id, $run->mac_fence, $run->slot_fence);
                         }
+                        if ($to === 'finalizing') {
+                            DB::afterCommit(fn () => app(TerminalSafety::class)->request($run->id));
+                        }
                     });
                 } catch (LeaseFailure) {
                     $rejection = 'stale_lease';

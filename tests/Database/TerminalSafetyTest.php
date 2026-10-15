@@ -4,12 +4,20 @@ namespace Tests\Database;
 
 use App\Application\ExactTargets;
 use App\Application\TerminalSafety;
+use App\Application\WorkflowExecutor;
 use App\Application\Workflows;
+use App\Application\WorkflowScheduler;
+use App\Domain\WorkflowFailure;
+use App\Infrastructure\MinerAgent\Client;
+use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayMutations;
 use App\Jobs\VerifyTerminalSafety;
+use Illuminate\Database\QueryException;
+use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,10 +28,13 @@ class TerminalSafetyTest extends TestCase
 {
     use WorkflowFixtures;
 
+    private QueueManager $realQueue;
+
     protected function setUp(): void
     {
         parent::setUp();
         Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->realQueue = app('queue');
         Queue::fake();
     }
 
@@ -100,6 +111,9 @@ class TerminalSafetyTest extends TestCase
         $this->assertSame('attention_required', $run->safety_state);
         $this->assertNull($run->completed_at);
         $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->expectException(WorkflowFailure::class);
+        $this->expectExceptionMessage('unresolved_outcome');
+        $service->retry($target['actor'], $target['run'], 'Synthetic unknown-outcome retry must be rejected');
     }
 
     public function test_runtime_pause_with_nonzero_power_does_not_complete_the_workflow(): void
@@ -139,7 +153,7 @@ class TerminalSafetyTest extends TestCase
     public function test_missing_queue_work_is_rebuilt_without_report_or_print_progress(): void
     {
         $target = $this->terminal();
-        $this->app->instance(\App\Application\WorkflowExecutor::class, new class extends \App\Application\WorkflowExecutor
+        $this->app->instance(WorkflowExecutor::class, new class extends WorkflowExecutor
         {
             public function execute(\stdClass $action, \stdClass $run, int $remainingMs, \Closure $cancelled): array
             {
@@ -147,6 +161,101 @@ class TerminalSafetyTest extends TestCase
             }
         });
         app(TerminalSafety::class)->reconcile();
+        app(TerminalSafety::class)->run($target['run']);
+        $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
+    public function test_a_known_no_effect_transport_failure_can_retry_with_a_new_signed_plan(): void
+    {
+        $target = $this->terminal();
+        $this->app->instance(ReplayMutations::class, new class extends ReplayMutations
+        {
+            private bool $failed = false;
+
+            public function client(string $runId, \Closure $cancelled): Client
+            {
+                if (! $this->failed) {
+                    $this->failed = true;
+                    throw new Failure('transport_error');
+                }
+
+                return parent::client($runId, $cancelled);
+            }
+        });
+        $service = app(TerminalSafety::class);
+        $service->run($target['run']);
+        $this->assertSame('pending', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        Carbon::setTestNow(now()->addSeconds(3));
+        try {
+            $service->run($target['run']);
+            $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+            $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_restart_after_committed_pause_collects_new_readback_without_a_second_mutation(): void
+    {
+        $target = $this->terminal();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(Workflows::class)->advance($run->id, $run->version, 'final_pause', 'stage_ready', (string) Str::uuid(), [], null, (string) Str::uuid());
+        $manifest = app(ExactTargets::class)->plan($target['actor'], $run->id, 'pause', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
+        DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'manifest_id' => $manifest, 'workflow_version' => $run->version + 1, 'deadline_at' => now()->subSecond()]);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($run->id);
+        $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $run->id)->value('safety_state'));
+        $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+        $this->assertSame(1, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('reason', 'worker_recovery')->count());
+    }
+
+    public function test_a_reviewed_operator_can_retry_known_failure_and_evidence_is_immutable(): void
+    {
+        $target = $this->terminal();
+        Gate::define('replay-mutation', fn () => false);
+        $service = app(TerminalSafety::class);
+        $service->run($target['run']);
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        Gate::define('replay-mutation', fn () => true);
+        $service->retry($target['actor'], $target['run'], 'Synthetic authorization restored after review');
+        $service->run($target['run']);
+        $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+        $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        $event = DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->orderByDesc('sequence')->first();
+        $this->expectException(QueryException::class);
+        DB::table('terminal_safety_events')->where('id', $event->id)->update(['reason' => 'replaced']);
+    }
+
+    public function test_reconciliation_rebuilds_lost_queue_hints_without_duplicate_jobs(): void
+    {
+        $target = $this->terminal();
+        config(['queue.default' => 'database']);
+        Queue::swap($this->realQueue);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->reconcile();
+        $this->assertSame(1, DB::table('jobs')->where('payload->terminal_safety_id', $target['run'])->count());
+        DB::table('jobs')->delete();
+        $service->reconcile();
+        $this->assertSame(1, DB::table('jobs')->where('payload->terminal_safety_id', $target['run'])->count());
+        $service->run($target['run'], 0);
+        $service->run($target['run'], 0);
+        $this->assertSame(1, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+    }
+
+    public function test_failed_report_and_printer_actions_do_not_gate_safety_dispatch(): void
+    {
+        $target = $this->terminal();
+        $scheduler = app(WorkflowScheduler::class);
+        foreach (['report', 'print_submit', 'print_check'] as $operation) {
+            $action = $scheduler->schedule($target['run'], $operation, [], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $action)->update(['state' => $operation === 'print_submit' ? 'unknown' : 'failed']);
+        }
         app(TerminalSafety::class)->run($target['run']);
         $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
     }

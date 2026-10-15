@@ -1,0 +1,46 @@
+# Independent terminal safety
+
+Issue #29 adds `terminal-safety-1.0`. Every newly frozen PASS, FAIL, BLOCKED, ABORTED, or CONTAMINATED result requests a persisted final pause after the result transaction commits. Timeout and internal-error results use the same path. There is no leave-running policy or browser override.
+
+`terminal_safety_requests` holds the current bounded work item. `terminal_safety_events` is an append-only, content-hashed history of requests, attempts, target manifests, retry decisions, readings, and completion. The test outcome and its timestamp remain frozen. Report and print work do not authorize, cancel, or gate this job. The workflow reconciler finds terminal runs missing a request and rebuilds lost queue hints without an open browser. A unique request per run and an expected attempt number prevent duplicate delivery from repeating an effect.
+
+The job has a ten-second application deadline and a fifteen-second queue timeout. Each automatic request permits three attempts within 120 seconds. Only a target attempt recorded as blocked before any mutation, with a transport, timeout, or busy result, may automatically retry. Acknowledgement without matching stopped readback becomes an unknown target outcome and requires attention. Unknown or interrupted mutations are never automatically replayed.
+
+The worker renews its existing paired leases before planning. An expired, displaced, or conflicting lease requires operator attention. It reuses the signed exact-target pause manifest, current operator authorization, immediate identity preflight, original fencing checks, and typed replay mutation from [exact targets](exact-targets.md). No hardware operation or external network request is added.
+
+## Fresh stopped-state evidence
+
+After the typed pause is verified, the worker collects a separate fresh identity and runtime reading through the targeted replay client. It records `stopped-evidence-1.0`, source class, observation time, identity, mining and pause flags, measurement capabilities, hashrate, power, fan speeds, and the underlying read-artifact hashes. It checks current authorization, reviewed identity, and both leases before and after collecting evidence.
+
+Stopping requires `mining=false` and `paused=true`. Every declared hashrate or power capability must supply a finite, nonnegative zero reading. Declared fan capability must provide bounded RPM values; cooling fans may remain active. An unavailable declared measurement cannot become zero. Unsupported measurements are explicitly null and use the best available runtime evidence. That fallback does not claim measured zero power. The built-in adapter supplies synthetic measurements only; it proves software behavior, not physical power consumption or ASIC.rs compatibility.
+
+The observation must be collected after verification starts and before its deadline. Wrong target, stale or future data, missing status, nonzero supported measurements, authorization loss, or malformed evidence requires safety attention. The frozen evaluation result remains unchanged.
+
+On success the safety job records the hashed proof, advances through `verifying_stopped` to `complete`, and releases the paired leases. On failure it records `attention_required`, moves to `safety_attention` without requiring a surviving lease, and leaves completion unset. The Workflows page prioritizes these runs and identifies their miner and slot.
+
+## Recovery
+
+An interrupted job whose target pause was already recorded verified can collect new readback without sending another pause. A verified historical manifest is an evidence reference for that read, not fresh write authority. An unclaimed plan can start a new bounded attempt. A running or unknown target attempt remains unresolved and is never retried as a new write.
+
+An authenticated operator can request another bounded safety attempt with an attributed reason after reviewing the miner and restoring safe target ownership. This reacquires paired leases using the existing identity and slot guards. A known blocked attempt receives a new signed plan; a verified pause receives read-only verification. The application rejects this action while the previous target mutation remains running or unknown. Preserve its evidence and use a separately reviewed exact-target recovery procedure; this issue does not invent a general unknown-mutation resolution or physical recovery command.
+
+Do not move a miner while stopped state is unresolved. No UI action marks it stopped without evidence. Future hardware validation needs separate authorization and capability-specific captured fixtures.
+
+## Verification
+
+The first stopped-evidence test commit is `1b613cf`. On the supplemental PHP 8.4 runtime the seven tests failed with exit 2 because `StoppedEvidence` did not exist, then passed with 19 assertions after implementation. Database behavior tests were committed in `e2cd3ef` before the safety service and migrations. A missing Docker binary is an unavailable database check, not a failing behavior proof.
+
+Run the canonical disposable checks:
+
+```sh
+./scripts/testing/run.sh unit --filter StoppedEvidenceTest
+./scripts/testing/run.sh database --filter TerminalSafetyTest
+./scripts/testing/run.sh test
+./scripts/testing/run.sh browser
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/testing/run.sh policy
+./scripts/ci/run.sh full
+```
+
+Coverage includes all terminal outcomes, acknowledgement without stopping, nonzero power, target substitution, expired ownership, known no-effect retry, duplicate delivery, queue reconstruction, restart after a committed pause, authorization recovery, immutable evidence, and report/print failure independence. Canonical PHP 8.5, MariaDB locking, browser execution, cleanup, and current-head hosted CI must be recorded separately before merge.

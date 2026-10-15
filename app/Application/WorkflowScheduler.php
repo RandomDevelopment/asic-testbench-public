@@ -87,6 +87,7 @@ class WorkflowScheduler
 
     public function reconcile(): void
     {
+        app(TerminalSafety::class)->reconcile();
         foreach (DB::table('workflow_actions')->whereIn('state', ['pending', 'running'])->orderBy('id')->cursor() as $action) {
             DB::transaction(function () use ($action): void {
                 $this->registry();

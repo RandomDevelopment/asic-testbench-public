@@ -4,6 +4,7 @@ namespace App\Infrastructure\MinerAgent;
 
 use App\Application\ExactTargets;
 use App\Application\WorkflowLeases;
+use App\Domain\StoppedEvidence;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Models\User;
@@ -68,6 +69,24 @@ class ReplayMutations
         };
 
         return new Client($transport, $credential, $clock, Contract::TARGET_VERSION);
+    }
+
+    /** @return array<string, mixed> */
+    public function stopEvidence(string $runId, Closure $cancelled, int $deadlineMs): array
+    {
+        $client = $this->client($runId, $cancelled);
+        $reads = [];
+        foreach (['observation', 'runtime_status'] as $operation) {
+            $remaining = min(1000, $deadlineMs - now()->getTimestampMs());
+            if ($remaining < 1 || $cancelled()) {
+                throw new WorkflowFailure('timeout', noEffect: true);
+            }
+            $reads[$operation] = $client->read($operation, $runId, (string) Str::uuid(), now()->getTimestampMs(), $remaining, $cancelled);
+        }
+        $runtime = $reads['runtime_status']['data'];
+        $metrics = $this->state($runId)['stop_metrics'] ?? ['capabilities' => ['hashrate' => true, 'power' => true, 'fans' => true], 'hashrate_ths' => $runtime['mining'] ? 200.0 : 0.0, 'power_w' => $runtime['mining'] ? 3500 : 0, 'fan_rpm' => $runtime['mining'] ? [5000, 5000] : [1500, 1500]];
+
+        return ['schema_version' => StoppedEvidence::VERSION, 'source_class' => 'synthetic', 'observed_at_ms' => min($reads['observation']['observed_at_ms'], $reads['runtime_status']['observed_at_ms']), 'identity' => $reads['observation']['data'], 'runtime' => $runtime, 'capabilities' => $metrics['capabilities'] ?? null, 'hashrate_ths' => $metrics['hashrate_ths'] ?? null, 'power_w' => $metrics['power_w'] ?? null, 'fan_rpm' => $metrics['fan_rpm'] ?? null, 'read_refs' => array_map(fn ($read) => ['ref' => $read['artifact']['ref'], 'sha256' => $read['artifact']['sha256']], array_values($reads))];
     }
 
     /** @param array<mixed> $payload
