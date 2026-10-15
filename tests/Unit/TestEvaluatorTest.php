@@ -57,6 +57,27 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame(TestEvaluator::VERSION, $result['evaluator_version']);
     }
 
+    public function test_runtime_contradiction_does_not_hide_independent_terminal_faults(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'status' => $id === 0 ? 'failed' : 'healthy', 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        foreach (['unsafe_temperature' => ['temperature_c' => 99], 'failed_chain' => ['boards' => $boards], 'dead_fan' => ['fans' => [['fan' => 99, 'rpm' => 4000, 'status' => 'failed']]]] as $code => $changes) {
+            [$sample, $component] = $this->measurement(0, ['paused' => true] + $changes);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertSame('FAIL', $result['outcome']);
+            $this->assertTrue($result['terminal']);
+            $this->assertContains('contradictory_runtime', array_column($result['faults'], 'code'));
+            $this->assertContains($code, array_column($result['faults'], 'code'));
+        }
+        $timing = TestTiming::initial($policy);
+        $timing['status'] = 'startup_timeout';
+        $timing['startup_at_ms'] = 0;
+        [$sample, $component] = $this->measurement($policy['startup_timeout_seconds'] * 1000, ['paused' => true]);
+        $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+    }
+
     public function test_proven_terminal_fan_fault_stops_without_waiting_for_duration(): void
     {
         [$sample, $component] = $this->measurement(0, ['boards' => [['chain' => 0, 'asic_count' => 108, 'fan_rpm' => [0], 'chip_temp_c' => 55, 'pcb_temp_c' => 50]]]);

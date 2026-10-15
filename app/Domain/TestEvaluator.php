@@ -182,9 +182,8 @@ final class TestEvaluator
             }
             if (($fields['mining']['value'] ?? null) === true && ($fields['paused']['value'] ?? null) === true) {
                 $sampleInvalid = $incomplete = true;
+                $runtimeConsistent = false;
                 $faults[] = self::fault('contradictory_runtime', 'blocking', 'runtime', $source, false, 'evidence');
-
-                continue;
             }
             if (($fields['faults']['state'] ?? null) === 'present' && $fields['faults']['value'] !== []) {
                 $sampleInvalid = $incomplete = true;
