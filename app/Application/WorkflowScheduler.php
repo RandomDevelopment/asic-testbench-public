@@ -193,8 +193,8 @@ class WorkflowScheduler
                     if ($sample !== null) {
                         app(Telemetry::class)->document($sample);
                         $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
-                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->first();
-                        if ($component !== null) {
+                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
+                        if ($component !== null && $component->parser_version === ComponentEvidence::PARSER && $component->schema_version === ComponentEvidence::VERSION) {
                             app(Components::class)->document($component);
                             $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
                         }

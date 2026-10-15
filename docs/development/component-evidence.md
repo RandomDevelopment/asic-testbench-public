@@ -53,3 +53,5 @@ Sampling extraction locks and rechecks its action token, cancellation and deadli
 Untimed duplicate recovery requires a validated existing component interpretation and freezes its ID/hash beside the sample reference. Missing component evidence prevents successful no-op recovery; restart handling cannot invent or reparse an interpretation under an expired worker.
 
 Committed timing recovery retains the validated component hash in worker, cancellation and expired-attempt results. Historical parser documents must have renderable group and warning containers, and complete typed fact fields, including nullable values and units. Invalid imported documents return `malformed_result` before rendering.
+
+Cancellation retains a component reference only when its parser and schema versions match exactly, including after database-collation comparisons. An incompatible imported interpretation does not prevent cancellation or retention of the saved sample. Extraction validates the new interpretation against its source metadata inside the insertion transaction; invalid source timestamps or collection metadata roll back the component row.
