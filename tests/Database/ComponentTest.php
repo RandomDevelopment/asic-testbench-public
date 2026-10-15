@@ -9,6 +9,7 @@ use App\Application\TimedTests;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\ComponentEvidence;
+use App\Domain\TelemetrySample;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -387,6 +388,76 @@ class ComponentTest extends TestCase
             } catch (WorkflowFailure $failure) {
                 $this->assertSame('malformed_result', $failure->getMessage());
             }
+        }
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function incompatibleCancellationComponents(): array
+    {
+        return [
+            'foreign schema' => [ComponentEvidence::PARSER, 'synthetic-foreign-schema'],
+            'colliding parser' => [strtoupper(ComponentEvidence::PARSER), ComponentEvidence::VERSION],
+            'colliding schema' => [ComponentEvidence::PARSER, strtoupper(ComponentEvidence::VERSION).' '],
+        ];
+    }
+
+    #[DataProvider('incompatibleCancellationComponents')]
+    public function test_cancellation_ignores_incompatible_component_versions(string $parser, string $schema): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        DB::table('component_evidence')->insert(['id' => (string) Str::ulid(), 'sample_id' => $sampleId, 'artifact_id' => $sample->artifact_id, 'schema_version' => $schema, 'parser_version' => $parser, 'document' => '{}', 'content_hash' => hash('sha256', '{}'), 'recorded_at' => now()]);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $this->assertArrayNotHasKey('component_id', $result);
+        $this->assertArrayNotHasKey('component_sha256', $result);
+    }
+
+    public function test_extraction_rolls_back_imported_source_metadata_conflicts(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $sample = (array) DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        $raw = (array) DB::table('telemetry_artifacts')->where('id', $sample['artifact_id'])->first();
+        foreach (['source_at_ms', 'collected_at_ms', 'agent_version', 'source_class'] as $field) {
+            $import = $sample;
+            unset($import['sequence']);
+            $import['id'] = (string) Str::ulid();
+            $import['action_id'] = app(WorkflowScheduler::class)->schedule($run->id, 'sample', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), Carbon::now());
+            $artifact = array_replace($raw, ['id' => (string) Str::ulid(), 'action_id' => $import['action_id']]);
+            $import['artifact_id'] = $artifact['id'];
+            $document = json_decode($import['document'], true);
+            if ($field === 'source_at_ms') {
+                $import['source_at_ms']++;
+            } else {
+                $document[$field] = $field === 'collected_at_ms' ? 0 : 'synthetic-mismatch';
+            }
+            $import['document'] = json_encode($document, JSON_THROW_ON_ERROR);
+            $import['content_hash'] = hash('sha256', $import['document']);
+            DB::table('telemetry_artifacts')->insert($artifact);
+            DB::table('telemetry_samples')->insert($import);
+            $this->assertSame(TelemetrySample::PARSER, $import['parser_version']);
+            try {
+                app(Components::class)->extract($import['id']);
+                $this->fail('Extraction accepted conflicting imported source metadata: '.$field);
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+            $this->assertFalse(DB::table('component_evidence')->where('sample_id', $import['id'])->exists());
         }
     }
 

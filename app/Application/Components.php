@@ -53,6 +53,8 @@ class Components
             $id = (string) Str::ulid();
             DB::table('component_evidence')->insert(['id' => $id, 'sample_id' => $sampleId, 'artifact_id' => $raw->id, 'schema_version' => ComponentEvidence::VERSION, 'parser_version' => ComponentEvidence::PARSER, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
 
+            $this->document(DB::table('component_evidence')->where('id', $id)->first());
+
             return $id;
         });
     }
