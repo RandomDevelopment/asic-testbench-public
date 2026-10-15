@@ -71,9 +71,12 @@ final class VerifiedTransition
             if ($end < $begin) {
                 throw new WorkflowFailure('invalid_manifest');
             }
+            // Legacy SQL bindings can discard milliseconds from attempt or source rows.
+            $earliest = intdiv($begin, 1000) * 1000;
+            $latest = intdiv($end, 1000) * 1000 + 999;
             foreach (['mutation', 'verification', 'read', 'agent_read'] as $record) {
                 $recorded = Carbon::parse($proof[$record]->recorded_at)->getTimestampMs();
-                if ($recorded < $begin || $recorded > $end) {
+                if ($recorded < $earliest || $recorded > $latest) {
                     throw new WorkflowFailure('invalid_manifest');
                 }
             }

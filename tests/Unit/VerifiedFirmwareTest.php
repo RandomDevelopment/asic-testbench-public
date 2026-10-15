@@ -33,9 +33,20 @@ class VerifiedFirmwareTest extends TestCase
         TargetManifest::assertMatches($canonical, $expected);
     }
 
+    public function test_legacy_attempt_seconds_can_bind_retained_millisecond_sources_without_new_write_authority(): void
+    {
+        $proof = FirmwareProof::bundle();
+        [$run, $canonical] = $this->target($proof);
+        $proof['attempt']->started_at = '1970-01-01 00:00:00.000';
+        $proof['attempt']->finished_at = '1970-01-01 00:00:00.000';
+        $expected = VerifiedTransition::expected($run, $canonical, $proof, FirmwareProof::KEY);
+        $this->assertSame('synthetic-2.0', $expected['firmware_version']);
+        $this->assertSame($canonical['ip_address'], $expected['ip_address']);
+    }
+
     public static function damagedProofs(): array
     {
-        return array_map(fn (string $mode) => [$mode], ['unknown', 'signature', 'plan', 'receipt-version', 'result-version', 'stages', 'mutation-hash', 'verification-hash', 'raw-hash', 'raw-owner', 'agent-owner', 'agent-hash', 'foreign-run', 'foreign-controller', 'canonical-ip', 'canonical-mac', 'wrong-destination', 'stale-read']);
+        return array_map(fn (string $mode) => [$mode], ['unknown', 'signature', 'plan', 'receipt-version', 'result-version', 'stages', 'mutation-hash', 'verification-hash', 'raw-hash', 'raw-owner', 'agent-owner', 'agent-hash', 'foreign-run', 'foreign-controller', 'canonical-ip', 'canonical-mac', 'wrong-destination', 'stale-read', 'future-read']);
     }
 
     #[DataProvider('damagedProofs')]
@@ -108,7 +119,10 @@ class VerifiedFirmwareTest extends TestCase
             $proof['verification']->content_hash = hash('sha256', $proof['verification']->document);
         }
         if ($mode === 'stale-read') {
-            $proof['read']->recorded_at = '1970-01-01 00:00:00.001';
+            $proof['read']->recorded_at = '1969-12-31 23:59:59.001';
+        }
+        if ($mode === 'future-read') {
+            $proof['read']->recorded_at = '1970-01-01 00:00:01.100';
         }
         $this->expectException(WorkflowFailure::class);
         VerifiedTransition::expected($run, $canonical, $proof, FirmwareProof::KEY);
