@@ -321,6 +321,37 @@ class TimedTestTest extends TestCase
         $this->assertSame(2, DB::table('test_timing_events')->where('workflow_id', $target['run'])->count());
     }
 
+    public function test_ingestion_latency_does_not_change_source_continuity(): void
+    {
+        config(['profiles.defaults.test_policy.sample_seconds' => 5, 'profiles.defaults.test_policy.max_gap_seconds' => 5, 'profiles.defaults.test_policy.stabilization_seconds' => 10]);
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 5000, 10000, 15000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset + 6000);
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $id = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'latency-'.$offset), $start + $offset, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'synthetic/latency', 'sha256' => hash('sha256', 'latency')]);
+        }
+        $document = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+        $this->assertSame('testing', $document['state']['status']);
+        $this->assertSame(5000, $document['state']['elapsed_ms']);
+        $this->assertSame(0, $document['state']['interruptions']);
+    }
+
+    public function test_malformed_source_shapes_use_the_writer_failure_contract(): void
+    {
+        $target = $this->timedWorkflow();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        foreach ([[], ['ref' => [], 'sha256' => hash('sha256', 'bad')], ['ref' => 'synthetic/bad', 'sha256' => false]] as $source) {
+            try {
+                app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'bad-source'), now()->getTimestampMs(), [], $source);
+                $this->fail('Malformed sources must be structured workflow failures.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $this->assertSame(0, DB::table('test_timing_events')->where('workflow_id', $run->id)->count());
+    }
+
     public function test_future_timing_sources_do_not_advance_state(): void
     {
         $target = $this->timedWorkflow();

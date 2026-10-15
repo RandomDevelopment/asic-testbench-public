@@ -26,7 +26,7 @@ final class ComponentEvidence
             }
             $envelope = CanonicalJson::decode($json, false);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
-            if (! is_array($data) || ! str_starts_with(ltrim($json), '{') || strlen($json) > 65536) {
+            if (! is_array($data) || ! str_starts_with(ltrim($json), '{')) {
                 $data = [];
                 $state = 'malformed';
             }

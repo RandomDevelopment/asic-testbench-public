@@ -15,11 +15,11 @@ class TimedTests
 {
     /** Application evidence writers only. No browser endpoint accepts timing facts.
      * @param  array<string, mixed>  $facts
-     * @param  array{ref: string, sha256: string, component?: array{ref: string, sha256: string}}  $source
+     * @param  array<string, mixed>  $source
      */
     public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
     {
-        if (! preg_match('/^[a-f0-9]{64}$/D', $key) || ! preg_match('#^[a-zA-Z0-9._/-]{1,160}$#D', $source['ref']) || ! preg_match('/^[a-f0-9]{64}$/D', $source['sha256']) || array_diff(array_keys($facts), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete'])) {
+        if (! is_string($source['ref'] ?? null) || ! is_string($source['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $key) || ! preg_match('#^[a-zA-Z0-9._/-]{1,160}$#D', $source['ref']) || ! preg_match('/^[a-f0-9]{64}$/D', $source['sha256']) || array_diff(array_keys($facts), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete'])) {
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
 
@@ -86,9 +86,8 @@ class TimedTests
             if ($duplicate !== null) {
                 return $duplicate;
             }
-            $fresh = $atMs <= now()->getTimestampMs() && now()->getTimestampMs() - $atMs <= $policy['max_gap_seconds'] * 1000;
             $thresholds = $policy['thresholds'];
-            $healthy = $fresh && ($facts['complete'] ?? null) === true && ($facts['mining'] ?? null) === true && ($facts['paused'] ?? null) === false;
+            $healthy = ($facts['complete'] ?? null) === true && ($facts['mining'] ?? null) === true && ($facts['paused'] ?? null) === false;
             foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
