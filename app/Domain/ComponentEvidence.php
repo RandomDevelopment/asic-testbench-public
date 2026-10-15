@@ -151,6 +151,7 @@ final class ComponentEvidence
                     }
                 }
             }
+            $boardIdentityState = $groups['boards'];
             foreach ($facts as $fact) {
                 if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
                     $group = $match[1] === 'board' ? 'boards' : 'chains';
@@ -183,8 +184,8 @@ final class ComponentEvidence
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true) && ($group !== 'fans' || $fact['kind'] === 'fan')) {
                         $states[] = $fact['state'];
-                        if (in_array($group, ['fans', 'sensors'], true) && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($groups['boards'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
-                            $states[] = $groups['boards'];
+                        if (in_array($group, ['fans', 'sensors'], true) && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($boardIdentityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
+                            $states[] = $boardIdentityState;
                         }
                     }
                 }
