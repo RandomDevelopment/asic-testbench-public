@@ -2,7 +2,9 @@
 
 namespace App\Application;
 
+use App\Domain\ComponentEvidence;
 use App\Domain\LeaseFailure;
+use App\Domain\TelemetrySample;
 use App\Domain\WorkflowAction;
 use App\Domain\WorkflowFailure;
 use App\Domain\WorkflowState;
@@ -187,11 +189,11 @@ class WorkflowScheduler
                 $state = $attempt?->state === 'verified' ? 'completed' : ($action->mutation && $action->state === 'running' && $attempt === null ? 'unknown' : 'cancelled');
                 $result = ['actor_id' => $request->actor_id ?? $actor->getKey()];
                 if ($action->operation === 'sample') {
-                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', \App\Domain\TelemetrySample::PARSER)->where('schema_version', \App\Domain\TelemetrySample::VERSION)->first();
+                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
                     if ($sample !== null) {
                         app(Telemetry::class)->document($sample);
                         $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
-                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', \App\Domain\ComponentEvidence::PARSER)->first();
+                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->first();
                         if ($component !== null) {
                             app(Components::class)->document($component);
                             $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
