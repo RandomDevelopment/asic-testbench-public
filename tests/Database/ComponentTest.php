@@ -373,6 +373,81 @@ class ComponentTest extends TestCase
         }
     }
 
+    public function test_cancellation_before_timing_retains_extracted_references(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $componentId = app(Components::class)->extract($sampleId);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
+        $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame(DB::table('telemetry_samples')->where('id', $sampleId)->value('content_hash'), $result['sample_sha256']);
+        $this->assertSame($componentId, $result['component_id']);
+        $this->assertSame(DB::table('component_evidence')->where('id', $componentId)->value('content_hash'), $result['component_sha256']);
+        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame(0, DB::table('test_timing_events')->where('workflow_id', $run->id)->count());
+    }
+
+    public function test_sample_read_checks_the_source_actions_workflow_operation_and_version(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = DB::table('telemetry_samples')->first();
+        $original = (array) DB::table('workflow_actions')->where('id', $sample->action_id)->first();
+        $other = $this->workflowTarget(['mac_address' => '020000000099', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
+        $otherRun = app(\App\Application\Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
+        foreach (['workflow_id' => $otherRun, 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
+            DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $value]);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('The source action must match the capture workflow and sampling version.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            } finally {
+                DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $original[$field]]);
+            }
+        }
+    }
+
+    public function test_current_component_document_rejects_unknown_top_level_fields(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $row = DB::table('component_evidence')->first();
+        $document = json_decode($row->document, true);
+        $document['outcome'] = 'PASS';
+        $row->document = json_encode($document, JSON_THROW_ON_ERROR);
+        $row->content_hash = hash('sha256', $row->document);
+        $this->expectException(WorkflowFailure::class);
+        app(Components::class)->document($row);
+    }
+
+    public function test_case_colliding_component_parser_cannot_be_reused_as_current(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
+        $raw = DB::table('telemetry_artifacts')->first();
+        DB::table('component_evidence')->insert(['id' => (string) Str::ulid(), 'sample_id' => $sampleId, 'artifact_id' => $raw->id, 'schema_version' => ComponentEvidence::VERSION, 'parser_version' => strtoupper(ComponentEvidence::PARSER).' ', 'document' => '{}', 'content_hash' => hash('sha256', '{}'), 'recorded_at' => now()]);
+        try {
+            app(Components::class)->extract($sampleId);
+            $this->fail('Database collation cannot grant current parser compatibility.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('unsupported', $failure->getMessage());
+        }
+    }
+
     public function test_imported_ordering_and_profile_mismatches_fail_before_extraction(): void
     {
         $target = $this->timedWorkflow();

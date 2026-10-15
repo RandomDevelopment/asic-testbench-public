@@ -25,7 +25,7 @@ class Components
             $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
             if ($previous !== null) {
-                if ($previous->schema_version !== ComponentEvidence::VERSION) {
+                if ($previous->parser_version !== ComponentEvidence::PARSER || $previous->schema_version !== ComponentEvidence::VERSION) {
                     throw new WorkflowFailure('unsupported');
                 }
                 $this->document($previous);
@@ -78,10 +78,9 @@ class Components
         if ($row->parser_version === ComponentEvidence::PARSER) {
             $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
             $expected = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
-            foreach (['facts', 'groups', 'location', 'warnings'] as $field) {
-                if (CanonicalJson::encode($document[$field]) !== CanonicalJson::encode($expected[$field])) {
-                    throw new WorkflowFailure('malformed_result');
-                }
+            $expected += ['raw_ref' => 'telemetry-artifacts/'.$raw->id, 'sample_id' => $sample->id, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class];
+            if (CanonicalJson::encode($document) !== CanonicalJson::encode($expected)) {
+                throw new WorkflowFailure('malformed_result');
             }
         }
 

@@ -193,6 +193,18 @@ class WorkflowScheduler
                 }
                 $state = $attempt?->state === 'verified' ? 'completed' : ($action->mutation && $action->state === 'running' && $attempt === null ? 'unknown' : 'cancelled');
                 $result = ['actor_id' => $request->actor_id ?? $actor->getKey()];
+                if ($action->operation === 'sample') {
+                    $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', \App\Domain\TelemetrySample::PARSER)->where('schema_version', \App\Domain\TelemetrySample::VERSION)->first();
+                    if ($sample !== null) {
+                        app(Telemetry::class)->document($sample);
+                        $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', \App\Domain\ComponentEvidence::PARSER)->first();
+                        if ($component !== null) {
+                            app(Components::class)->document($component);
+                            $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
+                        }
+                    }
+                }
                 if ($attempt?->state === 'verified') {
                     $result['verified_manifest_id'] = $attempt->manifest_id;
                 } elseif ($attempt?->state === 'unclaimed') {
