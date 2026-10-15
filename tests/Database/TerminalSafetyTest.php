@@ -116,6 +116,26 @@ class TerminalSafetyTest extends TestCase
         $service->retry($target['actor'], $target['run'], 'Synthetic unknown-outcome retry must be rejected');
     }
 
+    public function test_generic_stage_evidence_cannot_bypass_the_registered_safety_attempt(): void
+    {
+        $target = $this->terminal();
+        $workflows = app(Workflows::class);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $workflows->advance($run->id, $run->version, 'final_pause', 'stage_ready', (string) Str::uuid(), [], null, (string) Str::uuid());
+        try {
+            $workflows->advance($run->id, $run->version + 1, 'verifying_stopped', 'stage_verified', (string) Str::uuid(), [['ref' => 'synthetic/stop.json', 'sha256' => hash('sha256', 'synthetic stopped')]], null, (string) Str::uuid());
+            $this->fail('Generic stage evidence bypassed independent safety verification.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('invalid_transition', $failure->getMessage());
+        }
+        $this->assertNull(DB::table('workflow_runs')->where('id', $run->id)->value('completed_at'));
+        $this->assertSame('pending', DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('state'));
+        app(TerminalSafety::class)->run($run->id);
+        app(TerminalSafety::class)->reconcile();
+        $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('state'));
+        $this->assertSame('complete', DB::table('workflow_runs')->where('id', $run->id)->value('state'));
+    }
+
     public function test_runtime_pause_with_nonzero_power_does_not_complete_the_workflow(): void
     {
         $target = $this->terminal();
@@ -222,6 +242,10 @@ class TerminalSafetyTest extends TestCase
         $this->assertSame(1, DB::table('replay_mutation_effects')->count());
         Gate::define('replay-mutation', fn () => true);
         $service->retry($target['actor'], $target['run'], 'Synthetic authorization restored after review');
+        $retry = DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->where('reason', 'operator_retry')->first();
+        $retryDocument = $service->document($retry);
+        $this->assertSame('operator_retry', $retryDocument['reason']);
+        $this->assertSame('Synthetic authorization restored after review', $retryDocument['operator_reason']);
         $service->run($target['run']);
         $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
         $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));

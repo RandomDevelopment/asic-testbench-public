@@ -140,6 +140,9 @@ class TerminalSafety
             $evidence['not_before_ms'] = $notBefore;
             $evidence['deadline_ms'] = $deadline;
             $decision = StoppedEvidence::assess($reading, $document['expected'], $notBefore, now()->getTimestampMs());
+            if ($decision['state'] === 'verified_stopped') {
+                $this->assertReadArtifacts($workflowId, $reading, $notBefore, now()->getTimestampMs());
+            }
             $this->guardRead($run, $actor, $document['expected'], $cancelled);
             $this->finish($request, $decision['state'], $decision['reason'], $evidence);
         } catch (Throwable $failure) {
@@ -175,9 +178,29 @@ class TerminalSafety
             DB::table('workflow_runs')->where('id', $workflowId)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
             DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->update(['actor_id' => $actor->getKey(), 'state' => 'pending', 'attempt_limit' => $request->attempts + self::MAX_ATTEMPTS, 'attempt_token' => null, 'manifest_id' => $attempt?->state === 'verified' ? $request->manifest_id : null, 'due_at' => now(), 'expires_at' => now()->addSeconds(120), 'updated_at' => now()]);
             $request = DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->first();
-            $this->event($request, 'pending', 'operator_retry', ['reason' => $reason, 'read_only' => $attempt?->state === 'verified']);
+            $this->event($request, 'pending', 'operator_retry', ['operator_reason' => $reason, 'read_only' => $attempt?->state === 'verified']);
             DB::afterCommit(fn () => $this->enqueue($workflowId));
         });
+    }
+
+    /** @param list<array{ref: string, sha256: string}> $evidence */
+    public function hasVerifiedProof(\stdClass $run, string $jobId, array $evidence): bool
+    {
+        $request = DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->lockForUpdate()->first();
+        if ($request === null || $request->schema_version !== self::VERSION || $request->state !== 'running' || $request->attempt_token !== $jobId || $request->workflow_version !== $run->version - ($run->state === 'verifying_stopped' ? 1 : 0) || $request->deadline_at === null || Carbon::parse($request->deadline_at)->lessThanOrEqualTo(now()) || count($evidence) !== 1 || ! str_starts_with($evidence[0]['ref'], 'terminal-safety-events/')) {
+            return false;
+        }
+        $event = DB::table('terminal_safety_events')->where('id', substr($evidence[0]['ref'], strlen('terminal-safety-events/')))->where('workflow_id', $run->id)->where('attempt_token', $jobId)->where('attempt', $request->attempts)->where('actor_id', $request->actor_id)->where('manifest_id', $request->manifest_id)->where('state', 'verified_stopped')->where('reason', 'stop_verified')->first();
+        if ($event === null || ! hash_equals($event->content_hash, $evidence[0]['sha256']) || $request->manifest_id === null || ! DB::table('target_attempts')->where('manifest_id', $request->manifest_id)->where('state', 'verified')->exists()) {
+            return false;
+        }
+        try {
+            $this->document($event);
+        } catch (WorkflowFailure|\JsonException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function enqueue(string $workflowId): void
@@ -221,6 +244,39 @@ class TerminalSafety
             }
             TargetManifest::assertMatches($expected, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
         });
+    }
+
+    /** @param array<string, mixed> $reading */
+    private function assertReadArtifacts(string $workflowId, array $reading, int $notBeforeMs, int $nowMs): void
+    {
+        $times = [];
+        foreach (['observation', 'runtime_status', 'stop_metrics'] as $index => $operation) {
+            $reference = $reading['read_refs'][$index];
+            $artifact = DB::table('target_read_artifacts')->where('id', substr($reference['ref'], strlen('target-read-artifacts/')))->first();
+            if ($artifact === null || $artifact->workflow_id !== $workflowId || $artifact->operation !== $operation || ! hash_equals($reference['sha256'], $artifact->content_hash) || ! hash_equals($artifact->content_hash, hash('sha256', $artifact->document))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $observedAt = Carbon::parse($artifact->recorded_at)->getTimestampMs();
+            if ($observedAt < $notBeforeMs || $observedAt > $nowMs) {
+                throw new WorkflowFailure('stale_data');
+            }
+            $times[] = $observedAt;
+            if ($operation !== 'stop_metrics') {
+                $expected = $reading[$operation === 'observation' ? 'identity' : 'runtime'];
+            } else {
+                $raw = json_decode($artifact->document, true, flags: JSON_THROW_ON_ERROR);
+                if (! is_array($raw) || ! in_array($raw['basis'] ?? null, ['runtime_model', 'replay_state'], true)) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+                $expected = ['schema_version' => ReplayMutations::STOP_METRICS_VERSION, 'source_class' => 'synthetic', 'observed_at_ms' => $observedAt, 'basis' => $raw['basis'], 'runtime_ref' => $reading['read_refs'][1]] + array_intersect_key($reading, array_flip(['capabilities', 'hashrate_ths', 'power_w', 'fan_rpm']));
+            }
+            if (! hash_equals($artifact->document, Contract::canonicalJson($expected))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
+        if ($reading['source_class'] !== 'synthetic' || $reading['observed_at_ms'] !== min($times)) {
+            throw new WorkflowFailure('stale_data');
+        }
     }
 
     /** @param array<string, mixed> $evidence */

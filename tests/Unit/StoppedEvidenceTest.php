@@ -10,7 +10,7 @@ class StoppedEvidenceTest extends TestCase
     /** @return array<string, mixed> */
     private function reading(): array
     {
-        return ['schema_version' => 'stopped-evidence-1.0', 'source_class' => 'synthetic', 'observed_at_ms' => 1100, 'identity' => ['model' => 'S21', 'mac_address' => '020000000001', 'serial_number' => 'synthetic-serial', 'controller_id' => 'synthetic-controller', 'ip_address' => '192.0.2.1', 'firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0'], 'runtime' => ['mining' => false, 'paused' => true], 'capabilities' => ['hashrate' => true, 'power' => true, 'fans' => true], 'hashrate_ths' => 0.0, 'power_w' => 0, 'fan_rpm' => [1500, 1500], 'read_refs' => []];
+        return ['schema_version' => 'stopped-evidence-1.0', 'source_class' => 'synthetic', 'observed_at_ms' => 1100, 'identity' => ['model' => 'S21', 'mac_address' => '020000000001', 'serial_number' => 'synthetic-serial', 'controller_id' => 'synthetic-controller', 'ip_address' => '192.0.2.1', 'firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0'], 'runtime' => ['mining' => false, 'paused' => true], 'capabilities' => ['hashrate' => true, 'power' => true, 'fans' => true], 'hashrate_ths' => 0.0, 'power_w' => 0, 'fan_rpm' => [1500, 1500], 'read_refs' => array_map(fn ($index) => ['ref' => 'target-read-artifacts/'.str_pad((string) $index, 26, '0', STR_PAD_LEFT), 'sha256' => hash('sha256', (string) $index)], [1, 2, 3])];
     }
 
     public function test_fresh_matching_runtime_and_zero_measurements_verify_stopping(): void
@@ -22,6 +22,15 @@ class StoppedEvidenceTest extends TestCase
     public function test_acknowledgement_alone_never_verifies_stopping(): void
     {
         $this->assertSame('attention_required', StoppedEvidence::assess(['acknowledged' => true], $this->reading()['identity'], 1000, 1200)['state']);
+    }
+
+    public function test_three_distinct_raw_sources_are_required(): void
+    {
+        $reading = $this->reading();
+        $refs = $reading['read_refs'];
+        foreach ([[], [$refs[0]], array_slice($refs, 0, 2), [$refs[0], $refs[0], $refs[2]], [...$refs, $refs[0]]] as $invalid) {
+            $this->assertSame('attention_required', StoppedEvidence::assess(array_replace($reading, ['read_refs' => $invalid]), $reading['identity'], 1000, 1200)['state']);
+        }
     }
 
     public function test_runtime_or_measurements_that_still_show_mining_require_attention(): void

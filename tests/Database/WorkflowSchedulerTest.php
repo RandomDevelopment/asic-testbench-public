@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\MinerIdentity;
 use App\Application\Profiles;
+use App\Application\TerminalSafety;
 use App\Application\WorkflowExecutor;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
@@ -282,26 +283,28 @@ class WorkflowSchedulerTest extends TestCase
         }
     }
 
-    public function test_verified_completion_can_release_its_leases_without_invalidating_the_job(): void
+    public function test_generic_scheduler_cannot_verify_stopping_without_registered_safety_proof(): void
     {
         $id = $this->workflow();
         $actor = User::findOrFail(DB::table('workflow_runs')->where('id', $id)->value('actor_id'));
         app(Workflows::class)->abort($actor, $id, 1, (string) Str::uuid());
-        foreach (['final_pause', 'verifying_stopped'] as $index => $state) {
-            app(Workflows::class)->advance($id, $index + 2, $state, 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
-        }
+        app(Workflows::class)->advance($id, 2, 'final_pause', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
         $this->app->instance(WorkflowExecutor::class, new class extends WorkflowExecutor
         {
             public function execute(\stdClass $action, \stdClass $run, int $remainingMs, \Closure $cancelled): array
             {
-                return ['state' => 'complete', 'reason' => 'stop_verified', 'outcome' => null, 'safety_state' => 'verified_stopped'];
+                return ['state' => 'verifying_stopped', 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null];
             }
         });
         $scheduler = app(WorkflowScheduler::class);
         $action = $scheduler->schedule($id, 'verify_stopped', [], (string) Str::uuid(), now());
         $scheduler->run($action);
+        $this->assertSame('final_pause', DB::table('workflow_runs')->where('id', $id)->value('state'));
+        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $action)->value('state'));
+        $this->assertSame('pending', DB::table('terminal_safety_requests')->where('workflow_id', $id)->value('state'));
+        app(TerminalSafety::class)->run($id);
         $this->assertSame('complete', DB::table('workflow_runs')->where('id', $id)->value('state'));
-        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $action)->value('state'));
+        $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $id)->value('state'));
         $this->assertSame(0, DB::table('workflow_leases')->whereNotNull('claim_id')->count());
     }
 

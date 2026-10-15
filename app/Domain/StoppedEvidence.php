@@ -14,7 +14,7 @@ final class StoppedEvidence
     {
         $attention = ['state' => 'attention_required', 'reason' => 'missing_stop_evidence'];
         $keys = ['schema_version', 'source_class', 'observed_at_ms', 'identity', 'runtime', 'capabilities', 'hashrate_ths', 'power_w', 'fan_rpm', 'read_refs'];
-        if (array_diff(array_keys($reading), $keys) || array_diff($keys, array_keys($reading)) || $reading['schema_version'] !== self::VERSION || ! in_array($reading['source_class'], ['synthetic', 'sanitized-capture'], true) || ! is_array($reading['identity']) || ! is_array($reading['runtime']) || ! is_array($reading['capabilities']) || ! is_int($reading['observed_at_ms']) || ! is_array($reading['read_refs']) || ! array_is_list($reading['read_refs']) || count($reading['read_refs']) > 2) {
+        if (array_diff(array_keys($reading), $keys) || array_diff($keys, array_keys($reading)) || $reading['schema_version'] !== self::VERSION || ! in_array($reading['source_class'], ['synthetic', 'sanitized-capture'], true) || ! is_array($reading['identity']) || ! is_array($reading['runtime']) || ! is_array($reading['capabilities']) || ! is_int($reading['observed_at_ms']) || ! is_array($reading['read_refs']) || ! array_is_list($reading['read_refs']) || count($reading['read_refs']) !== 3) {
             return $attention;
         }
         if ($reading['observed_at_ms'] < $notBeforeMs || $reading['observed_at_ms'] > $nowMs) {
@@ -24,6 +24,9 @@ final class StoppedEvidence
             if (! is_array($ref) || array_diff(array_keys($ref), ['ref', 'sha256']) || ! is_string($ref['ref'] ?? null) || ! preg_match('#^target-read-artifacts/[0-7][0-9A-HJKMNP-TV-Z]{25}$#D', $ref['ref']) || ! is_string($ref['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $ref['sha256'])) {
                 return $attention;
             }
+        }
+        if (count(array_unique(array_column($reading['read_refs'], 'ref'))) !== 3) {
+            return $attention;
         }
         try {
             TargetManifest::assertMatches($expected, $reading['identity']);

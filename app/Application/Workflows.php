@@ -103,6 +103,9 @@ class Workflows
                 if (($outcome === 'ABORTED' && ($actorId === null || $reason !== 'operator_abort')) || ($to === 'safety_attention' && $reason === 'stop_verified') || $run->schema_version !== WorkflowState::VERSION || ($outcome !== null && $to !== 'finalizing') || ($run->outcome !== null && $outcome !== null && $outcome !== $run->outcome) || ($safety !== $run->safety_state && ! in_array($to, ['complete', 'safety_attention'], true)) || ($safety === 'verified_stopped' && ($reason !== 'stop_verified' || $evidence === [])) || ($to === 'finalizing' && $outcome !== 'ABORTED' && $evidence === [])) {
                     throw new InvalidArgumentException('invalid_transition');
                 }
+                if (in_array($to, ['verifying_stopped', 'complete'], true) && ($jobId === null || ! app(TerminalSafety::class)->hasVerifiedProof($run, $jobId, $evidence))) {
+                    throw new InvalidArgumentException('invalid_transition');
+                }
             } catch (InvalidArgumentException) {
                 $rejection ??= 'invalid_transition';
             }
