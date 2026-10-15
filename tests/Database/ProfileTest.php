@@ -448,6 +448,27 @@ class ProfileTest extends TestCase
         $this->assertSame(3, DB::table('profile_versions')->count());
     }
 
+    public function test_evaluation_row_budget_reserves_the_entire_startup_deadline(): void
+    {
+        $data = config('profiles.defaults');
+        $data['test_policy']['sample_seconds'] = 5;
+        $data['test_policy']['startup_timeout_seconds'] = 450;
+        $data['test_policy']['duration_seconds'] = 2105;
+        Profiles::validate($data);
+        $data['test_policy']['duration_seconds'] = 2110;
+        try {
+            Profiles::validate($data);
+            $this->fail('The evaluation row budget must reserve startup captures.');
+        } catch (ValidationException $failure) {
+            $this->assertArrayHasKey('test_policy', $failure->errors());
+        }
+        $data['test_policy']['duration_seconds'] = 2400;
+        $data['test_policy']['stabilization_seconds'] = 600;
+        $data['test_policy']['startup_timeout_seconds'] = 900;
+        $this->expectException(ValidationException::class);
+        Profiles::validate($data);
+    }
+
     public function test_profile_rejects_duration_and_cadence_exceeding_supported_interval(): void
     {
         $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'large-window@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

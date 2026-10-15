@@ -54,13 +54,29 @@ class Evaluations
             $limitExceeded = $selected->count() > 512 || $inputBytes > TestEvaluator::MAX_INPUT_BYTES;
             $artifactCount = $artifacts->count();
             $missing = $artifactCount !== $selected->count();
+            $sampleRows = $artifactRows = $actionRows = $interpretationRows = collect();
+            if (! $limitExceeded) {
+                $sampleRows = DB::table('telemetry_samples')->whereIn('id', $selected->pluck('id'))->get()->keyBy('id');
+                $artifactRows = DB::table('telemetry_artifacts')->whereIn('id', $selected->pluck('artifact_id'))->select(['id', 'workflow_id', 'action_id', 'raw', 'content_hash', 'source_at_ms', 'collected_at', 'agent_version', 'source_class'])->get()->keyBy('id');
+                $actionRows = DB::table('workflow_actions')->whereIn('id', $sampleRows->pluck('action_id'))->get()->keyBy('id');
+                $interpretationRows = DB::table('component_evidence')->whereIn('id', $componentRows->pluck('id'))->get()->keyBy('id');
+            }
+            $measurements = [];
             foreach ($selected as $row) {
                 $refs[] = ['ref' => 'telemetry-samples/'.$row->id, 'sha256' => $row->content_hash];
                 if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
                     throw new WorkflowFailure('timeout', noEffect: true);
                 }
                 if (! $limitExceeded) {
-                    $samples[] = app(Telemetry::class)->document(DB::table('telemetry_samples')->where('id', $row->id)->first()) + ['id' => $row->id];
+                    $sample = $sampleRows->get($row->id);
+                    if ($sample === null || $sample->content_hash !== $row->content_hash) {
+                        $missing = true;
+
+                        continue;
+                    }
+                    $measurement = app(Telemetry::class)->documentFromRows($sample, $artifactRows->get($sample->artifact_id), $actionRows->get($sample->action_id));
+                    $measurements[$sample->id] = $measurement;
+                    $samples[] = $measurement + ['id' => $row->id];
                 }
             }
             foreach ($componentRows as $row) {
@@ -69,7 +85,13 @@ class Evaluations
                     throw new WorkflowFailure('timeout', noEffect: true);
                 }
                 if (! $limitExceeded) {
-                    $components[] = app(Components::class)->document(DB::table('component_evidence')->where('id', $row->id)->first()) + ['id' => $row->id];
+                    $component = $interpretationRows->get($row->id);
+                    if ($component === null || $component->content_hash !== $row->content_hash) {
+                        $missing = true;
+
+                        continue;
+                    }
+                    $components[] = app(Components::class)->documentFromRows($component, $sampleRows->get($component->sample_id), $artifactRows->get($component->artifact_id), $current, $measurements[$component->sample_id] ?? [], $policy) + ['id' => $row->id];
                 }
             }
             $identity = app(WorkflowExecutor::class)->identityMatches($current);

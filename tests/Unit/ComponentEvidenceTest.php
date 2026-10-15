@@ -106,6 +106,31 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('present', ComponentEvidence::parse('{"paused":false}', 0, 0, 45000)['groups']['runtime']);
     }
 
+    public function test_chip_counts_are_independent_of_unrelated_malformed_chain_fields(): void
+    {
+        foreach (['chains', 'boards'] as $group) {
+            foreach (['status' => false, 'active' => 'malformed'] as $field => $value) {
+                $json = json_encode([$group => [['chain' => 0, 'asicCount' => 108, $field => $value]]], JSON_THROW_ON_ERROR);
+                $result = ComponentEvidence::parse($json, 0, 0, 45000);
+                $this->assertSame('malformed', $result['groups']['chains']);
+                $this->assertSame('present', $result['groups']['chips']);
+                $count = array_values(array_filter($result['facts'], fn ($fact) => $fact['field'] === 'observed_chips'))[0];
+                $this->assertSame('present', $count['state']);
+                $this->assertSame(108, $count['value']);
+            }
+        }
+    }
+
+    public function test_sensor_measurements_are_independent_of_unrelated_board_errors(): void
+    {
+        foreach (['status' => false, 'active' => 'malformed'] as $field => $value) {
+            $raw = json_encode(['boards' => [['chain' => 0, 'chip_temp_c' => 50, $field => $value]]], JSON_THROW_ON_ERROR);
+            $result = ComponentEvidence::parse($raw, 0, 0, 45000);
+            $this->assertSame('malformed', $result['groups']['boards']);
+            $this->assertSame('present', $result['groups']['sensors']);
+        }
+    }
+
     public function test_chip_and_sensor_groups_remain_absent_without_measurements(): void
     {
         $parsed = ComponentEvidence::parse('{"boards":[{"boardId":1,"active":true}]}', 0, 0, 45000);

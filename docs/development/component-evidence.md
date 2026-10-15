@@ -26,6 +26,8 @@ The view renders collection states even when a collection contains no facts. Loc
 
 Chip and sensor groups follow their count/temperature facts rather than board identity alone. A malformed fan collection remains malformed when later boards supply valid fans. Administrative telemetry reparsing also appends the corresponding component interpretation. Duplicate/watchdog and committed-timing recovery results retain sample/hash/component references.
 
+Board-scoped sensor and fan groups inherit identity errors, while unrelated activity/status errors remain in the board/chain groups. Duplicate recovery requires an exact parser and schema match after database selection, including under case-insensitive collation. Historical telemetry reads validate renderable field/warning containers and metadata; an incompatible selected interpretation shows an unavailable message with its retained raw-artifact link.
+
 Collection state precedence is deterministic across item order: conflicting, malformed, unsupported, unreadable, stale, present, absent. Board identity conflicts propagate to derived chain and chip groups and to measured board-scoped fans and sensors. Null nested fan collections are unreadable; RPM is bounded to the typed contract's 0..100000 range.
 
 Collection validation preserves JSON array/object types, including numeric-key objects. ASIC.rs board collections are bounded to 16 entries. Malformed chain identity propagates into chip state, and nested fan warnings use the exact raw JSON path. Committed cancellation retains sample/component references alongside timing proof.
@@ -55,3 +57,7 @@ Untimed duplicate recovery requires a validated existing component interpretatio
 Committed timing recovery retains the validated component hash in worker, cancellation and expired-attempt results. Historical parser documents must have renderable group and warning containers, and complete typed fact fields, including nullable values and units. Invalid imported documents return `malformed_result` before rendering.
 
 Cancellation retains a component reference only when its parser and schema versions match exactly, including after database-collation comparisons. An incompatible imported interpretation does not prevent cancellation or retention of the saved sample. Extraction validates the new interpretation against its source metadata inside the insertion transaction; invalid source timestamps or collection metadata roll back the component row.
+
+Failure, timeout and expired-attempt sampling results retain compatible saved sample/component IDs and their recorded hashes, including when extraction commits before timing rejects a late worker. These references support diagnosis and credit no interval time. Chip groups combine count facts with chain/board identity validity; unrelated malformed activity or status fields remain visible in their own facts and aggregate chain state.
+
+Evaluation validates bulk-loaded sample, raw-artifact, action and interpretation rows through the same document validators used for individual reads. Supplied rows must retain their exact source/action/workflow bindings, hashes and frozen profile context. The row and byte guards run before expanded evidence loads.

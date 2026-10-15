@@ -251,10 +251,25 @@ class Telemetry
     {
         $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->where('workflow_id', $sample->workflow_id)->first();
         $action = DB::table('workflow_actions')->where('id', $sample->action_id)->first();
-        if ($action === null || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $sample->action_id !== $raw->action_id || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+
+        return $this->documentFromRows($sample, $raw, $action);
+    }
+
+    /** @return array<string, mixed> */
+    public function documentFromRows(\stdClass $sample, ?\stdClass $raw, ?\stdClass $action): array
+    {
+        if ($action === null || $action->id !== $sample->action_id || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $raw->id !== $sample->artifact_id || $raw->workflow_id !== $sample->workflow_id || $sample->action_id !== $raw->action_id || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
         $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($document) || ! is_array($document['fields'] ?? null) || ! is_array($document['warnings'] ?? null) || ! array_is_list($document['warnings']) || array_filter($document['warnings'], fn ($warning) => ! is_string($warning)) || ! is_bool($document['complete'] ?? null) || ! is_int($document['collected_at_ms'] ?? null) || ! is_string($document['source_class'] ?? null) || ! is_string($document['agent_version'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        foreach ($document['fields'] as $name => $field) {
+            if (! is_string($name) || ! is_array($field) || ! is_string($field['state'] ?? null) || ! array_key_exists('value', $field) || ! array_key_exists('unit', $field) || ($field['unit'] !== null && ! is_string($field['unit']))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
         if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $sample->parser_version || $document['schema_version'] !== $sample->schema_version) {
             throw new WorkflowFailure('unsupported');
         }
@@ -263,7 +278,7 @@ class Telemetry
                 throw new WorkflowFailure('unsupported');
             }
             $expected = TelemetrySample::parse($raw->raw);
-            if (CanonicalJson::encode($document['fields'] ?? null) !== CanonicalJson::encode($expected['fields'])) {
+            if (CanonicalJson::encode($document['fields']) !== CanonicalJson::encode($expected['fields'])) {
                 throw new WorkflowFailure('malformed_result');
             }
         }

@@ -54,7 +54,11 @@
             <h3>Recent telemetry</h3>
             <p>Evaluation applies the test profile's requirements.</p>
             @foreach($samples as $sample)
-                @php($measurement = app(\App\Application\Telemetry::class)->document($sample))
+                @php($measurement = $measurements[$sample->id])
+                @if($measurement === null)
+                    <p>Telemetry interpretation unavailable. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>.</p>
+                    @continue
+                @endif
                 <details id="sample-{{ $sample->id }}">
                     <summary>Captured {{ $measurement['collected_at_ms'] }}. Interpreted {{ $sample->recorded_at }}. Measurement fields {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
                     @if(isset($measurement['target_identity']))

@@ -62,7 +62,7 @@ class ReplayTelemetry
         for ($period = 0; $period < $index; $period++) {
             $accepted += $fixture['replayInputs']['rawArtifacts'][$period]['payload']['minerStatus']['shares']['accepted'];
         }
-        $accepted += (int) floor($status['shares']['accepted'] * min(1, ($elapsed - $index * 60000) / 60000));
+        $accepted += (int) floor($status['shares']['accepted'] * (($elapsed - $index * 60000) / 60000));
         $potential = $accepted;
         $accepted = 0;
         $previous = DB::table('telemetry_artifacts')->where('workflow_id', $runId)->orderByDesc('collected_at')->orderByDesc('id')->first();
@@ -77,12 +77,12 @@ class ReplayTelemetry
                 for ($period = 0; $period < $priorIndex; $period++) {
                     $priorPotential += $fixture['replayInputs']['rawArtifacts'][$period]['payload']['minerStatus']['shares']['accepted'];
                 }
-                $priorPotential += (int) floor($fixture['replayInputs']['rawArtifacts'][$priorIndex]['payload']['minerStatus']['shares']['accepted'] * min(1, ($priorElapsed - $priorIndex * 60000) / 60000));
+                $priorPotential += (int) floor($fixture['replayInputs']['rawArtifacts'][$priorIndex]['payload']['minerStatus']['shares']['accepted'] * (($priorElapsed - $priorIndex * 60000) / 60000));
                 $accepted += max(0, $potential - $priorPotential);
             }
         }
         $data = ['hashrate_ths' => $runtime['data']['mining'] === true ? $status['hashrate']['instant_ths'] : 0, 'rolling_hashrate_ths' => $status['hashrate']['rolling_ths'], 'theoretical_hashrate_ths' => $status['hashrate']['theoretical_ths'], 'faults' => $status['faults'], 'source_payload' => $raw['payload'], 'power_w' => $runtime['data']['mining'] === true ? $status['power_w'] : 0, 'temperature_c' => $status['temperature_c'], 'boards' => array_map(fn ($board) => $board + ['active' => $runtime['data']['mining']], $status['boards']), 'shares' => ['accepted' => $accepted, 'rejected' => $status['shares']['rejected']], 'pools' => $pools === [] ? [] : null, 'messages' => $status['messages'], 'mining' => $runtime['data']['mining'], 'paused' => $runtime['data']['paused']];
 
-        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'fixture_api_version' => $raw['payload']['apiVersion'], 'runtime_api_version' => $runtime['api_version'], 'observation_api_version' => $observation['api_version'], 'observation_artifact' => $observation['artifact'], 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000 + $index * 60000, 'source_ref' => $raw['ref'], 'sampling_slot_ms' => $slot, 'mode' => 'synthetic-state-generation', 'pool_semantics' => $pools === [] ? 'generated from hash-verified empty fake configuration' : 'nonempty runtime pool details redacted before persistence', 'board_activity_semantics' => 'generated from fake runtime unless present in source', 'shares_semantics' => 'generated from fixture period counts over consecutive mining sample windows; held while paused or immediately resuming', 'runtime_artifact' => $runtime['artifact']]];
+        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'fixture_api_version' => $raw['payload']['apiVersion'], 'runtime_api_version' => $runtime['api_version'], 'observation_api_version' => $observation['api_version'], 'observation_artifact' => $observation['artifact'], 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000 + $index * 60000, 'source_ref' => $raw['ref'], 'sampling_slot_ms' => $slot, 'mode' => 'synthetic-state-generation', 'pool_semantics' => $pools === [] ? 'generated from hash-verified empty fake configuration' : 'nonempty runtime pool details redacted before persistence', 'board_activity_semantics' => 'generated from fake runtime unless present in source', 'shares_semantics' => 'generated from fixture period counts over consecutive mining sample windows, continuing at the final period rate after fixture end; held while paused or immediately resuming', 'runtime_artifact' => $runtime['artifact']]];
     }
 }

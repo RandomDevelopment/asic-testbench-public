@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
+use App\Domain\ComponentEvidence;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
@@ -54,6 +55,36 @@ class TelemetryTest extends TestCase
         $this->assertSame(0, $timing['state']['elapsed_ms']);
     }
 
+    public function test_generated_shares_continue_past_fixture_end_and_hold_during_late_pause(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $counts = [];
+        foreach ([0, 1740000, 1770000, 1800000, 1830000, 1860000, 1890000, 1920000, 1950000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            if ($offset === 1890000 || $offset === 1920000) {
+                $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+                $state['runtime'] = ['mining' => $offset === 1920000, 'paused' => $offset === 1890000];
+                DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+            }
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            app(Telemetry::class)->store($action, $run, $capture);
+            $counts[$offset] = json_decode($capture['raw'], true)['shares']['accepted'];
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+        }
+        foreach ([1770000, 1800000, 1830000, 1860000] as $offset) {
+            $this->assertGreaterThan($counts[$offset - 30000], $counts[$offset]);
+        }
+        $this->assertSame($counts[1860000], $counts[1890000]);
+        $this->assertSame($counts[1890000], $counts[1920000]);
+        $this->assertGreaterThan($counts[1920000], $counts[1950000]);
+        $this->assertSame($counts[1830000] - $counts[1800000], $counts[1950000] - $counts[1920000]);
+    }
+
     public function test_generated_share_counts_hold_during_pause_and_do_not_catch_up_on_resume(): void
     {
         $target = $this->timedWorkflow();
@@ -101,7 +132,7 @@ class TelemetryTest extends TestCase
     /** @return array<string, array{string}> */
     public static function duplicateRecoveryModes(): array
     {
-        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted']];
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'incompatible component schema' => ['schema']];
     }
 
     #[DataProvider('duplicateRecoveryModes')]
@@ -147,8 +178,19 @@ class TelemetryTest extends TestCase
             $action = DB::table('workflow_actions')->where('id', $id)->first();
             $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
             app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+            if ($mode === 'schema') {
+                $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+                DB::table('component_evidence')->where('sample_id', $sample->id)->update(['schema_version' => strtoupper(ComponentEvidence::VERSION)]);
+            }
             Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
             app(WorkflowScheduler::class)->reconcile();
+        }
+        if ($mode === 'schema') {
+            $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+            $this->assertFalse(DB::table('workflow_action_results')->where('action_id', $id)->where('code', 'success')->exists());
+            $this->assertSame(1, DB::table('test_timing_events')->count());
+
+            return;
         }
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $row = DB::table('workflow_action_results')->where('action_id', $id)->first();
@@ -165,6 +207,40 @@ class TelemetryTest extends TestCase
         $this->assertSame(1, DB::table('test_timing_events')->count());
         $this->assertSame(2, DB::table('telemetry_artifacts')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_historical_sample_shape_is_checked_before_display(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach (['fields' => null, 'warnings' => 'invalid', 'field' => ['value' => 1]] as $container => $value) {
+            $sample = clone $original;
+            $document = json_decode($sample->document, true);
+            $sample->parser_version = $document['parser_version'] = 'historical-parser';
+            if ($container === 'field') {
+                $document['fields'] = ['hashrate_ths' => $value];
+            } else {
+                $document[$container] = $value;
+            }
+            $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample->content_hash = hash('sha256', $sample->document);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('Malformed historical telemetry must not reach rendering.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $import = (array) $sample;
+        unset($import['sequence']);
+        $import['id'] = (string) Str::ulid();
+        DB::table('telemetry_samples')->insert($import);
+        $this->actingAs($target['actor']);
+        Livewire::withQueryParams(['run' => $target['run'], 'sample' => $import['id']])->test(WorkflowIndex::class)
+            ->assertSee('Telemetry interpretation unavailable')
+            ->assertSee($sample->artifact_id);
     }
 
     public function test_current_sample_parser_rejects_measurements_not_in_the_raw_capture(): void
