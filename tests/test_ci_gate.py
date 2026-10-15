@@ -274,20 +274,41 @@ class GateTests(unittest.TestCase):
 
     def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
         (self.root / 'scripts/ci').mkdir(parents=True)
         (self.root / 'scripts/ci/gate.py').write_text('raise SystemExit(0)\n')
         (self.root / 'scripts/ci/plan.json').write_text('{"tasks": []}')
         (self.root / 'gate-artifacts').mkdir()
         for name, script in {
-            'gh': '#!/bin/sh\ncase "$*" in *git/ref/heads/feature/one%2Btwo*) printf "%s\\n" "${CURRENT_HEAD_REF:-$TESTED_REVISION}";; *git/ref/heads/main*) printf "%s\\n" "${CURRENT_BASE_REF:-$BASE_REVISION}";; *pulls/*) printf "%s %s\\n" "$TESTED_REVISION" "${CURRENT_BASE:-$BASE_REVISION}";; *) exit 64;; esac\n',
             'git': '#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n',
         }.items():
             path = self.root / name
             path.write_text(script)
             path.chmod(0o755)
+        (self.root / 'sitecustomize.py').write_text(textwrap.dedent('''
+            import io, json, os, urllib.request
+
+            def urlopen(request, timeout):
+                url = request.full_url
+                assert request.get_header('Authorization') == 'Bearer synthetic-token'
+                assert timeout == 20
+                if '/pulls/' in url:
+                    data = {'head': {'sha': os.environ['TESTED_REVISION']},
+                            'base': {'sha': os.environ.get('CURRENT_BASE', os.environ['BASE_REVISION'])}}
+                elif url.endswith('/git/ref/heads/feature/one%2Btwo'):
+                    data = {'object': {'sha': os.environ.get('CURRENT_HEAD_REF', os.environ['TESTED_REVISION'])}}
+                elif url.endswith('/git/ref/heads/main'):
+                    data = {'object': {'sha': os.environ.get('CURRENT_BASE_REF', os.environ['BASE_REVISION'])}}
+                else:
+                    raise AssertionError(url)
+                return io.BytesIO(json.dumps(data).encode())
+
+            urllib.request.urlopen = urlopen
+        '''))
         env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
                    BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40, PR_NUMBER='94',
+                   PYTHONPATH=str(self.root), GH_TOKEN='synthetic-token',
+                   CI_PYTHON='input=$1; shift; cd \"$input\"; exec \"$@\"',
                    PR_HEAD_REF='feature/one+two', PR_BASE_REF='main',
                    RUNNER_TEMP=str(self.root / 'runner'), GITHUB_WORKSPACE=str(self.root),
                    GITHUB_REPOSITORY='RandomDevelopment/asic-testbench', GITHUB_RUN_ID='123',
@@ -302,7 +323,7 @@ class GateTests(unittest.TestCase):
         result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                 env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('PR base changed during validation', result.stdout)
+        self.assertIn('PR base changed during validation', result.stderr)
         env['CURRENT_BASE'] = 'b' * 40
         for field, message in [('CURRENT_HEAD_REF', 'PR head branch changed'),
                                ('CURRENT_BASE_REF', 'PR base branch changed')]:
@@ -310,7 +331,7 @@ class GateTests(unittest.TestCase):
             result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                     env=env, capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn(message, result.stdout)
+            self.assertIn(message, result.stderr)
             del env[field]
 
     def test_workflow_rejects_changed_evidence_producers_before_execution(self):
@@ -319,7 +340,7 @@ class GateTests(unittest.TestCase):
         self.assertIn('        run: |\n', step)
         block = textwrap.dedent(step.split('        run: |\n', 1)[1])
         selection = block.split('approved_revisions=', 1)[1].split('./scripts/ci/run.sh', 1)[0]
-        gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
         self.assertIn(selection, gate_step)
         repo = self.root / 'producer-checkout'
         repo.mkdir()

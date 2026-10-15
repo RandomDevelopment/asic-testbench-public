@@ -87,15 +87,15 @@ for required in [
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
 if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
-    "runs-on: ubuntu-latest", "runs-on: docker-ci", "runs-on: ubuntu-latest",
+    "runs-on: docker-ci", "runs-on: docker-ci", "runs-on: docker-ci",
 ]:
-    errors.append("workflow runners must be exactly ubuntu-latest and docker-ci")
+    errors.append("workflow runners must request docker-ci alone")
 if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  pull_request:", "    types: [opened, reopened, synchronize, ready_for_review, edited]"]:
     errors.append("workflow must validate dispatched runs and every eligible PR head")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
     errors.append("workflow permissions must be exactly contents: read")
 for required in [
-    "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
+    "workflow_dispatch:", "permissions:", "contents: read", "runs-on: docker-ci",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
     "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}",
 ]:

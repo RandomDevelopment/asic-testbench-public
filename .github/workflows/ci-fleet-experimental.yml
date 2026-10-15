@@ -8,10 +8,70 @@ on:
 permissions:
   contents: read
 
+env:
+  # Workflow-owned launcher. Never load this from the PR checkout or an artifact.
+  CI_PYTHON: |
+    set -Eeuo pipefail
+    input=$1
+    shift
+    started=${CI_HELPER_STARTED:-$(date +%s)}
+    remaining=$((225 - ($(date +%s) - started)))
+    (( remaining > 0 )) || exit 124
+    token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+    repo=$(printf '%s' "${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]' | cut -c1-12)
+    name="ci-${repo:0:10}-${GITHUB_RUN_ID:0:12}-${GITHUB_RUN_ATTEMPT:0:4}-${GITHUB_JOB:0:6}-${token}"
+    report="$GITHUB_WORKSPACE/helper-results/$name"
+    mkdir -p "$report"
+    cleanup() {
+      status=$?
+      trap - EXIT INT TERM
+      cleanup_status=0
+      # The cleanup child expands its own positional arguments.
+      # shellcheck disable=SC2016
+      timeout --signal=TERM --kill-after=5s 35s bash -e -c '
+        if owned=$(docker container inspect --format "{{index .Config.Labels \"asic.helper-token\"}}" "$1" 2>"$2/inspect.log"); then
+          test "$owned" = "$3"
+          docker rm --force --volumes "$1" >/dev/null
+        fi
+        if docker container inspect "$1" >/dev/null 2>"$2/inspect.log"; then exit 1; fi
+        test "$(cat "$2/inspect.log")" = "Error: No such container: $1"
+      ' -- "$name" "$report" "$token" || cleanup_status=$?
+      printf '{"exit_code":%s,"cleanup_exit_code":%s,"duration_seconds":%s,"run_id":"%s","run_attempt":"%s","job":"%s"}\n' \
+        "$status" "$cleanup_status" "$(($(date +%s)-started))" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" > "$report/result.json"
+      echo "Helper $name payload exit $status, cleanup exit $cleanup_status" >&2
+      if [[ $status == 0 && $cleanup_status != 0 ]]; then status=1; fi
+      exit "$status"
+    }
+    trap cleanup EXIT
+    cancel() {
+      if [[ -n ${payload_pid:-} ]]; then
+        kill -TERM "$payload_pid" 2>/dev/null || true
+        wait "$payload_pid" 2>/dev/null || true
+      fi
+      exit "$1"
+    }
+    trap 'cancel 130' INT
+    trap 'cancel 143' TERM
+    # A tar stream works even when the runner and Docker daemon have different filesystems.
+    tar -C "$input" -cf - . | timeout --signal=TERM --kill-after=5s "${remaining}s" \
+      docker run --rm -i --name "$name" --label "asic.helper-token=$token" \
+        --label "io.randomdevelopment.ci-fleet.repository=$GITHUB_REPOSITORY" \
+        --label "io.randomdevelopment.ci-fleet.run-id=$GITHUB_RUN_ID" \
+        --label "io.randomdevelopment.ci-fleet.run-attempt=$GITHUB_RUN_ATTEMPT" \
+        --network "${CI_HELPER_NETWORK:-none}" --read-only --cap-drop all \
+        --security-opt no-new-privileges --user 65534:65534 \
+        --pids-limit 64 --memory 512m --cpus 1 \
+        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+        --env CI_HELPER_TOKEN \
+        python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 \
+        sh -c 'tar --no-same-owner -xf - -C /tmp && cd /tmp && exec "$@"' sh "$@" &
+    payload_pid=$!
+    wait "$payload_pid"
+
 jobs:
   plan:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: docker-ci
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -94,7 +154,7 @@ jobs:
     name: Full CI gate
     if: always()
     needs: [plan, test]
-    runs-on: ubuntu-latest
+    runs-on: docker-ci
     timeout-minutes: 5
     permissions:
       contents: read
@@ -107,6 +167,8 @@ jobs:
           DISPATCH_REF: ${{ github.ref }}
           DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: test "$DISPATCH_REF" = "$DEFAULT_REF"
+      - name: Start helper budget
+        run: echo "CI_HELPER_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Check out tested source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -129,17 +191,29 @@ jobs:
           BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
           if [[ -n "$PR_NUMBER" ]]; then
-            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha,.base.sha] | join(" ")')
-            read -r current_head current_base <<< "$current"
-            [[ "$current_head" == "$TESTED_REVISION" ]] || { echo 'PR head changed during validation'; exit 1; }
-            [[ "$current_base" == "$BASE_REVISION" ]] || { echo 'PR base changed during validation'; exit 1; }
-            for side in head base; do
-              if [[ "$side" == head ]]; then ref="$PR_HEAD_REF"; expected="$TESTED_REVISION";
-              else ref="$PR_BASE_REF"; expected="$BASE_REVISION"; fi
-              branch_ref=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote("heads/" + sys.argv[1], safe="/"))' "$ref")
-              ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/$branch_ref" --jq '.object.sha')
-              [[ "$ref_sha" == "$expected" ]] || { echo "PR $side branch changed during validation"; exit 1; }
-            done
+            api_input=$(mktemp -d)
+            trap 'rm -rf "$api_input"' EXIT
+            cat > "$api_input/check.py" <<'PYTHON'
+          import json, os, sys, urllib.parse, urllib.request
+          repo, number, head, base, head_ref, base_ref = sys.argv[1:]
+          def api(path):
+              request = urllib.request.Request('https://api.github.com/repos/' + repo + '/' + path,
+                  headers={'Authorization': 'Bearer ' + os.environ['CI_HELPER_TOKEN'],
+                           'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  return json.load(response)
+          pr = api('pulls/' + number)
+          for side, expected, ref in [('head', head, head_ref), ('base', base, base_ref)]:
+              if pr[side]['sha'] != expected:
+                  sys.exit('PR ' + side + ' changed during validation')
+              if api('git/ref/' + urllib.parse.quote('heads/' + ref, safe='/'))['object']['sha'] != expected:
+                  sys.exit('PR ' + side + ' branch changed during validation')
+          PYTHON
+            chmod -R a+rX "$api_input"
+            CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$api_input" \
+              python3 check.py "$GITHUB_REPOSITORY" "$PR_NUMBER" "$TESTED_REVISION" "$BASE_REVISION" "$PR_HEAD_REF" "$PR_BASE_REF"
+            rm -rf "$api_input"
+            trap - EXIT
           fi
           approved_revisions="$BASE_REVISION"
           if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
@@ -167,11 +241,23 @@ jobs:
             echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
             exit 1
           fi
-          trusted_root="$RUNNER_TEMP/asic-trusted-ci"
+          trusted_root=$(mktemp -d)
+          trap 'rm -rf "$trusted_root"' EXIT
           mkdir -p "$trusted_root/scripts/ci"
           git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
           git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          cp -R "$GITHUB_WORKSPACE/gate-artifacts" "$trusted_root/gate-artifacts"
+          chmod -R a+rX "$trusted_root"
           cd "$trusted_root"
-          python3 scripts/ci/gate.py --artifacts "$GITHUB_WORKSPACE/gate-artifacts" \
+          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/gate.py --artifacts gate-artifacts \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS"
+
+      - name: Upload helper cleanup evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: helper-${{ github.job }}-${{ github.run_attempt }}
+          path: helper-results/
+          if-no-files-found: error
+          retention-days: 7

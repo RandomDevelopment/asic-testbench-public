@@ -2,6 +2,12 @@
 
 Related issue: [#93](https://github.com/RandomDevelopment/asic-testbench/issues/93).
 
+Planning and `Full CI gate` use the same `docker-ci` route as task shards.
+The [helper isolation and reproduction instructions](ci-fleet.md#helper-jobs-on-ci-fleet)
+describe the pinned containers and their cleanup evidence. The live GitHub API
+check runs separately from the offline trusted verifier. Neither requires host
+Python or the GitHub CLI.
+
 Every same-repository pull request runs the full `scripts/ci/plan.json` inventory,
 including drafts and PR retargeting, without path filters. Fork pull requests cannot execute on
 the private `docker-ci` pool. Their final gate fails because trusted full
