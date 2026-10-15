@@ -13,6 +13,7 @@ final class ComponentEvidence
     {
         $facts = [];
         $warnings = [];
+        $chipIdentityStates = [];
         $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
         $state = 'present';
         $prefix = '$';
@@ -54,17 +55,24 @@ final class ComponentEvidence
             $warnings[] = $state.'_payload';
         } else {
             foreach (['boards', 'chains', 'fans', 'messages'] as $group) {
+                $tracksChips = in_array($group, ['boards', 'chains'], true);
                 if (! array_key_exists($group, $data)) {
                     continue;
                 }
                 if ($data[$group] === null) {
                     $groups[$group] = 'unreadable';
+                    if ($tracksChips) {
+                        $chipIdentityStates[] = 'unreadable';
+                    }
 
                     continue;
                 }
                 if (! is_array($envelope->{$group} ?? null) || ! is_array($data[$group]) || ! array_is_list($data[$group]) || count($data[$group]) > ($group === 'boards' ? 16 : 256)) {
                     $groups[$group] = self::state([$groups[$group], 'malformed']);
                     $warnings[] = $group.':malformed';
+                    if ($tracksChips) {
+                        $chipIdentityStates[] = 'malformed';
+                    }
 
                     continue;
                 }
@@ -75,6 +83,9 @@ final class ComponentEvidence
                     if (! is_object($envelope->{$group}[$index] ?? null) || ! is_array($item)) {
                         $groups[$group] = self::state([$groups[$group], 'malformed']);
                         $warnings[] = $path.':malformed';
+                        if ($tracksChips) {
+                            $chipIdentityStates[] = 'malformed';
+                        }
 
                         continue;
                     }
@@ -92,11 +103,17 @@ final class ComponentEvidence
                     if (! in_array($id['state'], ['present', 'stale'], true)) {
                         $groups[$group] = self::state([$groups[$group], $id['state'] === 'absent' ? 'malformed' : $id['state']]);
                         $warnings[] = $path.':missing_component_id';
+                        if ($tracksChips) {
+                            $chipIdentityStates[] = $id['state'] === 'absent' ? 'malformed' : $id['state'];
+                        }
                     }
                     $identity = $id['state'] === 'present' || $id['state'] === 'stale' ? $id['value'] : 'index-'.$index;
                     $component = ($group === 'boards' ? 'board' : ($group === 'chains' ? 'chain' : 'fan')).'/'.$identity;
                     if (isset($seen[$component])) {
                         $warnings[] = $path.':duplicate_component';
+                        if ($tracksChips) {
+                            $chipIdentityStates[] = 'conflicting';
+                        }
                         $groups[$group] = self::state([$groups[$group], 'conflicting']);
                     }
                     $seen[$component] = true;
@@ -162,7 +179,7 @@ final class ComponentEvidence
                 $facts[] = self::fact($data, $aliases, 'runtime', 'runtime', $field, 'boolean', null, $prefix, $sourceAtMs, $stale, $warnings);
             }
             foreach (['chips' => ['observed_chips', 'expected_chips'], 'sensors' => ['temperature'], 'runtime' => ['mining', 'paused'], 'fans' => ['rpm', 'required', 'status']] as $group => $fields) {
-                $states = [$group === 'fans' ? $groups['fans'] : ($group === 'chips' && in_array($groups['chains'], ['conflicting', 'malformed', 'unreadable', 'unsupported'], true) ? $groups['chains'] : 'absent')];
+                $states = [$group === 'fans' ? $groups['fans'] : ($group === 'chips' ? self::state($chipIdentityStates) : 'absent')];
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true) && ($group !== 'fans' || $fact['kind'] === 'fan')) {
                         $states[] = $fact['state'];

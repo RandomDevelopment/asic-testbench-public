@@ -461,6 +461,65 @@ class ComponentTest extends TestCase
         }
     }
 
+    /** @return array<string, array{bool}> */
+    public static function extractionDeadlineCases(): array
+    {
+        return ['ordinary sample' => [false], 'duplicate watchdog' => [true]];
+    }
+
+    #[DataProvider('extractionDeadlineCases')]
+    public function test_deadline_after_extraction_retains_failure_evidence_without_timing_credit(bool $duplicate): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        if ($duplicate) {
+            $this->app->instance(ReplayTelemetry::class, new class($start) extends ReplayTelemetry
+            {
+                private ?string $raw = null;
+
+                public function __construct(private int $sourceAt) {}
+
+                public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+                {
+                    $capture = parent::collect($runId, $remainingMs, $cancelled);
+                    $this->raw ??= $capture['raw'];
+                    $capture['raw'] = $this->raw;
+                    $capture['observed_at_ms'] = $this->sourceAt;
+
+                    return $capture;
+                }
+            });
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+            $this->timingClock($target['run'], $start + 30000);
+        }
+        $this->app->instance(Components::class, new class extends Components
+        {
+            public function extract(string $sampleId, ?\stdClass $action = null): string
+            {
+                $id = parent::extract($sampleId, $action);
+                Carbon::setTestNow(now()->addSeconds(11));
+
+                return $id;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['attempts' => 2]);
+        app(WorkflowScheduler::class)->run($id);
+        $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->first();
+        $row = DB::table('workflow_action_results')->where('action_id', $id)->first();
+        $result = json_decode($row->document, true)['result'];
+        $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame('timeout', $row->code);
+        $this->assertSame($sample->id, $result['sample_id']);
+        $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $this->assertSame($component->id, $result['component_id']);
+        $this->assertSame($component->content_hash, $result['component_sha256']);
+        $this->assertSame(0, DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->count());
+    }
+
     public function test_cancellation_between_capture_and_extraction_prevents_unrecorded_interpretations(): void
     {
         $target = $this->timedWorkflow();
