@@ -520,6 +520,36 @@ class EvaluationTest extends TestCase
         $this->assertSame($result['sample_id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
     }
 
+    public function test_evaluation_loads_sample_dependencies_in_a_bounded_query_count(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach (range(0, 63) as $index) {
+            $this->timingClock($target['run'], $start + $index * 30000);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            $capture['raw'] = '{}';
+            app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
+            if ($index < 63) {
+                DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+            }
+        }
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+        $result = app(Evaluations::class)->assess($action, $run, 'recovery', false);
+        $this->assertLessThanOrEqual(50, count($queries));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('id', $result['evaluation_id'])->first());
+        $this->assertSame(64, $saved['inputs']['selected_sample_count']);
+        $this->assertCount(128, $saved['input_refs']);
+        $this->assertFalse($saved['inputs']['evidence_limit_exceeded']);
+        $this->assertSame('BLOCKED', $saved['result']['outcome']);
+    }
+
     public function test_raw_payload_bytes_are_capped_before_hydration(): void
     {
         $target = $this->timedWorkflow();
@@ -544,7 +574,7 @@ class EvaluationTest extends TestCase
         }
         $this->app->instance(Components::class, new class extends Components
         {
-            public function document(\stdClass $row): array
+            public function documentFromRows(\stdClass $row, ?\stdClass $sample, ?\stdClass $raw, ?\stdClass $run, ?array $measurement = null, ?array $policy = null): array
             {
                 throw new \LogicException('Oversized raw evidence must not hydrate components.');
             }

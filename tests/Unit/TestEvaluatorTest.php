@@ -187,6 +187,30 @@ class TestEvaluatorTest extends TestCase
         $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
     }
 
+    public function test_unknown_fan_applicability_blocks_without_inventing_a_dead_fan(): void
+    {
+        foreach ([null, 'unknown', 1] as $required) {
+            $result = $this->interval(['fans' => [['fan' => 99, 'required' => $required, 'rpm' => 0, 'status' => 'failed']]]);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+        }
+    }
+
+    public function test_runtime_alias_conflicts_block_inference_but_preserve_explicit_failure(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => $id !== 0, 'asic_count' => $id === 0 ? 0 : 108, 'fan_rpm' => $id === 0 ? [0, 0] : [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $result = $this->interval(['isMining' => false, 'boards' => $boards]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        foreach (['dead_board', 'failed_chain', 'dead_fan'] as $code) {
+            $this->assertNotContains($code, array_column($result['faults'], 'code'));
+        }
+        $boards[0]['status'] = 'failed';
+        [$sample, $component] = $this->measurement(0, ['isMining' => false, 'boards' => $boards]);
+        $result = TestEvaluator::evaluate(TestTiming::defaults(), TestTiming::initial(TestTiming::defaults()), [$sample], [$component], true, true, false);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertContains('failed_chain', array_column($result['faults'], 'code'));
+    }
+
     public function test_optional_fan_rpm_and_status_do_not_make_required_evidence_incomplete(): void
     {
         foreach ([['rpm' => null, 'status' => null], ['rpm' => 'unreadable', 'status' => 7]] as $values) {

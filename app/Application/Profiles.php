@@ -109,8 +109,8 @@ class Profiles
         if ($policy['startup_timeout_seconds'] <= $firstQualifyingSample) {
             throw ValidationException::withMessages(['test_policy' => 'Startup timeout must exceed the first sample boundary that can prove stabilization.']);
         }
-        if ((int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
-            throw ValidationException::withMessages(['test_policy' => 'Duration and cadence exceed the supported 512-sample evaluation window.']);
+        if ((int) ceil($policy['startup_timeout_seconds'] / $policy['sample_seconds']) + (int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
+            throw ValidationException::withMessages(['test_policy' => 'Startup deadline, duration and cadence exceed the supported 512-sample evaluation window.']);
         }
     }
 

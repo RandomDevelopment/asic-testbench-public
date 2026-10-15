@@ -86,6 +86,12 @@ final class TestEvaluator
                     $optionalFans[$fact['component']] = true;
                 }
             }
+            $ungradedFans = $optionalFans;
+            foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'required' && $fact['state'] !== 'absent' && ($fact['state'] !== 'present' || $fact['value'] !== true)) {
+                    $ungradedFans[$fact['component']] = true;
+                }
+            }
             $ignoredWarnings = [];
             $component['facts'] = array_values(array_filter($component['facts'], function ($fact) use ($optionalFans, &$ignoredWarnings): bool {
                 if ($fact['kind'] === 'fan' && isset($optionalFans[$fact['component']]) && in_array($fact['field'], ['rpm', 'status'], true)) {
@@ -141,6 +147,22 @@ final class TestEvaluator
             }
 
             $fields = $sample['fields'];
+            $runtimeFacts = [];
+            foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'runtime') {
+                    $runtimeFacts[$fact['field']] = $fact;
+                }
+            }
+            $runtimeConsistent = true;
+            foreach (['mining', 'paused'] as $name) {
+                $fact = $runtimeFacts[$name] ?? null;
+                if ($fact === null || $fact['state'] !== 'present' || $fields[$name]['state'] !== 'present' || $fact['value'] !== $fields[$name]['value']) {
+                    $runtimeConsistent = false;
+                    $sampleInvalid = $incomplete = true;
+                    $faults[] = self::fault('conflicting_evidence', 'blocking', 'runtime', array_replace($source, ['path' => $fact['path'] ?? '$.'.$name]), false, 'evidence');
+                }
+            }
+            $runtimeMining = $runtimeConsistent && $fields['mining']['value'] === true && $fields['paused']['value'] === false;
             $required = ['hashrate_ths', 'power_w', 'temperature_c', 'mining', 'paused', 'boards', 'pools', 'faults', 'messages'];
             if ($policy['shares_must_increase']) {
                 $required[] = 'shares';
@@ -214,7 +236,7 @@ final class TestEvaluator
                 if (isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])) {
                     continue;
                 }
-                if ($fact['kind'] === 'fan' && $fact['field'] === 'status' && ! isset($optionalFans[$fact['component']]) && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'status' && ! isset($ungradedFans[$fact['component']]) && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
                     $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('unclassified_component_status', 'blocking', $fact['component'], $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
                 }
@@ -257,11 +279,11 @@ final class TestEvaluator
                 if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
                     $boardIds++;
                 }
-                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $fields['mining']['value'] === true && $fields['paused']['value'] === false) {
+                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $runtimeMining) {
                     $code = 'dead_board';
                 } elseif ($fact['kind'] === 'chain' && $fact['field'] === 'status' && $fact['value'] === 'failed') {
                     $code = 'failed_chain';
-                } elseif ($fact['kind'] === 'fan' && $fact['field'] === 'status' && $fact['value'] === 'failed' && ! isset($optionalFans[$fact['component']])) {
+                } elseif ($fact['kind'] === 'fan' && $fact['field'] === 'status' && $fact['value'] === 'failed' && ! isset($ungradedFans[$fact['component']])) {
                     $code = 'dead_fan';
                 } elseif ($fact['field'] === 'observed_chips') {
                     if (! isset($boardKeys[$boardKey])) {
@@ -270,7 +292,7 @@ final class TestEvaluator
                         continue;
                     }
                     $counts[$boardKey] = $fact['value'];
-                    if ($fields['mining']['value'] === true && $fields['paused']['value'] === false) {
+                    if ($runtimeMining) {
                         $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
                     }
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
@@ -279,11 +301,11 @@ final class TestEvaluator
                 } elseif ($fact['field'] === 'expected_chips' && $fact['value'] !== $thresholds['expected_chips_per_chain']) {
                     $sampleInvalid = $incomplete = true;
                 } elseif ($fact['field'] === 'rpm') {
-                    if (isset($optionalFans[$fact['component']])) {
+                    if (isset($ungradedFans[$fact['component']])) {
                         continue;
                     }
                     $fanCount++;
-                    $code = $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
+                    $code = $runtimeMining && $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
                 } elseif ($fact['field'] === 'temperature') {
                     $sensorCount++;
                     $sensorsByBoard[$boardKey][$fact['component']] = true;
@@ -295,15 +317,15 @@ final class TestEvaluator
                     });
                 }
             }
-            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
+            if ($runtimeMining && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
             if ($boardIds > $thresholds['expected_boards']) {
                 $sampleInvalid = $incomplete = true;
                 $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
             }
-            $fanEvidenceComplete = $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($optionalFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
-            if ($fields['mining']['value'] === true && $fields['paused']['value'] === false && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
+            $fanEvidenceComplete = $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($ungradedFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
+            if ($runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
             if ($component['groups']['boards'] !== 'present' || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
@@ -312,7 +334,7 @@ final class TestEvaluator
             if (! $sampleInvalid && $conflictingComponents === []) {
                 $summarySamples[] = $sample;
             }
-            $healthy = $sampleComplete && $fields['mining']['value'] === true && $fields['paused']['value'] === false && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
+            $healthy = $sampleComplete && $runtimeMining && $fields['hashrate_ths']['value'] > 0 && $fields['power_w']['value'] > 0;
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] >= $timing['started_at_ms']) {
                 if (! $healthy || ($intervalLast !== null && $sample['source_at_ms'] - $intervalLast > $policy['max_gap_seconds'] * 1000)) {
                     $incomplete = true;
@@ -326,7 +348,7 @@ final class TestEvaluator
                 $intervalFirst ??= $sample['source_at_ms'];
                 $intervalLast = $sample['source_at_ms'];
             }
-            if ($timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
+            if ($runtimeConsistent && $timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                 $startupFailed = true;
                 $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
             }
