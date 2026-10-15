@@ -309,6 +309,9 @@ class TerminalSafetyTest extends TestCase
 
             public function client(string $runId, \Closure $cancelled): Client
             {
+                if ($this->code === 'busy') {
+                    throw new WorkflowFailure('busy', noEffect: true);
+                }
                 throw new Failure($this->code);
             }
         });
@@ -393,20 +396,22 @@ class TerminalSafetyTest extends TestCase
         $service->retry($target['actor'], $target['run'], 'Unresolved synthetic attempts cannot authorize a new pause');
     }
 
-    /** @return array<string, array{int}> */
+    /** @return array<string, array{int, int}> */
     public static function committedPauseAttempts(): array
     {
-        return ['first attempt' => [1], 'last attempt' => [3]];
+        return ['first attempt' => [1, 120], 'last attempt' => [3, 120], 'near expiry' => [3, 5]];
     }
 
     #[DataProvider('committedPauseAttempts')]
-    public function test_restart_after_committed_pause_collects_new_readback_without_a_second_mutation(int $attempts): void
+    public function test_restart_after_committed_pause_collects_new_readback_without_a_second_mutation(int $attempts, int $secondsLeft): void
     {
         $target = $this->terminal();
         $manifest = $this->interruptedPause($target, $attempts);
         $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
+        DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->update(['expires_at' => now()->addSeconds($secondsLeft)]);
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         $original = DB::table('target_attempts')->where('manifest_id', $manifest)->first();
+        $oldToken = DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('attempt_token');
         $beforeRead = now()->getTimestampMs();
         $service = app(TerminalSafety::class);
         $service->reconcile();
@@ -420,6 +425,11 @@ class TerminalSafetyTest extends TestCase
         $this->assertSame($attempts, DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('attempts'));
         $this->assertSame(2, DB::table('replay_mutation_effects')->count());
         $this->assertSame(1, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('reason', 'worker_recovery')->count());
+        $started = DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('reason', 'attempt_started')->first();
+        $this->assertNotSame($oldToken, $started->attempt_token);
+        $startedProof = $service->document($started);
+        $this->assertTrue($startedProof['read_only']);
+        $this->assertLessThanOrEqual($startedProof['expires_at_ms'], $startedProof['deadline_at_ms']);
         $event = DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('state', 'verified_stopped')->first();
         $proof = $service->document($event);
         $this->assertGreaterThanOrEqual($beforeRead, $proof['reading']['observed_at_ms']);

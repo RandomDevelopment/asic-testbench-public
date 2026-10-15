@@ -69,6 +69,9 @@ class TerminalSafety
                     }
                     $attempt = $current->manifest_id === null ? null : DB::table('target_attempts')->where('manifest_id', $current->manifest_id)->first();
                     if ($attempt !== null && $attempt->state !== 'verified') {
+                        if ($attempt->state === 'blocked' && $this->retryKnownNoEffect($current, $attempt->code, ['manifest_id' => $current->manifest_id, 'target_state' => $attempt->state])) {
+                            return;
+                        }
                         $this->finish($current, 'attention_required', 'interrupted', ['target_state' => $attempt->state]);
 
                         return;
@@ -91,15 +94,16 @@ class TerminalSafety
             if ($run === null || $run->outcome === null || $run->completed_at !== null || $request === null || $request->schema_version !== self::VERSION || $request->state !== 'pending' || ($expectedAttempt !== null && $request->attempts !== $expectedAttempt) || Carbon::parse($request->due_at)->greaterThan(now())) {
                 return null;
             }
-            if ($request->attempts >= $request->attempt_limit || Carbon::parse($request->expires_at)->lessThanOrEqualTo(now())) {
+            $readOnly = $request->manifest_id !== null && DB::table('target_attempts')->where('manifest_id', $request->manifest_id)->where('state', 'verified')->exists();
+            if ((! $readOnly && $request->attempts >= $request->attempt_limit) || Carbon::parse($request->expires_at)->lessThanOrEqualTo(now())) {
                 $this->finish($request, 'attention_required', 'timeout', []);
 
                 return null;
             }
             $token = (string) Str::uuid();
-            DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->update(['state' => 'running', 'attempts' => $request->attempts + 1, 'attempt_token' => $token, 'workflow_version' => $run->version, 'deadline_at' => now()->addSeconds(10), 'updated_at' => now()]);
+            DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->update(['state' => 'running', 'attempts' => $request->attempts + ($readOnly ? 0 : 1), 'attempt_token' => $token, 'workflow_version' => $run->version, 'deadline_at' => now()->addSeconds(10)->min($request->expires_at), 'updated_at' => now()]);
             $current = DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->first();
-            $this->event($current, 'running', 'attempt_started', ['deadline_at_ms' => Carbon::parse($current->deadline_at)->getTimestampMs(), 'expires_at_ms' => Carbon::parse($current->expires_at)->getTimestampMs()]);
+            $this->event($current, 'running', 'attempt_started', ['read_only' => $readOnly, 'deadline_at_ms' => Carbon::parse($current->deadline_at)->getTimestampMs(), 'expires_at_ms' => Carbon::parse($current->expires_at)->getTimestampMs()]);
 
             return $current;
         });
@@ -127,9 +131,7 @@ class TerminalSafety
             $result = $attempt?->state === 'verified' ? ['state' => 'verified', 'code' => null] : app(ExactTargets::class)->execute($request->manifest_id, $cancelled, $deadline);
             $evidence = ['manifest_id' => $request->manifest_id, 'target_state' => $result['state']];
             if ($result['state'] !== 'verified') {
-                if ($result['state'] === 'blocked' && in_array($result['code'], ['transport_error', 'timeout', 'busy'], true) && $request->attempts < $request->attempt_limit && Carbon::parse($request->expires_at)->greaterThan(now()->addSeconds(2))) {
-                    $this->retryKnownNoEffect($request, $result['code'], $evidence);
-
+                if ($result['state'] === 'blocked' && $this->retryKnownNoEffect($request, $result['code'], $evidence)) {
                     return;
                 }
                 $this->finish($request, 'attention_required', $result['code'] ?? 'unknown', $evidence);
@@ -320,17 +322,19 @@ class TerminalSafety
     }
 
     /** @param array<string, mixed> $evidence */
-    private function retryKnownNoEffect(\stdClass $request, string $reason, array $evidence): void
+    private function retryKnownNoEffect(\stdClass $request, ?string $reason, array $evidence): bool
     {
-        DB::transaction(function () use ($request, $reason, $evidence): void {
+        return DB::transaction(function () use ($request, $reason, $evidence): bool {
             $this->registry();
             $current = DB::table('terminal_safety_requests')->where('workflow_id', $request->workflow_id)->lockForUpdate()->first();
-            if ($current === null || $current->attempt_token !== $request->attempt_token || $current->state !== 'running') {
-                return;
+            if ($current === null || $current->attempt_token !== $request->attempt_token || $current->state !== 'running' || ! in_array($reason, ['transport_error', 'timeout', 'busy'], true) || $current->attempts >= $current->attempt_limit || Carbon::parse($current->expires_at)->lessThanOrEqualTo(now()->addSeconds(2))) {
+                return false;
             }
             $this->event($current, 'pending', $reason, ['no_effect' => true] + $evidence);
             DB::table('terminal_safety_requests')->where('workflow_id', $request->workflow_id)->update(['state' => 'pending', 'attempt_token' => null, 'manifest_id' => null, 'due_at' => now()->addSeconds(2), 'updated_at' => now()]);
             DB::afterCommit(fn () => $this->enqueue($request->workflow_id));
+
+            return true;
         });
     }
 
