@@ -3,9 +3,11 @@
 namespace Tests\Database;
 
 use App\Application\Benches;
+use App\Application\DuplicateDetection;
 use App\Application\MinerIdentity;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
+use App\Domain\LeaseFailure;
 use App\Domain\WorkflowFailure;
 use App\Livewire\Administration;
 use App\Livewire\Bench;
@@ -20,6 +22,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Support\WorkflowFixtures;
 use Tests\TestCase;
@@ -211,6 +214,97 @@ class BenchAssignmentTest extends TestCase
         $migration->up();
         $this->assertSame(0, DB::table('bench_assignment_events')->count());
         $this->assertSame(1, DB::table('miners')->count());
+    }
+
+    public function test_reusing_a_slot_does_not_attribute_the_previous_miners_stop_to_the_current_miner(): void
+    {
+        $source = $this->workflowTarget();
+        $previous = $this->completedWorkflow($source);
+        $benches = app(Benches::class);
+        $released = $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'Synthetic previous miner removal.');
+        $decision = app(MinerIdentity::class)->match($source['actor'], $this->observation($source['actor'], ['mac_address' => '020000000002', 'serial_number' => 'other', 'controller_id' => 'other']));
+        $benches->assign($source['actor'], $decision['id'], $source['slot'], $released, 'Synthetic new occupant.');
+        Livewire::actingAs($source['actor'])->test(Bench::class)
+            ->assertSee('Current assigned miner stopped state is unknown.')
+            ->assertSee('Historical workflow for miner '.$source['miner'])
+            ->assertViewHas('slotRuns', fn ($runs) => $runs->get($source['slot'])->id === $previous && ! $runs->get($source['slot'])->current_target);
+    }
+
+    public function test_a_new_assignment_of_the_same_miner_does_not_reuse_its_previous_stop_proof(): void
+    {
+        $source = $this->workflowTarget();
+        $this->completedWorkflow($source);
+        Livewire::actingAs($source['actor'])->test(Bench::class)->assertSee('Safety verified_stopped');
+        $benches = app(Benches::class);
+        $released = $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'Synthetic removal.');
+        $benches->assign($source['actor'], $source['decision']['id'], $source['slot'], $released, 'Synthetic placement again.');
+        Livewire::test(Bench::class)->assertSee('Current assigned miner stopped state is unknown.')
+            ->assertViewHas('slotRuns', fn ($runs) => ! $runs->get($source['slot'])->current_target);
+    }
+
+    public function test_a_controller_replacement_does_not_inherit_previous_controller_stop_proof(): void
+    {
+        $source = $this->workflowTarget();
+        $this->completedWorkflow($source);
+        $identity = app(MinerIdentity::class);
+        $decision = $identity->match($source['actor'], $this->observation($source['actor'], ['serial_number' => 'replacement-serial', 'controller_id' => 'replacement-controller']));
+        $identity->resolve($source['actor'], $decision['id'], $source['miner'], 'Synthetic controller replacement.', 'replacement');
+        Livewire::actingAs($source['actor'])->test(Bench::class)->assertSee('Current assigned miner stopped state is unknown.')
+            ->assertViewHas('slotRuns', fn ($runs) => ! $runs->get($source['slot'])->current_target);
+    }
+
+    #[DataProvider('expiredTransferOperations')]
+    public function test_unfinished_ownership_survives_controller_transfer_and_lease_expiry(string $operation, string $resolution, string $mac): void
+    {
+        $source = $this->workflowTarget();
+        $run = app(Workflows::class)->create($source['actor'], $source['miner'], $source['slot'], $source['profile'], (string) Str::uuid());
+        $identity = app(MinerIdentity::class);
+        $decision = $identity->match($source['actor'], $this->observation($source['actor'], ['model' => 'S19', 'mac_address' => $mac]));
+        $resolved = $identity->resolve($source['actor'], $decision['id'], null, 'Synthetic transferred or separately identified controller.', $resolution);
+        $slot = app(Benches::class)->createSlot($source['actor'], $source['site'], 'Transfer destination');
+        if (in_array($operation, ['unassign', 'lease', 'workflow', 'retarget_run'], true)) {
+            DB::table('bench_slots')->where('id', $slot)->update(['active_miner_id' => $resolved['miner_id']]);
+        }
+        Carbon::setTestNow(now()->addSeconds(61));
+        try {
+            if ($operation === 'inspect') {
+                $summary = app(DuplicateDetection::class)->inspect($resolved['id']);
+                $this->assertTrue($summary['blocked']);
+                $this->assertSame('duplicate_active', $summary['kind']);
+                $this->assertSame(0, $summary['previous_count']);
+            } else {
+                try {
+                    match ($operation) {
+                        'assign' => app(Benches::class)->assign($source['actor'], $resolved['id'], $slot, null, 'Synthetic unsafe assignment.'),
+                        'unassign' => app(Benches::class)->unassign($source['actor'], $slot, $resolved['miner_id'], null, 'Synthetic unsafe removal.'),
+                        'workflow' => app(Workflows::class)->create($source['actor'], $resolved['miner_id'], $slot, $source['profile'], (string) Str::uuid()),
+                        'lease', 'retarget_run' => app(WorkflowLeases::class)->acquire($source['actor'], $resolved['miner_id'], $slot, $mac, $operation === 'retarget_run' ? $run : (string) Str::ulid(), 60),
+                    };
+                    $this->fail('Unfinished ownership was bypassed after lease expiry.');
+                } catch (WorkflowFailure|LeaseFailure) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertNull(DB::table('workflow_runs')->where('id', $run)->value('completed_at'));
+            $this->assertSame(1, DB::table('workflow_runs')->count());
+            $this->assertSame(1, DB::table('workflow_lease_claims')->count());
+            $this->assertSame(0, DB::table('bench_assignment_events')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function expiredTransferOperations(): array
+    {
+        return [
+            'intake tracks transferred controller' => ['inspect', 'transfer', '020000000001'],
+            'assignment tracks controller despite changed MAC' => ['assign', 'transfer', '020000000003'],
+            'unassignment tracks unfinished transferred controller' => ['unassign', 'transfer', '020000000001'],
+            'lease tracks retained MAC with a different canonical controller' => ['lease', 'separate', '020000000001'],
+            'direct workflow creation cannot bypass intake' => ['workflow', 'transfer', '020000000001'],
+            'original run ID cannot retarget its own exception' => ['retarget_run', 'transfer', '020000000001'],
+        ];
     }
 
     private function rejected(\Closure $attempt): void
