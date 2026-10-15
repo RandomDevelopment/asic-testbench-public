@@ -437,6 +437,7 @@ class TelemetryTest extends TestCase
         DB::table('telemetry_artifacts')->insert($raw);
         $sample['id'] = (string) Str::ulid();
         $sample['action_id'] = $action;
+        $sample['workflow_version'] = DB::table('workflow_actions')->where('id', $action)->value('workflow_version');
         $sample['artifact_id'] = $raw['id'];
         $sample['parser_version'] = 'synthetic-parser-previous';
         unset($sample['sequence']);
