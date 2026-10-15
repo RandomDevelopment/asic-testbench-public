@@ -87,6 +87,40 @@ class EvaluationTest extends TestCase
         $this->assertSame(1, DB::table('test_evaluations')->where('action_id', $action->id)->count());
     }
 
+    public function test_committed_terminal_evaluation_survives_post_return_deadline(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['boards'][0]['fan_rpm'][0] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        $this->app->instance(Telemetry::class, new class extends Telemetry
+        {
+            public function execute(\stdClass $action, \stdClass $run, int $remainingMs, \Closure $cancelled): array
+            {
+                $result = parent::execute($action, $run, $remainingMs, $cancelled);
+                Carbon::setTestNow(now()->addSeconds(11));
+
+                return $result;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        app(WorkflowScheduler::class)->run($id);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame('FAIL', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame(1, DB::table('test_evaluations')->where('action_id', $id)->count());
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+    }
+
     public function test_proven_terminal_fault_finalizes_immediately_and_links_saved_components(): void
     {
         $target = $this->timedWorkflow();
