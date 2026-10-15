@@ -45,3 +45,5 @@ Sample ordering is validated before extraction and historical reads. The sample 
 Raw captures must belong to the sample action as well as its workflow. Every retained component and location-light fact must carry the linked raw capture timestamp; recomputed document hashes cannot authorize mismatched provenance.
 
 Current-parser reads require the expected schema and reproduce facts, groups, location and warnings from the immutable raw capture and frozen freshness policy. A self-consistent document hash cannot authorize another normalized interpretation under that parser version. Historical parser records retain their original version and are not reinterpreted through the current parser.
+
+Current parser reuse checks its exact version despite database collation. Current documents must equal the complete raw-derived parser output plus defined contextual metadata; unknown top-level fields are rejected. Sample reads validate the source action workflow, sampling operation and workflow version. Cancellation before timing commits retains existing sample/component IDs and hashes without granting interval credit.

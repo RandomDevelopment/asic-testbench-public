@@ -400,8 +400,9 @@ class ComponentTest extends TestCase
         app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
         $sample = DB::table('telemetry_samples')->first();
         $original = (array) DB::table('workflow_actions')->where('id', $sample->action_id)->first();
-        $other = $this->timedWorkflow();
-        foreach (['workflow_id' => $other['run'], 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
+        $other = $this->workflowTarget(['mac_address' => '020000000099', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
+        $otherRun = app(\App\Application\Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
+        foreach (['workflow_id' => $otherRun, 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
             DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $value]);
             try {
                 app(Telemetry::class)->document($sample);
