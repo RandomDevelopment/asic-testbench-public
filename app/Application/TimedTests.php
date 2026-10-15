@@ -92,7 +92,11 @@ class TimedTests
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
             }
-            $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
+            try {
+                $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
+            } catch (\InvalidArgumentException $failure) {
+                throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true, previous: $failure);
+            }
             if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
                 $next['resume_after_ms'] = $atMs;
                 $next['startup_at_ms'] = null;
