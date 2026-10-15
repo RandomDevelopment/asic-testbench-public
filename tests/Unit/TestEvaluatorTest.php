@@ -21,6 +21,27 @@ class TestEvaluatorTest extends TestCase
         return [$sample, $component];
     }
 
+    public function test_nonterminal_stabilization_fault_is_retained_without_changing_interval_summaries(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['terminal_faults'] = [];
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            $changes = $at === 0 ? ['temperature_c' => 91] : [];
+            [$samples[], $components[]] = $this->measurement($at, $changes);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+        $this->assertSame('FAIL', $result['outcome']);
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'unsafe_temperature'))[0];
+        $this->assertSame('sample-0', $fault['source']['sample_id']);
+        $this->assertSame('$.temperature_c', $fault['source']['path']);
+        $this->assertTrue($result['coverage_proven']);
+        $this->assertSame(61, $result['summaries']['temperature_c']['count']);
+        $this->assertSame(54, $result['summaries']['temperature_c']['maximum']);
+    }
+
     public function test_saved_continuous_interval_produces_deterministic_pass(): void
     {
         $policy = TestTiming::defaults();
@@ -67,7 +88,10 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
         $this->assertNull($result['outcome']);
         [$sample, $component] = $this->measurement(0, ['temperature_c' => 90.01]);
-        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertSame('FAIL', $result['outcome']);
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'unsafe_temperature'))[0];
+        $this->assertSame('$.temperature_c', $fault['source']['path']);
     }
 
     public function test_unknown_components_do_not_fabricate_hardware_faults(): void
@@ -183,6 +207,9 @@ class TestEvaluatorTest extends TestCase
         $result = $this->interval(['shares' => ['accepted' => 0, 'rejected' => 0]]);
         $this->assertSame('BLOCKED', $result['outcome']);
         $this->assertContains('shares_not_progressing', array_column($result['faults'], 'code'));
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'shares_not_progressing'))[0];
+        $this->assertSame('$.shares.accepted', $fault['source']['path']);
+        $this->assertNotEmpty($fault['source']['sample_ids']);
         $result = $this->interval();
         $this->assertSame(['count' => 3, 'average' => 193, 'final' => 193, 'minimum' => 193, 'maximum' => 193, 'standard_deviation' => 0.0, 'within_threshold_ms' => 60000], $result['summaries']['hashrate_ths']);
         $policy = TestTiming::defaults();

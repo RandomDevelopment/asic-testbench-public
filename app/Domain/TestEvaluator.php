@@ -39,6 +39,7 @@ final class TestEvaluator
         $intervalFirst = $intervalLast = null;
         $startupFailed = false;
         $firstShares = $lastShares = null;
+        $firstShareSource = $lastShareSource = $shareResetSource = [];
         $shareReset = false;
         if (! $identityVerified || ! $configurationVerified) {
             $faults[] = self::fault(! $identityVerified ? 'identity_conflict' : 'configuration_unverified', 'blocking', 'target', [], false, 'authorization');
@@ -51,6 +52,13 @@ final class TestEvaluator
                 continue;
             }
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] < $timing['started_at_ms']) {
+                $startup = self::evaluate($policy, TestTiming::initial($policy), [$sample], isset($bySample[$sample['id']]) ? [$bySample[$sample['id']]] : [], $identityVerified, $configurationVerified, false);
+                foreach ($startup['faults'] as $fault) {
+                    if (in_array($fault['classification'], ['hardware', 'performance'], true)) {
+                        $faults[] = $fault;
+                    }
+                }
+
                 continue;
             }
             $source = ['sample_id' => $sample['id'], 'component_id' => $bySample[$sample['id']]['id'] ?? null, 'path' => '$'];
@@ -162,14 +170,22 @@ final class TestEvaluator
             }
             if ($fields['shares']['state'] === 'present') {
                 $accepted = $fields['shares']['value']['accepted'];
-                $shareReset = $shareReset || ($lastShares !== null && $accepted < $lastShares);
-                $firstShares ??= $accepted;
+                $shareSource = array_replace($source, ['path' => '$.shares.accepted']);
+                if ($lastShares !== null && $accepted < $lastShares && ! $shareReset) {
+                    $shareResetSource = $shareSource + ['sample_ids' => [$lastShareSource['sample_id'], $sample['id']], 'accepted_counts' => [$lastShares, $accepted]];
+                    $shareReset = true;
+                }
+                if ($firstShares === null) {
+                    $firstShares = $accepted;
+                    $firstShareSource = $shareSource;
+                }
                 $lastShares = $accepted;
+                $lastShareSource = $shareSource;
             }
             $thresholds = $policy['thresholds'];
             $temperature = $fields['temperature_c'];
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
-                $faults[] = self::fault('unsafe_temperature', 'error', 'miner', $source + ['field' => 'temperature_c'], in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
+                $faults[] = self::fault('unsafe_temperature', 'error', 'miner', array_replace($source, ['path' => '$.temperature_c']), in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
             }
             $boardIds = $fanCount = $sensorCount = 0;
             $counts = [];
@@ -325,7 +341,7 @@ final class TestEvaluator
         $sharesProgress = $firstShares !== null && $lastShares !== null && $lastShares > $firstShares && ! $shareReset;
         if ($policy['shares_must_increase'] && ($shareReset || ($final && ! $sharesProgress))) {
             $incomplete = true;
-            $faults[] = self::fault('shares_not_progressing', 'blocking', 'shares', [], false, 'evidence');
+            $faults[] = self::fault('shares_not_progressing', 'blocking', 'shares', $shareReset ? $shareResetSource : ($lastShareSource === [] ? [] : $lastShareSource + ['sample_ids' => [$firstShareSource['sample_id'], $lastShareSource['sample_id']], 'accepted_counts' => [$firstShares, $lastShares]]), false, 'evidence');
         }
         $coverage = $samples !== [] && $timing['status'] === 'complete' && $intervalFirst === $timing['started_at_ms'] && $intervalLast !== null && $intervalLast - $intervalFirst >= $policy['duration_seconds'] * 1000;
         if ($incomplete || ($final && ! $coverage)) {

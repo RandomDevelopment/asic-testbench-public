@@ -40,8 +40,9 @@ class Evaluations
                 $query->where('action_id', $action->id);
                 $artifacts->where('action_id', $action->id);
             } elseif ($timing['started_at_ms'] !== null) {
-                $capturedSince = Carbon::createFromTimestampMs($timing['started_at_ms'])->format('Y-m-d H:i:s.v');
-                $artifacts->where(fn ($rows) => $rows->where('source_at_ms', '>=', $timing['started_at_ms'])->orWhere('collected_at', '>=', $capturedSince));
+                $evidenceSince = $timing['startup_at_ms'] ?? $timing['stabilizing_at_ms'] ?? $timing['started_at_ms'];
+                $capturedSince = Carbon::createFromTimestampMs($evidenceSince)->format('Y-m-d H:i:s.v');
+                $artifacts->where(fn ($rows) => $rows->where('source_at_ms', '>=', $evidenceSince)->orWhere('collected_at', '>=', $capturedSince));
                 $query->whereIn('artifact_id', (clone $artifacts)->select('id'));
             }
             $selected = $query->select(['id', 'artifact_id', 'content_hash', DB::raw('OCTET_LENGTH(document) as input_bytes')])->orderBy('source_at_ms')->orderBy('artifact_id')->limit(513)->get();
@@ -137,9 +138,9 @@ class Evaluations
         // Nonempty templates need the separately approved configuration-stage binding.
         $empty = $configuration['pools'] === [] && $configuration['settings'] === [];
         $emptyHash = TargetManifest::payloadHash([], (string) config('app.key'));
-        $verified = $empty && $data['firmware_family'] === $snapshot['firmware_family'] && $data['firmware_version'] === $snapshot['firmware_version'] && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
+        $verified = $identity && $empty && $data['firmware_family'] === $snapshot['firmware_family'] && $data['firmware_version'] === $snapshot['firmware_version'] && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
 
-        return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'readback' => array_intersect_key($data, array_flip(['mac_address', 'serial_number', 'model', 'firmware_family', 'firmware_version', 'pools_hash', 'settings_hash'])), 'reason' => $verified ? 'configuration_verified' : 'configuration_binding_missing'];
+        return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'readback' => array_intersect_key($data, array_flip(['mac_address', 'serial_number', 'model', 'firmware_family', 'firmware_version', 'pools_hash', 'settings_hash'])), 'reason' => ! $identity ? 'identity_conflict' : ($verified ? 'configuration_verified' : 'configuration_binding_missing')];
     }
 
     /** @param array<string, mixed> $result

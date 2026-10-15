@@ -150,6 +150,62 @@ class EvaluationTest extends TestCase
         DB::table('test_evaluations')->update(['outcome' => 'PASS']);
     }
 
+    public function test_mismatched_readback_never_marks_configuration_verified(): void
+    {
+        $target = $this->timedWorkflow();
+        $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+        $state['identity']['serial_number'] = 'synthetic-wrong-target';
+        DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->first());
+        $this->assertSame('BLOCKED', $saved['result']['outcome']);
+        $this->assertFalse($saved['inputs']['configuration_proof']['verified']);
+        $this->assertFalse($saved['inputs']['configuration_proof']['identity_verified']);
+        $this->assertSame('identity_conflict', $saved['inputs']['configuration_proof']['reason']);
+    }
+
+    public function test_final_grading_loads_nonterminal_stabilization_faults(): void
+    {
+        config(['profiles.defaults.test_policy.terminal_faults' => []]);
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            private bool $first = true;
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                if ($this->first) {
+                    $this->first = false;
+                    $raw = json_decode($capture['raw'], true);
+                    $raw['temperature_c'] = 91;
+                    $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+                }
+
+                return $capture;
+            }
+        });
+        foreach (range(0, 1860, 30) as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        app(WorkflowScheduler::class)->reconcile();
+        $action = DB::table('workflow_actions')->where('operation', 'evaluate')->where('state', 'pending')->value('id');
+        $this->assertNotNull($action);
+        app(WorkflowScheduler::class)->run($action);
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $action)->first());
+        $this->assertSame('FAIL', $saved['result']['outcome']);
+        $fault = array_values(array_filter($saved['result']['faults'], fn ($fault) => $fault['code'] === 'unsafe_temperature'))[0];
+        $first = DB::table('telemetry_samples')->orderBy('sequence')->first();
+        $this->assertSame($first->id, $fault['source']['sample_id']);
+        $this->assertContains('telemetry-samples/'.$first->id, array_column($saved['input_refs'], 'ref'));
+        $this->assertTrue($saved['result']['coverage_proven']);
+        $this->assertLessThan(91, $saved['result']['summaries']['temperature_c']['maximum']);
+    }
+
     public function test_changed_fresh_configuration_blocks_and_does_not_invent_a_hardware_fault(): void
     {
         $target = $this->timedWorkflow();

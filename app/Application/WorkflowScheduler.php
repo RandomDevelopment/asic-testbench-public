@@ -495,7 +495,7 @@ class WorkflowScheduler
                 app(Telemetry::class)->document($sample);
                 app(Components::class)->document($component);
             }
-            $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $component->id];
+            $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $component->id, 'component_sha256' => $component->content_hash];
         }
         $run = DB::table('workflow_runs')->where('id', $action->workflow_id)->lockForUpdate()->first();
         if ($run !== null && $run->version === $action->workflow_version && $run->outcome === null) {
