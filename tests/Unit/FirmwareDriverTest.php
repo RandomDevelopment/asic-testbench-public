@@ -114,6 +114,45 @@ class FirmwareDriverTest extends TestCase
         FirmwarePlan::result($result);
     }
 
+    public static function finalRecordInterruptions(): array
+    {
+        return ['deadline' => ['timeout'], 'cancellation' => ['cancelled']];
+    }
+
+    #[DataProvider('finalRecordInterruptions')]
+    public function test_interruption_during_final_stage_record_retains_effects_and_stages(string $code): void
+    {
+        $clock = 100;
+        $cancelled = false;
+        $driver = new FakeDriver(function () use (&$clock) {
+            return $clock;
+        });
+        $plan = $driver->plan(self::request());
+        $manifest = self::manifest($plan);
+        $session = new MemoryFirmwareSession($manifest);
+        $session->afterRecord = function (array $event) use ($code, &$clock, &$cancelled): void {
+            if ($event['stage'] === 'verify_configuration') {
+                if ($code === 'timeout') {
+                    $clock = 1001;
+                } else {
+                    $cancelled = true;
+                }
+            }
+        };
+        $result = $driver->execute($manifest, $plan, $session, function () use (&$cancelled) {
+            return $cancelled;
+        }, 1000);
+        $this->assertSame(3, $session->writes);
+        $this->assertFalse($result['no_effect']);
+        $this->assertSame($plan['stages'], array_column($result['stages'], 'stage'));
+        $this->assertSame($session->events, $result['stages']);
+        $this->assertCount(count($plan['stages']), $result['evidence']);
+        $this->assertSame('unknown', $result['state']);
+        $this->assertSame($code, $result['code']);
+        $this->assertSame('reconcile', $result['recovery']['action']);
+        FirmwarePlan::result($result);
+    }
+
     public function test_dry_run_validates_without_reading_or_mutating_and_does_not_claim_verification(): void
     {
         $driver = new FakeDriver;
@@ -195,6 +234,8 @@ class MemoryFirmwareSession implements Session
 
     public ?\Closure $afterWrite = null;
 
+    public ?\Closure $afterRecord = null;
+
     public function __construct(array $manifest)
     {
         $this->observation = ['identity' => $manifest['expected'], 'firmware' => ['family' => $manifest['expected']['firmware_family'], 'version' => 'synthetic-1.0', 'distributor' => 'synthetic', 'control_board' => 'synthetic-board', 'sha256' => null], 'pools_hash' => null, 'settings_hash' => null, 'evidence' => ['ref' => 'synthetic/read', 'sha256' => hash('sha256', 'read'), 'source_class' => 'synthetic', 'parser_version' => 'synthetic-read-1.0']];
@@ -254,5 +295,8 @@ class MemoryFirmwareSession implements Session
     public function record(array $event): void
     {
         $this->events[] = $event;
+        if ($this->afterRecord !== null) {
+            ($this->afterRecord)($event);
+        }
     }
 }
