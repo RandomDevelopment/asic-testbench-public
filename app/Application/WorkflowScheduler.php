@@ -307,6 +307,9 @@ class WorkflowScheduler
 
                 return;
             }
+            if ($code === 'success' && Carbon::parse($current->attempt_deadline_at)->lessThanOrEqualTo(now()) && $this->recoverDuplicateSample($current)) {
+                return;
+            }
             if (! $verified && (! $current->mutation || ! $noEffect) && Carbon::parse($current->attempt_deadline_at)->lessThanOrEqualTo(now())) {
                 $code = $current->mutation ? 'unknown' : 'timeout';
             }
@@ -392,6 +395,9 @@ class WorkflowScheduler
                 return true;
             }
         }
+        if ($expired && $this->recoverDuplicateSample($action)) {
+            return true;
+        }
         if ($action->state === 'pending' && Carbon::parse($action->expires_at)->lessThanOrEqualTo(now())) {
             $this->record($action, 'timeout', []);
             DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'failed']);
@@ -428,6 +434,26 @@ class WorkflowScheduler
         if ($state === 'failed') {
             $this->blockFailedStage($action, Carbon::parse($action->expires_at)->lessThanOrEqualTo(now()) ? 'timeout' : 'interrupted');
         }
+
+        return true;
+    }
+
+    private function recoverDuplicateSample(\stdClass $action): bool
+    {
+        if ($action->operation !== 'sample') {
+            return false;
+        }
+        $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->where('ordering', 'duplicate')->first();
+        if ($sample === null) {
+            return false;
+        }
+        app(Telemetry::class)->document($sample);
+        $this->record($action, 'success', ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'duplicate_noop' => true, 'committed_before_recovery' => true]);
+        DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'completed', 'attempt_token' => null]);
+        DB::afterCommit(function () use ($action): void {
+            app(TimedTests::class)->scheduleProgress($action->workflow_id);
+            app(Telemetry::class)->scheduleNext($action->workflow_id);
+        });
 
         return true;
     }

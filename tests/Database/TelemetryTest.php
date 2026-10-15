@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 
@@ -66,6 +67,72 @@ class TelemetryTest extends TestCase
         app(WorkflowScheduler::class)->run($id);
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $this->assertSame(1, DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function duplicateRecoveryModes(): array
+    {
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted']];
+    }
+
+    #[DataProvider('duplicateRecoveryModes')]
+    public function test_untimed_duplicate_survives_deadline_and_restart_without_interval_credit(string $mode): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class($start) extends ReplayTelemetry
+        {
+            private ?string $raw = null;
+
+            public function __construct(private int $start) {}
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $this->raw ??= $capture['raw'];
+                $capture['raw'] = $this->raw;
+                $capture['observed_at_ms'] = $this->start;
+
+                return $capture;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $this->timingClock($target['run'], $start + 30000);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+        if ($mode === 'finalize') {
+            $this->app->instance(Telemetry::class, new class extends Telemetry
+            {
+                public function execute(\stdClass $action, \stdClass $run, int $remainingMs, \Closure $cancelled): array
+                {
+                    $result = parent::execute($action, $run, $remainingMs, $cancelled);
+                    Carbon::setTestNow(now()->addSeconds(11));
+
+                    return $result;
+                }
+            });
+            app(WorkflowScheduler::class)->run($id);
+        } else {
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+            Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
+            app(WorkflowScheduler::class)->reconcile();
+        }
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $row = DB::table('workflow_action_results')->where('action_id', $id)->first();
+        $this->assertSame('success', $row->code);
+        $result = json_decode($row->document, true)['result'];
+        $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+        $this->assertSame('duplicate', $sample->ordering);
+        $this->assertTrue($result['duplicate_noop']);
+        $this->assertSame($sample->id, $result['sample_id']);
+        $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $this->assertSame(1, DB::table('test_timing_events')->count());
+        $this->assertSame(2, DB::table('telemetry_artifacts')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
     }
 
