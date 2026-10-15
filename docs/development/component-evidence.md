@@ -26,6 +26,8 @@ The view renders collection states even when a collection contains no facts. Loc
 
 Chip and sensor groups follow their count/temperature facts rather than board identity alone. A malformed fan collection remains malformed when later boards supply valid fans. Administrative telemetry reparsing also appends the corresponding component interpretation. Duplicate/watchdog and committed-timing recovery results retain sample/hash/component references.
 
+Board-scoped sensor and fan groups inherit identity errors, while unrelated activity/status errors remain in the board/chain groups. Duplicate recovery requires an exact parser and schema match after database selection, including under case-insensitive collation. Historical telemetry reads validate renderable field/warning containers and metadata; an incompatible selected interpretation shows an unavailable message with its retained raw-artifact link.
+
 Collection state precedence is deterministic across item order: conflicting, malformed, unsupported, unreadable, stale, present, absent. Board identity conflicts propagate to derived chain and chip groups and to measured board-scoped fans and sensors. Null nested fan collections are unreadable; RPM is bounded to the typed contract's 0..100000 range.
 
 Collection validation preserves JSON array/object types, including numeric-key objects. ASIC.rs board collections are bounded to 16 entries. Malformed chain identity propagates into chip state, and nested fan warnings use the exact raw JSON path. Committed cancellation retains sample/component references alongside timing proof.

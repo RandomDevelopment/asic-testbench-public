@@ -235,6 +235,14 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($document) || ! is_array($document['fields'] ?? null) || ! is_array($document['warnings'] ?? null) || ! array_is_list($document['warnings']) || array_filter($document['warnings'], fn ($warning) => ! is_string($warning)) || ! is_bool($document['complete'] ?? null) || ! is_int($document['collected_at_ms'] ?? null) || ! is_string($document['source_class'] ?? null) || ! is_string($document['agent_version'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        foreach ($document['fields'] as $name => $field) {
+            if (! is_string($name) || ! is_array($field) || ! is_string($field['state'] ?? null) || ! array_key_exists('value', $field) || ! array_key_exists('unit', $field) || ($field['unit'] !== null && ! is_string($field['unit']))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
         if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $sample->parser_version || $document['schema_version'] !== $sample->schema_version) {
             throw new WorkflowFailure('unsupported');
         }

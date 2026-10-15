@@ -121,6 +121,16 @@ class ComponentEvidenceTest extends TestCase
         }
     }
 
+    public function test_sensor_measurements_are_independent_of_unrelated_board_errors(): void
+    {
+        foreach (['status' => false, 'active' => 'malformed'] as $field => $value) {
+            $raw = json_encode(['boards' => [['chain' => 0, 'chip_temp_c' => 50, $field => $value]]], JSON_THROW_ON_ERROR);
+            $result = ComponentEvidence::parse($raw, 0, 0, 45000);
+            $this->assertSame('malformed', $result['groups']['boards']);
+            $this->assertSame('present', $result['groups']['sensors']);
+        }
+    }
+
     public function test_chip_and_sensor_groups_remain_absent_without_measurements(): void
     {
         $parsed = ComponentEvidence::parse('{"boards":[{"boardId":1,"active":true}]}', 0, 0, 45000);

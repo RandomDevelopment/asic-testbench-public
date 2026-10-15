@@ -29,7 +29,17 @@
             @endif
             <h3>Recent telemetry</h3>
             @foreach($samples as $sample)
-                @php($measurement = app(\App\Application\Telemetry::class)->document($sample))
+                @php
+                    try {
+                        $measurement = app(\App\Application\Telemetry::class)->document($sample);
+                    } catch (\App\Domain\WorkflowFailure|\JsonException) {
+                        $measurement = null;
+                    }
+                @endphp
+                @if($measurement === null)
+                    <p>Telemetry interpretation unavailable. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>.</p>
+                    @continue
+                @endif
                 <details id="sample-{{ $sample->id }}">
                     <summary>Captured {{ $measurement['collected_at_ms'] }}. Interpreted {{ $sample->recorded_at }}. {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
                     <p>{{ $measurement['source_class'] }} replay. Agent {{ $measurement['agent_version'] }}.</p>

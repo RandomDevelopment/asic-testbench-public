@@ -449,7 +449,7 @@ class WorkflowScheduler
         }
         app(Telemetry::class)->document($sample);
         $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
-        if ($component === null || $component->parser_version !== ComponentEvidence::PARSER) {
+        if ($component === null || $component->parser_version !== ComponentEvidence::PARSER || $component->schema_version !== ComponentEvidence::VERSION) {
             return false;
         }
         app(Components::class)->document($component);
