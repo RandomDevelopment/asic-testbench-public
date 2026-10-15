@@ -281,20 +281,166 @@ class TerminalSafetyTest extends TestCase
         }
     }
 
-    public function test_restart_after_committed_pause_collects_new_readback_without_a_second_mutation(): void
+    /** @param array<string, mixed> $target */
+    private function interruptedPause(array $target, int $attempts): string
     {
-        $target = $this->terminal();
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         app(Workflows::class)->advance($run->id, $run->version, 'final_pause', 'stage_ready', (string) Str::uuid(), [], null, (string) Str::uuid());
         $manifest = app(ExactTargets::class)->plan($target['actor'], $run->id, 'pause', [], (string) Str::uuid());
-        $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
-        DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'manifest_id' => $manifest, 'workflow_version' => $run->version + 1, 'deadline_at' => now()->subSecond()]);
+        DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->update(['state' => 'running', 'attempts' => $attempts, 'attempt_token' => (string) Str::uuid(), 'manifest_id' => $manifest, 'workflow_version' => $run->version + 1, 'deadline_at' => now()->subSecond()]);
+
+        return $manifest;
+    }
+
+    /** @return array<string, array{string}> */
+    public static function noEffectCodes(): array
+    {
+        return ['transport' => ['transport_error'], 'timeout' => ['timeout'], 'busy' => ['busy']];
+    }
+
+    #[DataProvider('noEffectCodes')]
+    public function test_restart_after_a_persisted_no_effect_result_restores_a_bounded_retry(string $code): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, 1);
+        $this->app->instance(ReplayMutations::class, new class($code) extends ReplayMutations
+        {
+            public function __construct(private string $code) {}
+
+            public function client(string $runId, \Closure $cancelled): Client
+            {
+                throw new Failure($this->code);
+            }
+        });
+        $this->assertSame(['state' => 'blocked', 'code' => $code, 'manifest_id' => $manifest], app(ExactTargets::class)->execute($manifest));
+        $this->app->forgetInstance(ReplayMutations::class);
+        $original = DB::table('target_attempts')->where('manifest_id', $manifest)->first();
+        $resultAt = DB::table('workflow_runs')->where('id', $target['run'])->value('result_at');
         $service = app(TerminalSafety::class);
         $service->reconcile();
-        $service->run($run->id);
-        $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $run->id)->value('safety_state'));
+        $request = DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->first();
+        $this->assertSame('pending', $request->state);
+        $this->assertSame(1, $request->attempts);
+        $this->assertNull($request->manifest_id);
+        $this->assertNull($request->attempt_token);
+        $this->assertTrue(Carbon::parse($request->due_at)->greaterThan(now()));
+        $event = DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->where('reason', $code)->first();
+        $this->assertTrue($service->document($event)['no_effect']);
+        $this->assertSame($manifest, $event->manifest_id);
+        $service->run($target['run'], 1);
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        Carbon::setTestNow(now()->addSeconds(3));
+        try {
+            $service->run($target['run'], 0);
+            $this->assertSame(1, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+            $service->run($target['run'], 1);
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $this->assertSame('complete', $run->state);
+            $this->assertSame('ABORTED', $run->outcome);
+            $this->assertSame($resultAt, $run->result_at);
+            $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('attempts'));
+            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+            $this->assertNotSame($manifest, DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('manifest_id'));
+            $this->assertEquals($original, DB::table('target_attempts')->where('manifest_id', $manifest)->first());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /** @return array<string, array{int, int}> */
+    public static function exhaustedRecoveryBudgets(): array
+    {
+        return ['write limit' => [3, 120], 'insufficient retry time' => [1, 2], 'expired' => [1, 0]];
+    }
+
+    #[DataProvider('exhaustedRecoveryBudgets')]
+    public function test_persisted_no_effect_recovery_preserves_its_attempt_and_time_limits(int $attempts, int $secondsLeft): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, $attempts);
+        DB::table('target_attempts')->insert(['manifest_id' => $manifest, 'state' => 'blocked', 'code' => 'transport_error', 'job_id' => (string) Str::uuid(), 'started_at' => now(), 'deadline_at' => now(), 'finished_at' => now()]);
+        DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->update(['expires_at' => now()->addSeconds($secondsLeft)]);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($target['run']);
+        $this->assertSame('attention_required', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $this->assertSame($attempts, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('completed_at'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unresolvedAttempts(): array
+    {
+        return ['running' => ['running'], 'unknown' => ['unknown']];
+    }
+
+    #[DataProvider('unresolvedAttempts')]
+    public function test_interrupted_unresolved_attempts_never_gain_fresh_write_authority(string $state): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, 1);
+        DB::table('target_attempts')->insert(['manifest_id' => $manifest, 'state' => $state, 'code' => 'timeout', 'job_id' => (string) Str::uuid(), 'started_at' => now(), 'deadline_at' => now()->subSecond()]);
+        $original = DB::table('target_attempts')->where('manifest_id', $manifest)->first();
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($target['run']);
+        $this->assertSame('attention_required', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->assertEquals($original, DB::table('target_attempts')->where('manifest_id', $manifest)->first());
+        $this->expectException(WorkflowFailure::class);
+        $this->expectExceptionMessage('unresolved_outcome');
+        $service->retry($target['actor'], $target['run'], 'Unresolved synthetic attempts cannot authorize a new pause');
+    }
+
+    /** @return array<string, array{int}> */
+    public static function committedPauseAttempts(): array
+    {
+        return ['first attempt' => [1], 'last attempt' => [3]];
+    }
+
+    #[DataProvider('committedPauseAttempts')]
+    public function test_restart_after_committed_pause_collects_new_readback_without_a_second_mutation(int $attempts): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, $attempts);
+        $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $original = DB::table('target_attempts')->where('manifest_id', $manifest)->first();
+        $beforeRead = now()->getTimestampMs();
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($run->id, $attempts);
+        $service->run($run->id, $attempts);
+        $finished = DB::table('workflow_runs')->where('id', $run->id)->first();
+        $this->assertSame('verified_stopped', $finished->safety_state);
+        $this->assertSame('complete', $finished->state);
+        $this->assertSame($run->result_at, $finished->result_at);
+        $this->assertSame($run->outcome, $finished->outcome);
+        $this->assertSame($attempts, DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('attempts'));
         $this->assertSame(2, DB::table('replay_mutation_effects')->count());
         $this->assertSame(1, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('reason', 'worker_recovery')->count());
+        $event = DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('state', 'verified_stopped')->first();
+        $proof = $service->document($event);
+        $this->assertGreaterThanOrEqual($beforeRead, $proof['reading']['observed_at_ms']);
+        $this->assertCount(3, array_unique(array_column($proof['reading']['read_refs'], 'ref')));
+        $this->assertEquals($original, DB::table('target_attempts')->where('manifest_id', $manifest)->first());
+    }
+
+    public function test_verified_pause_recovery_still_expires_before_readback(): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, 3);
+        $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
+        DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->update(['expires_at' => now()->subSecond()]);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($target['run'], 3);
+        $this->assertSame('attention_required', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $this->assertSame(3, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        $this->assertSame(0, DB::table('target_read_artifacts')->where('workflow_id', $target['run'])->where('operation', 'stop_metrics')->count());
+        $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('completed_at'));
     }
 
     public function test_a_reviewed_operator_can_retry_known_failure_and_evidence_is_immutable(): void
