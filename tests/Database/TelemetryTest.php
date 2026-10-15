@@ -54,6 +54,36 @@ class TelemetryTest extends TestCase
         $this->assertSame(0, $timing['state']['elapsed_ms']);
     }
 
+    public function test_generated_shares_continue_past_fixture_end_and_hold_during_late_pause(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $counts = [];
+        foreach ([0, 1740000, 1770000, 1800000, 1830000, 1860000, 1890000, 1920000, 1950000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            if ($offset === 1890000 || $offset === 1920000) {
+                $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+                $state['runtime'] = ['mining' => $offset === 1920000, 'paused' => $offset === 1890000];
+                DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state)]);
+            }
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            app(Telemetry::class)->store($action, $run, $capture);
+            $counts[$offset] = json_decode($capture['raw'], true)['shares']['accepted'];
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+        }
+        foreach ([1770000, 1800000, 1830000, 1860000] as $offset) {
+            $this->assertGreaterThan($counts[$offset - 30000], $counts[$offset]);
+        }
+        $this->assertSame($counts[1860000], $counts[1890000]);
+        $this->assertSame($counts[1890000], $counts[1920000]);
+        $this->assertGreaterThan($counts[1920000], $counts[1950000]);
+        $this->assertSame($counts[1830000] - $counts[1800000], $counts[1950000] - $counts[1920000]);
+    }
+
     public function test_generated_share_counts_hold_during_pause_and_do_not_catch_up_on_resume(): void
     {
         $target = $this->timedWorkflow();
