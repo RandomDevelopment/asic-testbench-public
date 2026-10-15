@@ -583,6 +583,60 @@ class TestEvaluatorTest extends TestCase
         $this->assertTrue($result['terminal']);
     }
 
+    public function test_healthy_fan_status_cannot_turn_conflicting_rpm_into_a_dead_fan(): void
+    {
+        foreach (['healthy', 'active', 'running'] as $status) {
+            foreach ([0, 999] as $rpm) {
+                $fans = [['fan' => 99, 'required' => true, 'rpm' => $rpm, 'status' => $status]];
+                $result = $this->interval(['fans' => $fans], ['min_required_fans' => 7]);
+                $this->assertSame('BLOCKED', $result['outcome']);
+                $this->assertFalse($result['terminal']);
+                $this->assertFalse($result['eligible']);
+                $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+                $conflict = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'conflicting_evidence' && $fault['component'] === 'fan/99'))[0];
+                $this->assertSame('$.fans[0].rpm', $conflict['source']['path']);
+                $this->assertSame('$.fans[0].status', $conflict['source']['status_path']);
+                $this->assertSame($rpm, $conflict['observed']);
+                $this->assertSame(1000, $conflict['expected']);
+                $this->assertSame(0, $result['summaries']['power_w']['count']);
+            }
+        }
+        $this->assertSame('PASS', $this->interval(['fans' => [['fan' => 99, 'required' => true, 'rpm' => 1000, 'status' => 'healthy']]], ['min_required_fans' => 7])['outcome']);
+        $this->assertSame('PASS', $this->interval(['fans' => [['fan' => 99, 'required' => false, 'rpm' => 0, 'status' => 'healthy']]])['outcome']);
+        [$sample, $component] = $this->measurement(0, ['fans' => [['fan' => 99, 'rpm' => 0, 'status' => 'healthy']], 'mining' => false, 'paused' => true]);
+        $policy = TestTiming::defaults();
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertNull($result['outcome']);
+        $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+    }
+
+    public function test_fan_contradictions_do_not_hide_independent_terminal_evidence(): void
+    {
+        $fan = ['fan' => 99, 'required' => true, 'rpm' => 0, 'status' => 'healthy'];
+        foreach ([['fans' => [$fan], 'temperature_c' => 99], ['fans' => [$fan, ['fan' => 100, 'required' => true, 'rpm' => 4000, 'status' => 'failed']]]] as $changes) {
+            $result = $this->interval($changes);
+            $this->assertSame('FAIL', $result['outcome']);
+            $this->assertTrue($result['terminal']);
+            $this->assertContains('conflicting_evidence', array_column($result['faults'], 'code'));
+            $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['component'] === 'fan/99' && $fault['classification'] === 'hardware'));
+        }
+    }
+
+    public function test_low_power_fault_retains_its_exact_measurement_source(): void
+    {
+        $result = $this->interval(['power_w' => 2500], ['min_power_w' => 3000]);
+        $this->assertSame('FAIL', $result['outcome']);
+        $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'performance_below_threshold' && $fault['component'] === 'power_w'));
+        $this->assertCount(3, $faults);
+        foreach ($faults as $index => $fault) {
+            $this->assertSame('$.power_w', $fault['source']['path']);
+            $this->assertSame('sample-'.($index * 30000), $fault['source']['sample_id']);
+            $this->assertSame('component-'.($index * 30000), $fault['source']['component_id']);
+            $this->assertSame(2500, $fault['observed']);
+            $this->assertSame(3000, $fault['expected']);
+        }
+    }
+
     public function test_unknown_required_fan_health_blocks_pass_without_inventing_failure(): void
     {
         $fans = [['fan' => 99, 'required' => true, 'rpm' => 4000, 'status' => 'error']];
