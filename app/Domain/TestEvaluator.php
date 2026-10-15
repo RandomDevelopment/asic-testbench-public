@@ -209,7 +209,7 @@ final class TestEvaluator
             if ($temperature['state'] === 'present' && $temperature['value'] > $thresholds['max_temperature_c']) {
                 $faults[] = self::fault('unsafe_temperature', 'error', 'miner', array_replace($source, ['path' => '$.temperature_c']), in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
             }
-            $boardIds = $fanCount = $sensorCount = 0;
+            $fanCount = $sensorCount = 0;
             $counts = [];
             $activityBoards = $boardKeys = $sensorsByBoard = $messages = [];
             foreach ($component['facts'] as $fact) {
@@ -219,6 +219,12 @@ final class TestEvaluator
                 if ($fact['kind'] === 'board' && $fact['field'] === 'id' && $fact['state'] === 'present') {
                     $boardKeys[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
+            }
+            $boardIds = count($boardKeys);
+            $extraBoards = $boardIds > $thresholds['expected_boards'];
+            if ($extraBoards) {
+                $sampleInvalid = $incomplete = true;
+                $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
             }
             foreach ($component['facts'] as $fact) {
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
@@ -249,7 +255,7 @@ final class TestEvaluator
                         '1005' => $chain === null ? null : 'failed_chain',
                         default => null,
                     };
-                    if ($code === 'failed_chain' && $boardKeys !== [] && ! isset($boardKeys['chain/'.$chain])) {
+                    if ($code === 'failed_chain' && ($extraBoards || ($boardKeys !== [] && ! isset($boardKeys['chain/'.$chain])))) {
                         $sampleInvalid = $incomplete = true;
                         $faults[] = self::fault('topology_conflict', 'blocking', 'chain/'.$chain, $factSource, false, 'evidence');
 
@@ -266,6 +272,9 @@ final class TestEvaluator
                     $faults[] = self::fault('vendor_error_unclassified', 'blocking', $fact['component'], $factSource, false, 'evidence');
                 }
                 $code = null;
+                if ($extraBoards && preg_match('#^(board|chain)/#', $fact['component']) && $fact['field'] !== 'temperature') {
+                    continue;
+                }
                 $boardKey = preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component']);
                 if (in_array($fact['kind'], ['board', 'chain'], true) && ! isset($boardKeys[$boardKey])) {
                     $sampleInvalid = $incomplete = true;
@@ -275,9 +284,6 @@ final class TestEvaluator
                 }
                 if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && ($fact['field'] === 'active' || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)))) {
                     $activityBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
-                }
-                if ($fact['field'] === 'id' && str_starts_with($fact['component'], 'board/')) {
-                    $boardIds++;
                 }
                 if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $runtimeMining) {
                     $code = 'dead_board';
@@ -320,12 +326,8 @@ final class TestEvaluator
             if ($runtimeMining && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
-            if ($boardIds > $thresholds['expected_boards']) {
-                $sampleInvalid = $incomplete = true;
-                $faults[] = self::fault('topology_conflict', 'blocking', 'boards', $source, false, 'evidence');
-            }
             $fanEvidenceComplete = $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($ungradedFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
-            if ($runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
+            if (! $extraBoards && $runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
             if ($component['groups']['boards'] !== 'present' || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {

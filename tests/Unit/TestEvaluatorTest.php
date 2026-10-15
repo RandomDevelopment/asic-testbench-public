@@ -187,6 +187,19 @@ class TestEvaluatorTest extends TestCase
         $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
     }
 
+    public function test_extra_boards_block_hardware_attribution_but_preserve_unsafe_temperature(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => $id !== 3, 'status' => $id === 3 ? 'failed' : 'healthy', 'asic_count' => $id === 3 ? 0 : 108, 'fan_rpm' => $id === 3 ? [0, 0] : [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2, 3]);
+        $result = $this->interval(['boards' => $boards]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+        $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+        $boards[3]['chip_temp_c'] = 99;
+        $result = $this->interval(['boards' => $boards]);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+    }
+
     public function test_unknown_fan_applicability_blocks_without_inventing_a_dead_fan(): void
     {
         foreach ([null, 'unknown', 1] as $required) {
