@@ -18,6 +18,8 @@ Stopping requires `mining=false` and `paused=true`. Every declared hashrate or p
 
 Every source artifact must belong to this workflow, have the expected operation and matching content hash, and have a capture time after verification starts and before its deadline. The saved raw identity, runtime, capabilities, and metric values must match the proof exactly. The proof time is the earliest of its three source times. Empty, duplicate, missing, cross-run, stale, future, wrong-operation, or mismatched references cannot complete the workflow. Wrong target, missing status, nonzero supported measurements, authorization loss, or malformed evidence requires safety attention. The frozen evaluation result remains unchanged.
 
+The reviewed-identity guard checks the current canonical miner, chassis, controller, model, identifiers, and IP. Fresh retained readback checks firmware against the signed pause manifest. Historical identity observations retain their original firmware and cannot overwrite a separately verified transition's destination.
+
 On success the safety job records the hashed proof, advances through `verifying_stopped` to `complete`, and releases the paired leases. On failure it records `attention_required`, moves to `safety_attention` without requiring a surviving lease, and leaves completion unset. The Workflows page prioritizes these runs and identifies their miner and slot.
 
 ## Recovery

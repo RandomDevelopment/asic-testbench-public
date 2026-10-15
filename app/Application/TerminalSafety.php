@@ -251,7 +251,9 @@ class TerminalSafety
             if ($observation === null || $link->chassis_id !== $run->chassis_id || $link->controller_id !== $snapshot['controller_id'] || app(MinerHistory::class)->conflicts($run->miner_id)->isNotEmpty()) {
                 throw new WorkflowFailure('target_mismatch');
             }
-            TargetManifest::assertMatches($expected, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
+            // Fresh source-bound readback checks firmware against the signed pause manifest.
+            $identity = array_intersect_key($expected, array_flip(['model', 'mac_address', 'serial_number', 'controller_id', 'ip_address']));
+            TargetManifest::assertMatches($identity, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address]);
         });
     }
 
