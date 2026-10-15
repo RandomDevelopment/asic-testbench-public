@@ -173,8 +173,11 @@ final class TestEvaluator
             }
             $boardIds = $fanCount = $sensorCount = 0;
             $counts = [];
-            $activityBoards = $boardKeys = $sensorsByBoard = [];
+            $activityBoards = $boardKeys = $sensorsByBoard = $messages = [];
             foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'message' && $fact['state'] === 'present') {
+                    $messages[$fact['component']][$fact['field']] = $fact;
+                }
                 if ($fact['kind'] === 'board' && $fact['field'] === 'id' && $fact['state'] === 'present') {
                     $boardKeys[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
@@ -198,6 +201,27 @@ final class TestEvaluator
                 if ($fact['kind'] === 'fan' && $fact['field'] === 'status' && ! isset($optionalFans[$fact['component']]) && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
                     $sampleInvalid = $incomplete = true;
                     $faults[] = self::fault('unclassified_component_status', 'blocking', $fact['component'], $factSource, false, 'evidence', $fact['value'], ['healthy', 'active', 'running', 'failed']);
+                }
+                if ($fact['kind'] === 'message' && $fact['field'] === 'level' && $fact['value'] === 'error') {
+                    $message = $messages[$fact['component']];
+                    $vendorCode = $message['code']['value'] ?? null;
+                    $chain = $message['chain']['value'] ?? null;
+                    $code = match ($vendorCode) {
+                        '2004' => 'dead_fan',
+                        '1005' => $chain === null ? null : 'failed_chain',
+                        default => null,
+                    };
+                    if ($code === 'failed_chain' && $boardKeys !== [] && ! isset($boardKeys['chain/'.$chain])) {
+                        $sampleInvalid = $incomplete = true;
+                        $faults[] = self::fault('topology_conflict', 'blocking', 'chain/'.$chain, $factSource, false, 'evidence');
+
+                        continue;
+                    }
+                    if ($code !== null) {
+                        $faults[] = self::fault($code, 'error', $code === 'failed_chain' ? 'chain/'.$chain : 'fans', array_replace($factSource, ['path' => $message['code']['path'], 'vendor_code' => $vendorCode, 'vendor_message' => $message['text']['value'] ?? null]), in_array($code, $policy['terminal_faults'], true), 'hardware', $vendorCode, 'no vendor fault');
+
+                        continue;
+                    }
                 }
                 if ($fact['kind'] === 'message' && $fact['field'] === 'level' && ! in_array($fact['value'], ['info', 'warning'], true)) {
                     $sampleInvalid = $incomplete = true;

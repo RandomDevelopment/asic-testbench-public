@@ -350,6 +350,40 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_supported_vendor_error_codes_fail_even_without_component_measurements(): void
+    {
+        foreach (['2004' => 'dead_fan', '1005' => 'failed_chain'] as $vendor => $code) {
+            $message = ['code' => (string) $vendor, 'level' => 'error', 'text' => 'Synthetic captured fault', 'chain' => 1];
+            [$sample, $component] = $this->measurement(0, ['boards' => null, 'messages' => [$message]]);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertSame('FAIL', $result['outcome']);
+            $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === $code))[0];
+            $this->assertTrue($fault['terminal']);
+            $this->assertSame($code === 'failed_chain' ? 'chain/1' : 'fans', $fault['component']);
+            $this->assertSame((string) $vendor, $fault['source']['vendor_code']);
+            $this->assertSame('$.messages[0].code', $fault['source']['path']);
+            $this->assertNotContains('vendor_error_unclassified', array_column($result['faults'], 'code'));
+            $policy['terminal_faults'] = array_values(array_diff($policy['terminal_faults'], [$code]));
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertNull($result['outcome']);
+        }
+    }
+
+    public function test_unknown_or_unlocated_vendor_errors_do_not_invent_hardware_faults(): void
+    {
+        foreach ([['code' => '9999', 'level' => 'error'], ['code' => '1005', 'level' => 'error'], ['code' => '2004', 'level' => 'warning']] as $message) {
+            [$sample, $component] = $this->measurement(0, ['messages' => [$message]]);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+        }
+        [$sample, $component] = $this->measurement(0, ['messages' => [['code' => '1005', 'chain' => 99, 'level' => 'error']]]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+        $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+    }
+
     public function test_vendor_message_without_severity_prevents_pass(): void
     {
         [$sample, $component] = $this->measurement(0, ['messages' => [['code' => 'synthetic', 'text' => 'synthetic unclassified message']]]);

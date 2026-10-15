@@ -82,12 +82,14 @@ class Evaluations
                 if (! is_array($observed) || ($observed['settings_hash'] ?? null) !== TargetManifest::payloadHash($configuration['settings'], (string) config('app.key'))) {
                     $configProof['verified'] = false;
                     $configProof['reason'] = 'settings_evidence_conflict';
+                    $configProof['conflicting_sample_id'] = $sample['id'];
                     break;
                 }
                 $observedPoolHash = $observed['pools_hash'] ?? null;
                 if (! is_string($observedPoolHash) || $pools['state'] !== 'present' || TargetManifest::payloadHash($pools['value'], (string) config('app.key')) !== $observedPoolHash || $observedPoolHash !== TargetManifest::payloadHash($configuration['pools'], (string) config('app.key'))) {
                     $configProof['verified'] = false;
                     $configProof['reason'] = 'pool_evidence_conflict';
+                    $configProof['conflicting_sample_id'] = $sample['id'];
                     break;
                 }
             }
@@ -137,7 +139,7 @@ class Evaluations
         $emptyHash = TargetManifest::payloadHash([], (string) config('app.key'));
         $verified = $empty && $data['firmware_family'] === $snapshot['firmware_family'] && $data['firmware_version'] === $snapshot['firmware_version'] && ($data['pools_hash'] ?? null) === $emptyHash && ($data['settings_hash'] ?? null) === $emptyHash;
 
-        return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'reason' => $verified ? 'configuration_verified' : 'configuration_binding_missing'];
+        return ['verified' => $verified, 'identity_verified' => $identity, 'observation_id' => $row->id, 'observation_sha256' => $row->content_hash, 'readback' => array_intersect_key($data, array_flip(['mac_address', 'serial_number', 'model', 'firmware_family', 'firmware_version', 'pools_hash', 'settings_hash'])), 'reason' => $verified ? 'configuration_verified' : 'configuration_binding_missing'];
     }
 
     /** @param array<string, mixed> $result

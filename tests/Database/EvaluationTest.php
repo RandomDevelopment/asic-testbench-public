@@ -70,7 +70,7 @@ class EvaluationTest extends TestCase
                 $componentQueries[] = $query->sql;
             }
         });
-        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')->assertSee('Frozen measurement summaries')->assertSee('Standard deviation')->assertSee('Time within threshold');
+        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')->assertSee('Frozen measurement summaries')->assertSee('Standard deviation')->assertSee('Time within threshold')->assertSee('Frozen configuration readback')->assertSee('configuration_verified')->assertSee('Firmware vnish')->assertSee('Settings readback hash');
         // Livewire renders once for construction and once per update/call.
         $this->assertLessThanOrEqual(6, count($componentQueries));
         $row = DB::table('test_evaluations')->where('action_id', $action->id)->first();
@@ -368,6 +368,7 @@ class EvaluationTest extends TestCase
         $this->assertSame(2, $saved['inputs']['selected_sample_count']);
         $this->assertSame('settings_evidence_conflict', $saved['inputs']['configuration_proof']['reason']);
         $this->assertFalse($saved['inputs']['configuration_proof']['verified']);
+        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')->assertSee('Frozen configuration readback')->assertSee('settings_evidence_conflict')->assertSee('Conflicting configuration sample')->assertSee(str_repeat('a', 64));
     }
 
     public function test_old_source_capture_that_contaminates_is_retained_in_the_manifest(): void

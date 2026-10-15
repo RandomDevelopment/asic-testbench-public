@@ -33,6 +33,9 @@
                 @php($measurement = app(\App\Application\Telemetry::class)->document($sample))
                 <details id="sample-{{ $sample->id }}">
                     <summary>Captured {{ $measurement['collected_at_ms'] }}. Interpreted {{ $sample->recorded_at }}. Measurement fields {{ $measurement['complete'] ? 'Complete' : 'Incomplete' }}. {{ $sample->ordering }}.</summary>
+                    @if(isset($measurement['target_identity']))
+                        <p>Observed firmware {{ $measurement['target_identity']['firmware_family'] ?? 'Unavailable' }}. Version {{ $measurement['target_identity']['firmware_version'] ?? 'Unavailable' }}. Settings readback hash {{ $measurement['target_identity']['settings_hash'] ?? 'Unavailable' }}. Pool readback hash {{ $measurement['target_identity']['pools_hash'] ?? 'Unavailable' }}.</p>
+                    @endif
                     <p>{{ $measurement['source_class'] }} replay. Agent {{ $measurement['agent_version'] }}.</p>
                     <p>Source time {{ $sample->source_at_ms }}. Collection time {{ $measurement['collected_at_ms'] }}. Parser {{ $sample->parser_version }}. <a href="{{ route('workflow.sample.raw', ['workflow' => $run->id, 'sample' => $sample->id]) }}">Raw artifact {{ $sample->artifact_id }}</a>. SHA-256 {{ $measurement['raw_sha256'] }}.</p>
 
@@ -56,6 +59,14 @@
                 <h3>Saved evaluation</h3>
                 <p>Evidence source: synthetic replay.</p>
                 <p>Evaluator {{ $evaluation->evaluator_version }}. Profile {{ $evaluation->profile_version_id }}. Outcome {{ $evaluation->outcome ?? 'Not determined' }}. Input SHA-256 {{ $assessment['result']['input_sha256'] }}.</p>
+                <h4>Frozen configuration readback</h4>
+                @php($proof = $assessment['inputs']['configuration_proof'])
+                <p>Configuration {{ $proof['verified'] ? 'Verified' : 'Unverified' }}. Reason {{ $proof['reason'] }}.</p>
+                <p>Firmware {{ $proof['readback']['firmware_family'] ?? 'Unavailable' }}. Version {{ $proof['readback']['firmware_version'] ?? 'Unavailable' }}.</p>
+                <p>Observed MAC {{ $proof['readback']['mac_address'] ?? 'Unavailable' }}. Serial {{ $proof['readback']['serial_number'] ?? 'Unavailable' }}. Model {{ $proof['readback']['model'] ?? 'Unavailable' }}.</p>
+                <p>Settings readback hash {{ $proof['readback']['settings_hash'] ?? 'Unavailable' }}. Pool readback hash {{ $proof['readback']['pools_hash'] ?? 'Unavailable' }}.</p>
+                @if(isset($proof['observation_id']))<p>Observation {{ $proof['observation_id'] }}. SHA-256 {{ $proof['observation_sha256'] }}.</p>@endif
+                @if(isset($proof['conflicting_sample_id']))<p><a href="?run={{ $run->id }}&sample={{ $proof['conflicting_sample_id'] }}#sample-{{ $proof['conflicting_sample_id'] }}">Conflicting configuration sample</a>.</p>@endif
                 <h4>Frozen evidence manifest</h4>
                 @foreach($assessment['input_refs'] as $reference)
                     @php([$kind, $referenceId] = explode('/', $reference['ref'], 2))
