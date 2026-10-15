@@ -94,7 +94,7 @@ class TimedTests
             $acceptedShares = $facts['accepted_shares'] ?? null;
             $previousShares = $state['accepted_shares'] ?? null;
             if ($policy['shares_must_increase']) {
-                $healthy = $healthy && is_int($acceptedShares) && $acceptedShares >= 0 && ($previousShares === null ? $policy['stabilization_seconds'] > 0 : $acceptedShares > $previousShares);
+                $healthy = $healthy && is_int($acceptedShares) && $acceptedShares >= 0 && ($previousShares === null || $acceptedShares > $previousShares);
             }
             try {
                 $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
