@@ -253,6 +253,39 @@ class BenchAssignmentTest extends TestCase
             ->assertViewHas('slotRuns', fn ($runs) => ! $runs->get($source['slot'])->current_target);
     }
 
+    public function test_returning_the_same_controller_does_not_restore_its_old_stop_proof(): void
+    {
+        $source = $this->workflowTarget();
+        $this->completedWorkflow($source);
+        $identity = app(MinerIdentity::class);
+        $away = $identity->match($source['actor'], $this->observation($source['actor'], ['model' => 'S19']));
+        $identity->resolve($source['actor'], $away['id'], null, 'Synthetic transfer away.', 'transfer');
+        $back = $identity->match($source['actor'], $this->observation($source['actor']));
+        $identity->resolve($source['actor'], $back['id'], $source['miner'], 'Synthetic transfer back.', 'transfer');
+        Livewire::actingAs($source['actor'])->test(Bench::class)->assertSee('Current assigned miner stopped state is unknown.')
+            ->assertViewHas('slotRuns', fn ($runs) => ! $runs->get($source['slot'])->current_target);
+    }
+
+    public function test_workflows_bind_the_assignment_and_can_reacquire_their_own_expired_lease(): void
+    {
+        $target = $this->workflowTarget();
+        DB::table('bench_slots')->where('id', $target['slot'])->update(['active_miner_id' => null]);
+        $event = app(Benches::class)->assign($target['actor'], $target['decision']['id'], $target['slot'], null, 'Synthetic placement.');
+        $id = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        $this->assertSame($event, json_decode($run->target_snapshot, true)['assignment_event_id']);
+        Livewire::actingAs($target['actor'])->test(Bench::class)
+            ->assertViewHas('slotRuns', fn ($runs) => $runs->get($target['slot'])->current_target);
+        Carbon::setTestNow(now()->addSeconds(61));
+        try {
+            $claim = app(WorkflowLeases::class)->acquire($target['actor'], $target['miner'], $target['slot'], '020000000001', $id, 60);
+            $this->assertNotSame($run->lease_claim_id, $claim['id']);
+            $this->assertSame(1, DB::table('workflow_runs')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     #[DataProvider('expiredTransferOperations')]
     public function test_unfinished_ownership_survives_controller_transfer_and_lease_expiry(string $operation, string $resolution, string $mac): void
     {

@@ -20,13 +20,17 @@
                             <a href="/inventory?candidate={{ $slot->candidate_id }}">Review identity and test intake</a>
                         @endif
                         @php($slotRun = $slotRuns->get($slot->id))
-                        @if($slotRun)
-                            <p>Latest slot workflow. Stage {{ $slotRun->state }}. Result {{ $slotRun->outcome ?? 'Not determined' }}.</p>
+                        @if($slotRun && $slotRun->current_target)
+                            <p>Current assigned miner workflow. Stage {{ $slotRun->state }}. Result {{ $slotRun->outcome ?? 'Not determined' }}.</p>
                             <a href="/workflows?run={{ $slotRun->id }}">View workflow progress</a>
                             <p @if($slotRun->safety_state === 'attention_required') role="alert" @endif>Safety {{ $slotRun->safety_state }}.</p>
                             <a href="/workflows?run={{ $slotRun->id }}#workflow-safety">View safety state and evidence</a>
                         @else
-                            <p>No workflow recorded for this slot. Stopped state is unknown.</p>
+                            @if($slot->active_miner_id !== null)<p>Current assigned miner stopped state is unknown.</p>@else<p>No current miner stop evidence for this slot. Stopped state is unknown.</p>@endif
+                            @if($slotRun)
+                                <p>Historical workflow for miner {{ $slotRun->miner_id }}. Stage {{ $slotRun->state }}. Result {{ $slotRun->outcome ?? 'Not determined' }}. Historical safety {{ $slotRun->safety_state }}.</p>
+                                <a href="/workflows?run={{ $slotRun->id }}">View previous occupant or assignment history</a>
+                            @endif
                         @endif
                     </article>
                 @endforeach

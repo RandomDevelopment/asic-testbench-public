@@ -86,9 +86,7 @@ class Benches
     {
         $links = DB::table('miner_identity_links')->where('miner_id', $minerId)->get();
         $macs = $links->map(fn ($link) => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)['mac_address'] ?? null)->filter()->unique()->all();
-        if (DB::table('workflow_runs')->whereNull('completed_at')->where(function ($query) use ($slotId, $minerId, $links): void {
-            $query->where('slot_id', $slotId)->orWhere('miner_id', $minerId)->orWhereIn('chassis_id', $links->pluck('chassis_id')->all());
-        })->lockForUpdate()->first() !== null) {
+        if (app(WorkflowLeases::class)->incompleteRuns([$minerId], [$slotId])->lockForUpdate()->first() !== null) {
             throw new WorkflowFailure('active_workflow');
         }
         // Both lease resources share the registry lock with workflow creation and workers.

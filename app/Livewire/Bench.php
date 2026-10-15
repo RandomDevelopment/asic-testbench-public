@@ -92,6 +92,8 @@ class Bench extends Component
 
         $links = $available ? app(MinerIdentity::class)->currentLinks()->keyBy('miner_id') : collect();
         $slots = $available ? DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->leftJoin('miners', 'miners.id', '=', 'bench_slots.active_miner_id')->select('bench_slots.*', 'sites.name as site_name', 'miners.model')->orderBy('sites.name')->orderBy('bench_slots.name')->get() : collect();
+        $slotWorkflows = $available ? DB::table('workflow_runs')->whereIn('slot_id', $slots->pluck('id')->all())->orderByRaw('completed_at IS NULL DESC')->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('slot_id') : collect();
+        $slotRuns = collect();
         foreach ($slots as $slot) {
             $link = $links->get($slot->active_miner_id);
             $facts = $link === null ? [] : json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
@@ -101,8 +103,14 @@ class Bench extends Component
             $slot->candidate_id = $observation->id ?? null;
             $slot->decision_id = $link->decision_id ?? null;
             $slot->conflicted = $slot->active_miner_id !== null && ($link === null || app(MinerHistory::class)->conflicts($slot->active_miner_id)->isNotEmpty());
+            $assignment = DB::table('bench_assignment_events')->where('slot_id', $slot->id)->orderByDesc('sequence')->value('id');
+            $workflows = $slotWorkflows->get($slot->id, collect());
+            foreach ($workflows as $workflow) {
+                $snapshot = json_decode($workflow->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
+                $workflow->current_target = $link !== null && ! $slot->conflicted && $workflow->miner_id === $slot->active_miner_id && $workflow->chassis_id === $link->chassis_id && ($snapshot['controller_id'] ?? null) === $link->controller_id && ($snapshot['decision_id'] ?? null) === $link->decision_id && ($snapshot['assignment_event_id'] ?? null) === $assignment;
+            }
+            $slotRuns->put($slot->id, $workflows->firstWhere('current_target', true) ?? $workflows->first());
         }
-        $slotRuns = $available ? DB::table('workflow_runs')->whereIn('slot_id', $slots->pluck('id')->all())->orderByRaw('completed_at IS NULL DESC')->orderByDesc('created_at')->orderByDesc('id')->get()->unique('slot_id')->keyBy('slot_id') : collect();
 
         return view('livewire.bench', ['slots' => $slots, 'slotRuns' => $slotRuns, 'history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
     }

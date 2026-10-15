@@ -6,6 +6,7 @@ use App\Domain\LeaseFailure;
 use App\Domain\LeaseTarget;
 use App\Models\User;
 use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,13 @@ class WorkflowLeases
             return DB::transaction(function () use ($actor, $minerId, $slotId, $target): array {
                 $this->lockRegistry();
                 $this->identity($minerId, $slotId, $target->mac);
+                $run = DB::table('workflow_runs')->where('id', $target->workflowId)->first();
+                if ($run !== null && ($run->miner_id !== $minerId || $run->slot_id !== $slotId || (json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR)['identity']['mac_address'] ?? null) !== $target->mac)) {
+                    throw new LeaseFailure('workflow_target_conflict');
+                }
+                if ($this->incompleteRuns([$minerId], [$slotId])->where('id', '!=', $target->workflowId)->exists()) {
+                    throw new LeaseFailure('active_workflow');
+                }
                 $previous = DB::table('workflow_lease_claims')->where('workflow_id', $target->workflowId)->where('state', 'active')->first();
                 if ($previous !== null) {
                     if (Carbon::parse($previous->expires_at)->lessThanOrEqualTo(now())) {
@@ -78,6 +86,22 @@ class WorkflowLeases
             }
             throw $failure;
         }
+    }
+
+    /** @param list<string> $minerIds
+     * @param  list<string>  $slotIds
+     */
+    public function incompleteRuns(array $minerIds, array $slotIds): Builder
+    {
+        $links = DB::table('miner_identity_links')->whereIn('miner_id', $minerIds)->get();
+        $macs = $links->map(fn ($link) => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)['mac_address'] ?? null)->filter()->unique()->all();
+
+        return DB::table('workflow_runs')->whereNull('completed_at')->where(function ($query) use ($minerIds, $slotIds, $links, $macs): void {
+            $query->whereIn('miner_id', $minerIds)->orWhereIn('slot_id', $slotIds)
+                ->orWhereIn('chassis_id', $links->pluck('chassis_id')->all())
+                ->orWhereIn('target_snapshot->controller_id', $links->pluck('controller_id')->all())
+                ->orWhereIn('id', DB::table('workflow_lease_claims')->select('workflow_id')->whereIn('mac_address', $macs));
+        });
     }
 
     public function run(string $claimId, int $macFence, int $slotFence, Closure $stage, bool $allowPostStageLoss = false): mixed
