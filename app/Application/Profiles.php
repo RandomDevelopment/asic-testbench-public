@@ -83,7 +83,7 @@ class Profiles
             'policy.version' => 'required|in:timing-1.0',
             'policy.duration_seconds' => 'required|integer:strict|min:1800|max:86400',
             'policy.stabilization_seconds' => 'required|integer:strict|min:1|max:600',
-            'policy.startup_timeout_seconds' => 'required|integer:strict|min:1|max:3600|gte:policy.stabilization_seconds',
+            'policy.startup_timeout_seconds' => 'required|integer:strict|min:1|max:3600|gt:policy.stabilization_seconds',
             'policy.sample_seconds' => 'required|integer:strict|min:5|max:60',
             'policy.max_gap_seconds' => 'required|integer:strict|min:5|max:120|gte:policy.sample_seconds',
             'policy.continuity' => 'required|in:reset,contaminate',

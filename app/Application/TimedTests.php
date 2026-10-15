@@ -96,7 +96,11 @@ class TimedTests
             if (str_starts_with($source['ref'], 'telemetry-samples/')) {
                 app(Components::class)->recorded(substr($source['ref'], strlen('telemetry-samples/')), $source);
             }
-            $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
+            try {
+                $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
+            } catch (\InvalidArgumentException $failure) {
+                throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true, previous: $failure);
+            }
             if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
                 $next['resume_after_ms'] = $atMs;
                 $next['startup_at_ms'] = null;

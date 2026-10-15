@@ -45,3 +45,5 @@ Once an outcome is frozen, exact-target planning/execution permits only the inde
 A paused reset awaiting a newly verified resume schedules a bounded read watchdog even without a startup or continuity deadline. Its ordinary scheduler claim reacquires and renews fenced ownership after lease expiry without resuming the target. Conflicted legacy ownership remains for reviewed recovery; the scheduler reports that failure and continues reconciling unrelated runs.
 
 Controlled-clock database fixtures use exact milliseconds to match stored action deadlines. Legacy recovery fixtures insert a pre-upgrade run with its initial frozen profile and independent lease claim; they do not rewrite the binding of an existing run or disable immutability guards.
+
+Backwards or watermark-conflicting writer inputs return conflicting_timing_evidence without appending a timing event.

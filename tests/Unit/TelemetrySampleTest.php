@@ -32,6 +32,18 @@ class TelemetrySampleTest extends TestCase
         }
     }
 
+    public function test_duplicate_json_members_are_malformed_in_every_object_scope(): void
+    {
+        foreach (['{"mining":false,"mining":true}', '{"mining":false,"\\u006dining":true}', '{"boards":[{"chain":0,"chain":1}]}'] as $json) {
+            $sample = TelemetrySample::parse($json);
+            $this->assertContains('malformed_payload', $sample['warnings']);
+            $this->assertSame('malformed', $sample['fields']['mining']['state']);
+        }
+        $sample = TelemetrySample::parse('{"mining":true,"boards":[{"chain":0},{"chain":1}]}');
+        $this->assertSame('present', $sample['fields']['mining']['state']);
+        $this->assertSame('present', $sample['fields']['boards']['state']);
+    }
+
     public function test_malformed_and_partial_payloads_are_saved_as_incomplete_facts(): void
     {
         foreach (['{', '[]', '{"boards":"bad","mining":"false","hashrate_ths":-1}'] as $json) {

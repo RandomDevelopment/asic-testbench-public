@@ -284,6 +284,15 @@ class WorkflowScheduler
             $manifestId = $result['verified_manifest_id'] ?? null;
             $attempt = $this->targetResult($current);
             $verified = $code === 'success' && ($result['state'] ?? null) === null && is_string($manifestId) && $attempt?->state === 'verified' && $attempt->manifest_id === $manifestId;
+            if ($code === 'success' && in_array($current->operation, ['sample', 'read'], true) && Carbon::parse($current->attempt_deadline_at)->lessThanOrEqualTo(now()) && DB::table('test_timing_events')->where('workflow_id', $current->workflow_id)->where('workflow_version', $current->workflow_version)->where('idempotency_key', hash('sha256', $current->id))->exists()) {
+                $this->recoverAttempt($current);
+                DB::afterCommit(function () use ($current): void {
+                    app(TimedTests::class)->scheduleProgress($current->workflow_id);
+                    app(Telemetry::class)->scheduleNext($current->workflow_id);
+                });
+
+                return;
+            }
             if (! $verified && (! $current->mutation || ! $noEffect) && Carbon::parse($current->attempt_deadline_at)->lessThanOrEqualTo(now())) {
                 $code = $current->mutation ? 'unknown' : 'timeout';
             }
