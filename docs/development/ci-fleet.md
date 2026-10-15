@@ -47,6 +47,14 @@ Database run 38544971260 at 26fa0455b2c8d233cb8eef7b528eb08dc988f641 showed all 
 
 ## Helper jobs on ci-fleet
 
+Fork PRs are ineligible for private-runner validation. Their stable `Full CI gate`
+uses `ubuntu-latest` only to fail with a workflow-owned message before any checkout,
+helper command or artifact action. Planning and commit/title jobs are excluded.
+This rejection is the only hosted exception; eligible validation still uses
+`docker-ci`. A skipped gate can count as successful in GitHub merge checks, so
+fork rejection must remain a failing check. Hosted minutes or account restrictions
+can affect that rejection path and cannot provide accepted validation evidence.
+
 Issue [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) moves
 plan generation, `Full CI gate`, commit/PR-title validation and version-tag
 validation to `runs-on: docker-ci`. Application shards retain their existing

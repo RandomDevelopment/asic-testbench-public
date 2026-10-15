@@ -156,15 +156,20 @@ jobs:
 
   gate:
     name: Full CI gate
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: always()
     needs: [plan, test]
-    runs-on: docker-ci
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'docker-ci' }}
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
       actions: read
     steps:
+      - name: Reject fork pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo 'Trusted full validation is unavailable for fork pull requests. Move reviewed work to a same-repository branch.' >&2
+          exit 1
       - name: Reject non-default manual dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -258,7 +263,7 @@ jobs:
             --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS"
 
       - name: Upload helper cleanup evidence
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: helper-${{ github.job }}-${{ github.run_attempt }}

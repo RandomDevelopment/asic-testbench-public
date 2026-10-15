@@ -87,9 +87,12 @@ for required in [
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
 if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
-    "runs-on: docker-ci", "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: ${{ github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name != github.repository && "
+    "'ubuntu-latest' || 'docker-ci' }}",
 ]:
-    errors.append("workflow runners must request docker-ci alone")
+    errors.append("workflow runners must request docker-ci alone except hosted fork rejection")
 if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  pull_request:", "    types: [opened, reopened, synchronize, ready_for_review, edited]"]:
     errors.append("workflow must validate dispatched runs and every eligible PR head")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:

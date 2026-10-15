@@ -11,25 +11,42 @@ class HelperMigrationTests(unittest.TestCase):
         for name, count in [('ci-fleet-experimental.yml', 3), ('conventional-commits.yml', 2)]:
             with self.subTest(workflow=name):
                 workflow = (ROOT / '.github/workflows' / name).read_text()
-                self.assertEqual(re.findall(r'^    runs-on: (.+)$', workflow, re.M), ['docker-ci'] * count)
+                runners = ['docker-ci'] * count
+                if name == 'ci-fleet-experimental.yml':
+                    runners[-1] = "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'docker-ci' }}"
+                self.assertEqual(re.findall(r'^    runs-on: (.+)$', workflow, re.M), runners)
                 self.assertEqual(workflow.count('timeout-minutes: 5'), count)
                 self.assertNotIn('actions/setup-python', workflow)
                 self.assertNotIn('max-parallel', workflow)
                 self.assertNotIn('concurrency:', workflow)
 
-    def test_private_helper_jobs_exclude_forks_before_scheduling(self):
+    def test_forks_receive_failure_before_checkout_on_a_hosted_runner(self):
         full = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         conventional = (ROOT / '.github/workflows/conventional-commits.yml').read_text()
-        gate = full.split('  gate:\n', 1)[1].split('    steps:\n', 1)[0]
+        gate = full.split('  gate:\n', 1)[1]
+        header, steps = gate.split('    steps:\n', 1)
+        fork = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository"
+        self.assertIn('    if: always()\n', header)
+        self.assertIn("runs-on: ${{ " + fork + " && 'ubuntu-latest' || 'docker-ci' }}", header)
+        first = steps.split('      - name:', 2)[1]
+        self.assertIn('Reject fork pull request', first)
+        self.assertIn('if: ' + fork, first)
+        import os
+        import subprocess
+        import tempfile
+        import textwrap
+        command = textwrap.dedent(first.split('        run: |\n', 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(['bash', '-e', '-c', command], cwd=directory,
+                                    env={'PATH': os.environ['PATH']}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('Trusted full validation is unavailable for fork pull requests', result.stderr)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        upload = gate.split('      - name: Upload helper cleanup evidence\n', 1)[1]
+        self.assertIn("if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)", upload)
         commits = conventional.split('  validate-commits:\n', 1)[1].split('    steps:\n', 1)[0]
-        same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
-        for section, expected in (
-            (gate, "    if: always() && (github.event_name != 'pull_request' || " + same_repo + ')'),
-            (commits, "    if: github.event_name == 'pull_request' && " + same_repo),
-        ):
-            with self.subTest(condition=expected):
-                self.assertIn(expected, section)
-                self.assertIn('runs-on: docker-ci', section)
+        self.assertIn("if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository", commits)
+        self.assertIn('runs-on: docker-ci', commits)
 
     def test_project_helper_has_no_host_runtime_or_bind_mounts(self):
         for name in ('ci-fleet-experimental.yml', 'conventional-commits.yml'):

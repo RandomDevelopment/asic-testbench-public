@@ -230,11 +230,11 @@ class GateTests(unittest.TestCase):
     def test_manual_dispatch_rejects_feature_refs_before_checkout(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         for job in ('plan', 'gate'):
-            # Inspect the first step of each job, before any source is checked out.
+            # Dispatch rejection must precede checkout, after fork rejection in the gate.
             section = workflow.split(f'  {job}:\n', 1)[1]
             steps = section.split('    steps:\n', 1)[1]
-            first = steps.split('      - name:', 2)[1]
-            self.assertIn('Reject non-default manual dispatch', first)
+            first = steps.split('      - name: Reject non-default manual dispatch', 1)[1].split('      - name:', 1)[0]
+            self.assertLess(steps.index('Reject non-default manual dispatch'), steps.index('Check out'))
             self.assertIn("if: github.event_name == 'workflow_dispatch'", first)
             self.assertIn('DISPATCH_REF: ${{ github.ref }}', first)
             self.assertIn("DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}", first)

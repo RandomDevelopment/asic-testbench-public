@@ -9,13 +9,21 @@ check runs separately from the offline trusted verifier. Neither requires host
 Python or the GitHub CLI.
 
 Every same-repository pull request runs the full `scripts/ci/plan.json` inventory,
-including drafts and PR retargeting, without path filters. Planning, the final
-gate and commit/title validation exclude fork pull requests at the job condition,
-before requesting the private `docker-ci` pool or checking out fork source.
-Excluded jobs do not provide accepted full-plan validation. A skipped gate must
-not be accepted as successful CI evidence. A maintainer must move reviewed fork
-work onto an eligible repository branch and obtain fresh complete validation
-before it can satisfy the merge acceptance criteria.
+including drafts and PR retargeting, without path filters. Planning and
+commit/title validation exclude fork pull requests before requesting a private
+runner. The final `Full CI gate` always runs. For forks only, it selects
+`ubuntu-latest` and immediately exits 1 with a workflow-owned rejection message,
+before checkout, artifact download, helper execution or helper artifact upload.
+Eligible repository branches still run the gate on `docker-ci`.
+
+This hosted rejection preserves a failing stable check while keeping fork source
+off the private pool. It is the only GitHub-hosted execution path in Full CI;
+it does not validate fork code. If account restrictions or required approval
+prevent it from starting, that missing or unsuccessful result still cannot
+satisfy acceptance. A skipped job can count as successful in GitHub merge checks,
+so skipping the fork gate is not a substitute for rejection. A maintainer must
+move reviewed fork work onto an eligible repository branch and obtain fresh
+complete validation before merging.
 
 The required application check name is `Full CI gate`, published by the
 GitHub Actions app. Bind the requirement to that app, GitHub.com app ID `15368`,
