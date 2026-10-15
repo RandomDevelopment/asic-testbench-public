@@ -434,7 +434,7 @@ class TelemetryTest extends TestCase
         $target = $this->timedWorkflow();
         $start = now()->getTimestampMs();
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
-        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'waiting-for-startup'), $start, ['complete' => true, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0], ['ref' => 'synthetic/startup', 'sha256' => hash('sha256', 'synthetic startup')]);
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'waiting-for-startup'), $start, ['complete' => true, 'mining' => false, 'paused' => false, 'hashrate_ths' => 0, 'power_w' => 0], ['ref' => 'synthetic/startup', 'sha256' => hash('sha256', 'synthetic startup')]);
         $this->timingClock($target['run'], $start + 300000);
         $id = app(WorkflowScheduler::class)->schedule($run->id, 'sample', ['sample_at_ms' => now()->getTimestampMs()], hash('sha256', 'watchdog-recovery'), Carbon::now());
         DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
