@@ -9,10 +9,13 @@ check runs separately from the offline trusted verifier. Neither requires host
 Python or the GitHub CLI.
 
 Every same-repository pull request runs the full `scripts/ci/plan.json` inventory,
-including drafts and PR retargeting, without path filters. Fork pull requests cannot execute on
-the private `docker-ci` pool. Their final gate fails because trusted full
-validation is unavailable. A maintainer must move reviewed fork work onto an
-eligible repository branch before it can satisfy this check.
+including drafts and PR retargeting, without path filters. Planning, the final
+gate and commit/title validation exclude fork pull requests at the job condition,
+before requesting the private `docker-ci` pool or checking out fork source.
+Excluded jobs do not provide accepted full-plan validation. A skipped gate must
+not be accepted as successful CI evidence. A maintainer must move reviewed fork
+work onto an eligible repository branch and obtain fresh complete validation
+before it can satisfy the merge acceptance criteria.
 
 The required application check name is `Full CI gate`, published by the
 GitHub Actions app. Bind the requirement to that app, GitHub.com app ID `15368`,

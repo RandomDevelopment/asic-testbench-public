@@ -81,7 +81,7 @@ jobs:
     name: Validate commit messages and PR title
     runs-on: docker-ci
     timeout-minutes: 5
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Start helper budget
         run: echo "CI_HELPER_STARTED=$(date +%s)" >> "$GITHUB_ENV"

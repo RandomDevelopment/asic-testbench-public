@@ -17,6 +17,20 @@ class HelperMigrationTests(unittest.TestCase):
                 self.assertNotIn('max-parallel', workflow)
                 self.assertNotIn('concurrency:', workflow)
 
+    def test_private_helper_jobs_exclude_forks_before_scheduling(self):
+        full = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        conventional = (ROOT / '.github/workflows/conventional-commits.yml').read_text()
+        gate = full.split('  gate:\n', 1)[1].split('    steps:\n', 1)[0]
+        commits = conventional.split('  validate-commits:\n', 1)[1].split('    steps:\n', 1)[0]
+        same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
+        for section, expected in (
+            (gate, "    if: always() && (github.event_name != 'pull_request' || " + same_repo + ')'),
+            (commits, "    if: github.event_name == 'pull_request' && " + same_repo),
+        ):
+            with self.subTest(condition=expected):
+                self.assertIn(expected, section)
+                self.assertIn('runs-on: docker-ci', section)
+
     def test_project_helper_has_no_host_runtime_or_bind_mounts(self):
         for name in ('ci-fleet-experimental.yml', 'conventional-commits.yml'):
             workflow = (ROOT / '.github/workflows' / name).read_text()
