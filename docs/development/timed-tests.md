@@ -47,3 +47,5 @@ A paused reset awaiting a newly verified resume schedules a bounded read watchdo
 Controlled-clock database fixtures use exact milliseconds to match stored action deadlines. Legacy recovery fixtures insert a pre-upgrade run with its initial frozen profile and independent lease claim; they do not rewrite the binding of an existing run or disable immutability guards.
 
 Backwards or watermark-conflicting writer inputs return conflicting_timing_evidence without appending a timing event.
+
+Startup timeout must exceed the cadence boundary that can first prove stabilization. Continuity compares saved source timestamps; ingestion latency does not itself break an interval. Source references require string reference/hash fields before format validation. Future, conflicting and watermark-stale source timestamps remain rejected. Source freshness and parser completeness remain separate evidence checks.

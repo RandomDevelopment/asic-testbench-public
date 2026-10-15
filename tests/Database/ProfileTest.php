@@ -36,6 +36,26 @@ class ProfileTest extends TestCase
         app(Profiles::class)->create($admin, 'Synthetic invalid boundary', $data);
     }
 
+    public function test_startup_window_must_exceed_the_qualifying_sample_boundary(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'cadence@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $data = config('profiles.defaults');
+        $data['test_policy']['stabilization_seconds'] = 61;
+        $data['test_policy']['sample_seconds'] = 60;
+        $data['test_policy']['max_gap_seconds'] = 60;
+        foreach ([62, 120, 121] as $timeout) {
+            $data['test_policy']['startup_timeout_seconds'] = $timeout;
+            try {
+                $id = app(Profiles::class)->create($admin, 'Synthetic cadence '.$timeout, $data);
+                $this->assertSame(121, $timeout);
+                $this->assertNotEmpty($id);
+            } catch (ValidationException $failure) {
+                $this->assertLessThanOrEqual(120, $timeout);
+                $this->assertArrayHasKey('test_policy', $failure->errors());
+            }
+        }
+    }
+
     public function test_stored_contract_is_independent_of_changed_defaults(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
