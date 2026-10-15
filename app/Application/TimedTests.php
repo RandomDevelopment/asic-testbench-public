@@ -18,7 +18,7 @@ class TimedTests
      */
     public function record(string $runId, int $version, string $key, int $atMs, array $facts, array $source, ?\stdClass $action = null): string
     {
-        if (! is_string($source['ref'] ?? null) || ! is_string($source['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $key) || ! preg_match('#^[a-zA-Z0-9._/-]{1,160}$#D', $source['ref']) || ! preg_match('/^[a-f0-9]{64}$/D', $source['sha256']) || array_diff(array_keys($facts), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete'])) {
+        if (! is_string($source['ref'] ?? null) || ! is_string($source['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $key) || ! preg_match('#^[a-zA-Z0-9._/-]{1,160}$#D', $source['ref']) || ! preg_match('/^[a-f0-9]{64}$/D', $source['sha256']) || array_diff(array_keys($facts), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete', 'accepted_shares'])) {
             throw new WorkflowFailure('malformed_result', noEffect: true);
         }
 
@@ -91,11 +91,17 @@ class TimedTests
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
             }
+            $acceptedShares = $facts['accepted_shares'] ?? null;
+            $previousShares = $state['accepted_shares'] ?? null;
+            if ($policy['shares_must_increase']) {
+                $healthy = $healthy && is_int($acceptedShares) && $acceptedShares >= 0 && ($previousShares === null ? $policy['stabilization_seconds'] > 0 : $acceptedShares > $previousShares);
+            }
             try {
                 $next = TestTiming::observe($policy, $state, $atMs, $resumed, $healthy);
             } catch (\InvalidArgumentException $failure) {
                 throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true, previous: $failure);
             }
+            $next['accepted_shares'] = is_int($acceptedShares) && $acceptedShares >= 0 ? $acceptedShares : null;
             if (($facts['paused'] ?? null) === true && $next['status'] === 'waiting') {
                 $next['resume_after_ms'] = $atMs;
                 $next['startup_at_ms'] = null;

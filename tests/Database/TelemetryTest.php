@@ -26,6 +26,34 @@ class TelemetryTest extends TestCase
 {
     use TimedWorkflowFixtures;
 
+    public function test_flat_share_counts_cannot_complete_stabilization(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['shares']['accepted'] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        foreach ([0, 30000, 60000, 90000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        $timing = app(TimedTests::class)->document(DB::table('test_timing_events')->orderByDesc('sequence')->first());
+        $this->assertFalse($timing['healthy']);
+        $this->assertSame(0, $timing['input']['facts']['accepted_shares']);
+        $this->assertNull($timing['state']['started_at_ms']);
+        $this->assertSame(0, $timing['state']['elapsed_ms']);
+    }
+
     public function test_generated_share_counts_hold_during_pause_and_do_not_catch_up_on_resume(): void
     {
         $target = $this->timedWorkflow();
