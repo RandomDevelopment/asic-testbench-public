@@ -23,7 +23,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/workflows/{workflow}/samples/{sample}/raw', function (string $workflow, string $sample) {
         $row = DB::table('telemetry_samples')->where('workflow_id', $workflow)->where('id', $sample)->first();
         abort_unless($row !== null, 404);
-        $artifact = DB::table('telemetry_artifacts')->where('id', $row->artifact_id)->where('workflow_id', $workflow)->where('action_id', $row->action_id)->first();
+        $artifact = DB::table('telemetry_artifacts')
+            ->join('workflow_actions', 'workflow_actions.id', '=', 'telemetry_artifacts.action_id')
+            ->where('telemetry_artifacts.id', $row->artifact_id)
+            ->where('telemetry_artifacts.workflow_id', $workflow)
+            ->where('telemetry_artifacts.action_id', $row->action_id)
+            ->where('workflow_actions.workflow_id', $workflow)
+            ->where('workflow_actions.workflow_version', $row->workflow_version)
+            ->where('workflow_actions.operation', 'sample')
+            ->select('telemetry_artifacts.*')->first();
         abort_unless($artifact !== null && hash_equals($artifact->content_hash, hash('sha256', $artifact->raw)), 404);
 
         return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
