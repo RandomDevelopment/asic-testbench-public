@@ -306,6 +306,21 @@ class TimedTestTest extends TestCase
         }
     }
 
+    public function test_backwards_timing_uses_the_writer_conflict_contract(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->observe($target['run'], $start);
+        $this->observe($target['run'], $start + 30000);
+        try {
+            $this->observe($target['run'], $start + 15000);
+            $this->fail('Backwards timing must be rejected.');
+        } catch (WorkflowFailure $failure) {
+            $this->assertSame('conflicting_timing_evidence', $failure->getMessage());
+        }
+        $this->assertSame(2, DB::table('test_timing_events')->where('workflow_id', $target['run'])->count());
+    }
+
     public function test_future_timing_sources_do_not_advance_state(): void
     {
         $target = $this->timedWorkflow();

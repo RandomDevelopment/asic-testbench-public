@@ -53,3 +53,5 @@ Runtime pool URLs, resolved workers and secret references from nonempty encrypte
 The parser completeness flag describes all normalized measurement dimensions. Evaluation separately applies the frozen profile criteria, including conditional shares and unavailable summary dimensions, before timing can advance or PASS can be frozen.
 
 Reads of the current telemetry parser require its supported schema and reproduce measurement values, states, units and paths from immutable raw bytes. Recomputing a sample hash cannot authorize changed measurements. Historical parser interpretations retain their original version and are not reinterpreted through the current parser. Collection fields require JSON arrays; JSON objects cannot become present empty lists.
+
+Raw JSON duplicate object members, including escaped-equivalent names, are malformed evidence. Committed timing is recovered before a same-worker post-return timeout discards success. Generated shares accrue only over consecutive mining sample windows, remain fixed while paused, and do not catch up when a new mining window begins.

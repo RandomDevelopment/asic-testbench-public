@@ -63,8 +63,26 @@ class ReplayTelemetry
             $accepted += $fixture['replayInputs']['rawArtifacts'][$period]['payload']['minerStatus']['shares']['accepted'];
         }
         $accepted += (int) floor($status['shares']['accepted'] * min(1, ($elapsed - $index * 60000) / 60000));
+        $potential = $accepted;
+        $accepted = 0;
+        $previous = DB::table('telemetry_artifacts')->where('workflow_id', $runId)->orderByDesc('collected_at')->orderByDesc('id')->first();
+        if ($previous !== null) {
+            $prior = json_decode($previous->raw, true);
+            $provenance = json_decode($previous->provenance, true);
+            $accepted = is_int($prior['shares']['accepted'] ?? null) ? $prior['shares']['accepted'] : 0;
+            if ($runtime['data']['mining'] === true && ($prior['mining'] ?? null) === true && is_int($provenance['sampling_slot_ms'] ?? null) && $first !== null) {
+                $priorElapsed = max(0, $provenance['sampling_slot_ms'] - json_decode($first->input, true, flags: JSON_THROW_ON_ERROR)['sample_at_ms']);
+                $priorIndex = min(29, intdiv($priorElapsed, 60000));
+                $priorPotential = 0;
+                for ($period = 0; $period < $priorIndex; $period++) {
+                    $priorPotential += $fixture['replayInputs']['rawArtifacts'][$period]['payload']['minerStatus']['shares']['accepted'];
+                }
+                $priorPotential += (int) floor($fixture['replayInputs']['rawArtifacts'][$priorIndex]['payload']['minerStatus']['shares']['accepted'] * min(1, ($priorElapsed - $priorIndex * 60000) / 60000));
+                $accepted += max(0, $potential - $priorPotential);
+            }
+        }
         $data = ['hashrate_ths' => $runtime['data']['mining'] === true ? $status['hashrate']['instant_ths'] : 0, 'rolling_hashrate_ths' => $status['hashrate']['rolling_ths'], 'theoretical_hashrate_ths' => $status['hashrate']['theoretical_ths'], 'faults' => $status['faults'], 'source_payload' => $raw['payload'], 'power_w' => $runtime['data']['mining'] === true ? $status['power_w'] : 0, 'temperature_c' => $status['temperature_c'], 'boards' => array_map(fn ($board) => $board + ['active' => $runtime['data']['mining']], $status['boards']), 'shares' => ['accepted' => $accepted, 'rejected' => $status['shares']['rejected']], 'pools' => $pools === [] ? [] : null, 'messages' => $status['messages'], 'mining' => $runtime['data']['mining'], 'paused' => $runtime['data']['paused']];
 
-        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'fixture_api_version' => $raw['payload']['apiVersion'], 'runtime_api_version' => $runtime['api_version'], 'observation_api_version' => $observation['api_version'], 'observation_artifact' => $observation['artifact'], 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000 + $index * 60000, 'source_ref' => $raw['ref'], 'sampling_slot_ms' => $slot, 'mode' => 'synthetic-state-generation', 'pool_semantics' => $pools === [] ? 'generated from hash-verified empty fake configuration' : 'nonempty runtime pool details redacted before persistence', 'board_activity_semantics' => 'generated from fake runtime unless present in source', 'shares_semantics' => 'generated cumulative from fixture period counts', 'runtime_artifact' => $runtime['artifact']]];
+        return ['raw' => CanonicalJson::encode($data), 'observed_at_ms' => $runtime['observed_at_ms'], 'agent_version' => self::VERSION, 'source_class' => 'synthetic', 'provenance' => ['fixture_sha256' => $hash, 'fixture_api_version' => $raw['payload']['apiVersion'], 'runtime_api_version' => $runtime['api_version'], 'observation_api_version' => $observation['api_version'], 'observation_artifact' => $observation['artifact'], 'original_raw_sha256' => $raw['sha256'], 'fixture_time_ms' => 366000 + $index * 60000, 'source_ref' => $raw['ref'], 'sampling_slot_ms' => $slot, 'mode' => 'synthetic-state-generation', 'pool_semantics' => $pools === [] ? 'generated from hash-verified empty fake configuration' : 'nonempty runtime pool details redacted before persistence', 'board_activity_semantics' => 'generated from fake runtime unless present in source', 'shares_semantics' => 'generated from fixture period counts over consecutive mining sample windows; held while paused or immediately resuming', 'runtime_artifact' => $runtime['artifact']]];
     }
 }

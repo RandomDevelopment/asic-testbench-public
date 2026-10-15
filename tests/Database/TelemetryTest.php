@@ -25,6 +25,50 @@ class TelemetryTest extends TestCase
 {
     use TimedWorkflowFixtures;
 
+    public function test_generated_share_counts_hold_during_pause_and_do_not_catch_up_on_resume(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $counts = [];
+        foreach ([0, 30000, 60000, 90000, 120000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            if ($offset === 60000 || $offset === 90000) {
+                $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
+                $state['runtime'] = ['mining' => $offset === 90000, 'paused' => $offset === 60000];
+                DB::table('replay_target_states')->where('workflow_id', $target['run'])->update(['state' => json_encode($state, JSON_THROW_ON_ERROR)]);
+            }
+            app(Telemetry::class)->scheduleNext($target['run']);
+            $id = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id');
+            app(WorkflowScheduler::class)->run($id);
+            $counts[$offset] = json_decode(DB::table('telemetry_artifacts')->where('action_id', $id)->value('raw'), true)['shares']['accepted'];
+        }
+        $this->assertGreaterThan($counts[0], $counts[30000]);
+        $this->assertSame($counts[30000], $counts[60000]);
+        $this->assertSame($counts[60000], $counts[90000]);
+        $this->assertGreaterThan($counts[90000], $counts[120000]);
+    }
+
+    public function test_timing_commit_survives_same_worker_deadline_finalization(): void
+    {
+        $target = $this->timedWorkflow();
+        $this->app->instance(Telemetry::class, new class extends Telemetry
+        {
+            public function execute(\stdClass $action, \stdClass $run, int $remainingMs, \Closure $cancelled): array
+            {
+                $result = parent::execute($action, $run, $remainingMs, $cancelled);
+                Carbon::setTestNow(now()->addSeconds(11));
+
+                return $result;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        app(WorkflowScheduler::class)->run($id);
+        $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
     public function test_current_sample_parser_rejects_measurements_not_in_the_raw_capture(): void
     {
         $target = $this->timedWorkflow();

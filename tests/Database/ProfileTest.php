@@ -27,6 +27,15 @@ class ProfileTest extends TestCase
         Artisan::call('migrate:fresh', ['--force' => true]);
     }
 
+    public function test_startup_deadline_must_exceed_stabilization(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'boundary@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $data = config('profiles.defaults');
+        $data['test_policy']['startup_timeout_seconds'] = $data['test_policy']['stabilization_seconds'];
+        $this->expectException(ValidationException::class);
+        app(Profiles::class)->create($admin, 'Synthetic invalid boundary', $data);
+    }
+
     public function test_stored_contract_is_independent_of_changed_defaults(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
