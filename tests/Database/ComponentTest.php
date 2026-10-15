@@ -123,6 +123,14 @@ class ComponentTest extends TestCase
                 DB::table('workflow_actions')->where('id', $action->id)->update([$field => $action->{$field}]);
             }
         }
+        foreach (['SAMPLE', 'sample '] as $operation) {
+            DB::table('workflow_actions')->where('id', $action->id)->update(['operation' => $operation]);
+            try {
+                $this->get($url)->assertNotFound();
+            } finally {
+                DB::table('workflow_actions')->where('id', $action->id)->update(['operation' => 'sample']);
+            }
+        }
         $this->get($url)->assertOk()->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
     }
 
