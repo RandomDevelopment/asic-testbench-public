@@ -191,13 +191,7 @@ class WorkflowScheduler
                 if ($action->operation === 'sample') {
                     $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
                     if ($sample !== null) {
-                        app(Telemetry::class)->document($sample);
-                        $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
-                        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
-                        if ($component !== null && $component->parser_version === ComponentEvidence::PARSER && $component->schema_version === ComponentEvidence::VERSION) {
-                            app(Components::class)->document($component);
-                            $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
-                        }
+                        $result += $this->sampleEvidence($sample);
                     }
                 }
                 if ($attempt?->state === 'verified') {
@@ -444,16 +438,14 @@ class WorkflowScheduler
             return false;
         }
         $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->where('ordering', 'duplicate')->first();
-        if ($sample === null || $sample->parser_version !== TelemetrySample::PARSER || $sample->schema_version !== TelemetrySample::VERSION) {
+        if ($sample === null) {
             return false;
         }
-        app(Telemetry::class)->document($sample);
-        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
-        if ($component === null || $component->parser_version !== ComponentEvidence::PARSER || $component->schema_version !== ComponentEvidence::VERSION) {
+        $evidence = $this->sampleEvidence($sample);
+        if (! isset($evidence['component_id'])) {
             return false;
         }
-        app(Components::class)->document($component);
-        $this->record($action, 'success', ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $component->id, 'component_sha256' => $component->content_hash, 'duplicate_noop' => true, 'committed_before_recovery' => true]);
+        $this->record($action, 'success', ['duplicate_noop' => true, 'committed_before_recovery' => true] + $evidence);
         DB::table('workflow_actions')->where('id', $action->id)->update(['state' => 'completed', 'attempt_token' => null]);
         DB::afterCommit(function () use ($action): void {
             app(TimedTests::class)->scheduleProgress($action->workflow_id);
@@ -461,6 +453,31 @@ class WorkflowScheduler
         });
 
         return true;
+    }
+
+    /** @return array<string, mixed> */
+    private function sampleEvidence(\stdClass $sample): array
+    {
+        if ($sample->parser_version !== TelemetrySample::PARSER || $sample->schema_version !== TelemetrySample::VERSION) {
+            return [];
+        }
+        try {
+            app(Telemetry::class)->document($sample);
+        } catch (WorkflowFailure|\JsonException) {
+            return [];
+        }
+        $result = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
+        if ($component === null || $component->parser_version !== ComponentEvidence::PARSER || $component->schema_version !== ComponentEvidence::VERSION) {
+            return $result;
+        }
+        try {
+            app(Components::class)->document($component);
+        } catch (WorkflowFailure|\JsonException) {
+            return $result;
+        }
+
+        return $result + ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
     }
 
     private function targetResult(\stdClass $action): ?\stdClass
@@ -542,12 +559,8 @@ class WorkflowScheduler
         }
         if (! $claimRejected && $code !== 'success' && $action->operation === 'sample' && ! isset($result['sample_id'])) {
             $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->where('workflow_version', $action->workflow_version)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
-            if ($sample !== null && $sample->parser_version === TelemetrySample::PARSER && $sample->schema_version === TelemetrySample::VERSION) {
-                $result += ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
-                $component = DB::table('component_evidence')->where('sample_id', $sample->id)->where('parser_version', ComponentEvidence::PARSER)->where('schema_version', ComponentEvidence::VERSION)->first();
-                if ($component !== null && $component->parser_version === ComponentEvidence::PARSER && $component->schema_version === ComponentEvidence::VERSION) {
-                    $result += ['component_id' => $component->id, 'component_sha256' => $component->content_hash];
-                }
+            if ($sample !== null) {
+                $result += $this->sampleEvidence($sample);
             }
         }
         $id = (string) Str::ulid();

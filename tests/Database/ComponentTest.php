@@ -611,6 +611,11 @@ class ComponentTest extends TestCase
                 $this->assertSame('malformed_result', $failure->getMessage());
             }
         }
+        DB::table('component_evidence')->where('id', $row->id)->update(['parser_version' => $row->parser_version, 'document' => $row->document, 'content_hash' => $row->content_hash]);
+        Livewire::actingAs($target['actor'])->withQueryParams(['run' => $target['run']])->test(WorkflowIndex::class)
+            ->assertSee('Component interpretation unavailable')
+            ->assertSee($row->parser_version)
+            ->assertSee('Raw artifact');
     }
 
     public function test_malformed_component_document_shapes_are_structured_failures(): void
@@ -645,7 +650,24 @@ class ComponentTest extends TestCase
         }
     }
 
-    public function test_cancellation_before_timing_retains_extracted_references(): void
+    public static function retainedEvidenceCases(): array
+    {
+        return [
+            'valid cancellation' => ['cancel', 'valid', true, true],
+            'parser case collision' => ['cancel', 'parser_case', false, false],
+            'parser space collision' => ['cancel', 'parser_space', false, false],
+            'schema case collision' => ['cancel', 'schema_case', false, false],
+            'schema space collision' => ['cancel', 'schema_space', false, false],
+            'malformed sample cancellation' => ['cancel', 'sample', false, false],
+            'malformed component cancellation' => ['cancel', 'component', true, false],
+            'valid failure' => ['failure', 'valid', true, true],
+            'malformed sample failure' => ['failure', 'sample', false, false],
+            'malformed component failure' => ['failure', 'component', true, false],
+        ];
+    }
+
+    #[DataProvider('retainedEvidenceCases')]
+    public function test_cancellation_and_failure_validate_retained_references(string $operation, string $corruption, bool $keepSample, bool $keepComponent): void
     {
         $target = $this->timedWorkflow();
         app(Telemetry::class)->scheduleNext($target['run']);
@@ -655,13 +677,30 @@ class ComponentTest extends TestCase
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
         $componentId = app(Components::class)->extract($sampleId);
-        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        if (str_starts_with($corruption, 'parser_') || str_starts_with($corruption, 'schema_')) {
+            $field = str_starts_with($corruption, 'parser_') ? 'parser_version' : 'schema_version';
+            $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+            $document = json_decode($sample->document, true);
+            $value = str_ends_with($corruption, '_case') ? strtoupper($sample->{$field}) : $sample->{$field}.' ';
+            $document[$field] = $value;
+            $json = json_encode($document, JSON_THROW_ON_ERROR);
+            DB::table('telemetry_samples')->where('id', $sampleId)->update([$field => $value, 'document' => $json, 'content_hash' => hash('sha256', $json)]);
+        } elseif (in_array($corruption, ['sample', 'component'], true)) {
+            DB::table($corruption === 'sample' ? 'telemetry_samples' : 'component_evidence')->where('id', $corruption === 'sample' ? $sampleId : $componentId)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]);
+        }
+        if ($operation === 'cancel') {
+            app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        } else {
+            DB::table('workflow_actions')->where('id', $id)->update(['attempts' => 3]);
+            Carbon::setTestNow(now()->addSeconds(11));
+            app(WorkflowScheduler::class)->reconcile();
+        }
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
-        $this->assertSame($sampleId, $result['sample_id']);
-        $this->assertSame(DB::table('telemetry_samples')->where('id', $sampleId)->value('content_hash'), $result['sample_sha256']);
-        $this->assertSame($componentId, $result['component_id']);
-        $this->assertSame(DB::table('component_evidence')->where('id', $componentId)->value('content_hash'), $result['component_sha256']);
-        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame($keepSample ? $sampleId : null, $result['sample_id'] ?? null);
+        $this->assertSame($keepSample ? DB::table('telemetry_samples')->where('id', $sampleId)->value('content_hash') : null, $result['sample_sha256'] ?? null);
+        $this->assertSame($keepComponent ? $componentId : null, $result['component_id'] ?? null);
+        $this->assertSame($keepComponent ? DB::table('component_evidence')->where('id', $componentId)->value('content_hash') : null, $result['component_sha256'] ?? null);
+        $this->assertSame($operation === 'cancel' ? 'cancelled' : 'failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $this->assertSame(0, DB::table('test_timing_events')->where('workflow_id', $run->id)->count());
     }
 

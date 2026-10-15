@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Application\Components;
 use App\Application\Telemetry;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
@@ -112,8 +113,18 @@ class WorkflowIndex extends Component
             }
         }
         $components = DB::table('component_evidence')->whereIn('sample_id', $samples->pluck('id'))->orderBy('parser_version')->orderBy('id')->get()->groupBy('sample_id');
+        $componentDocuments = [];
+        foreach ($components as $interpretations) {
+            foreach ($interpretations as $interpretation) {
+                try {
+                    $componentDocuments[$interpretation->id] = app(Components::class)->document($interpretation);
+                } catch (WorkflowFailure|\JsonException) {
+                    $componentDocuments[$interpretation->id] = null;
+                }
+            }
+        }
 
-        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'components' => $components, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'components' => $components, 'componentDocuments' => $componentDocuments, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
 
     }
 }
