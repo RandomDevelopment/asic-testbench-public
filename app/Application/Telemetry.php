@@ -251,7 +251,7 @@ class Telemetry
                 throw new WorkflowFailure('unsupported');
             }
             $expected = TelemetrySample::parse($raw->raw);
-            if (CanonicalJson::encode($document['fields'] ?? null) !== CanonicalJson::encode($expected['fields'])) {
+            if (CanonicalJson::encode($document['fields']) !== CanonicalJson::encode($expected['fields'])) {
                 throw new WorkflowFailure('malformed_result');
             }
         }
