@@ -742,7 +742,7 @@ class ComponentTest extends TestCase
                 $this->assertSame('malformed_result', $failure->getMessage());
             }
         }
-        DB::table('component_evidence')->where('id', $row->id)->update(['parser_version' => $row->parser_version, 'document' => $row->document, 'content_hash' => $row->content_hash]);
+        $this->importEvidence('component_evidence', fn () => DB::table('component_evidence')->where('id', $row->id)->update(['parser_version' => $row->parser_version, 'document' => $row->document, 'content_hash' => $row->content_hash]));
         Livewire::actingAs($target['actor'])->withQueryParams(['run' => $target['run']])->test(WorkflowIndex::class)
             ->assertSee('Component interpretation unavailable')
             ->assertSee($row->parser_version)
@@ -815,9 +815,10 @@ class ComponentTest extends TestCase
             $value = str_ends_with($corruption, '_case') ? strtoupper($sample->{$field}) : $sample->{$field}.' ';
             $document[$field] = $value;
             $json = json_encode($document, JSON_THROW_ON_ERROR);
-            DB::table('telemetry_samples')->where('id', $sampleId)->update([$field => $value, 'document' => $json, 'content_hash' => hash('sha256', $json)]);
+            $this->importEvidence('telemetry_samples', fn () => DB::table('telemetry_samples')->where('id', $sampleId)->update([$field => $value, 'document' => $json, 'content_hash' => hash('sha256', $json)]));
         } elseif (in_array($corruption, ['sample', 'component'], true)) {
-            DB::table($corruption === 'sample' ? 'telemetry_samples' : 'component_evidence')->where('id', $corruption === 'sample' ? $sampleId : $componentId)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]);
+            $table = $corruption === 'sample' ? 'telemetry_samples' : 'component_evidence';
+            $this->importEvidence($table, fn () => DB::table($table)->where('id', $corruption === 'sample' ? $sampleId : $componentId)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]));
         }
         if ($operation === 'cancel') {
             app(WorkflowScheduler::class)->cancel($target['actor'], $id);
