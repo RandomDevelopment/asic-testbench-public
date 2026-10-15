@@ -14,7 +14,10 @@ final class TelemetrySample
         $warnings = [];
         $envelope = null;
         try {
-            $envelope = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
+            if (strlen($json) > 65536) {
+                throw new \JsonException('Telemetry payload exceeds its parser limit');
+            }
+            $envelope = CanonicalJson::decode($json, false);
             $data = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
             if (! is_array($data) || ! str_starts_with(ltrim($json), '{') || strlen($json) > 65536) {
                 $data = [];
