@@ -62,19 +62,24 @@ class TimedTestTest extends TestCase
         $this->assertFalse($saved['policy']['shares_must_increase']);
     }
 
-    public function test_missing_or_reset_share_counts_break_the_timed_interval(): void
+    /** @return array<string, array{int|null}> */
+    public static function invalidShareCounts(): array
     {
-        foreach ([null, 0] as $accepted) {
-            $target = $this->timedWorkflow();
-            $start = now()->getTimestampMs();
-            foreach ([0, 30000, 60000] as $offset) {
-                $this->observe($target['run'], $start + $offset);
-            }
-            $id = $this->observe($target['run'], $start + 90000, ['accepted_shares' => $accepted]);
-            $saved = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
-            $this->assertSame('contaminated', $saved['state']['status']);
-            $this->assertFalse($saved['healthy']);
+        return ['missing' => [null], 'counter reset' => [0]];
+    }
+
+    #[DataProvider('invalidShareCounts')]
+    public function test_missing_or_reset_share_counts_break_the_timed_interval(?int $accepted): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30000, 60000] as $offset) {
+            $this->observe($target['run'], $start + $offset);
         }
+        $id = $this->observe($target['run'], $start + 90000, ['accepted_shares' => $accepted]);
+        $saved = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $id)->first());
+        $this->assertSame('contaminated', $saved['state']['status']);
+        $this->assertFalse($saved['healthy']);
     }
 
     public function test_hashing_without_verified_resume_never_starts_and_inputs_are_frozen(): void
