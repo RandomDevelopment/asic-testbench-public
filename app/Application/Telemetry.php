@@ -258,7 +258,8 @@ class Telemetry
     /** @return array<string, mixed> */
     public function documentFromRows(\stdClass $sample, ?\stdClass $raw, ?\stdClass $action): array
     {
-        if ($action === null || $action->id !== $sample->action_id || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $raw->id !== $sample->artifact_id || $raw->workflow_id !== $sample->workflow_id || $sample->action_id !== $raw->action_id || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        if ($action === null || $action->id !== $sample->action_id || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $raw->id !== $sample->artifact_id || $raw->workflow_id !== $sample->workflow_id || $sample->action_id !== $raw->action_id || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+
             throw new WorkflowFailure('malformed_result');
         }
         $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
@@ -270,7 +271,12 @@ class Telemetry
                 throw new WorkflowFailure('malformed_result');
             }
         }
-        if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $sample->parser_version || $document['schema_version'] !== $sample->schema_version) {
+        foreach (['source_at_ms' => $raw->source_at_ms, 'collected_at_ms' => Carbon::parse($raw->collected_at)->getTimestampMs(), 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class] as $field => $expected) {
+            if (($document[$field] ?? null) !== $expected) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
+        if (($document['raw_sha256'] ?? null) !== $raw->content_hash || ($document['parser_version'] ?? null) !== $sample->parser_version || ($document['schema_version'] ?? null) !== $sample->schema_version) {
             throw new WorkflowFailure('unsupported');
         }
         if ($sample->parser_version === TelemetrySample::PARSER) {

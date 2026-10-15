@@ -132,7 +132,7 @@ class TelemetryTest extends TestCase
     /** @return array<string, array{string}> */
     public static function duplicateRecoveryModes(): array
     {
-        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'incompatible component schema' => ['schema']];
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'incompatible component schema' => ['schema'], 'invalid sample' => ['bad_sample'], 'invalid component' => ['bad_component']];
     }
 
     #[DataProvider('duplicateRecoveryModes')]
@@ -182,10 +182,15 @@ class TelemetryTest extends TestCase
                 $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
                 DB::table('component_evidence')->where('sample_id', $sample->id)->update(['schema_version' => strtoupper(ComponentEvidence::VERSION)]);
             }
+            if (in_array($mode, ['bad_sample', 'bad_component'], true)) {
+                $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+                $table = $mode === 'bad_sample' ? 'telemetry_samples' : 'component_evidence';
+                DB::table($table)->where($mode === 'bad_sample' ? 'id' : 'sample_id', $sample->id)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]);
+            }
             Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
             app(WorkflowScheduler::class)->reconcile();
         }
-        if ($mode === 'schema') {
+        if (in_array($mode, ['schema', 'bad_sample', 'bad_component'], true)) {
             $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
             $this->assertFalse(DB::table('workflow_action_results')->where('action_id', $id)->where('code', 'success')->exists());
             $this->assertSame(1, DB::table('test_timing_events')->count());
@@ -207,6 +212,31 @@ class TelemetryTest extends TestCase
         $this->assertSame(1, DB::table('test_timing_events')->count());
         $this->assertSame(2, DB::table('telemetry_artifacts')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_historical_metadata_must_match_the_retained_capture(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach (['collected_at_ms' => 0, 'source_at_ms' => 0, 'source_class' => 'observed', 'agent_version' => 'foreign-agent'] as $field => $value) {
+            $sample = clone $original;
+            $document = json_decode($sample->document, true);
+            $sample->parser_version = $document['parser_version'] = 'historical-parser';
+            $document[$field] = $value;
+            if ($field === 'source_at_ms') {
+                $sample->source_at_ms = $value;
+            }
+            $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample->content_hash = hash('sha256', $sample->document);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('Historical metadata must match immutable raw provenance.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
     }
 
     public function test_historical_sample_shape_is_checked_before_display(): void
