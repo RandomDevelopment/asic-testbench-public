@@ -49,3 +49,5 @@ Controlled-clock database fixtures use exact milliseconds to match stored action
 Backwards or watermark-conflicting writer inputs return conflicting_timing_evidence without appending a timing event.
 
 Startup timeout must exceed the cadence boundary that can first prove stabilization. Continuity compares saved source timestamps; ingestion latency does not itself break an interval. Source references require string reference/hash fields before format validation. Future, conflicting and watermark-stale source timestamps remain rejected. Source freshness and parser completeness remain separate evidence checks.
+
+The browser navigation check runs desktop and narrow layouts as separate bounded cases. The identity-lock probe freezes the application clock while its subprocess verifies the real database lock, so host scheduling does not consume the mutation deadline. Shell lifecycle mock subprocesses have a 30-second test deadline; production payload, cleanup and job limits are unchanged.
