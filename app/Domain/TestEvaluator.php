@@ -209,9 +209,13 @@ final class TestEvaluator
                 $faults[] = self::fault('unsafe_temperature', 'error', 'miner', array_replace($source, ['path' => '$.temperature_c']), in_array('unsafe_temperature', $policy['terminal_faults'], true), 'hardware', $temperature['value'], $thresholds['max_temperature_c']);
             }
             $fanCount = $sensorCount = 0;
+            $fanConflict = false;
             $counts = [];
-            $activityBoards = $boardKeys = $sensorsByBoard = $messages = [];
+            $activityBoards = $boardKeys = $sensorsByBoard = $messages = $healthyFans = [];
             foreach ($component['facts'] as $fact) {
+                if ($fact['kind'] === 'fan' && $fact['field'] === 'status' && $fact['state'] === 'present' && in_array($fact['value'], ['healthy', 'active', 'running'], true)) {
+                    $healthyFans[$fact['component']] = $fact['path'];
+                }
                 if ($fact['kind'] === 'message' && $fact['state'] === 'present') {
                     $messages[$fact['component']][$fact['field']] = $fact;
                 }
@@ -311,6 +315,12 @@ final class TestEvaluator
                     }
                     $fanCount++;
                     $code = $runtimeMining && $fact['value'] < $thresholds['min_fan_rpm'] ? 'dead_fan' : null;
+                    if ($code !== null && isset($healthyFans[$fact['component']])) {
+                        $fanConflict = $sampleInvalid = $incomplete = true;
+                        $faults[] = self::fault('conflicting_evidence', 'blocking', $fact['component'], $factSource + ['status_path' => $healthyFans[$fact['component']]], false, 'evidence', $fact['value'], $thresholds['min_fan_rpm']);
+
+                        continue;
+                    }
                 } elseif ($fact['field'] === 'temperature') {
                     $sensorCount++;
                     $sensorsByBoard[$boardKey][$fact['component']] = true;
@@ -325,7 +335,7 @@ final class TestEvaluator
             if ($runtimeMining && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
                 $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
             }
-            $fanEvidenceComplete = $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($ungradedFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
+            $fanEvidenceComplete = ! $fanConflict && $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($ungradedFans[$fact['component']]) && ($fact['state'] !== 'present' || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
             if (! $extraBoards && $runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
@@ -343,7 +353,7 @@ final class TestEvaluator
                 }
                 foreach (['power_w' => 'min_power_w'] as $field => $threshold) {
                     if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
-                        $faults[] = self::fault('performance_below_threshold', 'error', $field, $source, false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
+                        $faults[] = self::fault('performance_below_threshold', 'error', $field, array_replace($source, ['path' => '$.'.$field]), false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
                     }
                 }
                 $intervalFirst ??= $sample['source_at_ms'];
