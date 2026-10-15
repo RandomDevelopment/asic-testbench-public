@@ -11,6 +11,7 @@ use App\Livewire\Administration;
 use App\Livewire\Bench;
 use App\Livewire\Inventory;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -57,7 +58,7 @@ class BenchAssignmentTest extends TestCase
             try {
                 $attempt();
                 $this->fail('Non-administrator changed setup.');
-            } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            } catch (AuthorizationException) {
                 $this->assertSame(0, DB::table('sites')->count());
             }
         }
@@ -67,11 +68,12 @@ class BenchAssignmentTest extends TestCase
             try {
                 $attempt();
                 $this->fail('Forbidden actor changed an association.');
-            } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            } catch (AuthorizationException) {
                 $this->assertSame(0, DB::table('bench_assignment_events')->count());
             }
         }
-        $this->actingAs(new User)->get('/bench')->assertRedirect('/login');
+        auth()->guard()->logout();
+        $this->get('/bench')->assertRedirect('/login');
     }
 
     public function test_assign_unassign_and_reassign_preserve_attributed_immutable_history(): void
@@ -180,6 +182,35 @@ class BenchAssignmentTest extends TestCase
         $this->assertSame([0, 3], $codes, implode('', array_map(fn ($process) => $process->getErrorOutput(), $processes)));
         $this->assertSame(1, DB::table('bench_assignment_events')->count());
         $this->assertContains(DB::table('bench_slots')->where('id', $target['slot'])->value('active_miner_id'), [$target['miner'], $other['miner_id']]);
+    }
+
+    public function test_opening_an_unreviewed_candidate_link_does_not_record_identity_or_allow_assignment(): void
+    {
+        $actor = $this->operator(true);
+        $site = app(Benches::class)->createSite($actor, 'Synthetic', 'UTC');
+        $slot = app(Benches::class)->createSlot($actor, $site, 'Position');
+        $candidate = $this->observation($actor);
+        $this->actingAs($actor)->get('/inventory?candidate='.$candidate)->assertOk();
+        $this->assertSame(0, DB::table('identity_decisions')->count());
+        Livewire::actingAs($actor)->test(Inventory::class)->set('candidate', $candidate)
+            ->set('assignmentSlot', $slot)->call('loadAssignment')->set('assignmentReason', 'Unreviewed placement.')
+            ->call('assignMiner')->assertHasErrors('candidate');
+        $this->assertSame(0, DB::table('bench_assignment_events')->count());
+    }
+
+    public function test_assignment_migration_can_resume_without_rewriting_history(): void
+    {
+        $target = $this->workflowTarget();
+        app(Benches::class)->unassign($target['actor'], $target['slot'], $target['miner'], null, 'Synthetic migration history.');
+        $before = DB::table('bench_assignment_events')->get()->all();
+        $migration = require database_path('migrations/2026_10_15_010000_create_bench_assignment_events.php');
+        $migration->up();
+        $migration->up();
+        $this->assertEquals($before, DB::table('bench_assignment_events')->get()->all());
+        $migration->down();
+        $migration->up();
+        $this->assertSame(0, DB::table('bench_assignment_events')->count());
+        $this->assertSame(1, DB::table('miners')->count());
     }
 
     private function rejected(\Closure $attempt): void

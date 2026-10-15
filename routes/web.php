@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\SessionController;
+use App\Livewire\Administration;
 use App\Livewire\Bench;
 use App\Livewire\Inventory;
 use App\Livewire\ProfileEditor;
@@ -15,12 +16,13 @@ Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware('auth')->group(function () {
     Route::redirect('/', '/bench');
+    Route::get('/administration', Administration::class)->middleware('can:administrative-configuration')->name('administration');
     Route::get('/bench', Bench::class)->name('bench');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
-    foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
-        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
+    foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status'] as $path => $title) {
+        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path);
     }
 
 });

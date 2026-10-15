@@ -14,3 +14,5 @@ User attribution and audit actions belong to #12. Versioned profiles belong to #
 ```
 
 No migration or schema came from the quarantined archive.
+
+Issue #107 adds `bench_assignment_events` for explicit operator assignment and removal. Each immutable row references the slot, miner, optional current identity decision, acting user, action, reason and UTC recorded time. An auto-increment database sequence orders association history and the latest event ID fences stale forms. MariaDB update/delete triggers retain events. The existing unique `bench_slots.active_miner_id` index still prevents one miner occupying two slots. An association transaction updates that current pointer and appends its event atomically under the identity-registry lock. No historical observation or workflow row changes when a miner moves. Legacy assigned slots keep their existing pointer without invented historical events. See [bench setup and assignment](bench-setup.md) for validation and recovery boundaries.

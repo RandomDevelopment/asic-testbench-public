@@ -1,8 +1,14 @@
 <?php
 
 use App\Application\Accounts;
+use App\Application\Benches;
 use App\Application\Discovery;
+use App\Application\MinerIdentity;
+use App\Application\Profiles;
+use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\WorkflowFixtures;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -12,3 +18,22 @@ if (! $app->environment('testing')) {
 }
 $actor = $app->make(Accounts::class)->bootstrap('browser@example.invalid', 'Synthetic browser administrator', 'synthetic-browser-password-42');
 $app->make(Discovery::class)->start($actor, '192.0.2.0/30', 30000);
+
+// Retained synthetic history lets the browser exercise a retest without inventing a live stop.
+$fixtures = new class
+{
+    use WorkflowFixtures;
+
+    public function seed(User $actor): void
+    {
+        $candidate = $this->observation($actor, ['mac_address' => '020000000107', 'serial_number' => 'browser-retest-serial', 'controller_id' => 'browser-retest-controller', 'firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0'], '192.0.2.3');
+        $decision = app(MinerIdentity::class)->match($actor, $candidate);
+        $benches = app(Benches::class);
+        $site = $benches->createSite($actor, 'Replay history', 'UTC');
+        $slot = $benches->createSlot($actor, $site, 'Historical position');
+        $benches->assign($actor, $decision['id'], $slot, null, 'Synthetic historical placement.');
+        $profile = app(Profiles::class)->create($actor, 'Synthetic browser history', config('profiles.defaults'));
+        $this->completedWorkflow(['actor' => $actor, 'miner' => $decision['miner_id'], 'slot' => $slot, 'profile' => DB::table('profile_versions')->where('profile_id', $profile)->value('id')]);
+    }
+};
+$fixtures->seed($actor);

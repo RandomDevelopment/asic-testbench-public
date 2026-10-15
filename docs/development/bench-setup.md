@@ -1,0 +1,29 @@
+# Replay bench setup and assignment
+
+Issue [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) connects authenticated inventory intake to named bench positions. Administrators open **Administration**, enter a site name and IANA timezone, then add named slots to that site. Slot names are unique within a site. New slots are empty. This is a narrow setup page, not the appliance onboarding flow from issue #54. It does not configure networks, printers, secrets, firmware tools or updates.
+
+Operators open **Inventory**, select a discovery candidate and choose **Review identity**. A discovered address alone cannot authorize assignment. A current reviewed identity with a usable normalized MAC and no unresolved conflict is required. The raw observation and canonical reviewed identity remain distinct. IP addresses describe recorded locations.
+
+To assign a miner, select **Slot to assign or remove**, choose **Load slot assignment**, and record a physical placement reason. **Assign reviewed miner** associates the current reviewed miner with the loaded empty slot. To remove a miner, load its occupied slot, record a removal reason and choose **Unassign miner**. Removing an idle association does not require re-establishing a controller that has since transferred away. It still checks the loaded miner, association history, historical MAC leases and unfinished workflows. Removing an association never authorizes a physical miner operation.
+
+The application service `Benches` authorizes setup with `administrative-configuration` and association changes with `operator-facts`. Assignment and unassignment lock `identity_registry` before workflow rows, ordered MAC/slot lease rows and the slot. They reject occupied slots, a miner assigned elsewhere, stale review decisions, conflicting identities, active leases and incomplete workflows. Incomplete workflows block movement even after their lease expires. The loaded association event is an optimistic concurrency token, including after removal and reassignment of the same miner. A stale form must reload. A legacy assignment with no event uses a null token; its first removal retains the existing miner in the new event.
+
+`bench_assignment_events` retains the slot, miner, reviewed decision when available, action, reason, actor and timestamp. Its database insertion sequence orders events. MariaDB triggers reject updates and deletes. Changing the current slot pointer does not rewrite observations, component associations, historical runs or results. The Inventory page shows the selected slot's association history. Existing assignments are not backfilled with invented actors or placement reasons.
+
+The Bench page renders every configured slot, its assigned miner and reviewed identity, recorded IP, and latest slot workflow. Unresolved identity remains visible. Workflow result and safety state have separate links. A missing run shows that stopped state is unknown. A terminal result such as ABORTED does not imply `verified_stopped`. The page refreshes from persisted rows. The [workflow contract](workflows.md) and [retest intake](retest-intake.md) own attempt creation and safety completion.
+
+The browser fixture includes one explicitly synthetic historical aborted run with synthetic stop evidence. The browser moves that reviewed miner to a newly configured slot, creates an independent retest, aborts it and verifies that pending safety still blocks removal. The fixture's verified stop is replay history, not hardware proof. No browser action can complete safety or advance a workflow stage.
+
+```sh
+./scripts/testing/run.sh test --filter 'BenchRenderingTest|BenchShellTest|BenchAssignmentTest'
+./scripts/testing/run.sh database --filter BenchAssignmentTest
+./scripts/testing/run.sh browser
+./scripts/testing/run.sh format
+./scripts/testing/run.sh analyse
+./scripts/testing/run.sh policy
+./scripts/ci/run.sh full
+```
+
+Tests cover stale and competing forms, occupied slots, authorization, reviewed identity, active leases, incomplete workflows, immutable history and concurrent processes contending for one slot. Browser checks cover setup, empty and populated slots, assignment, retest creation, abort, refresh and 375-pixel rendering. Canonical PHP 8.5/MariaDB/browser results must come from the disposable lifecycle. Supplemental PHP 8.4 rendering and unit checks do not prove database concurrency or browser behavior.
+
+Rollback must preserve association and workflow history. Revert application code while retaining the additive table. Down migrations are for disposable databases only. Never move a miner by clearing leases or unfinished workflow rows.

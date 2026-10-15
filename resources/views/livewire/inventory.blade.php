@@ -52,6 +52,36 @@
             @endif
         @endif
     @endif
+    <section aria-label="Bench assignment">
+        <h3>Bench assignment</h3>
+        <p>Review a discovery candidate below before assigning its miner. Assignment records physical placement only. IP remains a recorded location.</p>
+        <form wire:submit="loadAssignment">
+            <label for="assignment-slot">Slot to assign or remove</label>
+            <select id="assignment-slot" wire:model="assignmentSlot" required>
+                <option value="">Select a slot</option>
+                @foreach($slots as $slot)<option value="{{ $slot->id }}">{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Occupied' }}</option>@endforeach
+            </select>
+            <button type="submit">Load slot assignment</button>
+        </form>
+        @if($loadedAssignmentSlot !== '' && $loadedAssignmentSlot === $assignmentSlot)
+            <p>{{ $loadedAssignmentMiner === null ? 'No miner assigned.' : 'Assigned miner '.$loadedAssignmentMiner.'.' }}</p>
+            @can('operator-facts')
+                <label for="assignment-reason">Physical placement or removal reason</label><input id="assignment-reason" wire:model="assignmentReason" maxlength="1000" required>
+                @if($loadedAssignmentMiner !== null)
+                    <button wire:click="unassignMiner" wire:loading.attr="disabled">Unassign miner</button>
+                @elseif($decision && $intake && ! $intake['blocked'])
+                    <p>Reviewed miner to assign: {{ $intake['miner_id'] }}. MAC {{ $intake['target']['mac_address'] }}.</p>
+                    <button wire:click="assignMiner" wire:loading.attr="disabled">Assign reviewed miner</button>
+                @else
+                    <p>Review a current, conflict-free miner identity before assigning this empty slot.</p>
+                @endif
+            @endcan
+            <h4>Association history</h4>
+            @forelse($assignmentHistory as $association)
+                <p>{{ $association->recorded_at }}. {{ $association->action }} miner {{ $association->miner_id }} by {{ $association->actor_name }}. {{ $association->reason }}</p>
+            @empty<p>No association events recorded.</p>@endforelse
+        @endif
+    </section>
     <h3>Identity review</h3>
     <form wire:submit="review">
         <label for="identity-candidate">Discovery candidate</label>
@@ -104,7 +134,7 @@
                         <select id="intake-slot" wire:model="workflowSlot" required>
                             <option value="">Select the assigned slot</option>
                             @foreach($slots as $slot)
-                                @if($slot->active_miner_id === $intake['miner_id'])<option value="{{ $slot->id }}">{{ $slot->name }}</option>@endif
+                                @if($slot->active_miner_id === $intake['miner_id'])<option value="{{ $slot->id }}">{{ $slot->site_name }}. {{ $slot->name }}</option>@endif
                             @endforeach
                         </select>
                         <label for="intake-profile">Test configuration profile version</label>
