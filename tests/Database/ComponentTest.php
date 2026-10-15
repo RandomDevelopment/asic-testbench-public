@@ -105,6 +105,35 @@ class ComponentTest extends TestCase
         $this->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample['id']]))->assertRedirect(route('login'));
     }
 
+    public function test_raw_download_requires_the_matching_sampling_action(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = DB::table('telemetry_samples')->first();
+        $action = DB::table('workflow_actions')->where('id', $sample->action_id)->first();
+        $other = $this->workflowTarget(['mac_address' => '020000000099', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
+        $otherRun = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
+        $url = route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample->id]);
+        foreach (['workflow_id' => $otherRun, 'workflow_version' => $sample->workflow_version + 1, 'operation' => 'read'] as $field => $value) {
+            $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $action->id)->update([$field => $value]));
+            try {
+                $this->actingAs($target['actor'])->get($url)->assertNotFound();
+            } finally {
+                $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $action->id)->update([$field => $action->{$field}]));
+            }
+        }
+        foreach (['SAMPLE', 'sample '] as $operation) {
+            $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $action->id)->update(['operation' => $operation]));
+            try {
+                $this->get($url)->assertNotFound();
+            } finally {
+                $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $action->id)->update(['operation' => 'sample']));
+            }
+        }
+        $this->get($url)->assertOk()->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
+    }
+
     public function test_rejected_component_link_names_the_sample_artifact_it_serves(): void
     {
         $target = $this->timedWorkflow();
@@ -846,14 +875,14 @@ class ComponentTest extends TestCase
         $other = $this->workflowTarget(['mac_address' => '020000000099', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
         $otherRun = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
         foreach (['workflow_id' => $otherRun, 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
-            DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $value]);
+            $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $value]));
             try {
                 app(Telemetry::class)->document($sample);
                 $this->fail('The source action must match the capture workflow and sampling version.');
             } catch (WorkflowFailure $failure) {
                 $this->assertSame('malformed_result', $failure->getMessage());
             } finally {
-                DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $original[$field]]);
+                $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $original[$field]]));
             }
         }
     }
