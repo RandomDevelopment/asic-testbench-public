@@ -11,16 +11,29 @@ use Illuminate\Support\Str;
 
 class Components
 {
-    public function extract(string $sampleId): string
+    public function extract(string $sampleId, ?\stdClass $action = null): string
     {
-        return DB::transaction(function () use ($sampleId): string {
+        return DB::transaction(function () use ($sampleId, $action): string {
+            if ($action !== null) {
+                DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
+                $claim = DB::table('workflow_actions')->where('id', $action->id)->lockForUpdate()->first();
+                if ($claim === null || $claim->operation !== 'sample' || $claim->state !== 'running' || $claim->attempt_token !== $action->attempt_token || Carbon::parse($claim->attempt_deadline_at)->lessThanOrEqualTo(now()) || DB::table('workflow_action_cancellations')->where('action_id', $action->id)->exists()) {
+                    throw new WorkflowFailure('stale');
+                }
+            }
             $sample = DB::table('telemetry_samples')->where('id', $sampleId)->lockForUpdate()->first();
             if ($sample === null) {
                 throw new WorkflowFailure('unavailable');
             }
+            if ($action !== null && ($sample->action_id !== $action->id || $sample->workflow_id !== $action->workflow_id || $sample->workflow_version !== $action->workflow_version)) {
+                throw new WorkflowFailure('stale');
+            }
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
             if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
                 throw new WorkflowFailure('malformed_result');
+            }
+            if ($action !== null && ($run->version !== $action->workflow_version || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true))) {
+                throw new WorkflowFailure('stale');
             }
             $measurement = app(Telemetry::class)->document($sample);
             $previous = DB::table('component_evidence')->where('sample_id', $sampleId)->where('parser_version', ComponentEvidence::PARSER)->first();
@@ -60,8 +73,15 @@ class Components
         if ($row->parser_version === ComponentEvidence::PARSER && $row->schema_version !== ComponentEvidence::VERSION) {
             throw new WorkflowFailure('unsupported');
         }
-        $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
-        if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || $document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $row->parser_version || $document['schema_version'] !== $row->schema_version) {
+        try {
+            $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException $failure) {
+            throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
+        if (! is_array($document) || ! is_array($document['facts'] ?? null) || ! array_is_list($document['facts']) || ! is_array($document['location']['identify_light'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        if (($document['ordering'] ?? null) !== $sample->ordering || ($document['sample_id'] ?? null) !== $row->sample_id || ($document['raw_ref'] ?? null) !== 'telemetry-artifacts/'.$row->artifact_id || ($document['profile_version_id'] ?? null) !== $sample->profile_version_id || ($document['raw_sha256'] ?? null) !== $raw->content_hash || ($document['parser_version'] ?? null) !== $row->parser_version || ($document['schema_version'] ?? null) !== $row->schema_version) {
             throw new WorkflowFailure('malformed_result');
         }
 
@@ -71,7 +91,7 @@ class Components
             }
         }
         foreach ([...$document['facts'], $document['location']['identify_light']] as $fact) {
-            if (($fact['source_at_ms'] ?? null) !== $raw->source_at_ms) {
+            if (! is_array($fact) || ($fact['source_at_ms'] ?? null) !== $raw->source_at_ms) {
                 throw new WorkflowFailure('malformed_result');
             }
         }

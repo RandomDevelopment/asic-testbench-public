@@ -42,7 +42,7 @@ class Telemetry
                 $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
             }
 
-            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+            return $progress + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -53,7 +53,7 @@ class Telemetry
         $id = $capture === null ? $existing->id : $this->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
-        $componentId = app(Components::class)->extract($id);
+        $componentId = app(Components::class)->extract($id, $action);
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
@@ -62,11 +62,11 @@ class Telemetry
                 $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
             }
 
-            return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+            return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
         $assessment = app(Evaluations::class)->assess($action, $run, 'sample', false);
         if ($assessment['outcome'] !== null) {
-            return app(Evaluations::class)->transition($assessment) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+            return app(Evaluations::class)->transition($assessment) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
 
         $fields = $document['fields'];
@@ -78,10 +78,10 @@ class Telemetry
 
         $progress = app(TimedTests::class)->result($run, $timing);
         if ($progress['outcome'] !== null) {
-            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false)) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false)) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
 
-        return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId];
+        return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
     }
 
     /** Internal synthetic replay captures only.

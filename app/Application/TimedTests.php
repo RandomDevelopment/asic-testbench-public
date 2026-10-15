@@ -100,7 +100,7 @@ class TimedTests
             } catch (\InvalidArgumentException $failure) {
                 throw new WorkflowFailure('conflicting_timing_evidence', noEffect: true, previous: $failure);
             }
-            if ($policy['continuity'] === 'reset' && ($facts['paused'] ?? null) === true) {
+            if (($facts['paused'] ?? null) === true && $next['status'] === 'waiting') {
                 $next['resume_after_ms'] = $atMs;
                 $next['startup_at_ms'] = null;
             }
@@ -233,7 +233,7 @@ class TimedTests
                 if ($sample === null) {
                     throw new WorkflowFailure('malformed_result');
                 }
-                $componentId = app(Components::class)->extract($sample->id);
+                $componentId = app(Components::class)->extract($sample->id, $action);
                 $source = ['ref' => 'telemetry-samples/'.$sample->id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]];
             }
             if (Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
