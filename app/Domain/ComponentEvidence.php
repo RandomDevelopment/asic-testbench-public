@@ -14,6 +14,7 @@ final class ComponentEvidence
         $facts = [];
         $warnings = [];
         $chipIdentityStates = [];
+        $boardFansReported = false;
         $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
         $state = 'present';
         $prefix = '$';
@@ -135,6 +136,7 @@ final class ComponentEvidence
                             $facts[] = self::fact($item, [$sensor], $component.'/'.$sensor, 'sensor', 'temperature', 'number', 'C', $path, $sourceAtMs, $stale, $warnings);
                         }
                         if (array_key_exists('fan_rpm', $item)) {
+                            $boardFansReported = true;
                             if ($item['fan_rpm'] === null) {
                                 $groups['fans'] = self::state([$groups['fans'], 'unreadable']);
                                 $warnings[] = $path.'.fan_rpm:unreadable';
@@ -152,6 +154,9 @@ final class ComponentEvidence
                 }
             }
             $boardIdentityState = $groups['boards'];
+            if ($boardFansReported) {
+                $groups['fans'] = self::state([$groups['fans'], $boardIdentityState]);
+            }
             foreach ($facts as $fact) {
                 if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
                     $group = $match[1] === 'board' ? 'boards' : 'chains';

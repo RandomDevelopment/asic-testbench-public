@@ -26,7 +26,7 @@ The view renders collection states even when a collection contains no facts. Loc
 
 Chip and sensor groups follow their count/temperature facts rather than board identity alone. A malformed fan collection remains malformed when later boards supply valid fans. Administrative telemetry reparsing also appends the corresponding component interpretation. Duplicate/watchdog and committed-timing recovery results retain sample/hash/component references.
 
-Board-scoped sensor and fan groups inherit identity errors, while unrelated activity/status errors remain in the board/chain groups. Duplicate recovery requires an exact parser and schema match after database selection, including under case-insensitive collation. Historical telemetry reads validate renderable field/warning containers and metadata; an incompatible selected interpretation shows an unavailable message with its retained raw-artifact link.
+Board-scoped sensor and fan groups inherit identity errors, including an explicitly reported empty board fan list, while unrelated activity/status errors remain in the board/chain groups. Duplicate recovery requires an exact parser and schema match after database selection, including under case-insensitive collation. Historical telemetry reads validate renderable field/warning containers and metadata; an incompatible selected interpretation shows an unavailable message with its retained raw-artifact link.
 
 Collection state precedence is deterministic across item order: conflicting, malformed, unsupported, unreadable, stale, present, absent. Board identity conflicts propagate to derived chain and chip groups and to measured board-scoped fans and sensors. Null nested fan collections are unreadable; RPM is bounded to the typed contract's 0..100000 range.
 
@@ -46,7 +46,7 @@ Sample ordering is validated before extraction and historical reads. The sample 
 
 Raw captures must belong to the sample action as well as its workflow. Every retained component and location-light fact must carry the linked raw capture timestamp; recomputed document hashes cannot authorize mismatched provenance.
 
-Current-parser reads require the expected schema and reproduce facts, groups, location and warnings from the immutable raw capture and frozen freshness policy. A self-consistent document hash cannot authorize another normalized interpretation under that parser version. Historical parser records retain their original version and are not reinterpreted through the current parser.
+Stored component documents reject duplicate JSON object members, including escaped names and nested duplicates, before validating current or historical interpretations. Valid whitespace and key ordering remain accepted. Current-parser reads require the expected schema and reproduce facts, groups, location and warnings from the immutable raw capture and frozen freshness policy. A self-consistent document hash cannot authorize another normalized interpretation under that parser version. Historical parser records retain their original version and are not reinterpreted through the current parser.
 
 Current parser reuse checks its exact version despite database collation. Current documents must equal the complete raw-derived parser output plus defined contextual metadata; unknown top-level fields are rejected. Sample reads validate the source action workflow, sampling operation and workflow version. Cancellation before timing commits retains existing sample/component IDs and hashes without granting interval credit.
 

@@ -778,6 +778,36 @@ class ComponentTest extends TestCase
             ->assertSee('Raw artifact');
     }
 
+    public function test_component_documents_reject_duplicate_object_members(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $row = DB::table('component_evidence')->first();
+        $document = json_decode($row->document, true);
+        foreach ([ComponentEvidence::PARSER, 'historical-components-0.9'] as $parser) {
+            $row->parser_version = $document['parser_version'] = $parser;
+            $row->document = json_encode($document, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+            $row->content_hash = hash('sha256', $row->document);
+            $this->assertSame($document, app(Components::class)->document($row));
+            $valid = json_encode($document, JSON_THROW_ON_ERROR);
+            foreach ([
+                '{"groups":{"fans":"present"},'.substr($valid, 1),
+                '{"gro\\u0075ps":{},'.substr($valid, 1),
+                str_replace('"groups":{', '"groups":{"fans":"malformed",', $valid),
+            ] as $ambiguous) {
+                $row->document = $ambiguous;
+                $row->content_hash = hash('sha256', $ambiguous);
+                try {
+                    app(Components::class)->document($row);
+                    $this->fail('Ambiguous component document members must be rejected.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                }
+            }
+        }
+    }
+
     public function test_malformed_component_document_shapes_are_structured_failures(): void
     {
         $target = $this->timedWorkflow();
