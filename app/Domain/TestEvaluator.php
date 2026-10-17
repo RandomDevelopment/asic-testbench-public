@@ -39,6 +39,8 @@ final class TestEvaluator
         $intervalFirst = $intervalLast = null;
         $startupFailed = false;
         $latestSourceAt = $samples === [] ? null : max(array_column($samples, 'source_at_ms'));
+        $latestSamples = array_filter($samples, fn ($sample) => $sample['source_at_ms'] === $latestSourceAt);
+        $latestUnambiguous = count(array_unique(array_column($latestSamples, 'raw_sha256'))) === 1 && ! array_filter($latestSamples, fn ($sample) => ! in_array($sample['ordering'], ['ordered', 'duplicate'], true));
         $firstShares = $lastShares = null;
         $firstShareSource = $lastShareSource = $shareResetSource = [];
         $shareReset = false;
@@ -380,7 +382,7 @@ final class TestEvaluator
                 if ($sample['source_at_ms'] >= $deadlineAt && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                     $startupFailed = true;
                     $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
-                } elseif ($runtimeMining && $sample['source_at_ms'] === $latestSourceAt && $sample['source_at_ms'] >= $decisionAt - $policy['max_gap_seconds'] * 1000) {
+                } elseif ($latestUnambiguous && $runtimeMining && $sample['source_at_ms'] === $latestSourceAt && $sample['source_at_ms'] >= $decisionAt - $policy['max_gap_seconds'] * 1000) {
                     foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                         if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
                             $faults[] = self::fault('performance_below_threshold', 'error', $field, array_replace($source, ['path' => '$.'.$field]), false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
