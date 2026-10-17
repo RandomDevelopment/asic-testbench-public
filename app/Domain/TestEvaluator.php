@@ -4,7 +4,9 @@ namespace App\Domain;
 
 final class TestEvaluator
 {
-    public const VERSION = 'evaluator-1.0';
+    public const VERSION = 'evaluator-1.1';
+
+    public const COMPONENT_PARSER = 'asicrs-components-1.2';
 
     public const MAX_INPUT_BYTES = 2097152;
 
@@ -75,7 +77,7 @@ final class TestEvaluator
                 continue;
             }
             $component = $bySample[$sample['id']] ?? null;
-            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === ComponentEvidence::PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:') || in_array($warning, ['identity_conflict', 'identity_unverified', 'firmware_conflict', 'pool_configuration_conflict', 'configuration_binding_missing'], true));
+            $valid = $sample['schema_version'] === TelemetrySample::VERSION && $sample['parser_version'] === TelemetrySample::PARSER && $sample['source_class'] === 'synthetic' && $sample['ordering'] === 'ordered' && $component !== null && $component['parser_version'] === self::COMPONENT_PARSER && $component['schema_version'] === ComponentEvidence::VERSION && $component['raw_sha256'] === $sample['raw_sha256'] && $component['source_at_ms'] === $sample['source_at_ms'] && ! array_intersect($component['warnings'], ['malformed_payload', 'unsupported_payload']) && ! array_filter($sample['warnings'], fn ($warning) => $warning === 'stale_source' || str_starts_with($warning, 'missing_provenance:') || str_starts_with($warning, 'unsupported_provenance:') || in_array($warning, ['identity_conflict', 'identity_unverified', 'firmware_conflict', 'pool_configuration_conflict', 'configuration_binding_missing'], true));
             if (! $valid || ($lastAt !== null && $sample['source_at_ms'] <= $lastAt)) {
                 $incomplete = true;
                 $faults[] = self::fault('conflicting_evidence', 'blocking', 'evidence', $source, false, 'evidence');
