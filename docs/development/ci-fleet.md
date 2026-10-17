@@ -6,9 +6,9 @@ Reviewed ci-fleet revision `02b7f53cf2197c6162aa29cc2eed13677d12b459`, its norma
 
 The repository regression task uses the reviewed existing deterministic partition from `b724d4cf78101f4acc940b8baff393c735480437`. Sorted discovered test IDs belong to exactly one of four shards. The application task runs unit/feature tests; the database task owns all MariaDB tests and migrations. Independent tasks cover formatting, static analysis, syntax, policy, advisory audit, browser checks, persistent container startup/restart, and controlled-failure, cancellation, and concurrent lifecycle checks. No repository concurrency cap encodes fleet capacity.
 
-Every task writes a source revision, shard, exit code, and measured duration under `artifacts/ci`. Application commands retain their own JUnit/tool output under `artifacts/testing`. The workflow uploads results even on failure. No generated passwords, encryption keys, database environment, or customer data belong in artifacts. MariaDB always uses newly generated test credentials, a fresh project, and disposable storage. No fixed host ports, container names, hardware, host networking, or socket mounts exist.
+Every task writes a source revision, shard, exit code, and measured duration under `artifacts/ci`. Application commands retain their own JUnit/tool output under `artifacts/testing`. Each shard verifies these files locally before reporting its verified status; raw results are temporary and are not uploaded as GitHub artifacts. No generated passwords, encryption keys, database environment, or customer data belong in artifacts. MariaDB always uses newly generated test credentials, a fresh project, and disposable storage. No fixed host ports, container names, hardware, host networking, or socket mounts exist.
 
-Ordinary jobs stop at five minutes. The adapter bounds each task payload to 225 seconds and reserves the remaining time for cleanup and artifact upload. Timeout returns exit 124; it is a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual task shards. Record measured task durations and split a task if its payload exceeds 225 seconds. Passing evidence applies only to its exact source revision. A canceled job is incomplete and must be rerun after correction.
+Ordinary jobs stop at five minutes. The adapter bounds each task payload to 225 seconds and reserves the remaining time for cleanup, local verification and status reporting. Timeout returns exit 124; it is a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual task shards. Record measured task durations and split a task if its payload exceeds 225 seconds. Passing evidence applies only to its exact source revision. A canceled job is incomplete and must be rerun after correction.
 
 The workflow runs automatically on same-repository pull requests and supports manual dispatch. [The stable final gate](ci-gate.md) validates exact-head full-plan and cleanup evidence. Native merge enforcement remains blocked by the private-repository capability restriction. No runner access, credentials, fleet capacity, controller configuration, release, or deployment changes are included. Rollback keeps the prior manual runner route and reverts consuming-project scripts/workflow changes; it does not alter fleet hosts. Earlier timed-out run 37794114362 is rejected as passing application evidence.
 
@@ -43,3 +43,115 @@ Database coverage uses six deterministic method shards. Reproduce them with `./s
 Container probes retain canonical cleanup metadata under `artifacts/containers`. Cleanup inspects each of the five declared project image tags directly, removes present tags with `--no-prune`, and inspects them again to prove absence. It performs no daemon-wide image listing. Only the exact missing-tag response proves absence; unexpected Docker errors fail cleanup. The parent reaper reuses this proof only when the revision matches and cleanup succeeded; missing or failed metadata still requires resource inspection within the existing deadline.
 
 Database run 38544971260 at 26fa0455b2c8d233cb8eef7b528eb08dc988f641 showed all 75 selected methods passing in shard 4, followed by payload timeout 124 with successful owned-resource cleanup. Six shards reduce per-job migration/test load while retaining the 225-second payload deadline, 35-second cleanup deadline, both five-second termination grace periods and the five-minute GitHub job limit. This is repository partitioning, not a fleet capacity change. Native merge enforcement remains a separate #93 prerequisite.
+
+
+## Helper jobs on ci-fleet
+
+Fork PRs are ineligible for private-runner validation. Their stable `Full CI gate`
+uses `ubuntu-latest` only to fail with a workflow-owned message before any checkout,
+helper command. Planning and commit/title jobs are excluded.
+This rejection is the only hosted exception; eligible validation still uses
+`docker-ci`. A skipped gate can count as successful in GitHub merge checks, so
+fork rejection must remain a failing check. Hosted minutes or account restrictions
+can affect that rejection path and cannot provide accepted validation evidence.
+
+Issue [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) moves
+plan generation, `Full CI gate`, commit/PR-title validation and version-tag
+validation to `runs-on: docker-ci`. Application shards retain their existing
+route and plan. On 2026-10-15, the reviewed current ci-fleet contract was
+[`4b65e8ddc7e4617dbb0ff2239a15bc2ea7bcb84a`](https://github.com/RandomDevelopment/ci-fleet/blob/4b65e8ddc7e4617dbb0ff2239a15bc2ea7bcb84a/docs/PROJECT-STANDARD.md).
+Delivery configuration at
+[`60c81b9fc97dfa1cb343cc71e2eead5648fab11a`](https://github.com/RandomDevelopment/rd-delivery-config/blob/60c81b9fc97dfa1cb343cc71e2eead5648fab11a/fleet.json)
+still authorizes this private repository in `trusted-ci` through
+`trusted-private-ci` with the `docker-ci` label. This records the reviewed
+configuration, not a live controller-health claim. PR #114's browser image
+reuse remains separate.
+
+The runner requires Linux, Bash, Git, Docker Engine, Compose and the GitHub
+runner interface. Standard Linux file, archive and deadline utilities are used
+for orchestration. No host Python, GitHub CLI, PHP or dependency installation is
+required. The already pinned shared plan action executes its parser inside a
+container. The workflow-owned helper launcher uses
+`python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7`
+without installing additional packages. Inputs stream through tar into a
+non-root container's disposable tmpfs, so the runner and Docker daemon can use
+different filesystems. The non-root user creates a fresh directory inside the
+tmpfs and extracts there. GNU tar can restore the archive's directory metadata
+without trying to change the root-owned mount. Containers have a read-only root,
+dropped capabilities, no bind mounts, resource limits and no network by default.
+
+Only the workflow-embedded PR checker and final status aggregation receive the
+job's read-only GitHub token and bridge networking. They read the current PR
+head/base and branch refs, then this attempt's jobs and verified-status annotations.
+Each shard's offline verifier receives only the gate and plan extracted from the
+selected trusted producer plus that shard's local evidence. Task results cannot
+supply the verifier or API checker. See [temporary evidence and verified statuses](ci-gate.md#temporary-evidence-and-verified-statuses). PR-title and commit
+validation use the base revision's validator, with the existing workflow-embedded
+bootstrap reference when that file is absent. Tag validation still uses the
+tagged revision's validator. No tag is created by validation.
+
+Each helper invocation has a unique repository/run/attempt/job/random container
+name and ownership label. Cleanup verifies that ownership before removal and
+checks container absence afterward. It accepts the exact container-specific
+`Error: No such container: NAME` and `Error response from daemon: No such container: NAME`
+responses. Other daemon errors cannot prove absence.
+Helper metadata under `helper-results/` records payload and cleanup exit codes,
+run, attempt, job and elapsed time. It remains local to the ephemeral job; payload
+and cleanup status are printed in the job log. A cleanup error fails the helper.
+The helper jobs share a 225-second payload budget across their invocations. Shard
+verification shares that window with task execution and cleanup, measured before
+checkout; an exhausted window fails without creating another container. Each helper has
+a five-second termination grace and a 35-second cleanup deadline with its
+own five-second grace. Each job still stops at five minutes. The task adapter's
+225/35/5/5 deadlines and all task/shard counts are unchanged. No concurrency
+limit represents fleet capacity.
+
+Local helper regressions and safe tag replay need Python for the test harness:
+
+```bash
+python3 -m unittest discover -s tests -p test_ci_helper_migration.py -v
+python3 -m unittest discover -s tests -p test_ci_gate.py -v
+python3 tests/test_ci_workflow_contract.py
+python3 scripts/ci/check-repository.py
+```
+
+The replay executes the workflow's tag step against synthetic valid and invalid
+refs through a fake Docker transport. The transport runs the actual launcher
+shell and GNU tar against a temporary directory. When the harness runs as root,
+it drops the payload to UID/GID 65534. It checks preservation of the tmpfs root
+permissions and both supported container-absence messages. It creates no Git tags
+and proves no container isolation or hosted tag trigger. Docker-backed local
+reproduction of the same validator uses:
+
+```bash
+input=$(mktemp -d)
+trap 'rm -rf "$input"' EXIT
+cp scripts/ci/commitlint.py "$input/commitlint.py"
+chmod -R a+rX "$input"
+tar -C "$input" -cf - . |
+  docker run --rm -i --network none --read-only --cap-drop all \
+    --security-opt no-new-privileges --user 65534:65534 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=4m \
+    python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 \
+    sh -c 'work=$(mktemp -d /tmp/asic-input.XXXXXX) && tar --no-same-owner -xf - -C "$work" && cd "$work" && python3 commitlint.py --version-tag "$1"' sh v1.2.3
+```
+
+Self-hosted execution does not consume GitHub-hosted compute minutes. These
+workflows no longer use GitHub Actions artifact storage. ci-fleet runners validate
+raw evidence before exiting; the final gate receives compact verified statuses and
+inventory fingerprints through GitHub check metadata. No Nextcloud, object-storage
+service, shared filesystem, host configuration or new credential is required.
+GitHub still schedules Actions jobs and hosts check metadata and console logs.
+Account restrictions, unavailable APIs or missing verified statuses can still fail
+required validation. This is not a migration away from Actions orchestration.
+
+The repository-contract routing assertions are protected evidence producers.
+Before the migration can produce accepted full-plan evidence, its immutable
+producer revision needs separate trusted review and approval through the
+[existing producer-approval procedure](ci-gate.md). Keep #118 open until a fresh
+eligible private-repository PR run at the final reconciled head proves planning,
+all required shards, commit/title validation and the final gate on ci-fleet.
+Record run/job IDs, task and cleanup exit codes and verified-status records. Safe tag
+replay is separate from an actual tag-trigger run, which requires separately
+authorized release activity. This migration does not satisfy #93's native merge
+enforcement prerequisite or authorize auto-merge, billing or host changes.

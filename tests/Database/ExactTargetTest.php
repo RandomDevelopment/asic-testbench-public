@@ -871,32 +871,38 @@ class ExactTargetTest extends TestCase
 
     public function test_identity_registry_is_locked_during_initial_and_final_guard_checks(): void
     {
+        // Lock probes must not consume the application clock used by deadline tests.
         Carbon::setTestNow(Carbon::createFromTimestampMs(Carbon::now()->getTimestampMs()));
-        $target = $this->workflow();
-        $service = app(ExactTargets::class);
-        $id = $service->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
-        $leases = new class extends WorkflowLeases
-        {
-            public array $unlocked = [];
-
-            private int $calls = 0;
-
-            public function run(string $claimId, int $macFence, int $slotFence, \Closure $stage, bool $allowPostStageLoss = false): mixed
+        try {
+            $target = $this->workflow();
+            $service = app(ExactTargets::class);
+            $id = $service->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+            $leases = new class extends WorkflowLeases
             {
-                if (in_array(++$this->calls, [1, 5], true)) {
-                    $probe = new Process([PHP_BINARY, base_path('tests/Fixtures/probe-identity-lock.php')]);
-                    $probe->setTimeout(5);
-                    if ($probe->run() !== 0) {
-                        $this->unlocked[] = $this->calls;
-                    }
-                }
+                public array $unlocked = [];
 
-                return parent::run($claimId, $macFence, $slotFence, $stage, $allowPostStageLoss);
-            }
-        };
-        $this->app->instance(WorkflowLeases::class, $leases);
-        $this->assertSame('verified', $service->execute($id)['state']);
-        $this->assertSame([], $leases->unlocked);
+                private int $calls = 0;
+
+                public function run(string $claimId, int $macFence, int $slotFence, \Closure $stage, bool $allowPostStageLoss = false): mixed
+                {
+                    if (in_array(++$this->calls, [1, 5], true)) {
+                        $probe = new Process([PHP_BINARY, base_path('tests/Fixtures/probe-identity-lock.php')]);
+                        $probe->setTimeout(5);
+                        if ($probe->run() !== 0) {
+                            $this->unlocked[] = $this->calls;
+                        }
+                    }
+
+                    return parent::run($claimId, $macFence, $slotFence, $stage, $allowPostStageLoss);
+                }
+            };
+            $this->app->instance(WorkflowLeases::class, $leases);
+            $result = $service->execute($id);
+            $this->assertSame('verified', $result['state'], json_encode($result, JSON_THROW_ON_ERROR));
+            $this->assertSame([], $leases->unlocked);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_scheduler_budget_prevents_a_command_after_its_original_deadline(): void
