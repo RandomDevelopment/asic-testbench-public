@@ -149,6 +149,6 @@ class StoppedEvidenceArtifactsTest extends TestCase
         $metrics = json_decode($source->document, true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('replay_state', $metrics['basis']);
         $this->assertNull($metrics['power_w']);
-        $this->assertSame($state['stop_metrics']['capabilities'], $metrics['capabilities']);
+        $this->assertSame(Contract::canonicalJson($state['stop_metrics']['capabilities']), Contract::canonicalJson($metrics['capabilities']));
     }
 }
