@@ -426,11 +426,12 @@ class EvaluationTest extends TestCase
         $this->assertNotNull($row);
         $saved = app(Evaluations::class)->document($row);
         $inputs = app(Evaluations::class)->inputs($saved);
-        $this->assertCount(3, $inputs['samples']);
-        $this->assertCount(3, $inputs['components']);
-        $this->assertSame([$start + 60000, $start + 90000, $start + 150000], array_column($inputs['samples'], 'source_at_ms'));
+        $this->assertCount(5, $inputs['samples']);
+        $this->assertCount(5, $inputs['components']);
+        $this->assertSame([$start, $start + 30000, $start + 60000, $start + 90000, $start + 150000], array_column($inputs['samples'], 'source_at_ms'));
         $this->assertSame(3, $saved['result']['summaries']['hashrate_ths']['count']);
-        $this->assertCount(6, $saved['input_refs']);
+        $this->assertSame(5, $saved['inputs']['raw_capture_count']);
+        $this->assertCount(10, $saved['input_refs']);
         $this->assertFalse($saved['result']['coverage_proven']);
     }
 
@@ -494,8 +495,12 @@ class EvaluationTest extends TestCase
         $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->first();
         $this->assertSame('out_of_order', $sample->ordering);
         $this->assertContains('telemetry-samples/'.$sample->id, array_column($saved['input_refs'], 'ref'));
-        $this->assertSame(2, $saved['inputs']['raw_capture_count']);
-        $this->assertCount(2, app(Evaluations::class)->inputs($saved)['samples']);
+        $this->assertSame(4, $saved['inputs']['raw_capture_count']);
+        $inputs = app(Evaluations::class)->inputs($saved);
+        $this->assertCount(4, $inputs['samples']);
+        $this->assertCount(4, $inputs['components']);
+        $this->assertSame([$start, $start + 30000, $start + 59000, $start + 60000], array_column($inputs['samples'], 'source_at_ms'));
+        $this->assertCount(8, $saved['input_refs']);
     }
 
     public static function committedRecoveryModes(): array
