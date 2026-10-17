@@ -209,6 +209,33 @@ class ComponentEvidenceTest extends TestCase
         }
     }
 
+    public function test_fan_identity_errors_are_scoped_to_reporting_boards(): void
+    {
+        foreach ([
+            [[[]], 'malformed'],
+            [[['chain' => null]], 'unreadable'],
+            [[['chain' => 'bad']], 'malformed'],
+            [[['chain' => 2, 'boardId' => 3]], 'conflicting'],
+            [[['chain' => 2], ['chain' => 2]], 'conflicting'],
+        ] as [$unrelatedBoards, $state]) {
+            foreach ([[], [4000]] as $fans) {
+                $boards = [...$unrelatedBoards, ['chain' => 1, 'fan_rpm' => $fans]];
+                foreach ([$boards, array_reverse($boards)] as $orderedBoards) {
+                    $result = ComponentEvidence::parse(json_encode(['boards' => $orderedBoards]), 0, 0, 45000);
+                    $this->assertSame($state, $result['groups']['boards']);
+                    $this->assertSame('present', $result['groups']['fans']);
+                }
+            }
+        }
+        foreach ([[], [4000]] as $fans) {
+            $boards = [['chain' => 1], ['chain' => 1, 'fan_rpm' => $fans]];
+            foreach ([$boards, array_reverse($boards)] as $orderedBoards) {
+                $result = ComponentEvidence::parse(json_encode(['boards' => $orderedBoards]), 0, 0, 45000);
+                $this->assertSame('conflicting', $result['groups']['fans']);
+            }
+        }
+    }
+
     public function test_unusable_board_identity_taints_derived_measurements(): void
     {
         foreach ([['asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]], ['chain' => 0, 'boardId' => 1, 'asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]]] as $board) {
