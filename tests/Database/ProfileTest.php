@@ -3,6 +3,7 @@
 namespace Tests\Database;
 
 use App\Application\Profiles;
+use App\Domain\TestTiming;
 use App\Livewire\ProfileEditor;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,13 +27,52 @@ class ProfileTest extends TestCase
         Artisan::call('migrate:fresh', ['--force' => true]);
     }
 
+    public function test_startup_deadline_must_exceed_stabilization(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'boundary@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $data = config('profiles.defaults');
+        $data['test_policy']['startup_timeout_seconds'] = $data['test_policy']['stabilization_seconds'];
+        $this->expectException(ValidationException::class);
+        app(Profiles::class)->create($admin, 'Synthetic invalid boundary', $data);
+    }
+
+    public function test_startup_window_includes_the_initial_sample_phase(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'cadence@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $data = config('profiles.defaults');
+        $data['test_policy']['stabilization_seconds'] = 61;
+        $data['test_policy']['sample_seconds'] = 60;
+        $data['test_policy']['max_gap_seconds'] = 60;
+        foreach ([62, 120, 121, 180, 181] as $timeout) {
+            $data['test_policy']['startup_timeout_seconds'] = $timeout;
+            try {
+                $id = app(Profiles::class)->create($admin, 'Synthetic cadence '.$timeout, $data);
+                $this->assertSame(181, $timeout);
+                $this->assertNotEmpty($id);
+            } catch (ValidationException $failure) {
+                $this->assertLessThanOrEqual(180, $timeout);
+                $this->assertArrayHasKey('test_policy', $failure->errors());
+            }
+        }
+        $policy = $data['test_policy'];
+        foreach ([1, 1000, 60000] as $delay) {
+            $state = TestTiming::initial($policy);
+            $state['startup_at_ms'] = 0;
+            foreach ([$delay, $delay + 60000, $delay + 120000] as $at) {
+                $state = TestTiming::observe($policy, $state, $at, true, true);
+            }
+            $this->assertSame('testing', $state['status']);
+            $this->assertSame($delay + 120000, $state['started_at_ms']);
+        }
+    }
+
     public function test_stored_contract_is_independent_of_changed_defaults(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
         $profiles = app(Profiles::class);
         $profiles->installDefaults($admin);
         $version = DB::table('profile_versions')->first();
-        $this->assertSame(1, $version->schema_version ?? null);
+        $this->assertSame(2, $version->schema_version ?? null);
         $data = $profiles->configuration($version->id);
         config(['profiles.defaults' => ['future_field' => 'changed']]);
         $this->assertSame($data, $profiles->configuration($version->id));
@@ -60,7 +100,9 @@ class ProfileTest extends TestCase
     public function test_contract_migration_preserves_legacy_documents_and_immutability(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'legacy-contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
-        app(Profiles::class)->installDefaults($admin);
+        $legacy = config('profiles.defaults');
+        $legacy['test_policy'] = ['duration_seconds' => 1800];
+        app(Profiles::class)->create($admin, 'Legacy', $legacy);
         $before = DB::table('profile_versions')->first();
         $migration = require database_path('migrations/2026_10_09_000002_version_profile_contract.php');
         $migration->down();
@@ -414,5 +456,17 @@ class ProfileTest extends TestCase
         Livewire::actingAs($admin)->test(ProfileEditor::class)
             ->call('installDefaults')->assertSee('MegaMiner')->assertSee('Random Development')->assertSee('Generic/custom');
         $this->assertSame(3, DB::table('profile_versions')->count());
+    }
+
+    public function test_profile_rejects_duration_and_cadence_exceeding_supported_interval(): void
+    {
+        $admin = User::query()->create(['name' => 'Synthetic', 'email' => 'large-window@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 3600;
+        $policy['sample_seconds'] = 5;
+        $this->expectException(ValidationException::class);
+        $data = config('profiles.defaults');
+        $data['test_policy'] = $policy;
+        app(Profiles::class)->create($admin, 'Unsupported evidence window', $data);
     }
 }
