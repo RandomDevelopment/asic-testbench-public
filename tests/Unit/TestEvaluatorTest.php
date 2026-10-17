@@ -54,7 +54,19 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
         $this->assertSame('PASS', $result['outcome']);
         $this->assertSame($result, TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true));
-        $this->assertSame(TestEvaluator::VERSION, $result['evaluator_version']);
+        $this->assertSame('evaluator-1.1', $result['evaluator_version']);
+        $this->assertSame('asicrs-components-1.2', TestEvaluator::COMPONENT_PARSER);
+        foreach (['asicrs-components-1.0', 'asicrs-components-1.1'] as $parser) {
+            $historical = array_map(fn ($component) => array_replace($component, ['parser_version' => $parser]), $components);
+            $rejected = TestEvaluator::evaluate($policy, $timing, $samples, $historical, true, true, true);
+            $this->assertSame('BLOCKED', $rejected['outcome']);
+            $this->assertSame('evaluator-1.1', $rejected['evaluator_version']);
+        }
+        $frozen = ['evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'result' => array_replace($result, ['evaluator_version' => 'evaluator-1.0'])];
+        $json = json_encode($frozen, JSON_THROW_ON_ERROR);
+        $row = (object) ['document' => $json, 'content_hash' => hash('sha256', $json), 'evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'outcome' => 'PASS'];
+        $this->assertSame(json_decode($json, true, flags: JSON_THROW_ON_ERROR), (new Evaluations)->document($row));
+        $this->assertSame($json, $row->document);
     }
 
     public function test_runtime_contradiction_does_not_hide_independent_terminal_faults(): void
@@ -709,16 +721,24 @@ class TestEvaluatorTest extends TestCase
     {
         $policy = TestTiming::defaults();
         foreach ([54, 91] as $temperature) {
-            [$sample, $component] = $this->measurement(0, ['temperature_c' => $temperature, 'boards' => [['chain' => 1, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], ['chain' => 1, 'boardId' => 2]]]);
-            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
-            $this->assertSame($temperature === 91 ? 'FAIL' : 'BLOCKED', $result['outcome']);
-            $this->assertSame('conflicting', $component['groups']['fans']);
-            $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
-            $this->assertFalse($result['eligible']);
-            if ($temperature === 91) {
-                $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+            foreach ([0, 4000] as $rpm) {
+                [$sample, $component] = $this->measurement(0, ['temperature_c' => $temperature, 'boards' => [['chain' => 1, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [$rpm], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], ['chain' => 1, 'boardId' => 2]]]);
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+                $this->assertSame($temperature === 91 ? 'FAIL' : 'BLOCKED', $result['outcome']);
+                $this->assertSame('conflicting', $component['groups']['fans']);
+                $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+                $this->assertFalse($result['eligible']);
+                if ($temperature === 91) {
+                    $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+                }
             }
         }
+        [$sample, $component] = $this->measurement(0, ['boards' => [['chain' => 0, 'fan_rpm' => [0]], ['chain' => 1, 'fan_rpm' => [4000]], ['chain' => 1, 'boardId' => 2]]]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertSame('FAIL', $result['outcome']);
+        $fan = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'dead_fan'));
+        $this->assertCount(1, $fan);
+        $this->assertSame('board/0/fan/0', $fan[0]['component']);
     }
 
     public function test_vendor_chain_fault_respects_explicitly_empty_board_topology(): void

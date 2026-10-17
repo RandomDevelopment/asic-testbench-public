@@ -247,6 +247,10 @@ class ComponentEvidenceTest extends TestCase
                     $ids = array_filter($result['facts'], fn ($fact) => $fact['field'] === 'id' && $fact['state'] === 'conflicting');
                     $this->assertCount(1, $ids);
                     $this->assertNull(array_values($ids)[0]['value']);
+                    foreach (array_filter($result['facts'], fn ($fact) => $fact['kind'] === 'fan') as $fan) {
+                        $this->assertSame('conflicting', $fan['state']);
+                        $this->assertNull($fan['value']);
+                    }
                 }
             }
         }

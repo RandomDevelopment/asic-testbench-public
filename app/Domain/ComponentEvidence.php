@@ -6,7 +6,7 @@ final class ComponentEvidence
 {
     public const VERSION = 'component-evidence-1.0';
 
-    public const PARSER = 'asicrs-components-1.1';
+    public const PARSER = 'asicrs-components-1.2';
 
     /** @return array<string, mixed> */
     public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs, string $ordering = 'ordered'): array
@@ -175,6 +175,14 @@ final class ComponentEvidence
             }
             $measurements = [];
             foreach ($facts as $index => $fact) {
+                if ($fact['kind'] === 'fan' && preg_match('#^(board/[^/]+)/fan/#', $fact['component'], $owner)) {
+                    $identityState = $boardIdentityStates[$owner[1]] ?? 'absent';
+                    if (in_array($identityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
+                        $facts[$index]['state'] = self::state([$fact['state'], $identityState]);
+                        $facts[$index]['value'] = null;
+                        $warnings[] = $fact['path'].':'.$identityState;
+                    }
+                }
                 if (in_array($fact['state'], ['present', 'stale'], true) && preg_match('#^(board|chain)/([^/]+)$#', $fact['component'], $match)) {
                     $key = $match[2].':'.$fact['field'];
                     foreach ($measurements[$key] ?? [] as $prior) {
