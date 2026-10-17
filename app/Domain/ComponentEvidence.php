@@ -6,7 +6,7 @@ final class ComponentEvidence
 {
     public const VERSION = 'component-evidence-1.0';
 
-    public const PARSER = 'asicrs-components-1.0';
+    public const PARSER = 'asicrs-components-1.1';
 
     /** @return array<string, mixed> */
     public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs, string $ordering = 'ordered'): array
@@ -119,7 +119,15 @@ final class ComponentEvidence
                         $groups[$group] = self::state([$groups[$group], 'conflicting']);
                     }
                     if ($group === 'boards') {
-                        $boardIdentityStates[$component] = self::state([$id['state'] === 'absent' ? 'malformed' : $id['state'], isset($seen[$component]) ? 'conflicting' : 'absent']);
+                        if ($id['state'] === 'conflicting') {
+                            foreach ($aliases as $alias) {
+                                $candidate = $item[$alias] ?? null;
+                                if (is_int($candidate) && $candidate >= 0 && $candidate <= 1000000) {
+                                    $boardIdentityStates['board/'.$candidate] = 'conflicting';
+                                }
+                            }
+                        }
+                        $boardIdentityStates[$component] = self::state([$boardIdentityStates[$component] ?? 'absent', $id['state'] === 'absent' ? 'malformed' : $id['state'], isset($seen[$component]) ? 'conflicting' : 'absent']);
                     }
                     $seen[$component] = true;
                     $id['component'] = $component;
