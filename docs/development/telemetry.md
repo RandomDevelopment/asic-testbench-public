@@ -24,6 +24,8 @@ Validation:
 
 #28 consumes immutable raw artifacts for component facts. #27 must require complete, nonconflicting saved evidence before PASS, record evaluator versions, and freeze terminal faults independently of #29's final-pause safety work.
 
+A nonempty reported fault list cannot earn healthy timing credit, even when mining, power, hashrate and shares look healthy. The normalized sample and raw fault values remain intact; parser completeness means readable evidence, not healthy hardware. This sampling gate does not classify a vendor string as a hardware diagnosis. The deterministic evaluator owns supported fault classification and immediate terminal transitions before timing is credited.
+
 Timing append atomically rechecks the action token/deadline and cancellation state. A cancelled worker cannot append interval state after retaining raw capture evidence. Missing or incompatible required source API provenance makes a sample incomplete. Artifact references must match the workflow, operation and immutable read bytes. Both replay reads share the original bounded action deadline.
 
 Exhausted or expired sampling/evaluation reads use the existing fenced failure finalization and freeze BLOCKED with safety pending. Their action results retain the actual timeout/error codes; no hardware fault or safety success is invented. Lost target ownership still requires reviewed recovery.
