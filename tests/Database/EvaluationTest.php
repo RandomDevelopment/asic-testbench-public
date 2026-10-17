@@ -253,6 +253,42 @@ class EvaluationTest extends TestCase
         $this->assertSame(4, DB::table('telemetry_artifacts')->count());
     }
 
+    public function test_startup_watchdog_can_fail_fresh_underperformance_before_the_deadline_sample_runs(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['hashrate_ths'] = 0.5;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        foreach (range(0, 270, 30) as $offset) {
+            $this->timingClock($target['run'], $start + $offset * 1000);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        $this->timingClock($target['run'], $start + 300000);
+        $pendingSample = DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->first();
+        $this->assertNotNull($pendingSample);
+        $watchdog = DB::table('workflow_actions')->where('operation', 'read')->whereNotNull('input->sample_at_ms')->first();
+        app(WorkflowScheduler::class)->run($watchdog->id);
+        $this->assertSame('FAIL', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame('pending', DB::table('workflow_actions')->where('id', $pendingSample->id)->value('state'));
+        $this->assertSame(10, DB::table('telemetry_artifacts')->count());
+        $result = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $watchdog->id)->first())['result'];
+        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'performance_below_threshold'))[0];
+        $this->assertSame('$.hashrate_ths', $fault['source']['path']);
+        $this->assertSame(0.5, $fault['observed']);
+        $this->assertSame($start + 270000, DB::table('telemetry_samples')->where('id', $fault['source']['sample_id'])->value('source_at_ms'));
+    }
+
     public function test_startup_watchdog_freezes_evaluation_without_inventing_hardware_failure(): void
     {
         $target = $this->timedWorkflow();

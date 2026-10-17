@@ -302,7 +302,7 @@ class TestEvaluatorTest extends TestCase
         $timing = TestTiming::watchdog($policy, $timing, 300000);
         foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
             $minimum = $policy['thresholds'][$threshold];
-            foreach ([299999, 300000] as $at) {
+            foreach ([254999, 300000] as $at) {
                 [$sample, $component] = $this->measurement($at, [$field => $minimum - 1]);
                 $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
                 $this->assertSame($at === 300000 ? 'FAIL' : 'BLOCKED', $result['outcome']);
@@ -350,6 +350,70 @@ class TestEvaluatorTest extends TestCase
                 $this->assertContains($field === 'status' ? 'failed_chain' : 'unsafe_temperature', array_column($result['faults'], 'code'));
             }
         }
+    }
+
+    public function test_conflicting_board_health_does_not_hide_unsafe_sensor_temperatures(): void
+    {
+        foreach (['chip_temp_c', 'pcb_temp_c'] as $sensor) {
+            $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+            $boards[0] = array_replace($boards[0], ['active' => false, 'status' => 'healthy', $sensor => 100]);
+            [$sample, $component] = $this->measurement(0, ['boards' => $boards]);
+            $result = TestEvaluator::evaluate(TestTiming::defaults(), TestTiming::initial(TestTiming::defaults()), [$sample], [$component], true, true, false);
+            $this->assertSame('FAIL', $result['outcome']);
+            $this->assertContains('conflicting_activity', array_column($result['faults'], 'code'));
+            $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'unsafe_temperature'))[0];
+            $this->assertSame('$.boards[0].'.$sensor, $fault['source']['path']);
+            $this->assertSame(100, $fault['observed']);
+            $this->assertNotContains('dead_board', array_column($result['faults'], 'code'));
+        }
+    }
+
+    public function test_startup_watchdog_uses_only_the_latest_observation_within_the_frozen_gap(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['thresholds']['min_hashrate_ths'] = 10;
+        $policy['thresholds']['min_power_w'] = 100;
+        foreach (['hashrate_ths' => 9, 'power_w' => 99] as $field => $value) {
+            foreach ([254999 => 'BLOCKED', 255000 => 'FAIL', 270000 => 'FAIL'] as $at => $expected) {
+                $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+                $timing = TestTiming::watchdog($policy, $timing, 300000);
+                [$sample, $component] = $this->measurement($at, [$field => $value]);
+                $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+                $this->assertSame($expected, $result['outcome']);
+                [$healthy, $healthyComponent] = $this->measurement(299000);
+                $result = TestEvaluator::evaluate($policy, $timing, [$sample, $healthy], [$component, $healthyComponent], true, true, true);
+                $this->assertSame('BLOCKED', $result['outcome']);
+                $this->assertNotContains('performance_below_threshold', array_column($result['faults'], 'code'));
+                $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+                $timing = TestTiming::watchdog($policy, $timing, 400000);
+                $this->assertSame('BLOCKED', TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true)['outcome']);
+            }
+        }
+    }
+
+    public function test_explicit_failed_fan_without_rpm_remains_eligible_for_nonterminal_failure(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['duration_seconds'] = 60;
+        $policy['stabilization_seconds'] = 0;
+        $policy['terminal_faults'] = [];
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+        $fans = [['fan' => 0, 'required' => true, 'status' => 'failed'], ['fan' => 1, 'required' => true, 'rpm' => 4000]];
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach ([0, 30000, 60000] as $at) {
+            [$samples[], $components[]] = $this->measurement($at, ['boards' => $boards, 'fans' => $fans]);
+            $result = TestEvaluator::evaluate($policy, $timing, [$samples[array_key_last($samples)]], [$components[array_key_last($components)]], true, true, false);
+            $this->assertTrue($result['eligible']);
+            $this->assertNull($result['outcome']);
+            $this->assertCount(1, $result['faults']);
+            $this->assertSame('$.fans[0].status', $result['faults'][0]['source']['path']);
+            $timing = TestTiming::observe($policy, $timing, $at, true, $result['eligible']);
+        }
+        $this->assertSame('FAIL', TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true)['outcome']);
+        $fans[0]['status'] = 'healthy';
+        [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'fans' => $fans]);
+        $this->assertFalse(TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['eligible']);
     }
 
     public function test_transition_reason_matches_timeout_and_configuration_evidence(): void
