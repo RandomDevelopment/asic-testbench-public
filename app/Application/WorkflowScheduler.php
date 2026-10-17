@@ -168,6 +168,9 @@ class WorkflowScheduler
                     return;
                 }
             }
+            if (in_array($action->state, ['pending', 'running'], true) && $this->recoverDuplicateSample($action)) {
+                return;
+            }
             if (in_array($action->state, ['pending', 'running'], true) && $action->operation === 'sample' && ! DB::table('test_evaluations')->where('action_id', $action->id)->where('phase', 'sample')->where('evaluator_version', TestEvaluator::VERSION)->exists()) {
                 $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
                 if ($sample !== null && isset($this->sampleEvidence($sample)['component_id'])) {
