@@ -43,7 +43,7 @@ class Telemetry
             return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')] : app(TimedTests::class)->result($run, $watchdog) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
         $fields = $document['fields'];
-        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered'];
+        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered' && $fields['faults']['value'] === []];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
