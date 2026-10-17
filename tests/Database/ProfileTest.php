@@ -36,23 +36,33 @@ class ProfileTest extends TestCase
         app(Profiles::class)->create($admin, 'Synthetic invalid boundary', $data);
     }
 
-    public function test_startup_window_must_exceed_the_qualifying_sample_boundary(): void
+    public function test_startup_window_includes_the_initial_sample_phase(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'cadence@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
         $data = config('profiles.defaults');
         $data['test_policy']['stabilization_seconds'] = 61;
         $data['test_policy']['sample_seconds'] = 60;
         $data['test_policy']['max_gap_seconds'] = 60;
-        foreach ([62, 120, 121] as $timeout) {
+        foreach ([62, 120, 121, 180, 181] as $timeout) {
             $data['test_policy']['startup_timeout_seconds'] = $timeout;
             try {
                 $id = app(Profiles::class)->create($admin, 'Synthetic cadence '.$timeout, $data);
-                $this->assertSame(121, $timeout);
+                $this->assertSame(181, $timeout);
                 $this->assertNotEmpty($id);
             } catch (ValidationException $failure) {
-                $this->assertLessThanOrEqual(120, $timeout);
+                $this->assertLessThanOrEqual(180, $timeout);
                 $this->assertArrayHasKey('test_policy', $failure->errors());
             }
+        }
+        $policy = $data['test_policy'];
+        foreach ([1, 1000, 60000] as $delay) {
+            $state = TestTiming::initial($policy);
+            $state['startup_at_ms'] = 0;
+            foreach ([$delay, $delay + 60000, $delay + 120000] as $at) {
+                $state = TestTiming::observe($policy, $state, $at, true, true);
+            }
+            $this->assertSame('testing', $state['status']);
+            $this->assertSame($delay + 120000, $state['started_at_ms']);
         }
     }
 
