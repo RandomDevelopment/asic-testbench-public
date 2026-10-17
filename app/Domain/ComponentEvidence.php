@@ -14,7 +14,8 @@ final class ComponentEvidence
         $facts = [];
         $warnings = [];
         $chipIdentityStates = [];
-        $boardFansReported = false;
+        $boardIdentityStates = [];
+        $boardFansReported = [];
         $groups = array_fill_keys(['boards', 'chains', 'chips', 'fans', 'sensors', 'messages', 'runtime'], 'absent');
         $state = 'present';
         $prefix = '$';
@@ -117,6 +118,9 @@ final class ComponentEvidence
                         }
                         $groups[$group] = self::state([$groups[$group], 'conflicting']);
                     }
+                    if ($group === 'boards') {
+                        $boardIdentityStates[$component] = self::state([$id['state'] === 'absent' ? 'malformed' : $id['state'], isset($seen[$component]) ? 'conflicting' : 'absent']);
+                    }
                     $seen[$component] = true;
                     $id['component'] = $component;
                     $facts[] = $id;
@@ -136,7 +140,7 @@ final class ComponentEvidence
                             $facts[] = self::fact($item, [$sensor], $component.'/'.$sensor, 'sensor', 'temperature', 'number', 'C', $path, $sourceAtMs, $stale, $warnings);
                         }
                         if (array_key_exists('fan_rpm', $item)) {
-                            $boardFansReported = true;
+                            $boardFansReported[$component] = true;
                             if ($item['fan_rpm'] === null) {
                                 $groups['fans'] = self::state([$groups['fans'], 'unreadable']);
                                 $warnings[] = $path.'.fan_rpm:unreadable';
@@ -154,9 +158,7 @@ final class ComponentEvidence
                 }
             }
             $boardIdentityState = $groups['boards'];
-            if ($boardFansReported) {
-                $groups['fans'] = self::state([$groups['fans'], $boardIdentityState]);
-            }
+            $groups['fans'] = self::state([$groups['fans'], ...array_values(array_intersect_key($boardIdentityStates, $boardFansReported))]);
             foreach ($facts as $fact) {
                 if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
                     $group = $match[1] === 'board' ? 'boards' : 'chains';
@@ -189,7 +191,7 @@ final class ComponentEvidence
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true) && ($group !== 'fans' || $fact['kind'] === 'fan')) {
                         $states[] = $fact['state'];
-                        if (in_array($group, ['fans', 'sensors'], true) && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($boardIdentityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
+                        if ($group === 'sensors' && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($boardIdentityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
                             $states[] = $boardIdentityState;
                         }
                     }
