@@ -83,7 +83,9 @@ full-plan matrix names on `docker-ci`. Every expected job must have completed
 successfully with the current source revision, run and attempt and exactly one
 matching record. Repository and database inventory fingerprints must agree across
 shards, preserving the exactly-once partition checks without transferring raw
-reports between workers. Failed, skipped, missing, duplicate, stale, pending or
+reports between workers. Only database task shards carry database inventory
+fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes locally
+without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
 Unknown task jobs and API errors also fail. A partial retry lacks complete current-
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;

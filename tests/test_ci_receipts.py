@@ -36,6 +36,22 @@ class ReceiptTests(unittest.TestCase):
     def test_complete_verified_statuses_pass(self):
         self.assertEqual(self.verify(), 2)
 
+    def test_database_shards_require_matching_inventory_fingerprints(self):
+        self.plan['tasks'][0]['id'] = 'database'
+        for index, job in enumerate(self.jobs, 1):
+            job['name'] = f'test (database, {index}, 2, 2)'
+            annotation = self.annotations[index][0]
+            receipt = json.loads(annotation['message'])
+            receipt.update(task='database', repository_inventory_sha256=None,
+                           database_inventory_sha256='b' * 64)
+            annotation['message'] = json.dumps(receipt)
+        self.assertEqual(self.verify(), 2)
+        for fingerprint in (None, 'c' * 64):
+            receipt['database_inventory_sha256'] = fingerprint
+            self.annotations[2][0]['message'] = json.dumps(receipt)
+            with self.assertRaises(ValueError):
+                self.verify()
+
     def test_missing_duplicate_failed_stale_or_misrouted_jobs_fail(self):
         original = copy.deepcopy(self.jobs)
         for field, value in [('conclusion', 'failure'), ('conclusion', 'skipped'),

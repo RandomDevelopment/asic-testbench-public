@@ -223,8 +223,7 @@ def verify_receipts(plan, jobs, annotations, revision, run_id, attempt):
                 receipt['shard'] == shard, 'stale or mismatched shard receipt')
         for field, values in fingerprints.items():
             value = receipt[field]
-            needed = task == 'repository-contract' if field.startswith('repository') else (
-                task == 'database' or (task == 'lifecycle' and shard == '2/3'))
+            needed = task == ('repository-contract' if field.startswith('repository') else 'database')
             require((isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value))
                     if needed else value is None, 'invalid test inventory fingerprint')
             if needed:

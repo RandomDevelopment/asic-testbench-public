@@ -187,6 +187,32 @@ class GateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'expected fixture failure is missing'):
             self.verify()
 
+    def test_concurrent_lifecycle_receipt_matches_its_produced_evidence(self):
+        import shutil
+        self.lifecycle(2, 0)
+        self.plan['tasks'][0]['estimated_minutes_per_shard'] = 3
+        self.nested_data['task'] = 'database'
+        self.nested.write_text(json.dumps(self.nested_data))
+        second = self.nested.parent.with_name('test-second-probe')
+        shutil.copytree(self.nested.parent, second)
+        receipt = self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                         'lifecycle', '2/3')
+        self.assertIsNone(receipt['database_inventory_sha256'])
+        jobs = [dict(id=index, name=f'test (lifecycle, {index}, 3, 3)',
+                     status='completed', conclusion='success', run_id=123,
+                     run_attempt=2, head_sha='a' * 40, labels=['docker-ci'])
+                for index in (1, 2, 3)]
+        annotations = {index: [dict(title=self.gate.RECEIPT_TITLE, annotation_level='notice',
+                                   message=json.dumps({**receipt, 'shard': f'{index}/3'}))]
+                       for index in (1, 2, 3)}
+        self.assertEqual(self.gate.verify_receipts(self.plan, jobs, annotations,
+                                                  'a' * 40, '123', '2'), 3)
+        # The two filtered probes still require complete successful JUnit/cleanup evidence.
+        (second / 'container/junit.xml').unlink()
+        with self.assertRaises(OSError):
+            self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                   'lifecycle', '2/3')
+
     def test_failure_probe_rejects_extra_failures_and_errors(self):
         self.lifecycle(1, 1)
         junit = self.nested.parent / 'container/junit.xml'
