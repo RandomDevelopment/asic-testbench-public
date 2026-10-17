@@ -37,7 +37,7 @@ def load_workflow() -> str:
 
 def extract_payloads(wf: str) -> list[str]:
     return re.findall(
-        r"printf %s '([A-Za-z0-9+/=]+)' \| base64 -d > /tmp/commitlint\.py",
+        r"printf %s '([A-Za-z0-9+/=]+)' \| base64 -d > \"\$input/commitlint\.py\"",
         wf,
     )
 
@@ -68,7 +68,7 @@ def test_bootstrap_fallback_is_workflow_embedded(wf: str):
         assert 'git show "${BASE}:scripts/ci/commitlint.py"' in chunk, (
             f"{step_name}: trusted-base path missing"
         )
-        assert "python3 /tmp/commitlint.py" in chunk, (
+        assert "python3 commitlint.py" in chunk, (
             f"{step_name}: must run the materialized /tmp copy"
         )
     print("  PASS: bootstrap fallback is workflow-embedded (base64)")
