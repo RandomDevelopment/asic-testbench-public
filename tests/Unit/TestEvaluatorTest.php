@@ -930,6 +930,53 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
     }
 
+    public function test_chain_only_startup_preserves_explicit_failure_without_inventing_board_topology(): void
+    {
+        foreach ([false, true] as $envelope) {
+            foreach ([0, 'bad', null] as $chainId) {
+                $payload = ['chains' => [['chain' => $chainId, 'status' => 'failed']]];
+                $raw = json_encode($envelope ? ['apiVersion' => 'synthetic-vnish-startup-v1', 'minerStatus' => $payload] : $payload);
+                $sample = TelemetrySample::parse($raw) + ['id' => 'startup', 'source_at_ms' => 0, 'ordering' => 'ordered', 'raw_sha256' => hash('sha256', $raw), 'source_class' => 'synthetic'];
+                $component = ComponentEvidence::parse($raw, 0, 0, 45000) + ['id' => 'component', 'sample_id' => 'startup'];
+                $policy = TestTiming::defaults();
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+                if ($chainId === 0) {
+                    $this->assertSame('FAIL', $result['outcome']);
+                    $this->assertTrue($result['terminal']);
+                    $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'failed_chain'));
+                    $this->assertCount(1, $faults);
+                    $this->assertSame('chain/0', $faults[0]['component']);
+                    $this->assertSame(($envelope ? '$.minerStatus' : '$').'.chains[0].status', $faults[0]['source']['path']);
+                    $this->assertNotContains('topology_conflict', array_column($result['faults'], 'code'));
+                    $this->assertSame('FAIL', TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false)['outcome']);
+                } else {
+                    $this->assertSame('BLOCKED', $result['outcome']);
+                    $this->assertNotContains('failed_chain', array_column($result['faults'], 'code'));
+                }
+            }
+        }
+        $result = $this->interval(['boards' => [], 'chains' => [['chain' => 0, 'active' => false, 'asic_count' => 0]]]);
+        $this->assertSame('BLOCKED', $result['outcome']);
+        $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+    }
+
+    public function test_unreadable_supplied_chains_block_interval_grading(): void
+    {
+        foreach ([null, 'bad'] as $chains) {
+            $result = $this->interval(['chains' => $chains]);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertFalse($result['eligible']);
+            $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+            $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+            $hot = $this->interval(['chains' => $chains, 'temperature_c' => 99]);
+            $this->assertSame('FAIL', $hot['outcome']);
+            $this->assertContains('unsafe_temperature', array_column($hot['faults'], 'code'));
+        }
+        $this->assertSame('PASS', $this->interval()['outcome']);
+        $this->assertSame('PASS', $this->interval(['chains' => []])['outcome']);
+        $this->assertSame('PASS', $this->interval(['chains' => [['chain' => 0, 'status' => 'healthy', 'asic_count' => 108]]])['outcome']);
+    }
+
     public function test_unmatched_chain_facts_block_without_inventing_hardware_failure(): void
     {
         foreach ([['status' => 'failed'], ['active' => false], ['asic_count' => 0]] as $fault) {
