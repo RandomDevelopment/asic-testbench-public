@@ -185,6 +185,30 @@ class ComponentEvidenceTest extends TestCase
         $this->assertContains('$.boards[0].fan_rpm[0]:malformed', $result['warnings']);
     }
 
+    public function test_empty_board_fan_collections_inherit_identity_errors(): void
+    {
+        foreach ([
+            [[['fan_rpm' => []]], 'malformed'],
+            [[['chain' => null, 'fan_rpm' => []]], 'unreadable'],
+            [[['chain' => 'bad', 'fan_rpm' => []]], 'malformed'],
+            [[['chain' => 0, 'boardId' => 1, 'fan_rpm' => []]], 'conflicting'],
+            [[['chain' => 0, 'fan_rpm' => []], ['chain' => 0, 'fan_rpm' => []]], 'conflicting'],
+        ] as [$boards, $state]) {
+            foreach ([false, true] as $standalone) {
+                $raw = ['boards' => $boards];
+                if ($standalone) {
+                    $raw['fans'] = [['fan' => 99, 'rpm' => 4000]];
+                }
+                $result = ComponentEvidence::parse(json_encode($raw), 0, 0, 45000);
+                $this->assertSame($state, $result['groups']['fans']);
+                $this->assertEmpty(array_filter($result['facts'], fn ($fact) => $fact['kind'] === 'fan' && str_starts_with($fact['component'], 'board/')));
+            }
+        }
+        foreach ([['boards' => [['chain' => 0, 'fan_rpm' => []]]], ['boards' => [['chain' => 0, 'active' => 'bad', 'fan_rpm' => []]]], ['boards' => [[]], 'fans' => [['fan' => 99, 'rpm' => 4000]]]] as $raw) {
+            $this->assertSame('present', ComponentEvidence::parse(json_encode($raw), 0, 0, 45000)['groups']['fans']);
+        }
+    }
+
     public function test_unusable_board_identity_taints_derived_measurements(): void
     {
         foreach ([['asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]], ['chain' => 0, 'boardId' => 1, 'asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]]] as $board) {

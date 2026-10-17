@@ -86,7 +86,7 @@ class Components
             throw new WorkflowFailure('unsupported');
         }
         try {
-            $document = json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+            $document = CanonicalJson::decode($row->document);
         } catch (\JsonException $failure) {
             throw new WorkflowFailure('malformed_result', previous: $failure);
         }
