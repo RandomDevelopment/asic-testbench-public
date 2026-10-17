@@ -872,7 +872,7 @@ class ExactTargetTest extends TestCase
     public function test_identity_registry_is_locked_during_initial_and_final_guard_checks(): void
     {
         // Lock probes must not consume the application clock used by deadline tests.
-        Carbon::setTestNow(now());
+        Carbon::setTestNow(Carbon::createFromTimestampMs(Carbon::now()->getTimestampMs()));
         try {
             $target = $this->workflow();
             $service = app(ExactTargets::class);

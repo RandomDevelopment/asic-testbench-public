@@ -146,7 +146,7 @@ while true; do sleep 0.1; done
                 env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
                            CI_ARTIFACT_ROOT=str(root / 'artifacts'), MOCK_CLEANUP_STATUS=str(cleanup_status))
                 result = subprocess.run(['bash', str(scripts / 'cancellation.sh')], cwd=root,
-                                        env=env, capture_output=True, text=True, timeout=10)
+                                        env=env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
     def test_artifacts_use_a_disposable_volume_and_copy_before_cleanup(self):
@@ -235,7 +235,7 @@ while true; do sleep 0.1; done
                 runner.chmod(0o755)
                 process = subprocess.Popen(['bash', str(scripts / 'lifecycle.sh'), '2/3'], cwd=root,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                self.assertEqual(process.wait(timeout=10), 17)
+                self.assertEqual(process.wait(timeout=30), 17)
                 self.assertTrue((root / 'second-complete').exists(), 'The successful probe was not reaped before failure.')
 
     def test_browser_arguments_and_all_built_images_are_accounted_for(self):

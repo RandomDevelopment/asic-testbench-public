@@ -44,6 +44,19 @@ class WorkflowExecutor
 
             return ['state' => 'ready', 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null];
         }
+        if ($action->operation === 'read' && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
+            $input = json_decode($action->input, true, flags: JSON_THROW_ON_ERROR);
+            if (isset($input['sample_at_ms'])) {
+                $id = app(TimedTests::class)->watchdog($action, $run);
+
+                return $id === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $id);
+            }
+            if (! is_string($input['artifact_id'] ?? null)) {
+                throw new WorkflowFailure('unsupported', noEffect: true);
+            }
+
+            return app(TimedTests::class)->result($run, $input['artifact_id']);
+        }
         // Later issue owners implement their typed operation here, with their own evidence tests.
         throw new WorkflowFailure('unsupported', noEffect: true);
     }

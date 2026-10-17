@@ -132,7 +132,7 @@ class DuplicateDetectionTest extends TestCase
     {
         $target = $this->workflowTarget();
         $profile = DB::table('profile_versions')->where('id', $target['profile'])->value('profile_id');
-        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => ['synthetic-vnish'], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => ['duration_seconds' => 3600], 'print_default' => true, 'final_state' => 'leave-running']);
+        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => ['synthetic-vnish'], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => array_replace(config('profiles.defaults.test_policy'), ['duration_seconds' => 3600]), 'print_default' => true, 'final_state' => 'leave-running']);
         $version = app(Profiles::class)->publish($target['actor'], $profile, $plan);
         $component = Livewire::actingAs($target['actor'])->test(Inventory::class)
             ->set('candidate', $target['candidate'])->call('review')
@@ -266,5 +266,16 @@ class DuplicateDetectionTest extends TestCase
         $this->assertFalse($service->inspect($current['id'])['blocked']);
         $this->expectException(WorkflowFailure::class);
         $service->start($target['actor'], $target['decision']['id'], $target['slot'], $target['profile'], (string) Str::uuid());
+    }
+
+    public function test_intake_hides_legacy_profiles_and_explains_supported_policy_requirement(): void
+    {
+        $target = $this->workflowTarget();
+        $data = config('profiles.defaults');
+        $data['test_policy'] = ['duration_seconds' => 1800];
+        $legacy = app(Profiles::class)->create($target['actor'], 'Synthetic legacy intake profile', $data);
+        Livewire::actingAs($target['actor'])->test(Inventory::class)->set('candidate', $target['candidate'])->call('review')->assertViewHas('profiles', fn ($profiles) => ! $profiles->contains(fn ($profile) => $profile->name === 'Synthetic legacy intake profile'));
+        $version = DB::table('profile_versions')->where('profile_id', $legacy)->value('id');
+        Livewire::actingAs($target['actor'])->test(Inventory::class)->set('candidate', $target['candidate'])->call('review')->set('workflowSlot', $target['slot'])->set('workflowProfile', $version)->call('startAttempt')->assertHasErrors('workflowProfile')->assertSee('Publish a profile with a supported timing policy');
     }
 }
