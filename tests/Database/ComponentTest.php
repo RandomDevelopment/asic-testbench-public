@@ -70,11 +70,47 @@ class ComponentTest extends TestCase
         $this->actingAs($target['actor'])->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample->id]))->assertOk()->assertHeader('Content-Type', 'application/octet-stream')->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
         $this->get(route('workflow.sample.raw', ['workflow' => (string) Str::ulid(), 'sample' => $sample->id]))->assertNotFound();
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
-        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $target['run'])->call('loadRun')->assertSee('Component evidence')->assertSee('board/0')->assertSee('observed_chips')->assertSee('Source path')->assertSee('synthetic-components-0.9')->assertSee('asicrs-components-1.0')->assertSee('Collection boards: present')->assertSee('Location light absent');
+        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $target['run'])->call('loadRun')->assertSee('Component evidence')->assertSee('board/0')->assertSee('observed_chips')->assertSee('Source path')->assertSee('synthetic-components-0.9')->assertSee(ComponentEvidence::PARSER)->assertSee('Collection boards: present')->assertSee('Location light absent');
         $migration = require database_path('migrations/2026_10_14_030000_create_component_evidence.php');
         $migration->up();
         $this->expectException(QueryException::class);
         DB::table('component_evidence')->update(['document' => '{}']);
+    }
+
+    public function test_changed_fan_parser_appends_without_reinterpreting_legacy_rows(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $raw = json_decode($capture['raw'], true);
+        $raw['boards'] = [['chain' => 'bad'], ['chain' => 1, 'fan_rpm' => [4000]]];
+        $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
+        $artifact = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
+        $measurement = app(Telemetry::class)->document($sample);
+        $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+        $legacy = ComponentEvidence::parse($artifact->raw, $artifact->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
+        $legacy['parser_version'] = 'asicrs-components-1.0';
+        $legacy['groups']['fans'] = 'malformed';
+        $legacy += ['raw_ref' => 'telemetry-artifacts/'.$artifact->id, 'sample_id' => $sampleId, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $artifact->agent_version, 'source_class' => $artifact->source_class];
+        $json = json_encode($legacy, JSON_THROW_ON_ERROR);
+        $oldId = (string) Str::ulid();
+        DB::table('component_evidence')->insert(['id' => $oldId, 'sample_id' => $sampleId, 'artifact_id' => $artifact->id, 'schema_version' => ComponentEvidence::VERSION, 'parser_version' => $legacy['parser_version'], 'document' => $json, 'content_hash' => hash('sha256', $json), 'recorded_at' => now()]);
+        $old = DB::table('component_evidence')->where('id', $oldId)->first();
+        $this->assertSame('malformed', app(Components::class)->document($old)['groups']['fans']);
+        $newId = app(Components::class)->extract($sampleId, $action);
+        $this->assertNotSame($oldId, $newId);
+        $this->assertSame($newId, app(Components::class)->extract($sampleId, $action));
+        $current = app(Components::class)->document(DB::table('component_evidence')->where('id', $newId)->first());
+        $this->assertSame(ComponentEvidence::PARSER, $current['parser_version']);
+        $this->assertSame('present', $current['groups']['fans']);
+        $this->assertSame((array) $old, (array) DB::table('component_evidence')->where('id', $oldId)->first());
+        $this->assertSame(2, DB::table('component_evidence')->where('sample_id', $sampleId)->count());
     }
 
     public function test_raw_download_does_not_require_a_valid_interpretation(): void

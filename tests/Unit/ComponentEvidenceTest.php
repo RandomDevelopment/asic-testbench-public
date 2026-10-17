@@ -236,6 +236,22 @@ class ComponentEvidenceTest extends TestCase
         }
     }
 
+    public function test_conflicting_alias_candidates_taint_overlapping_fan_reporters(): void
+    {
+        foreach ([['chain' => 1, 'boardId' => 2], ['chain' => 2, 'boardId' => 1], ['chainId' => 1, 'boardId' => 2], ['chain' => null, 'boardId' => 1]] as $ambiguous) {
+            foreach ([[], [4000]] as $fans) {
+                $boards = [['chain' => 1, 'fan_rpm' => $fans], $ambiguous];
+                foreach ([$boards, array_reverse($boards)] as $orderedBoards) {
+                    $result = ComponentEvidence::parse(json_encode(['boards' => $orderedBoards]), 0, 0, 45000);
+                    $this->assertSame('conflicting', $result['groups']['fans']);
+                    $ids = array_filter($result['facts'], fn ($fact) => $fact['field'] === 'id' && $fact['state'] === 'conflicting');
+                    $this->assertCount(1, $ids);
+                    $this->assertNull(array_values($ids)[0]['value']);
+                }
+            }
+        }
+    }
+
     public function test_unusable_board_identity_taints_derived_measurements(): void
     {
         foreach ([['asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]], ['chain' => 0, 'boardId' => 1, 'asic_count' => 108, 'chip_temp_c' => 50, 'fan_rpm' => [4000]]] as $board) {
