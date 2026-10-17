@@ -172,7 +172,7 @@ class TelemetryTest extends TestCase
     /** @return array<string, array{string}> */
     public static function duplicateRecoveryModes(): array
     {
-        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted']];
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'cancellation' => ['cancel']];
     }
 
     #[DataProvider('duplicateRecoveryModes')]
@@ -218,8 +218,12 @@ class TelemetryTest extends TestCase
             $action = DB::table('workflow_actions')->where('id', $id)->first();
             $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
             app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
-            Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
-            app(WorkflowScheduler::class)->reconcile();
+            if ($mode === 'cancel') {
+                app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+            } else {
+                Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
+                app(WorkflowScheduler::class)->reconcile();
+            }
         }
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $row = DB::table('workflow_action_results')->where('action_id', $id)->first();
