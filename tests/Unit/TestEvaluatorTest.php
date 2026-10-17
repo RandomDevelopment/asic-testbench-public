@@ -428,6 +428,84 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_tied_startup_runtime_cannot_prove_no_start(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        foreach ([['mining' => false, 'paused' => true], ['hashrate_ths' => 0]] as $changes) {
+            [$stopped, $stoppedComponent] = $this->measurement(300000, $changes);
+            [$other, $otherComponent] = $this->measurement(300000);
+            $other['id'] .= '-other';
+            $other['ordering'] = 'conflicting';
+            $otherComponent['id'] .= '-other';
+            $otherComponent['sample_id'] = $other['id'];
+            [$duplicate, $duplicateComponent] = $this->measurement(300000, $changes);
+            $duplicate['id'] .= '-duplicate';
+            $duplicate['ordering'] = 'duplicate';
+            $duplicateComponent['id'] .= '-duplicate';
+            $duplicateComponent['sample_id'] = $duplicate['id'];
+            [$hot, $hotComponent] = $this->measurement(270000, ['temperature_c' => 99]);
+            foreach ([
+                [[$stopped, $other], [$stoppedComponent, $otherComponent], 'BLOCKED', false],
+                [[$stopped, $duplicate], [$stoppedComponent, $duplicateComponent], 'FAIL', true],
+                [[$hot, $stopped, $other], [$hotComponent, $stoppedComponent, $otherComponent], 'FAIL', false],
+            ] as [$samples, $components, $outcome, $noStart]) {
+                $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+                $this->assertSame($outcome, $result['outcome']);
+                $this->assertSame($noStart, in_array('no_start', array_column($result['faults'], 'code'), true));
+            }
+        }
+    }
+
+    public function test_invalid_fan_status_cannot_prove_low_rpm_failure(): void
+    {
+        foreach (['error', [], null] as $status) {
+            foreach ([0, 999] as $rpm) {
+                $fan = ['fan' => 99, 'required' => true, 'rpm' => $rpm, 'status' => $status];
+                $result = $this->interval(['fans' => [$fan]], ['min_required_fans' => 7]);
+                $this->assertSame('BLOCKED', $result['outcome']);
+                $this->assertFalse($result['terminal']);
+                $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+                $this->assertSame(0, $result['summaries']['power_w']['count']);
+                $this->assertSame('PASS', $this->interval(['fans' => [array_replace($fan, ['required' => false])]])['outcome']);
+                $hot = $this->interval(['fans' => [$fan], 'temperature_c' => 99]);
+                $this->assertSame('FAIL', $hot['outcome']);
+                $this->assertContains('unsafe_temperature', array_column($hot['faults'], 'code'));
+                $this->assertNotContains('dead_fan', array_column($hot['faults'], 'code'));
+                $failed = $this->interval(['fans' => [$fan, ['fan' => 100, 'required' => true, 'status' => 'failed']]]);
+                $this->assertSame('FAIL', $failed['outcome']);
+                $fanFaults = array_values(array_filter($failed['faults'], fn ($fault) => $fault['code'] === 'dead_fan'));
+                $this->assertCount(3, $fanFaults);
+                $this->assertSame(['fan/100'], array_values(array_unique(array_column($fanFaults, 'component'))));
+            }
+        }
+        $this->assertSame('FAIL', $this->interval(['fans' => [['fan' => 99, 'required' => true, 'rpm' => 0]]])['outcome']);
+    }
+
+    public function test_unmatched_chain_prevents_a_missing_board_diagnosis(): void
+    {
+        $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1]);
+        foreach ([['chain' => 2, 'active' => true, 'asic_count' => 108], ['chain' => 99, 'status' => 'failed']] as $chain) {
+            $changes = ['boards' => $boards, 'chains' => [$chain]];
+            $result = $this->interval($changes);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+            $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+            $hot = $this->interval($changes + ['temperature_c' => 99]);
+            $this->assertSame('FAIL', $hot['outcome']);
+            $this->assertContains('unsafe_temperature', array_column($hot['faults'], 'code'));
+            $this->assertNotContains('dead_board', array_column($hot['faults'], 'code'));
+            $failedBoards = $boards;
+            $failedBoards[0]['status'] = 'failed';
+            $failed = $this->interval(array_replace($changes, ['boards' => $failedBoards]));
+            $this->assertSame('FAIL', $failed['outcome']);
+            $this->assertContains('failed_chain', array_column($failed['faults'], 'code'));
+            $this->assertNotContains('dead_board', array_column($failed['faults'], 'code'));
+        }
+        $this->assertContains('dead_board', array_column($this->interval(['boards' => $boards])['faults'], 'code'));
+    }
+
     public function test_explicit_failed_fan_without_rpm_remains_eligible_for_nonterminal_failure(): void
     {
         $policy = TestTiming::defaults();
