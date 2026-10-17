@@ -160,6 +160,9 @@ class WorkflowScheduler
                     return;
                 }
             }
+            if (in_array($action->state, ['pending', 'running'], true) && $this->recoverDuplicateSample($action)) {
+                return;
+            }
             if (in_array($action->state, ['pending', 'running'], true)) {
                 $request = DB::table('workflow_action_cancellations')->where('action_id', $actionId)->first();
                 if ($request === null) {
