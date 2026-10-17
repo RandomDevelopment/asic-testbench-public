@@ -141,16 +141,21 @@ class TerminalSafetyTest extends TestCase
     /** @return array<string, array{string}> */
     public static function changedCompletionGuards(): array
     {
-        return ['controller replacement' => ['identity'], 'authorization revoked' => ['authorization']];
+        return ['controller replacement' => ['identity'], 'authorization revoked' => ['authorization'], 'firmware family changed' => ['firmware_family'], 'firmware version changed' => ['firmware_version']];
     }
 
     #[DataProvider('changedCompletionGuards')]
     public function test_completion_rechecks_the_target_and_authorization_under_its_commit_lock(string $change): void
     {
         $target = $this->terminal();
+        $resultAt = DB::table('workflow_runs')->where('id', $target['run'])->value('result_at');
         $changed = function () use ($target, $change): void {
             if ($change === 'authorization') {
                 Gate::define('replay-mutation', fn () => false);
+            } elseif (in_array($change, ['firmware_family', 'firmware_version'], true)) {
+                $firmware = ['firmware_family' => 'vnish', 'firmware_version' => 'synthetic-1.0'];
+                $firmware[$change] = $change === 'firmware_family' ? 'luxos' : 'synthetic-2.0';
+                app(MinerIdentity::class)->match($target['actor'], $this->observation($target['actor'], $firmware));
             } else {
                 $decision = app(MinerIdentity::class)->match($target['actor'], $this->observation($target['actor'], ['serial_number' => 'synthetic-replacement', 'controller_id' => 'synthetic-replacement-controller']));
                 app(MinerIdentity::class)->resolve($target['actor'], $decision['id'], $target['miner'], 'Synthetic controller replacement before safety commit', 'replacement');
@@ -176,6 +181,8 @@ class TerminalSafetyTest extends TestCase
         app(TerminalSafety::class)->run($target['run']);
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         $this->assertSame('attention_required', $run->safety_state);
+        $this->assertSame('ABORTED', $run->outcome);
+        $this->assertSame($resultAt, $run->result_at);
         $this->assertNull($run->completed_at);
         $this->assertSame(0, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('state', 'verified_stopped')->count());
         $this->assertSame(2, DB::table('replay_mutation_effects')->count());
