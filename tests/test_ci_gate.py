@@ -54,6 +54,53 @@ class GateTests(unittest.TestCase):
     def test_complete_current_head_passes(self):
         self.assertEqual(self.verify(), 1)
 
+    def test_local_shard_verification_preserves_nested_checks(self):
+        receipt = self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                         'application', '1/1')
+        self.assertEqual(receipt['task'], 'application')
+        self.assertEqual(receipt['revision'], 'a' * 40)
+        self.nested_data['cleanup_exit_code'] = 1
+        self.nested.write_text(json.dumps(self.nested_data))
+        with self.assertRaises(ValueError):
+            self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                   'application', '1/1')
+
+    def test_workflow_verifies_local_evidence_after_restoring_commands(self):
+        import shutil
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('\n  gate:', 1)[0]
+        block = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        shutil.copytree(self.result.parents[2], self.root / 'artifacts')
+        scripts = self.root / 'scripts/ci'
+        scripts.mkdir(parents=True)
+        runner = scripts / 'run.sh'
+        runner.write_text('#!/bin/sh\necho "::notice title=ci-fleet verified shard v1::forged"\n')
+        runner.chmod(0o755)
+        plan = self.root / 'source-plan.json'
+        plan.write_text(json.dumps(self.plan))
+        shim = self.root / 'git'
+        shim.write_text('#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n')
+        shim.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
+                   BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40,
+                   GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2', TASK='application', SHARD='1/1',
+                   SOURCE_GATE=str(ROOT / 'scripts/ci/gate.py'), SOURCE_PLAN=str(plan),
+                   CI_PYTHON='input=$1; shift; cd "$input"; exec "$@"')
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith('::stop-commands::'))
+        self.assertEqual(lines[2], '::' + lines[0].split('::')[-1] + '::')
+        receipt = json.loads(lines[3].split('::', 2)[2])
+        self.assertEqual(receipt['revision'], 'a' * 40)
+        metadata = self.root / 'artifacts/testing/test-probe/result.json'
+        metadata.write_text(json.dumps({**self.nested_data, 'cleanup_exit_code': 1}))
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('"schema_version"', result.stdout)
+
     def test_unsuccessful_or_missing_dependency_fails(self):
         for status in ('failure', 'pending', 'cancelled', 'skipped', None):
             with self.subTest(status=status), self.assertRaises(ValueError):
@@ -291,7 +338,7 @@ class GateTests(unittest.TestCase):
             def urlopen(request, timeout):
                 url = request.full_url
                 assert request.get_header('Authorization') == 'Bearer synthetic-token'
-                assert timeout == 20
+                assert timeout in (10, 20)
                 if '/pulls/' in url:
                     data = {'head': {'sha': os.environ['TESTED_REVISION']},
                             'base': {'sha': os.environ.get('CURRENT_BASE', os.environ['BASE_REVISION'])}}
@@ -299,6 +346,8 @@ class GateTests(unittest.TestCase):
                     data = {'object': {'sha': os.environ.get('CURRENT_HEAD_REF', os.environ['TESTED_REVISION'])}}
                 elif url.endswith('/git/ref/heads/main'):
                     data = {'object': {'sha': os.environ.get('CURRENT_BASE_REF', os.environ['BASE_REVISION'])}}
+                elif '/actions/runs/123/attempts/2/jobs?' in url:
+                    data = {'jobs': []}
                 else:
                     raise AssertionError(url)
                 return io.BytesIO(json.dumps(data).encode())
@@ -318,7 +367,7 @@ class GateTests(unittest.TestCase):
         result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                 env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('missing task shards', result.stderr)
+        self.assertIn('missing shard jobs', result.stderr)
         env['CURRENT_BASE'] = 'retargeted-base'
         result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                 env=env, capture_output=True, text=True, timeout=10)
@@ -336,10 +385,12 @@ class GateTests(unittest.TestCase):
 
     def test_workflow_rejects_changed_evidence_producers_before_execution(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('      - name:', 1)[0]
+        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('\n  gate:', 1)[0]
         self.assertIn('        run: |\n', step)
         block = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        selection = block.split('approved_revisions=', 1)[1].split('./scripts/ci/run.sh', 1)[0]
+        selection = block.split('approved_revisions=', 1)[1].split('marker=', 1)[0]
+        # This fixture exercises producer selection and execution, not result verification.
+        block = block.split('trusted_root=$(mktemp -d)', 1)[0]
         gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
         self.assertIn(selection, gate_step)
         repo = self.root / 'producer-checkout'

@@ -105,6 +105,8 @@ jobs:
     runs-on: docker-ci
     timeout-minutes: 5
     steps:
+      - name: Start task and verification budget
+        run: echo "CI_HELPER_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Check out project
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -144,15 +146,22 @@ jobs:
             echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
             exit 1
           fi
-          ./scripts/ci/run.sh "$TASK" --shard "$SHARD"
-      - name: Upload task results and failure diagnostics
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: results-${{ matrix.task }}-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 7
+          marker=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::$marker"
+          status=0
+          ./scripts/ci/run.sh "$TASK" --shard "$SHARD" || status=$?
+          echo "::$marker::"
+          (( status == 0 )) || exit "$status"
+          trusted_root=$(mktemp -d)
+          trap 'rm -rf "$trusted_root"' EXIT
+          mkdir -p "$trusted_root/scripts/ci" "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT"
+          git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
+          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          cp -R artifacts/. "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT/"
+          chmod -R a+rX "$trusted_root"
+          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/gate.py --artifacts gate-artifacts \
+            --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --task "$TASK" --shard "$SHARD"
 
   gate:
     name: Full CI gate
@@ -164,6 +173,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     steps:
       - name: Reject fork pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -184,11 +194,6 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Download this attempt's evidence
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: results-*-${{ github.run_attempt }}
-          path: gate-artifacts
       - name: Verify current PR head and complete task evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -255,18 +260,9 @@ jobs:
           mkdir -p "$trusted_root/scripts/ci"
           git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
           git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
-          cp -R "$GITHUB_WORKSPACE/gate-artifacts" "$trusted_root/gate-artifacts"
           chmod -R a+rX "$trusted_root"
           cd "$trusted_root"
-          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/gate.py --artifacts gate-artifacts \
+          CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$trusted_root" \
+            python3 scripts/ci/gate.py --github-repository "$GITHUB_REPOSITORY" \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS"
-
-      - name: Upload helper cleanup evidence
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: helper-${{ github.job }}-${{ github.run_attempt }}
-          path: helper-results/
-          if-no-files-found: error
-          retention-days: 7

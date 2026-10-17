@@ -6,9 +6,9 @@ Reviewed ci-fleet revision `02b7f53cf2197c6162aa29cc2eed13677d12b459`, its norma
 
 The repository regression task uses the reviewed existing deterministic partition from `b724d4cf78101f4acc940b8baff393c735480437`. Sorted discovered test IDs belong to exactly one of four shards. The application task runs unit/feature tests; the database task owns all MariaDB tests and migrations. Independent tasks cover formatting, static analysis, syntax, policy, advisory audit, browser checks, persistent container startup/restart, and controlled-failure, cancellation, and concurrent lifecycle checks. No repository concurrency cap encodes fleet capacity.
 
-Every task writes a source revision, shard, exit code, and measured duration under `artifacts/ci`. Application commands retain their own JUnit/tool output under `artifacts/testing`. The workflow uploads results even on failure. No generated passwords, encryption keys, database environment, or customer data belong in artifacts. MariaDB always uses newly generated test credentials, a fresh project, and disposable storage. No fixed host ports, container names, hardware, host networking, or socket mounts exist.
+Every task writes a source revision, shard, exit code, and measured duration under `artifacts/ci`. Application commands retain their own JUnit/tool output under `artifacts/testing`. Each shard verifies these files locally before reporting its verified status; raw results are temporary and are not uploaded as GitHub artifacts. No generated passwords, encryption keys, database environment, or customer data belong in artifacts. MariaDB always uses newly generated test credentials, a fresh project, and disposable storage. No fixed host ports, container names, hardware, host networking, or socket mounts exist.
 
-Ordinary jobs stop at five minutes. The adapter bounds each task payload to 225 seconds and reserves the remaining time for cleanup and artifact upload. Timeout returns exit 124; it is a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual task shards. Record measured task durations and split a task if its payload exceeds 225 seconds. Passing evidence applies only to its exact source revision. A canceled job is incomplete and must be rerun after correction.
+Ordinary jobs stop at five minutes. The adapter bounds each task payload to 225 seconds and reserves the remaining time for cleanup, local verification and status reporting. Timeout returns exit 124; it is a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual task shards. Record measured task durations and split a task if its payload exceeds 225 seconds. Passing evidence applies only to its exact source revision. A canceled job is incomplete and must be rerun after correction.
 
 The workflow runs automatically on same-repository pull requests and supports manual dispatch. [The stable final gate](ci-gate.md) validates exact-head full-plan and cleanup evidence. Native merge enforcement remains blocked by the private-repository capability restriction. No runner access, credentials, fleet capacity, controller configuration, release, or deployment changes are included. Rollback keeps the prior manual runner route and reverts consuming-project scripts/workflow changes; it does not alter fleet hosts. Earlier timed-out run 37794114362 is rejected as passing application evidence.
 
@@ -49,7 +49,7 @@ Database run 38544971260 at 26fa0455b2c8d233cb8eef7b528eb08dc988f641 showed all 
 
 Fork PRs are ineligible for private-runner validation. Their stable `Full CI gate`
 uses `ubuntu-latest` only to fail with a workflow-owned message before any checkout,
-helper command or artifact action. Planning and commit/title jobs are excluded.
+helper command. Planning and commit/title jobs are excluded.
 This rejection is the only hosted exception; eligible validation still uses
 `docker-ci`. A skipped gate can count as successful in GitHub merge checks, so
 fork rejection must remain a failing check. Hosted minutes or account restrictions
@@ -80,11 +80,12 @@ tmpfs and extracts there. GNU tar can restore the archive's directory metadata
 without trying to change the root-owned mount. Containers have a read-only root,
 dropped capabilities, no bind mounts, resource limits and no network by default.
 
-Only the workflow-embedded API checker receives the job's read-only GitHub token
-and bridge networking. It reads the current PR head/base and both branch refs.
-The separate offline verifier receives only the gate and plan extracted from
-the selected trusted producer plus this run attempt's artifacts. Downloaded
-artifacts cannot supply the verifier or API checker. PR-title and commit
+Only the workflow-embedded PR checker and final status aggregation receive the
+job's read-only GitHub token and bridge networking. They read the current PR
+head/base and branch refs, then this attempt's jobs and verified-status annotations.
+Each shard's offline verifier receives only the gate and plan extracted from the
+selected trusted producer plus that shard's local evidence. Task results cannot
+supply the verifier or API checker. See [temporary evidence and verified statuses](ci-gate.md#temporary-evidence-and-verified-statuses). PR-title and commit
 validation use the base revision's validator, with the existing workflow-embedded
 bootstrap reference when that file is absent. Tag validation still uses the
 tagged revision's validator. No tag is created by validation.
@@ -95,10 +96,12 @@ checks container absence afterward. It accepts the exact container-specific
 `Error: No such container: NAME` and `Error response from daemon: No such container: NAME`
 responses. Other daemon errors cannot prove absence.
 Helper metadata under `helper-results/` records payload and cleanup exit codes,
-run, attempt, job and elapsed time. The workflows upload it as
-`helper-JOB-ATTEMPT` even after a failure. A cleanup error fails the helper.
-The helper jobs share a 225-second payload budget across their invocations,
-with a five-second termination grace and a 35-second cleanup deadline with its
+run, attempt, job and elapsed time. It remains local to the ephemeral job; payload
+and cleanup status are printed in the job log. A cleanup error fails the helper.
+The helper jobs share a 225-second payload budget across their invocations. Shard
+verification shares that window with task execution and cleanup, measured before
+checkout; an exhausted window fails without creating another container. Each helper has
+a five-second termination grace and a 35-second cleanup deadline with its
 own five-second grace. Each job still stops at five minutes. The task adapter's
 225/35/5/5 deadlines and all task/shard counts are unchanged. No concurrency
 limit represents fleet capacity.
@@ -133,11 +136,14 @@ tar -C "$input" -cf - . |
     sh -c 'work=$(mktemp -d /tmp/asic-input.XXXXXX) && tar --no-same-owner -xf - -C "$work" && cd "$work" && python3 commitlint.py --version-tag "$1"' sh v1.2.3
 ```
 
-Self-hosted execution does not consume GitHub-hosted compute minutes.
-[GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-still applies separate artifact-storage allowances, retention and charges.
-Uploads, downloads, account restrictions and platform failures can still fail
-required validation. Missing artifacts or failed checks remain failures.
+Self-hosted execution does not consume GitHub-hosted compute minutes. These
+workflows no longer use GitHub Actions artifact storage. ci-fleet runners validate
+raw evidence before exiting; the final gate receives compact verified statuses and
+inventory fingerprints through GitHub check metadata. No Nextcloud, object-storage
+service, shared filesystem, host configuration or new credential is required.
+GitHub still schedules Actions jobs and hosts check metadata and console logs.
+Account restrictions, unavailable APIs or missing verified statuses can still fail
+required validation. This is not a migration away from Actions orchestration.
 
 The repository-contract routing assertions are protected evidence producers.
 Before the migration can produce accepted full-plan evidence, its immutable
@@ -145,7 +151,7 @@ producer revision needs separate trusted review and approval through the
 [existing producer-approval procedure](ci-gate.md). Keep #118 open until a fresh
 eligible private-repository PR run at the final reconciled head proves planning,
 all required shards, commit/title validation and the final gate on ci-fleet.
-Record run/job IDs, task and cleanup exit codes and retained artifacts. Safe tag
+Record run/job IDs, task and cleanup exit codes and verified-status records. Safe tag
 replay is separate from an actual tag-trigger run, which requires separately
 authorized release activity. This migration does not satisfy #93's native merge
 enforcement prerequisite or authorize auto-merge, billing or host changes.

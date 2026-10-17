@@ -4,8 +4,8 @@ Related issue: [#93](https://github.com/RandomDevelopment/asic-testbench/issues/
 
 Planning and `Full CI gate` use the same `docker-ci` route as task shards.
 The [helper isolation and reproduction instructions](ci-fleet.md#helper-jobs-on-ci-fleet)
-describe the pinned containers and their cleanup evidence. The live GitHub API
-check runs separately from the offline trusted verifier. Neither requires host
+describe the pinned containers and their cleanup evidence. Detailed shard verification runs offline inside each runner. The final gate reads
+verified shard statuses through the GitHub API. Neither requires host
 Python or the GitHub CLI.
 
 Every same-repository pull request runs the full `scripts/ci/plan.json` inventory,
@@ -13,7 +13,7 @@ including drafts and PR retargeting, without path filters. Planning and
 commit/title validation exclude fork pull requests before requesting a private
 runner. The final `Full CI gate` always runs. For forks only, it selects
 `ubuntu-latest` and immediately exits 1 with a workflow-owned rejection message,
-before checkout, artifact download, helper execution or helper artifact upload.
+before checkout or helper execution.
 Eligible repository branches still run the gate on `docker-ci`.
 
 This hosted rejection preserves a failing stable check while keeping fork source
@@ -31,8 +31,8 @@ after verifying the actual check-run publisher. Keep the separate existing
 `Validate commit messages and PR title` requirement and any approval rules.
 Individual matrix check names are diagnostics; the stable gate aggregates them.
 
-The gate requires successful plan and matrix jobs and exactly one successful
-artifact for each of the 23 expected full-plan shards. It verifies the source
+Each shard uses the verifier and plan extracted from its selected trusted producer
+before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
@@ -60,17 +60,54 @@ enforce that rule and remains part of the outstanding owner prerequisite.
 Manual dispatches are accepted only on the default branch. The plan and final gate
 reject other branches and tags before checking out or executing repository code.
 The default-branch commit at dispatch time is the immutable trust root for that run.
-Artifacts are retained for seven days. Download evidence before expiry when it
-must accompany a longer-lived review or handoff.
+
+## Temporary evidence and verified statuses
+
+Full CI and conventional-commit validation do not upload or download GitHub
+Actions artifacts. Raw task metadata, logs, inventories and JUnit reports remain
+in the job workspace until the ephemeral runner is destroyed. The canonical local
+commands still write `artifacts/` for inspection and offline aggregate verification.
+
+After offline verification, a shard emits exactly one GitHub notice titled
+`ci-fleet verified shard v1`. Its small JSON record contains the schema version,
+source revision, run ID, attempt, task and shard, plus SHA-256 fingerprints of
+complete repository/database inventories where applicable. The existing verifier
+checks deterministic selection and actual execution before emitting a record.
+Workflow commands are disabled while the task runs, then restored with a random
+marker before the trusted verifier executes. Candidate test output cannot supply
+an extra accepted record. Duplicate records fail the final gate.
+
+The final gate requires successful plan and matrix prerequisites, reads the exact
+run attempt's jobs and their check annotations, and requires exactly the expected
+full-plan matrix names on `docker-ci`. Every expected job must have completed
+successfully with the current source revision, run and attempt and exactly one
+matching record. Repository and database inventory fingerprints must agree across
+shards, preserving the exactly-once partition checks without transferring raw
+reports between workers. Failed, skipped, missing, duplicate, stale, pending or
+misrouted jobs and missing, malformed or conflicting records fail acceptance.
+Unknown task jobs and API errors also fail. A partial retry lacks complete current-
+attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
+only the final gate receives `actions: read` and `checks: read` for this lookup.
+
+Helper cleanup still runs before a job can succeed and prints its payload and
+cleanup exit codes. A helper cleanup failure invalidates its job even if it already
+emitted a record. Failure diagnostics remain in normal job logs; no separate archive
+or storage service is provisioned. GitHub still provides Actions coordination,
+check metadata and job-log hosting with platform-managed retention. This removes
+the Actions artifact-storage dependency, not those remaining GitHub dependencies.
+Retain required review evidence separately before platform logs expire.
 
 Each job has a five-minute limit. The task payload deadline is 225 seconds,
 followed by up to five seconds of termination grace. Owned-resource cleanup
 has a 35-second deadline and five seconds of termination grace. The remaining
-30 seconds cover checkout, startup, result writing and artifact upload. A slow
+30 seconds cover checkout, startup, result writing, local verification and status reporting. A slow
 runner may still exceed the job limit; timeout or missing evidence fails the
 gate. The payload deadline includes canonical child cleanup. Payload 225, termination
 grace 5, reaper cleanup 35 and its grace 5 total 270 seconds. Checkout, result
-writing and upload retain 30 seconds. Cleanup failure remains a failing result.
+writing, verification and status reporting retain 30 seconds. The shard helper
+window starts before checkout and shares the existing 225-second helper budget
+with task execution and cleanup. If that window is exhausted, verification fails
+without creating a helper or emitting a record. No task or cleanup deadline is extended. Cleanup failure remains a failing result.
 
 ## Outstanding owner prerequisite
 
@@ -126,7 +163,7 @@ The workflow definition itself remains subject to PR review. GitHub's ordinary
 alone do not prove which workflow produced them. Native trusted-workflow
 enforcement or a separately owned verifier remains an outstanding enforcement
 requirement. The repository workflow does not claim that capability is active.
-Artifact consistency does not authenticate the test payload itself. Native
+Verified-status consistency does not authenticate the test payload itself. Native
 enforcement must protect the trusted workflow and producer revision, and reviews
 must verify changes to tests and application code. A PR can still change its
 workflow definition until that external prerequisite is active.

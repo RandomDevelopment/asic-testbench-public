@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Verify full-plan artifacts from this run attempt and source revision."""
+"""Verify local evidence and aggregate current-attempt verified shard statuses."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
+import re
 import sys
 from pathlib import Path
+import urllib.request
 import xml.etree.ElementTree as ET
+
+RECEIPT_TITLE = 'ci-fleet verified shard v1'
 
 
 def require(condition, message):
@@ -48,7 +54,7 @@ def verify_database(container, shard):
     return selection['inventory_sha256']
 
 
-def verify(plan, root, revision, run_id, attempt, needs):
+def verify(plan, root, revision, run_id, attempt, needs, only=None, receipt=None):
     require(set(needs) == {'plan', 'test'} and
             all(job.get('result') == 'success' for job in needs.values()),
             'all prerequisite jobs must succeed')
@@ -56,6 +62,9 @@ def verify(plan, root, revision, run_id, attempt, needs):
                 for task in plan['tasks'] if 'full' in task['groups']
                 for index in range(1, task['shards'] + 1)}
     require(bool(expected), 'full plan is empty')
+    if only is not None:
+        require(only in expected, 'shard is not in the full plan')
+        expected = {only}
     seen = set()
     inventories = []
     database_inventories = []
@@ -157,23 +166,143 @@ def verify(plan, root, revision, run_id, attempt, needs):
         require(all(inventory['discovered_ids'] == discovered for inventory in inventories),
                 'repository shards used conflicting inventories')
         ids = [identifier for inventory in inventories for identifier in inventory['selected']]
-        require(sorted(ids) == discovered,
+        require(only is not None or sorted(ids) == discovered,
             'repository tests did not execute exactly once')
+    if receipt is not None:
+        receipt.update(
+            repository_inventory_sha256=hashlib.sha256(json.dumps(
+                inventories[0]['discovered_ids'], separators=(',', ':')).encode()).hexdigest()
+            if inventories else None,
+            database_inventory_sha256=database_inventories[0] if database_inventories else None)
     return len(seen)
+
+
+def verify_shard(plan, root, revision, run_id, attempt, task, shard):
+    receipt = dict(schema_version=1, revision=revision, run_id=run_id,
+                   run_attempt=attempt, task=task, shard=shard)
+    verify(plan, root, revision, run_id, attempt,
+           {'plan': {'result': 'success'}, 'test': {'result': 'success'}},
+           only=(task, shard), receipt=receipt)
+    return receipt
+
+
+def expected_jobs(plan):
+    return {f"test ({task['id']}, {index}, {task['shards']}, {task['estimated_minutes_per_shard']})":
+            (task['id'], f"{index}/{task['shards']}")
+            for task in plan['tasks'] if 'full' in task['groups']
+            for index in range(1, task['shards'] + 1)}
+
+
+def verify_receipts(plan, jobs, annotations, revision, run_id, attempt):
+    expected = expected_jobs(plan)
+    require(bool(expected), 'full plan is empty')
+    seen = set()
+    fingerprints = {'repository_inventory_sha256': set(), 'database_inventory_sha256': set()}
+    for job in jobs:
+        name = job.get('name', '')
+        if not name.startswith('test ('):
+            continue
+        require(name in expected and name not in seen, 'unexpected or duplicate shard job')
+        seen.add(name)
+        require(job.get('status') == 'completed' and job.get('conclusion') == 'success',
+                'shard job did not succeed')
+        require(str(job.get('run_id')) == run_id and str(job.get('run_attempt')) == attempt and
+                job.get('head_sha') == revision, 'stale shard job')
+        require(job.get('labels') == ['docker-ci'], 'shard job did not use the fleet route')
+        records = [a for a in annotations.get(job['id'], []) if a.get('title') == RECEIPT_TITLE]
+        require(len(records) == 1 and records[0].get('annotation_level') == 'notice',
+                'missing or duplicate verified shard receipt')
+        receipt = json.loads(records[0]['message'])
+        task, shard = expected[name]
+        require(isinstance(receipt, dict) and set(receipt) == {
+            'schema_version', 'revision', 'run_id', 'run_attempt', 'task', 'shard', *fingerprints},
+            'invalid shard receipt fields')
+        require(type(receipt['schema_version']) is int and receipt['schema_version'] == 1 and
+                receipt['revision'] == revision and receipt['run_id'] == run_id and
+                receipt['run_attempt'] == attempt and receipt['task'] == task and
+                receipt['shard'] == shard, 'stale or mismatched shard receipt')
+        for field, values in fingerprints.items():
+            value = receipt[field]
+            needed = task == 'repository-contract' if field.startswith('repository') else (
+                task == 'database' or (task == 'lifecycle' and shard == '2/3'))
+            require((isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value))
+                    if needed else value is None, 'invalid test inventory fingerprint')
+            if needed:
+                values.add(value)
+    require(seen == set(expected), 'missing shard jobs')
+    require(all(len(values) <= 1 for values in fingerprints.values()),
+            'shards used conflicting test inventories')
+    return len(seen)
+
+
+def github_evidence(repository, run_id, attempt):
+    require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository) and
+            run_id.isdigit() and attempt.isdigit(), 'invalid GitHub run identity')
+    base = f'https://api.github.com/repos/{repository}'
+
+    def api(path):
+        request = urllib.request.Request(base + path, headers={
+            'Authorization': 'Bearer ' + os.environ['CI_HELPER_TOKEN'],
+            'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            raw = response.read(2097153)
+        require(len(raw) <= 2097152, 'GitHub response exceeds evidence limit')
+        return json.loads(raw)
+
+    def pages(path, key=None):
+        items = []
+        for page in range(1, 6):
+            data = api(f'{path}?per_page=100&page={page}')
+            batch = data[key] if key else data
+            require(isinstance(batch, list), 'invalid GitHub evidence response')
+            items.extend(batch)
+            if len(batch) < 100:
+                return items
+        raise ValueError('GitHub evidence exceeds page limit')
+
+    jobs = pages(f'/actions/runs/{run_id}/attempts/{attempt}/jobs', 'jobs')
+
+    def annotations(job):
+        # Never send the token to a URL supplied in the response.
+        url = job.get('check_run_url', '')
+        require(url.startswith(base + '/check-runs/') and url.rsplit('/', 1)[-1].isdigit(),
+                'invalid shard check identity')
+        return job['id'], pages('/check-runs/' + url.rsplit('/', 1)[-1] + '/annotations')
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        records = dict(pool.map(annotations, [j for j in jobs if j.get('name', '').startswith('test (')]))
+    return jobs, records
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--artifacts', type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--artifacts', type=Path)
+    source.add_argument('--github-repository')
     parser.add_argument('--revision', required=True)
     parser.add_argument('--run-id', required=True)
     parser.add_argument('--attempt', required=True)
-    parser.add_argument('--needs', required=True)
+    parser.add_argument('--needs')
+    parser.add_argument('--task')
+    parser.add_argument('--shard')
     args = parser.parse_args()
     try:
         plan = json.loads(Path('scripts/ci/plan.json').read_text())
-        count = verify(plan, args.artifacts, args.revision, args.run_id, args.attempt,
-                       json.loads(args.needs))
+        if args.task or args.shard:
+            require(args.task and args.shard and args.artifacts, 'local shard evidence is required')
+            receipt = verify_shard(plan, args.artifacts, args.revision, args.run_id,
+                                   args.attempt, args.task, args.shard)
+            print('::notice title=' + RECEIPT_TITLE + '::' + json.dumps(receipt, separators=(',', ':')))
+            return 0
+        needs = json.loads(args.needs or '{}')
+        if args.github_repository:
+            require(set(needs) == {'plan', 'test'} and
+                    all(job.get('result') == 'success' for job in needs.values()),
+                    'all prerequisite jobs must succeed')
+            jobs, records = github_evidence(args.github_repository, args.run_id, args.attempt)
+            count = verify_receipts(plan, jobs, records, args.revision, args.run_id, args.attempt)
+        else:
+            count = verify(plan, args.artifacts, args.revision, args.run_id, args.attempt, needs)
     except (ValueError, KeyError, TypeError, OSError, ET.ParseError) as exc:
         print(f'CI gate failed: {exc}', file=sys.stderr)
         return 1

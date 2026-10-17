@@ -106,6 +106,7 @@ for required in [
         errors.append(f"workflow missing: {required}")
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "max-parallel",
+    "actions/upload-artifact", "actions/download-artifact",
     "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:

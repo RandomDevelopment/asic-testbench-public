@@ -29,8 +29,8 @@ assert [line.strip() for line in workflow.splitlines() if line.strip().startswit
 ], "scale-set routing must request docker-ci alone"
 assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workflow
 assert "nickfost/ci-fleet-plan-action" not in workflow
-assert "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in workflow
-assert "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093" in workflow
+assert "actions/upload-artifact" not in workflow
+assert "actions/download-artifact" not in workflow
 assert "pull_request:" in workflow and "push:" not in workflow
 assert "name: Full CI gate" in workflow
 assert "needs: [plan, test]" in workflow

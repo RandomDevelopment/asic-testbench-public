@@ -42,8 +42,7 @@ class HelperMigrationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn('Trusted full validation is unavailable for fork pull requests', result.stderr)
             self.assertEqual(list(Path(directory).iterdir()), [])
-        upload = gate.split('      - name: Upload helper cleanup evidence\n', 1)[1]
-        self.assertIn("if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)", upload)
+        self.assertNotIn('actions/upload-artifact', gate)
         commits = conventional.split('  validate-commits:\n', 1)[1].split('    steps:\n', 1)[0]
         self.assertIn("if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository", commits)
         self.assertIn('runs-on: docker-ci', commits)
@@ -67,13 +66,15 @@ class HelperMigrationTests(unittest.TestCase):
                 self.assertIn('--kill-after=5s', workflow)
                 self.assertIn('cleanup_exit_code', workflow)
 
-    def test_gate_remains_offline_and_uses_extracted_verifier(self):
+    def test_shard_remains_offline_and_gate_uses_extracted_verifier(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         self.assertIn('git show "$trusted_revision:scripts/ci/gate.py"', workflow)
         self.assertIn('git show "$trusted_revision:scripts/ci/plan.json"', workflow)
         self.assertIn('CI_HELPER_NETWORK=bridge', workflow)
         self.assertIn('CI_HELPER_TOKEN', workflow)
         self.assertIn('scripts/ci/gate.py --artifacts gate-artifacts', workflow)
+        self.assertIn('scripts/ci/gate.py --github-repository "$GITHUB_REPOSITORY"', workflow)
+        self.assertIn('checks: read', workflow)
         self.assertNotIn('gh api', workflow)
 
 # Replay Docker's transport and failure behavior without requiring a local daemon.

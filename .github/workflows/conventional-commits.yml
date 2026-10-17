@@ -160,15 +160,6 @@ jobs:
             done
             echo "All commits valid"
           '
-      - name: Upload helper cleanup evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: helper-${{ github.job }}-${{ github.run_attempt }}
-          path: helper-results/
-          if-no-files-found: error
-          retention-days: 7
-
 
   validate-version-tags:
     name: Validate version tags
@@ -192,12 +183,3 @@ jobs:
           cp scripts/ci/commitlint.py "$input/commitlint.py"
           chmod -R a+rX "$input"
           bash -c "$CI_PYTHON" -- "$input" python3 commitlint.py --version-tag "$TAG"
-
-      - name: Upload helper cleanup evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: helper-${{ github.job }}-${{ github.run_attempt }}
-          path: helper-results/
-          if-no-files-found: error
-          retention-days: 7
