@@ -284,7 +284,7 @@ final class TestEvaluator
                         '1005' => $chain === null ? null : 'failed_chain',
                         default => null,
                     };
-                    if ($code === 'failed_chain' && ($extraBoards || ($boardKeys !== [] && ! isset($boardKeys['chain/'.$chain])))) {
+                    if ($code === 'failed_chain' && ($extraBoards || (($boardKeys !== [] || $component['groups']['boards'] === 'present') && ! isset($boardKeys['chain/'.$chain])))) {
                         $sampleInvalid = $incomplete = true;
                         $topologyConflict = true;
                         $faults[] = self::fault('topology_conflict', 'blocking', 'chain/'.$chain, $factSource, false, 'evidence');
