@@ -87,15 +87,18 @@ for required in [
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
 if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
-    "runs-on: ubuntu-latest", "runs-on: docker-ci", "runs-on: ubuntu-latest",
+    "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: ${{ github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name != github.repository && "
+    "'ubuntu-latest' || 'docker-ci' }}",
 ]:
-    errors.append("workflow runners must be exactly ubuntu-latest and docker-ci")
+    errors.append("workflow runners must request docker-ci alone except hosted fork rejection")
 if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  pull_request:", "    types: [opened, reopened, synchronize, ready_for_review, edited]"]:
     errors.append("workflow must validate dispatched runs and every eligible PR head")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
     errors.append("workflow permissions must be exactly contents: read")
 for required in [
-    "workflow_dispatch:", "permissions:", "contents: read", "runs-on: ubuntu-latest",
+    "workflow_dispatch:", "permissions:", "contents: read", "runs-on: docker-ci",
     f"actions/checkout@{CHECKOUT}", f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}",
     "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}",
 ]:
@@ -103,6 +106,7 @@ for required in [
         errors.append(f"workflow missing: {required}")
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "max-parallel",
+    "actions/upload-artifact", "actions/download-artifact",
     "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:

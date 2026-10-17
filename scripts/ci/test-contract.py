@@ -19,15 +19,18 @@ CHECKOUT = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
 workflow = WORKFLOW.read_text()
 assert f"RandomDevelopment/ci-fleet/.github/actions/plan@{PIN}" in workflow
 assert f"actions/checkout@{CHECKOUT}" in workflow
-assert "runs-on: ubuntu-latest" in workflow
+assert "runs-on: ubuntu-latest" not in workflow
 assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
 assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] == [
-    "runs-on: ubuntu-latest", "runs-on: docker-ci", "runs-on: ubuntu-latest",
+    "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: ${{ github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name != github.repository && "
+    "'ubuntu-latest' || 'docker-ci' }}",
 ], "scale-set routing must request docker-ci alone"
 assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workflow
 assert "nickfost/ci-fleet-plan-action" not in workflow
-assert "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in workflow
-assert "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093" in workflow
+assert "actions/upload-artifact" not in workflow
+assert "actions/download-artifact" not in workflow
 assert "pull_request:" in workflow and "push:" not in workflow
 assert "name: Full CI gate" in workflow
 assert "needs: [plan, test]" in workflow
@@ -95,14 +98,20 @@ assert "@sha256:" in Dockerfile
 
 # GitHub matches every requested label; the scale set advertises only docker-ci.
 read_text = Path.read_text
-for labels in (
-    "[self-hosted, linux, x64, docker-ci]",
-    "[docker-ci, linux]",
-    "[docker-ci, x64]",
-    "[docker-ci, self-hosted]",
-    "[docker-ci, unexpected]",
-):
-    invalid_workflow = workflow.replace("runs-on: docker-ci", f"runs-on: {labels}")
+invalid_workflows = [
+    workflow.replace("runs-on: docker-ci", f"runs-on: {labels}")
+    for labels in (
+        "[self-hosted, linux, x64, docker-ci]",
+        "[docker-ci, linux]",
+        "[docker-ci, x64]",
+        "[docker-ci, self-hosted]",
+        "[docker-ci, unexpected]",
+    )
+] + [
+    workflow.replace("'ubuntu-latest' || 'docker-ci'", "'docker-ci' || 'ubuntu-latest'"),
+    workflow.replace("head.repo.full_name != github.repository", "head.repo.full_name == github.repository"),
+]
+for invalid_workflow in invalid_workflows:
     def read_with_invalid_routing(path, *args, **kwargs):
         return invalid_workflow if path == WORKFLOW else read_text(path, *args, **kwargs)
 
@@ -115,9 +124,9 @@ for labels in (
         except SystemExit as exc:
             assert exc.code == 1
         else:
-            raise AssertionError(f"validator accepted extra scale-set labels: {labels}")
+            raise AssertionError("validator accepted invalid runner routing")
         run.assert_not_called()
-    assert "workflow runners must be exactly ubuntu-latest and docker-ci" in output.getvalue()
+    assert "workflow runners must request docker-ci alone" in output.getvalue()
 
 dockerignore = (ROOT / ".dockerignore").read_text()
 assert dockerignore.splitlines()[0].strip() == "*", "Docker context must deny by default"
