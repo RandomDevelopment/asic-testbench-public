@@ -391,6 +391,43 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_tied_conflicting_latest_samples_cannot_prove_startup_underperformance(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['thresholds']['min_hashrate_ths'] = 10;
+        $policy['thresholds']['min_power_w'] = 100;
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        foreach (['hashrate_ths' => 9, 'power_w' => 99] as $field => $value) {
+            [$low, $lowComponent] = $this->measurement(270000, [$field => $value]);
+            [$conflict, $conflictComponent] = $this->measurement(270000);
+            $conflict['id'] .= '-conflict';
+            $conflict['ordering'] = 'conflicting';
+            $conflictComponent['id'] .= '-conflict';
+            $conflictComponent['sample_id'] = $conflict['id'];
+            [$duplicate, $duplicateComponent] = $this->measurement(270000, [$field => $value]);
+            $duplicate['id'] .= '-duplicate';
+            $duplicate['ordering'] = 'duplicate';
+            $duplicateComponent['id'] .= '-duplicate';
+            $duplicateComponent['sample_id'] = $duplicate['id'];
+            [$healthy, $healthyComponent] = $this->measurement(299000);
+            [$hot, $hotComponent] = $this->measurement(260000, ['temperature_c' => 99]);
+            foreach ([
+                'conflicting latest' => [[$low, $conflict], [$lowComponent, $conflictComponent], 'BLOCKED', false],
+                'matching duplicate' => [[$low, $duplicate], [$lowComponent, $duplicateComponent], 'FAIL', true],
+                'newer healthy observation' => [[$low, $conflict, $healthy], [$lowComponent, $conflictComponent, $healthyComponent], 'BLOCKED', false],
+                'independent earlier hardware fault' => [[$hot, $low, $conflict], [$hotComponent, $lowComponent, $conflictComponent], 'FAIL', false],
+            ] as $name => [$samples, $components, $outcome, $performance]) {
+                $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
+                $this->assertSame($outcome, $result['outcome'], $field.' '.$name);
+                $this->assertSame($performance, in_array('performance_below_threshold', array_column($result['faults'], 'code'), true));
+                if ($name === 'independent earlier hardware fault') {
+                    $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+                }
+            }
+        }
+    }
+
     public function test_explicit_failed_fan_without_rpm_remains_eligible_for_nonterminal_failure(): void
     {
         $policy = TestTiming::defaults();
