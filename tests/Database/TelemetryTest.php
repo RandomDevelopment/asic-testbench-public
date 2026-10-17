@@ -27,6 +27,47 @@ class TelemetryTest extends TestCase
 {
     use TimedWorkflowFixtures;
 
+    /** @return array<string, array{bool}> */
+    public static function reportedFaultPhases(): array
+    {
+        return ['startup' => [false], 'timed interval' => [true]];
+    }
+
+    #[DataProvider('reportedFaultPhases')]
+    public function test_reported_faults_cannot_receive_healthy_timing_credit(bool $afterStartup): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class($start + ($afterStartup ? 90000 : 0)) extends ReplayTelemetry
+        {
+            public function __construct(private int $faultAt) {}
+
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                if ($capture['observed_at_ms'] >= $this->faultAt) {
+                    $raw = json_decode($capture['raw'], true);
+                    $raw['faults'] = ['dead_board'];
+                    $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+                }
+
+                return $capture;
+            }
+        });
+        foreach ([0, 30000, 60000, 90000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        $sample = app(Telemetry::class)->document(DB::table('telemetry_samples')->orderByDesc('sequence')->first());
+        $this->assertTrue($sample['complete']);
+        $this->assertSame(['dead_board'], $sample['fields']['faults']['value']);
+        $timing = app(TimedTests::class)->document(DB::table('test_timing_events')->orderByDesc('sequence')->first());
+        $this->assertFalse($timing['healthy']);
+        $this->assertSame(0, $timing['state']['elapsed_ms']);
+        $this->assertSame($afterStartup ? 'contaminated' : 'waiting', $timing['state']['status']);
+    }
+
     public function test_flat_share_counts_cannot_complete_stabilization(): void
     {
         $target = $this->timedWorkflow();
