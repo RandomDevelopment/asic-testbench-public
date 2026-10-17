@@ -77,7 +77,16 @@ class ComponentTest extends TestCase
         DB::table('component_evidence')->update(['document' => '{}']);
     }
 
-    public function test_changed_fan_parser_appends_without_reinterpreting_legacy_rows(): void
+    public static function legacyFanParsers(): array
+    {
+        return [
+            '1.0 aggregate fan identity' => ['asicrs-components-1.0', [['chain' => 'bad'], ['chain' => 1, 'fan_rpm' => [4000]]], 'malformed', 'present'],
+            '1.1 ambiguous reporter RPM' => ['asicrs-components-1.1', [['chain' => 1, 'fan_rpm' => [0]], ['chain' => 1, 'boardId' => 2]], 'conflicting', 'conflicting'],
+        ];
+    }
+
+    #[DataProvider('legacyFanParsers')]
+    public function test_changed_fan_parser_appends_without_reinterpreting_legacy_rows(string $parser, array $boards, string $oldState, string $newState): void
     {
         $target = $this->timedWorkflow();
         app(Telemetry::class)->scheduleNext($target['run']);
@@ -87,7 +96,7 @@ class ComponentTest extends TestCase
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
         $raw = json_decode($capture['raw'], true);
-        $raw['boards'] = [['chain' => 'bad'], ['chain' => 1, 'fan_rpm' => [4000]]];
+        $raw['boards'] = $boards;
         $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
         $sampleId = app(Telemetry::class)->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
@@ -95,20 +104,35 @@ class ComponentTest extends TestCase
         $measurement = app(Telemetry::class)->document($sample);
         $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
         $legacy = ComponentEvidence::parse($artifact->raw, $artifact->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
-        $legacy['parser_version'] = 'asicrs-components-1.0';
-        $legacy['groups']['fans'] = 'malformed';
+        $legacy['parser_version'] = $parser;
+        $legacy['groups']['fans'] = $oldState;
+        if ($parser === 'asicrs-components-1.1') {
+            foreach ($legacy['facts'] as &$fact) {
+                if ($fact['kind'] === 'fan') {
+                    $fact['state'] = 'present';
+                    $fact['value'] = 0;
+                    $legacy['warnings'] = array_values(array_diff($legacy['warnings'], [$fact['path'].':conflicting']));
+                }
+            }
+            unset($fact);
+        }
         $legacy += ['raw_ref' => 'telemetry-artifacts/'.$artifact->id, 'sample_id' => $sampleId, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $artifact->agent_version, 'source_class' => $artifact->source_class];
         $json = json_encode($legacy, JSON_THROW_ON_ERROR);
         $oldId = (string) Str::ulid();
         DB::table('component_evidence')->insert(['id' => $oldId, 'sample_id' => $sampleId, 'artifact_id' => $artifact->id, 'schema_version' => ComponentEvidence::VERSION, 'parser_version' => $legacy['parser_version'], 'document' => $json, 'content_hash' => hash('sha256', $json), 'recorded_at' => now()]);
         $old = DB::table('component_evidence')->where('id', $oldId)->first();
-        $this->assertSame('malformed', app(Components::class)->document($old)['groups']['fans']);
+        $this->assertSame($oldState, app(Components::class)->document($old)['groups']['fans']);
         $newId = app(Components::class)->extract($sampleId, $action);
         $this->assertNotSame($oldId, $newId);
         $this->assertSame($newId, app(Components::class)->extract($sampleId, $action));
         $current = app(Components::class)->document(DB::table('component_evidence')->where('id', $newId)->first());
         $this->assertSame(ComponentEvidence::PARSER, $current['parser_version']);
-        $this->assertSame('present', $current['groups']['fans']);
+        $this->assertSame($newState, $current['groups']['fans']);
+        if ($parser === 'asicrs-components-1.1') {
+            $fan = array_values(array_filter($current['facts'], fn ($fact) => $fact['kind'] === 'fan'))[0];
+            $this->assertSame('conflicting', $fan['state']);
+            $this->assertNull($fan['value']);
+        }
         $this->assertSame((array) $old, (array) DB::table('component_evidence')->where('id', $oldId)->first());
         $this->assertSame(2, DB::table('component_evidence')->where('sample_id', $sampleId)->count());
     }

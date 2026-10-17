@@ -65,7 +65,7 @@ class TestEvaluatorTest extends TestCase
         $frozen = ['evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'result' => array_replace($result, ['evaluator_version' => 'evaluator-1.0'])];
         $json = json_encode($frozen, JSON_THROW_ON_ERROR);
         $row = (object) ['document' => $json, 'content_hash' => hash('sha256', $json), 'evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'outcome' => 'PASS'];
-        $this->assertSame($frozen, (new Evaluations)->document($row));
+        $this->assertSame(json_decode($json, true, flags: JSON_THROW_ON_ERROR), (new Evaluations)->document($row));
         $this->assertSame($json, $row->document);
     }
 
