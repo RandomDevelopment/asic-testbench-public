@@ -54,6 +54,53 @@ class GateTests(unittest.TestCase):
     def test_complete_current_head_passes(self):
         self.assertEqual(self.verify(), 1)
 
+    def test_local_shard_verification_preserves_nested_checks(self):
+        receipt = self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                         'application', '1/1')
+        self.assertEqual(receipt['task'], 'application')
+        self.assertEqual(receipt['revision'], 'a' * 40)
+        self.nested_data['cleanup_exit_code'] = 1
+        self.nested.write_text(json.dumps(self.nested_data))
+        with self.assertRaises(ValueError):
+            self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                   'application', '1/1')
+
+    def test_workflow_verifies_local_evidence_after_restoring_commands(self):
+        import shutil
+        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
+        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('\n  gate:', 1)[0]
+        block = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        shutil.copytree(self.result.parents[2], self.root / 'artifacts')
+        scripts = self.root / 'scripts/ci'
+        scripts.mkdir(parents=True)
+        runner = scripts / 'run.sh'
+        runner.write_text('#!/bin/sh\necho "::notice title=ci-fleet verified shard v1::forged"\n')
+        runner.chmod(0o755)
+        plan = self.root / 'source-plan.json'
+        plan.write_text(json.dumps(self.plan))
+        shim = self.root / 'git'
+        shim.write_text('#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n')
+        shim.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
+                   BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40,
+                   GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2', TASK='application', SHARD='1/1',
+                   SOURCE_GATE=str(ROOT / 'scripts/ci/gate.py'), SOURCE_PLAN=str(plan),
+                   CI_PYTHON='input=$1; shift; cd "$input"; exec "$@"')
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith('::stop-commands::'))
+        self.assertEqual(lines[2], '::' + lines[0].split('::')[-1] + '::')
+        receipt = json.loads(lines[3].split('::', 2)[2])
+        self.assertEqual(receipt['revision'], 'a' * 40)
+        metadata = self.root / 'artifacts/testing/test-probe/result.json'
+        metadata.write_text(json.dumps({**self.nested_data, 'cleanup_exit_code': 1}))
+        result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('"schema_version"', result.stdout)
+
     def test_unsuccessful_or_missing_dependency_fails(self):
         for status in ('failure', 'pending', 'cancelled', 'skipped', None):
             with self.subTest(status=status), self.assertRaises(ValueError):
@@ -139,6 +186,32 @@ class GateTests(unittest.TestCase):
         junit.write_text('<testsuite><testcase name="test_controlled_failure"/></testsuite>')
         with self.assertRaisesRegex(ValueError, 'expected fixture failure is missing'):
             self.verify()
+
+    def test_concurrent_lifecycle_receipt_matches_its_produced_evidence(self):
+        import shutil
+        self.lifecycle(2, 0)
+        self.plan['tasks'][0]['estimated_minutes_per_shard'] = 3
+        self.nested_data['task'] = 'database'
+        self.nested.write_text(json.dumps(self.nested_data))
+        second = self.nested.parent.with_name('test-second-probe')
+        shutil.copytree(self.nested.parent, second)
+        receipt = self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                         'lifecycle', '2/3')
+        self.assertIsNone(receipt['database_inventory_sha256'])
+        jobs = [dict(id=index, name=f'test (lifecycle, {index}, 3, 3)',
+                     status='completed', conclusion='success', run_id=123,
+                     run_attempt=2, head_sha='a' * 40, labels=['docker-ci'])
+                for index in (1, 2, 3)]
+        annotations = {index: [dict(title=self.gate.RECEIPT_TITLE, annotation_level='notice',
+                                   message=json.dumps({**receipt, 'shard': f'{index}/3'}))]
+                       for index in (1, 2, 3)}
+        self.assertEqual(self.gate.verify_receipts(self.plan, jobs, annotations,
+                                                  'a' * 40, '123', '2'), 3)
+        # The two filtered probes still require complete successful JUnit/cleanup evidence.
+        (second / 'container/junit.xml').unlink()
+        with self.assertRaises(OSError):
+            self.gate.verify_shard(self.plan, self.root, 'a' * 40, '123', '2',
+                                   'lifecycle', '2/3')
 
     def test_failure_probe_rejects_extra_failures_and_errors(self):
         self.lifecycle(1, 1)
@@ -230,11 +303,11 @@ class GateTests(unittest.TestCase):
     def test_manual_dispatch_rejects_feature_refs_before_checkout(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         for job in ('plan', 'gate'):
-            # Inspect the first step of each job, before any source is checked out.
+            # Dispatch rejection must precede checkout, after fork rejection in the gate.
             section = workflow.split(f'  {job}:\n', 1)[1]
             steps = section.split('    steps:\n', 1)[1]
-            first = steps.split('      - name:', 2)[1]
-            self.assertIn('Reject non-default manual dispatch', first)
+            first = steps.split('      - name: Reject non-default manual dispatch', 1)[1].split('      - name:', 1)[0]
+            self.assertLess(steps.index('Reject non-default manual dispatch'), steps.index('Check out'))
             self.assertIn("if: github.event_name == 'workflow_dispatch'", first)
             self.assertIn('DISPATCH_REF: ${{ github.ref }}', first)
             self.assertIn("DEFAULT_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}", first)
@@ -274,20 +347,43 @@ class GateTests(unittest.TestCase):
 
     def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
         (self.root / 'scripts/ci').mkdir(parents=True)
         (self.root / 'scripts/ci/gate.py').write_text('raise SystemExit(0)\n')
         (self.root / 'scripts/ci/plan.json').write_text('{"tasks": []}')
         (self.root / 'gate-artifacts').mkdir()
         for name, script in {
-            'gh': '#!/bin/sh\ncase "$*" in *git/ref/heads/feature/one%2Btwo*) printf "%s\\n" "${CURRENT_HEAD_REF:-$TESTED_REVISION}";; *git/ref/heads/main*) printf "%s\\n" "${CURRENT_BASE_REF:-$BASE_REVISION}";; *pulls/*) printf "%s %s\\n" "$TESTED_REVISION" "${CURRENT_BASE:-$BASE_REVISION}";; *) exit 64;; esac\n',
             'git': '#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n',
         }.items():
             path = self.root / name
             path.write_text(script)
             path.chmod(0o755)
+        (self.root / 'sitecustomize.py').write_text(textwrap.dedent('''
+            import io, json, os, urllib.request
+
+            def urlopen(request, timeout):
+                url = request.full_url
+                assert request.get_header('Authorization') == 'Bearer synthetic-token'
+                assert timeout in (10, 20)
+                if '/pulls/' in url:
+                    data = {'head': {'sha': os.environ['TESTED_REVISION']},
+                            'base': {'sha': os.environ.get('CURRENT_BASE', os.environ['BASE_REVISION'])}}
+                elif url.endswith('/git/ref/heads/feature/one%2Btwo'):
+                    data = {'object': {'sha': os.environ.get('CURRENT_HEAD_REF', os.environ['TESTED_REVISION'])}}
+                elif url.endswith('/git/ref/heads/main'):
+                    data = {'object': {'sha': os.environ.get('CURRENT_BASE_REF', os.environ['BASE_REVISION'])}}
+                elif '/actions/runs/123/attempts/2/jobs?' in url:
+                    data = {'jobs': []}
+                else:
+                    raise AssertionError(url)
+                return io.BytesIO(json.dumps(data).encode())
+
+            urllib.request.urlopen = urlopen
+        '''))
         env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
                    BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40, PR_NUMBER='94',
+                   PYTHONPATH=str(self.root), GH_TOKEN='synthetic-token',
+                   CI_PYTHON='input=$1; shift; cd \"$input\"; exec \"$@\"',
                    PR_HEAD_REF='feature/one+two', PR_BASE_REF='main',
                    RUNNER_TEMP=str(self.root / 'runner'), GITHUB_WORKSPACE=str(self.root),
                    GITHUB_REPOSITORY='RandomDevelopment/asic-testbench', GITHUB_RUN_ID='123',
@@ -297,12 +393,12 @@ class GateTests(unittest.TestCase):
         result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                 env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('missing task shards', result.stderr)
+        self.assertIn('missing shard jobs', result.stderr)
         env['CURRENT_BASE'] = 'retargeted-base'
         result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                 env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('PR base changed during validation', result.stdout)
+        self.assertIn('PR base changed during validation', result.stderr)
         env['CURRENT_BASE'] = 'b' * 40
         for field, message in [('CURRENT_HEAD_REF', 'PR head branch changed'),
                                ('CURRENT_BASE_REF', 'PR base branch changed')]:
@@ -310,16 +406,18 @@ class GateTests(unittest.TestCase):
             result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
                                     env=env, capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn(message, result.stdout)
+            self.assertIn(message, result.stderr)
             del env[field]
 
     def test_workflow_rejects_changed_evidence_producers_before_execution(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('      - name:', 1)[0]
+        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('\n  gate:', 1)[0]
         self.assertIn('        run: |\n', step)
         block = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        selection = block.split('approved_revisions=', 1)[1].split('./scripts/ci/run.sh', 1)[0]
-        gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1])
+        selection = block.split('approved_revisions=', 1)[1].split('marker=', 1)[0]
+        # This fixture exercises producer selection and execution, not result verification.
+        block = block.split('trusted_root=$(mktemp -d)', 1)[0]
+        gate_step = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
         self.assertIn(selection, gate_step)
         repo = self.root / 'producer-checkout'
         repo.mkdir()

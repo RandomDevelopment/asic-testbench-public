@@ -175,13 +175,14 @@ esac
         cleanup = int(re.search(r'--kill-after=5s (\d+)s ./scripts/testing/reap.sh', runner).group(1))
         self.assertLessEqual(payload + cleanup + 5 + 5 + 30, 300)
 
-    def test_task_results_and_artifacts_are_required(self):
+    def test_task_results_and_local_verification_are_required(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         self.assertIn('result.json', runner)
         self.assertIn('duration_seconds', runner)
         self.assertIn('CI_FLEET_SHARD_INDEX', runner)
         self.assertNotIn('max-parallel', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
-        self.assertIn('upload-artifact', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
+        self.assertIn('--task "$TASK" --shard "$SHARD"', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
+        self.assertNotIn('upload-artifact', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
         self.assertIn('if: always()', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
 
     def test_slow_cleanup_preserves_payload_result_within_job_budget(self):
