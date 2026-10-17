@@ -705,6 +705,35 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_vendor_chain_fault_respects_explicitly_empty_board_topology(): void
+    {
+        $policy = TestTiming::defaults();
+        $message = ['code' => '1005', 'level' => 'error', 'text' => 'Synthetic captured fault', 'chain' => 0];
+        foreach ([54, 91] as $temperature) {
+            [$sample, $component] = $this->measurement(0, ['boards' => [], 'messages' => [$message], 'temperature_c' => $temperature]);
+            foreach ([false, true] as $final) {
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, $final);
+                $this->assertSame($temperature === 91 ? 'FAIL' : ($final ? 'BLOCKED' : null), $result['outcome']);
+                $this->assertSame($temperature === 91, $result['terminal']);
+                $codes = array_column($result['faults'], 'code');
+                $this->assertContains('topology_conflict', $codes);
+                $this->assertNotContains('failed_chain', $codes);
+                $this->assertNotContains('dead_board', $codes);
+                $this->assertFalse($result['eligible']);
+                if ($temperature === 91) {
+                    $this->assertContains('unsafe_temperature', $codes);
+                } else {
+                    $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+                }
+            }
+        }
+        [$sample, $component] = $this->measurement(0, ['messages' => [$message]]);
+        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+        $this->assertSame('FAIL', $result['outcome']);
+        $this->assertContains('failed_chain', array_column($result['faults'], 'code'));
+        $this->assertNotContains('topology_conflict', array_column($result['faults'], 'code'));
+    }
+
     public function test_unknown_or_unlocated_vendor_errors_do_not_invent_hardware_faults(): void
     {
         foreach ([['code' => '9999', 'level' => 'error'], ['code' => '1005', 'level' => 'error'], ['code' => '2004', 'level' => 'warning']] as $message) {
