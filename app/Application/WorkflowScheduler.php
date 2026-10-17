@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Domain\ComponentEvidence;
 use App\Domain\LeaseFailure;
 use App\Domain\TelemetrySample;
+use App\Domain\TestEvaluator;
 use App\Domain\WorkflowAction;
 use App\Domain\WorkflowFailure;
 use App\Domain\WorkflowState;
@@ -166,6 +167,25 @@ class WorkflowScheduler
                     });
 
                     return;
+                }
+            }
+            if (in_array($action->state, ['pending', 'running'], true) && $this->recoverDuplicateSample($action)) {
+                return;
+            }
+            if (in_array($action->state, ['pending', 'running'], true) && $action->operation === 'sample' && ! DB::table('test_evaluations')->where('action_id', $action->id)->where('phase', 'sample')->where('evaluator_version', TestEvaluator::VERSION)->exists()) {
+                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
+                if ($sample !== null && isset($this->sampleEvidence($sample)['component_id'])) {
+                    if ($action->state !== 'running' || Carbon::parse($action->attempt_deadline_at)->lessThanOrEqualTo(now())) {
+                        // Preserve committed work for the existing bounded retry, without extending its claim.
+                        return;
+                    }
+                    $run = DB::table('workflow_runs')->where('id', $action->workflow_id)->lockForUpdate()->first();
+                    if ($run !== null) {
+                        app(Evaluations::class)->assess($action, $run, 'sample', false);
+                        if ($this->recoverEvaluation($action)) {
+                            return;
+                        }
+                    }
                 }
             }
             if (in_array($action->state, ['pending', 'running'], true)) {

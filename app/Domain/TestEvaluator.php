@@ -109,8 +109,15 @@ final class TestEvaluator
             $sampleInvalid = false;
             $activity = [];
             $observedCounts = [];
+            $conflictingChipExpectations = [];
             $conflictingComponents = [];
             foreach ($component['facts'] as $fact) {
+                if ($fact['field'] === 'expected_chips' && $fact['state'] !== 'absent' && ($fact['state'] !== 'present' || $fact['value'] !== $policy['thresholds']['expected_chips_per_chain'])) {
+                    $key = preg_replace('#^board/#', 'chain/', $fact['component']);
+                    $conflictingChipExpectations[$key] = true;
+                    $sampleInvalid = $incomplete = true;
+                    $faults[] = self::fault('conflicting_evidence', 'blocking', $key, array_replace($source, ['path' => $fact['path']]), false, 'evidence', $fact['value'], $policy['thresholds']['expected_chips_per_chain']);
+                }
                 if ($fact['field'] === 'observed_chips' && $fact['state'] === 'present') {
                     $key = preg_replace('#^board/#', 'chain/', $fact['component']);
                     if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
@@ -301,14 +308,12 @@ final class TestEvaluator
                         continue;
                     }
                     $counts[$boardKey] = $fact['value'];
-                    if ($runtimeMining) {
+                    if ($runtimeMining && ! isset($conflictingChipExpectations[$boardKey])) {
                         $code = $fact['value'] === 0 ? 'failed_chain' : ($fact['value'] < $thresholds['expected_chips_per_chain'] - $thresholds['chip_tolerance'] ? 'dead_chip' : null);
                     }
                     if ($fact['value'] > $thresholds['expected_chips_per_chain']) {
                         $sampleInvalid = $incomplete = true;
                     }
-                } elseif ($fact['field'] === 'expected_chips' && $fact['value'] !== $thresholds['expected_chips_per_chain']) {
-                    $sampleInvalid = $incomplete = true;
                 } elseif ($fact['field'] === 'rpm') {
                     if (isset($ungradedFans[$fact['component']])) {
                         continue;
@@ -359,9 +364,17 @@ final class TestEvaluator
                 $intervalFirst ??= $sample['source_at_ms'];
                 $intervalLast = $sample['source_at_ms'];
             }
-            if ($runtimeConsistent && $timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000 && $fields['mining']['state'] === 'present' && $fields['paused']['state'] === 'present' && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
-                $startupFailed = true;
-                $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
+            if ($runtimeConsistent && $timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null && $sample['source_at_ms'] >= $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000) {
+                if ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0)) {
+                    $startupFailed = true;
+                    $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
+                } elseif ($runtimeMining) {
+                    foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
+                        if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
+                            $faults[] = self::fault('performance_below_threshold', 'error', $field, array_replace($source, ['path' => '$.'.$field]), false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
+                        }
+                    }
+                }
             }
         }
         foreach ($faults as $fault) {

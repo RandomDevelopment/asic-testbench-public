@@ -173,7 +173,7 @@ class TelemetryTest extends TestCase
     /** @return array<string, array{string}> */
     public static function duplicateRecoveryModes(): array
     {
-        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'incompatible component schema' => ['schema'], 'invalid sample' => ['bad_sample'], 'invalid component' => ['bad_component']];
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'cancellation' => ['cancel'], 'incompatible component schema' => ['schema'], 'invalid sample' => ['bad_sample'], 'invalid component' => ['bad_component']];
     }
 
     #[DataProvider('duplicateRecoveryModes')]
@@ -228,8 +228,12 @@ class TelemetryTest extends TestCase
                 $table = $mode === 'bad_sample' ? 'telemetry_samples' : 'component_evidence';
                 $this->importEvidence($table, fn () => DB::table($table)->where($mode === 'bad_sample' ? 'id' : 'sample_id', $sample->id)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]));
             }
-            Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
-            app(WorkflowScheduler::class)->reconcile();
+            if ($mode === 'cancel') {
+                app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+            } else {
+                Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
+                app(WorkflowScheduler::class)->reconcile();
+            }
         }
         if (in_array($mode, ['schema', 'bad_sample', 'bad_component'], true)) {
             $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));

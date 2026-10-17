@@ -100,7 +100,7 @@ class Profiles
             'policy.thresholds.expected_chips_per_chain' => 'required|integer:strict|min:1|max:10000',
             'policy.shares_must_increase' => 'required|boolean:strict',
             'policy.thresholds.chip_tolerance' => 'required|integer:strict|min:0|lt:policy.thresholds.expected_chips_per_chain',
-            'policy.thresholds.min_sensors_per_board' => 'required|integer:strict|min:1|max:16',
+            'policy.thresholds.min_sensors_per_board' => 'required|integer:strict|min:1|max:2',
             'policy.thresholds.min_required_fans' => 'required|integer:strict|min:1|max:64',
             'policy.terminal_faults' => 'present|array|list|max:6',
             'policy.terminal_faults.*' => 'required|distinct|in:dead_fan,dead_board,failed_chain,unsafe_temperature,dead_chip,no_start',
