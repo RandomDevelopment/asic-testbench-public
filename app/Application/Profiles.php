@@ -105,9 +105,9 @@ class Profiles
             'policy.terminal_faults' => 'present|array|list|max:6',
             'policy.terminal_faults.*' => 'required|distinct|in:dead_fan,dead_board,failed_chain,unsafe_temperature,dead_chip,no_start',
         ])->validate();
-        $firstQualifyingSample = (int) ceil($policy['stabilization_seconds'] / $policy['sample_seconds']) * $policy['sample_seconds'];
+        $firstQualifyingSample = ((int) ceil($policy['stabilization_seconds'] / $policy['sample_seconds']) + 1) * $policy['sample_seconds'];
         if ($policy['startup_timeout_seconds'] <= $firstQualifyingSample) {
-            throw ValidationException::withMessages(['test_policy' => 'Startup timeout must exceed the first sample boundary that can prove stabilization.']);
+            throw ValidationException::withMessages(['test_policy' => 'Startup timeout must allow an initial cadence delay and exceed the sample boundary that proves stabilization.']);
         }
         if ((int) ceil($policy['startup_timeout_seconds'] / $policy['sample_seconds']) + (int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
             throw ValidationException::withMessages(['test_policy' => 'Startup deadline, duration and cadence exceed the supported 512-sample evaluation window.']);
