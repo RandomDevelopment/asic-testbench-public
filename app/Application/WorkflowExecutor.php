@@ -57,6 +57,9 @@ class WorkflowExecutor
 
             return app(TimedTests::class)->result($run, $input['artifact_id']);
         }
+        if ($action->operation === 'sample' && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
+            return app(Telemetry::class)->execute($action, $run, $remainingMs, $cancelled);
+        }
         // Later issue owners implement their typed operation here, with their own evidence tests.
         throw new WorkflowFailure('unsupported', noEffect: true);
     }
