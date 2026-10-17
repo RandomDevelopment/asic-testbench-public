@@ -5,10 +5,12 @@ namespace Tests\Database;
 use App\Application\Components;
 use App\Application\Evaluations;
 use App\Application\Telemetry;
+use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
+use App\Domain\LeaseFailure;
 use App\Domain\TestEvaluator;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
@@ -535,16 +537,36 @@ class EvaluationTest extends TestCase
                 return $capture;
             }
         });
-        $this->app->instance(Workflows::class, new class extends Workflows
+        $this->app->instance(Workflows::class, $workflows = new class extends Workflows
         {
+            public int $rejections = 0;
+
             public function advance(string $id, int $expectedVersion, string $to, string $reason, string $idempotencyKey, array $evidence, ?string $outcome, string $attemptToken, ?string $safetyState = null): void
             {
-                throw new WorkflowFailure('stale');
+                $leases = app(WorkflowLeases::class);
+                app()->instance(WorkflowLeases::class, new class extends WorkflowLeases
+                {
+                    public function run(string $claimId, int $macFence, int $slotFence, \Closure $stage, bool $allowPostStageLoss = false): mixed
+                    {
+                        throw new LeaseFailure('expired');
+                    }
+                });
+                try {
+                    parent::advance($id, $expectedVersion, $to, $reason, $idempotencyKey, $evidence, $outcome, $attemptToken, $safetyState);
+                } catch (WorkflowFailure $failure) {
+                    $this->rejections = DB::table('workflow_events')->where('workflow_id', $id)->where('idempotency_key', $idempotencyKey)->where('accepted', false)->where('reason', 'stale_lease')->count();
+                    throw $failure;
+                } finally {
+                    app()->instance(WorkflowLeases::class, $leases);
+                }
             }
         });
         app(Telemetry::class)->scheduleNext($target['run']);
         $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
         app(WorkflowScheduler::class)->run($id);
+        $transitionKey = DB::table('workflow_actions')->where('id', $id)->value('transition_key');
+        $this->assertSame(1, $workflows->rejections);
+        $this->assertSame(0, DB::table('workflow_events')->where('workflow_id', $target['run'])->where('idempotency_key', $transitionKey)->count());
         $evaluation = DB::table('test_evaluations')->where('action_id', $id)->first();
         $this->assertSame('FAIL', $evaluation->outcome);
         $this->assertSame('running', DB::table('workflow_actions')->where('id', $id)->value('state'));
@@ -557,6 +579,7 @@ class EvaluationTest extends TestCase
         $this->assertSame('FAIL', $run->outcome);
         $this->assertSame('finalizing', $run->state);
         $this->assertSame('pending', $run->safety_state);
+        $this->assertSame(1, DB::table('workflow_events')->where('workflow_id', $target['run'])->where('idempotency_key', $transitionKey)->where('accepted', true)->count());
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $result = json_decode(DB::table('workflow_action_results')->where('action_id', $id)->value('document'), true)['result'];
         $this->assertSame($evaluation->id, $result['evaluation_id']);
