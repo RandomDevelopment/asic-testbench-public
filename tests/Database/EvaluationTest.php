@@ -300,7 +300,7 @@ class EvaluationTest extends TestCase
                 $capture = parent::collect($runId, $remainingMs, $cancelled);
                 $raw = json_decode($capture['raw'], true);
                 $raw['mining'] = false;
-                $raw['paused'] = true;
+                $raw['paused'] = false;
                 $raw['hashrate_ths'] = 0;
                 $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
 
