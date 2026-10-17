@@ -306,7 +306,7 @@ final class TestEvaluator
                     continue;
                 }
                 $boardKey = preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component']);
-                if (in_array($fact['kind'], ['board', 'chain'], true) && ! isset($boardKeys[$boardKey])) {
+                if (($boardKeys !== [] || $component['groups']['boards'] === 'present') && in_array($fact['kind'], ['board', 'chain'], true) && ! isset($boardKeys[$boardKey])) {
                     $sampleInvalid = $incomplete = true;
                     $topologyConflict = true;
                     $faults[] = self::fault('topology_conflict', 'blocking', $boardKey, $factSource, false, 'evidence');
@@ -316,7 +316,7 @@ final class TestEvaluator
                 if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && ($fact['field'] === 'active' || ($fact['field'] === 'status' && in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)))) {
                     $activityBoards[preg_replace('#^board/#', 'chain/', $fact['component'])] = true;
                 }
-                if (in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $runtimeMining) {
+                if (isset($boardKeys[$boardKey]) && in_array($fact['kind'], ['board', 'chain'], true) && $fact['field'] === 'active' && $fact['value'] === false && $runtimeMining) {
                     $code = 'dead_board';
                 } elseif ($fact['kind'] === 'chain' && $fact['field'] === 'status' && $fact['value'] === 'failed') {
                     $code = 'failed_chain';
@@ -368,7 +368,7 @@ final class TestEvaluator
             if (! $extraBoards && $runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
-            if ($component['groups']['boards'] !== 'present' || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
+            if ($component['groups']['boards'] !== 'present' || array_intersect([$component['groups']['chains'], $component['groups']['chips']], ['conflicting', 'malformed', 'unsupported', 'unreadable', 'stale']) !== [] || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
                 $sampleInvalid = $incomplete = true;
             }
             if (! $sampleInvalid && $conflictingComponents === []) {
