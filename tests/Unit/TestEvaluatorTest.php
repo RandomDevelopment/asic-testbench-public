@@ -705,6 +705,22 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_ambiguous_alias_overlapping_a_fan_reporter_cannot_prove_missing_fans(): void
+    {
+        $policy = TestTiming::defaults();
+        foreach ([54, 91] as $temperature) {
+            [$sample, $component] = $this->measurement(0, ['temperature_c' => $temperature, 'boards' => [['chain' => 1, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], ['chain' => 1, 'boardId' => 2]]]);
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+            $this->assertSame($temperature === 91 ? 'FAIL' : 'BLOCKED', $result['outcome']);
+            $this->assertSame('conflicting', $component['groups']['fans']);
+            $this->assertNotContains('dead_fan', array_column($result['faults'], 'code'));
+            $this->assertFalse($result['eligible']);
+            if ($temperature === 91) {
+                $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+            }
+        }
+    }
+
     public function test_vendor_chain_fault_respects_explicitly_empty_board_topology(): void
     {
         $policy = TestTiming::defaults();
