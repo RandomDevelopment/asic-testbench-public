@@ -293,6 +293,65 @@ class TestEvaluatorTest extends TestCase
         $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
     }
 
+    public function test_startup_deadline_grades_fresh_underperformance_without_using_old_or_conflicting_runtime(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['thresholds']['min_hashrate_ths'] = 10;
+        $policy['thresholds']['min_power_w'] = 100;
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
+            $minimum = $policy['thresholds'][$threshold];
+            foreach ([299999, 300000] as $at) {
+                [$sample, $component] = $this->measurement($at, [$field => $minimum - 1]);
+                $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+                $this->assertSame($at === 300000 ? 'FAIL' : 'BLOCKED', $result['outcome']);
+                $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'performance_below_threshold'));
+                $this->assertCount($at === 300000 ? 1 : 0, $faults);
+                if ($faults !== []) {
+                    $this->assertSame('performance', $faults[0]['classification']);
+                    $this->assertSame('$.'.$field, $faults[0]['source']['path']);
+                    $this->assertSame($sample['id'], $faults[0]['source']['sample_id']);
+                    $this->assertSame($component['id'], $faults[0]['source']['component_id']);
+                    $this->assertSame($minimum - 1, $faults[0]['observed']);
+                    $this->assertSame($minimum, $faults[0]['expected']);
+                }
+            }
+            [$sample, $component] = $this->measurement(300000, [$field => $minimum]);
+            $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('performance_below_threshold', array_column($result['faults'], 'code'));
+            [$sample, $component] = $this->measurement(300000, [$field => $minimum - 1, 'mining' => true, 'paused' => true]);
+            $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('performance_below_threshold', array_column($result['faults'], 'code'));
+        }
+    }
+
+    public function test_conflicting_chip_expectations_cannot_prove_numeric_failure_but_preserve_explicit_faults(): void
+    {
+        $policy = TestTiming::defaults();
+        $policy['terminal_faults'][] = 'dead_chip';
+        foreach ([0, 100] as $count) {
+            $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => $count, 'expectedChipCount' => 100, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+            [$sample, $component] = $this->measurement(0, ['boards' => $boards]);
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertFalse($result['eligible']);
+            $this->assertNotContains('dead_chip', array_column($result['faults'], 'code'));
+            $this->assertNotContains('failed_chain', array_column($result['faults'], 'code'));
+            $this->assertContains('conflicting_evidence', array_column($result['faults'], 'code'));
+            foreach (['status' => 'failed', 'chip_temp_c' => 100] as $field => $value) {
+                $changed = $boards;
+                $changed[0][$field] = $value;
+                [$sample, $component] = $this->measurement(0, ['boards' => $changed]);
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+                $this->assertSame('FAIL', $result['outcome']);
+                $this->assertContains($field === 'status' ? 'failed_chain' : 'unsafe_temperature', array_column($result['faults'], 'code'));
+            }
+        }
+    }
+
     public function test_transition_reason_matches_timeout_and_configuration_evidence(): void
     {
         $policy = TestTiming::defaults();

@@ -458,6 +458,21 @@ class ProfileTest extends TestCase
         $this->assertSame(3, DB::table('profile_versions')->count());
     }
 
+    public function test_sensor_requirement_cannot_exceed_the_supported_parser_fields(): void
+    {
+        $data = config('profiles.defaults');
+        foreach ([1, 2, 3, 16] as $count) {
+            $data['test_policy']['thresholds']['min_sensors_per_board'] = $count;
+            try {
+                Profiles::validate($data);
+                $this->assertLessThanOrEqual(2, $count);
+            } catch (ValidationException $failure) {
+                $this->assertGreaterThan(2, $count);
+                $this->assertArrayHasKey('policy.thresholds.min_sensors_per_board', $failure->errors());
+            }
+        }
+    }
+
     public function test_evaluation_row_budget_reserves_the_entire_startup_deadline(): void
     {
         $data = config('profiles.defaults');

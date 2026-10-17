@@ -522,6 +522,60 @@ class EvaluationTest extends TestCase
         $this->assertSame($result['sample_id'], DB::table('component_evidence')->where('id', $result['component_id'])->value('sample_id'));
     }
 
+    public static function committedCaptureCancellationModes(): array
+    {
+        return ['active terminal capture' => ['running', false, true], 'active healthy capture' => ['running', false, false], 'previously assessed expired healthy capture' => ['running', true, false, true], 'expired terminal capture' => ['running', true, true], 'pending retained terminal capture' => ['pending', false, true]];
+    }
+
+    #[DataProvider('committedCaptureCancellationModes')]
+    public function test_cancellation_assesses_committed_captures_without_discarding_recoverable_work(string $state, bool $expired, bool $terminal, bool $assessed = false): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        if ($terminal) {
+            $raw = json_decode($capture['raw'], true);
+            $raw['boards'][0]['fan_rpm'][0] = 0;
+            $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+        }
+        $sample = app(Telemetry::class)->store($action, $run, $capture);
+        $component = app(Components::class)->extract($sample, $action);
+        $this->assertSame(0, DB::table('test_evaluations')->count());
+        if ($assessed) {
+            app(Evaluations::class)->assess($action, $run, 'sample', false);
+        }
+        if ($expired) {
+            Carbon::setTestNow(now()->addSeconds(11));
+        }
+        if ($state === 'pending') {
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'pending', 'attempt_token' => null]);
+        }
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        if (($expired || $state === 'pending') && ! $assessed) {
+            $retained = DB::table('workflow_actions')->where('id', $id)->first();
+            $this->assertSame($state, $retained->state);
+            $this->assertSame($action->attempt_deadline_at, $retained->attempt_deadline_at);
+            $this->assertSame($action->expires_at, $retained->expires_at);
+            $this->assertSame(0, DB::table('test_evaluations')->count());
+            app(WorkflowScheduler::class)->reconcile();
+            $this->assertSame('pending', DB::table('workflow_actions')->where('id', $id)->value('state'));
+            app(WorkflowScheduler::class)->run($id);
+        }
+        $this->assertSame($terminal ? 'FAIL' : null, DB::table('workflow_runs')->where('id', $run->id)->value('outcome'));
+        $this->assertSame($terminal ? 'completed' : 'cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame($terminal ? 0 : 1, DB::table('workflow_action_cancellations')->where('action_id', $id)->count());
+        $this->assertSame(0, DB::table('test_timing_events')->count());
+        $this->assertSame(1, DB::table('telemetry_artifacts')->count());
+        $evaluation = DB::table('test_evaluations')->where('action_id', $id)->first();
+        $saved = app(Evaluations::class)->document($evaluation);
+        $this->assertContains('telemetry-samples/'.$sample, array_column($saved['input_refs'], 'ref'));
+        $this->assertContains('component-evidence/'.$component, array_column($saved['input_refs'], 'ref'));
+    }
+
     public function test_rejected_transition_keeps_the_committed_terminal_evaluation_recoverable(): void
     {
         $target = $this->timedWorkflow();
