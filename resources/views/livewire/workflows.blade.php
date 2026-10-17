@@ -21,6 +21,12 @@
             <p role="status">Stage {{ $run->state }}. Result {{ $run->outcome ?? 'Not determined' }}. Safety {{ $run->safety_state }}.</p>
             <p>Profile version {{ $run->profile_version_id }}. Started {{ $run->created_at }}.</p>
             @if($run->outcome === null)<button wire:click="abortRun" wire:loading.attr="disabled">Abort workflow</button>@endif
+            @if($timing)
+                @php($interval = app(\App\Application\TimedTests::class)->document($timing)['state'])
+                <h3>Continuous test interval</h3>
+                <p>{{ $interval['status'] }}. Elapsed {{ $interval['elapsed_ms'] / 1000 }} seconds. Required {{ $interval['required_ms'] / 1000 }} seconds. Remaining {{ $interval['remaining_ms'] / 1000 }} seconds. Interruptions {{ $interval['interruptions'] }}.</p>
+                <p>Time advances only with saved qualifying evidence. Completion of this interval does not declare PASS.</p>
+            @endif
             <h3>Workflow timeline</h3>
             <ol>
                 @foreach($events as $event)

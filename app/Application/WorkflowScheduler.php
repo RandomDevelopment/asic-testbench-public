@@ -94,6 +94,13 @@ class WorkflowScheduler
             });
             $this->enqueue($action->id);
         }
+        foreach (DB::table('workflow_runs')->whereNull('outcome')->whereIn('state', ['resuming', 'stabilizing', 'testing'])->orderBy('id')->cursor() as $timedRun) {
+            try {
+                app(TimedTests::class)->scheduleProgress($timedRun->id);
+            } catch (LeaseFailure $failure) {
+                report($failure);
+            }
+        }
         foreach (DB::table('workflow_runs')->whereNull('completed_at')->whereNull('outcome')->whereIn('state', ['draft', 'identity_review'])->orderBy('id')->cursor() as $run) {
             DB::transaction(function () use ($run): void {
                 $this->registry();
@@ -267,6 +274,9 @@ class WorkflowScheduler
             $retry = ! $current->mutation && in_array($code, ['retryable', 'timeout'], true) && $current->attempts < 3 && Carbon::parse($current->expires_at)->greaterThan(now()->addSeconds(2));
             $state = $code === 'success' ? 'completed' : ($code === 'unknown' ? 'unknown' : ($retry ? 'pending' : ($code === 'cancelled' || $code === 'stale' ? 'cancelled' : 'failed')));
             DB::table('workflow_actions')->where('id', $current->id)->update(['state' => $state, 'attempt_token' => null, 'due_at' => $retry ? now()->addSeconds(2) : $current->due_at]);
+            if ($state === 'completed' && $current->operation === 'read') {
+                DB::afterCommit(fn () => app(TimedTests::class)->scheduleProgress($current->workflow_id));
+            }
             if ($retry) {
                 DB::afterCommit(fn () => $this->enqueue($current->id));
             } elseif ($state === 'failed') {

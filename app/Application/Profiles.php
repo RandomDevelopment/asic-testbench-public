@@ -14,15 +14,21 @@ use RuntimeException;
 
 class Profiles
 {
-    public const SCHEMA_VERSION = 1;
+    public const SCHEMA_VERSION = 2;
 
     /** @param array<string, mixed> $data */
     public static function validate(array $data, int $schemaVersion = self::SCHEMA_VERSION): void
     {
-        if ($schemaVersion !== 1) {
+        if (! in_array($schemaVersion, [1, 2], true)) {
             throw ValidationException::withMessages(['configuration' => 'Unsupported profile schema version.']);
         }
-        self::validateVersionOne($data);
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
+        $legacy = $data;
+        if ($schemaVersion === 2) {
+            self::validateTiming($data['test_policy'] ?? []);
+            $legacy['test_policy'] = ['duration_seconds' => $data['test_policy']['duration_seconds']];
+        }
+        self::validateVersionOne($legacy);
     }
 
     /** @param array<string, mixed> $data */
@@ -69,6 +75,45 @@ class Profiles
         }
     }
 
+    /** @param array<string, mixed> $policy */
+    private static function validateTiming(array $policy): void
+    {
+        Validator::make(['policy' => $policy], [
+            'policy' => 'required|array:version,duration_seconds,stabilization_seconds,startup_timeout_seconds,sample_seconds,max_gap_seconds,continuity,startup_gates,thresholds,shares_must_increase,terminal_faults',
+            'policy.version' => 'required|in:timing-1.0',
+            'policy.duration_seconds' => 'required|integer:strict|min:1800|max:86400',
+            'policy.stabilization_seconds' => 'required|integer:strict|min:1|max:600',
+            'policy.startup_timeout_seconds' => 'required|integer:strict|min:1|max:3600|gt:policy.stabilization_seconds',
+            'policy.sample_seconds' => 'required|integer:strict|min:5|max:60',
+            'policy.max_gap_seconds' => 'required|integer:strict|min:5|max:120|gte:policy.sample_seconds',
+            'policy.continuity' => 'required|in:reset,contaminate',
+            'policy.startup_gates' => 'required|array|list|size:4',
+            'policy.startup_gates.*' => 'required|distinct|in:mining,not_paused,hashrate,power',
+            'policy.thresholds' => 'required|array:min_hashrate_ths,min_average_hashrate_ths,min_final_hashrate_ths,min_power_w,max_temperature_c,min_fan_rpm,expected_boards,expected_chips_per_chain,chip_tolerance,min_required_fans,min_sensors_per_board',
+            'policy.thresholds.min_hashrate_ths' => 'required|numeric|min:0.001|max:1000000',
+            'policy.thresholds.min_average_hashrate_ths' => 'required|numeric|min:0.001|max:1000000',
+            'policy.thresholds.min_final_hashrate_ths' => 'required|numeric|min:0.001|max:1000000',
+            'policy.thresholds.min_power_w' => 'required|numeric|min:0.001|max:1000000',
+            'policy.thresholds.max_temperature_c' => 'required|numeric|min:1|max:200',
+            'policy.thresholds.min_fan_rpm' => 'required|integer:strict|min:1|max:100000',
+            'policy.thresholds.expected_boards' => 'required|integer:strict|min:1|max:16',
+            'policy.thresholds.expected_chips_per_chain' => 'required|integer:strict|min:1|max:10000',
+            'policy.shares_must_increase' => 'required|boolean:strict',
+            'policy.thresholds.chip_tolerance' => 'required|integer:strict|min:0|lt:policy.thresholds.expected_chips_per_chain',
+            'policy.thresholds.min_sensors_per_board' => 'required|integer:strict|min:1|max:16',
+            'policy.thresholds.min_required_fans' => 'required|integer:strict|min:1|max:64',
+            'policy.terminal_faults' => 'present|array|list|max:6',
+            'policy.terminal_faults.*' => 'required|distinct|in:dead_fan,dead_board,failed_chain,unsafe_temperature,dead_chip,no_start',
+        ])->validate();
+        $firstQualifyingSample = ((int) ceil($policy['stabilization_seconds'] / $policy['sample_seconds']) + 1) * $policy['sample_seconds'];
+        if ($policy['startup_timeout_seconds'] <= $firstQualifyingSample) {
+            throw ValidationException::withMessages(['test_policy' => 'Startup timeout must allow an initial cadence delay and exceed the sample boundary that proves stabilization.']);
+        }
+        if ((int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
+            throw ValidationException::withMessages(['test_policy' => 'Duration and cadence exceed the supported 512-sample evaluation window.']);
+        }
+    }
+
     public function installDefaults(User $actor): void
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
@@ -93,7 +138,8 @@ class Profiles
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
-        self::validate($data);
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
+        self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
 
         try {
             return DB::transaction(function () use ($actor, $name, $data) {
@@ -115,14 +161,15 @@ class Profiles
     public function publish(User $actor, string $profile, array $data): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        self::validate($data);
+        Validator::make($data, ['test_policy' => 'required|array'])->validate();
+        self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
 
         return DB::transaction(function () use ($actor, $profile, $data) {
             abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first() !== null, 404);
             $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
             $id = (string) Str::ulid();
             $document = json_encode($data, JSON_THROW_ON_ERROR);
-            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => self::SCHEMA_VERSION, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
+            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => array_keys($data['test_policy']) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
 
             return $id;
         });
