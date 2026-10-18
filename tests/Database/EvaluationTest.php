@@ -14,6 +14,7 @@ use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
 use App\Domain\LeaseFailure;
 use App\Domain\TestEvaluator;
+use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -89,6 +90,31 @@ class EvaluationTest extends TestCase
         $this->assertSame($document['result'], json_decode(CanonicalJson::encode($again), true));
         app(WorkflowScheduler::class)->run($action->id);
         $this->assertSame(1, DB::table('test_evaluations')->where('action_id', $action->id)->count());
+    }
+
+    public function test_early_evaluator_result_without_summaries_renders_without_rewriting_history(): void
+    {
+        $target = $this->timedWorkflow();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $actionId = app(WorkflowScheduler::class)->schedule($run->id, 'evaluate', [], (string) Str::uuid(), Carbon::now());
+        $policy = TestTiming::defaults();
+        $document = CanonicalJson::encode([
+            'evaluator_version' => 'evaluator-1.0', 'profile_version_id' => $target['profile'], 'workflow_version' => $run->version,
+            'phase' => 'final', 'final' => true, 'policy' => $policy, 'timing_id' => null, 'timing_sha256' => null, 'input_refs' => [],
+            'inputs' => ['timing' => TestTiming::initial($policy), 'samples' => [], 'components' => [], 'identity_verified' => true, 'configuration_proof' => ['verified' => false, 'identity_verified' => false, 'reason' => 'fresh_observation_missing']],
+            'result' => ['evaluator_version' => 'evaluator-1.0', 'policy_version' => TestTiming::VERSION, 'outcome' => 'BLOCKED', 'terminal' => false, 'eligible' => false, 'coverage_proven' => false, 'input_sha256' => hash('sha256', 'early frozen inputs'), 'faults' => [['code' => 'incomplete_evidence', 'severity' => 'blocking', 'component' => 'evidence', 'source' => [], 'terminal' => false, 'classification' => 'evidence']]],
+        ]);
+        $id = (string) Str::ulid();
+        $hash = hash('sha256', $document);
+        DB::table('test_evaluations')->insert(['id' => $id, 'workflow_id' => $run->id, 'action_id' => $actionId, 'profile_version_id' => $target['profile'], 'workflow_version' => $run->version, 'phase' => 'final', 'evaluator_version' => 'evaluator-1.0', 'outcome' => 'BLOCKED', 'document' => $document, 'content_hash' => $hash, 'recorded_at' => now()]);
+        Livewire::actingAs($target['actor'])->test(WorkflowIndex::class)->set('selectedRun', $run->id)->call('loadRun')
+            ->assertSee('Evaluator evaluator-1.0')->assertSee('Outcome BLOCKED')->assertSee('incomplete_evidence')
+            ->assertSee('Measurement summaries unavailable for this saved evaluation.');
+        $row = DB::table('test_evaluations')->where('id', $id)->first();
+        $this->assertSame($document, $row->document);
+        $this->assertSame($hash, $row->content_hash);
+        $this->assertArrayNotHasKey('summaries', app(Evaluations::class)->document($row)['result']);
+        $this->assertSame(1, DB::table('test_evaluations')->count());
     }
 
     public function test_committed_terminal_evaluation_survives_post_return_deadline(): void
