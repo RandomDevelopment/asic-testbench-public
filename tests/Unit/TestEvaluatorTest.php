@@ -54,19 +54,21 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
         $this->assertSame('PASS', $result['outcome']);
         $this->assertSame($result, TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true));
-        $this->assertSame('evaluator-1.1', $result['evaluator_version']);
-        $this->assertSame('asicrs-components-1.2', TestEvaluator::COMPONENT_PARSER);
-        foreach (['asicrs-components-1.0', 'asicrs-components-1.1'] as $parser) {
+        $this->assertSame('evaluator-1.2', $result['evaluator_version']);
+        $this->assertSame('asicrs-components-1.3', TestEvaluator::COMPONENT_PARSER);
+        foreach (['asicrs-components-1.0', 'asicrs-components-1.1', 'asicrs-components-1.2'] as $parser) {
             $historical = array_map(fn ($component) => array_replace($component, ['parser_version' => $parser]), $components);
             $rejected = TestEvaluator::evaluate($policy, $timing, $samples, $historical, true, true, true);
             $this->assertSame('BLOCKED', $rejected['outcome']);
-            $this->assertSame('evaluator-1.1', $rejected['evaluator_version']);
+            $this->assertSame('evaluator-1.2', $rejected['evaluator_version']);
         }
-        $frozen = ['evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'result' => array_replace($result, ['evaluator_version' => 'evaluator-1.0'])];
-        $json = json_encode($frozen, JSON_THROW_ON_ERROR);
-        $row = (object) ['document' => $json, 'content_hash' => hash('sha256', $json), 'evaluator_version' => 'evaluator-1.0', 'profile_version_id' => 'historical-profile', 'outcome' => 'PASS'];
-        $this->assertSame(json_decode($json, true, flags: JSON_THROW_ON_ERROR), (new Evaluations)->document($row));
-        $this->assertSame($json, $row->document);
+        foreach (['evaluator-1.0', 'evaluator-1.1'] as $version) {
+            $frozen = ['evaluator_version' => $version, 'profile_version_id' => 'historical-profile', 'result' => array_replace($result, ['evaluator_version' => $version])];
+            $json = json_encode($frozen, JSON_THROW_ON_ERROR);
+            $row = (object) ['document' => $json, 'content_hash' => hash('sha256', $json), 'evaluator_version' => $version, 'profile_version_id' => 'historical-profile', 'outcome' => 'PASS'];
+            $this->assertSame(json_decode($json, true, flags: JSON_THROW_ON_ERROR), (new Evaluations)->document($row));
+            $this->assertSame($json, $row->document);
+        }
     }
 
     public function test_runtime_contradiction_does_not_hide_independent_terminal_faults(): void
