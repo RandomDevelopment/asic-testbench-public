@@ -4,6 +4,7 @@ namespace App\Application;
 
 use App\Domain\CanonicalJson;
 use App\Domain\ComponentEvidence;
+use App\Domain\TelemetrySample;
 use App\Domain\WorkflowFailure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,9 @@ class Components
             }
             if ($action !== null && ($sample->action_id !== $action->id || $sample->workflow_id !== $action->workflow_id || $sample->workflow_version !== $action->workflow_version)) {
                 throw new WorkflowFailure('stale');
+            }
+            if ($action !== null && ($sample->parser_version !== TelemetrySample::PARSER || $sample->schema_version !== TelemetrySample::VERSION)) {
+                throw new WorkflowFailure('unsupported');
             }
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
             if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
