@@ -307,6 +307,37 @@ class TestEvaluatorTest extends TestCase
         $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
     }
 
+    public function test_startup_no_start_requires_the_latest_fresh_source_and_retains_its_proof(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        foreach ([['mining' => false], ['mining' => false, 'paused' => true], ['hashrate_ths' => 0]] as $changes) {
+            foreach ([254999, 255000, 270000, 300000] as $at) {
+                [$sample, $component] = $this->measurement($at, $changes);
+                $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+                $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'no_start'));
+                $this->assertSame($at >= 255000 ? 'FAIL' : 'BLOCKED', $result['outcome']);
+                $this->assertCount($at >= 255000 ? count($changes) : 0, $faults);
+                foreach ($faults as $index => $fault) {
+                    $field = array_keys($changes)[$index];
+                    $this->assertSame(['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => '$.'.$field], $fault['source']);
+                    $this->assertSame($changes[$field], $fault['observed']);
+                }
+            }
+            [$sample, $component] = $this->measurement(300000, $changes);
+            $delayed = $timing;
+            $delayed['watermark_ms'] = 345001;
+            $result = TestEvaluator::evaluate($policy, $delayed, [$sample], [$component], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+            [$healthy, $healthyComponent] = $this->measurement(310000);
+            $result = TestEvaluator::evaluate($policy, $timing, [$sample, $healthy], [$component, $healthyComponent], true, true, true);
+            $this->assertSame('BLOCKED', $result['outcome']);
+            $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
+        }
+    }
+
     public function test_startup_deadline_grades_fresh_underperformance_without_using_old_or_conflicting_runtime(): void
     {
         $policy = TestTiming::defaults();
@@ -447,19 +478,19 @@ class TestEvaluatorTest extends TestCase
         $policy = TestTiming::defaults();
         $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
         $timing = TestTiming::watchdog($policy, $timing, 300000);
-        foreach ([['mining' => false, 'paused' => true], ['hashrate_ths' => 0]] as $changes) {
-            [$stopped, $stoppedComponent] = $this->measurement(300000, $changes);
-            [$other, $otherComponent] = $this->measurement(300000);
+        foreach ([[270000, ['mining' => false, 'paused' => true]], [270000, ['hashrate_ths' => 0]], [300000, ['mining' => false, 'paused' => true]], [300000, ['hashrate_ths' => 0]]] as [$at, $changes]) {
+            [$stopped, $stoppedComponent] = $this->measurement($at, $changes);
+            [$other, $otherComponent] = $this->measurement($at);
             $other['id'] .= '-other';
             $other['ordering'] = 'conflicting';
             $otherComponent['id'] .= '-other';
             $otherComponent['sample_id'] = $other['id'];
-            [$duplicate, $duplicateComponent] = $this->measurement(300000, $changes);
+            [$duplicate, $duplicateComponent] = $this->measurement($at, $changes);
             $duplicate['id'] .= '-duplicate';
             $duplicate['ordering'] = 'duplicate';
             $duplicateComponent['id'] .= '-duplicate';
             $duplicateComponent['sample_id'] = $duplicate['id'];
-            [$hot, $hotComponent] = $this->measurement(270000, ['temperature_c' => 99]);
+            [$hot, $hotComponent] = $this->measurement($at - 30000, ['temperature_c' => 99]);
             foreach ([
                 [[$stopped, $other], [$stoppedComponent, $otherComponent], 'BLOCKED', false],
                 [[$stopped, $duplicate], [$stoppedComponent, $duplicateComponent], 'FAIL', true],

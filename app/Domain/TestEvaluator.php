@@ -402,7 +402,8 @@ final class TestEvaluator
             if ($runtimeConsistent && $timing['status'] === 'startup_timeout' && $timing['startup_at_ms'] !== null) {
                 $deadlineAt = $timing['startup_at_ms'] + $policy['startup_timeout_seconds'] * 1000;
                 $decisionAt = max($deadlineAt, $timing['watermark_ms'] ?? 0, $timing['last_at_ms'] ?? 0);
-                if (! isset($ambiguousSources[$sample['source_at_ms']]) && $sample['source_at_ms'] >= $deadlineAt && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
+                $freshStartupSource = ! isset($ambiguousSources[$sample['source_at_ms']]) && $sample['source_at_ms'] === $latestSourceAt && $sample['source_at_ms'] >= $decisionAt - $policy['max_gap_seconds'] * 1000;
+                if ($freshStartupSource && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                     $startupFailed = true;
                     foreach (['mining' => false, 'paused' => true, 'hashrate_ths' => 0] as $field => $notStarted) {
                         if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] === $notStarted) {
@@ -411,7 +412,7 @@ final class TestEvaluator
                             });
                         }
                     }
-                } elseif (! isset($ambiguousSources[$sample['source_at_ms']]) && $runtimeMining && $sample['source_at_ms'] === $latestSourceAt && $sample['source_at_ms'] >= $decisionAt - $policy['max_gap_seconds'] * 1000) {
+                } elseif ($freshStartupSource && $runtimeMining) {
                     foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                         if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {
                             $faults[] = self::fault('performance_below_threshold', 'error', $field, array_replace($source, ['path' => '$.'.$field]), false, 'performance', $fields[$field]['value'], $thresholds[$threshold]);
