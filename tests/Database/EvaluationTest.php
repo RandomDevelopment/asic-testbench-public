@@ -180,6 +180,43 @@ class EvaluationTest extends TestCase
         DB::table('test_evaluations')->update(['outcome' => 'PASS']);
     }
 
+    public function test_healthy_status_and_zero_chips_block_instead_of_freezing_a_chain_failure(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['boards'][0]['status'] = 'healthy';
+                $raw['boards'][0]['asic_count'] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $sample = app(Evaluations::class)->document(DB::table('test_evaluations')->where('phase', 'sample')->first());
+        $this->assertFalse($sample['result']['eligible']);
+        $this->assertEmpty(array_filter($sample['result']['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+        $this->timingClock($target['run'], $start + 300000);
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $watchdog = DB::table('workflow_actions')->where('operation', 'read')->where('input->sample_at_ms', $start + 300000)->first();
+        app(WorkflowScheduler::class)->run($watchdog->id);
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $watchdog->id)->first());
+        $conflict = array_values(array_filter($saved['result']['faults'], fn ($fault) => $fault['code'] === 'conflicting_evidence'))[0];
+        $this->assertSame('$.boards[0].asic_count', $conflict['source']['path']);
+        $this->assertSame('$.boards[0].status', $conflict['source']['status_path']);
+        $this->assertSame(0, $conflict['observed']);
+        $this->assertSame(108, $conflict['expected']);
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
     public function test_mismatched_readback_never_marks_configuration_verified(): void
     {
         $target = $this->timedWorkflow();

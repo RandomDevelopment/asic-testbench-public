@@ -133,14 +133,15 @@ final class TestEvaluator
                 }
                 if ($fact['field'] === 'observed_chips' && $fact['state'] === 'present') {
                     $key = preg_replace('#^board/#', 'chain/', $fact['component']);
-                    if (isset($observedCounts[$key]) && $observedCounts[$key] !== $fact['value']) {
+                    if (isset($observedCounts[$key]) && $observedCounts[$key]['value'] !== $fact['value']) {
                         $conflictingComponents[$key] = true;
                         $sampleInvalid = $incomplete = true;
                     }
-                    $observedCounts[$key] = $fact['value'];
+                    $observedCounts[$key] = $fact;
                 }
             }
 
+            $minimumChips = max(1, $policy['thresholds']['expected_chips_per_chain'] - $policy['thresholds']['chip_tolerance']);
             foreach ($component['facts'] as $fact) {
                 if (! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
                     continue;
@@ -164,6 +165,13 @@ final class TestEvaluator
                     continue;
                 }
                 if ($fact['field'] === 'status' && $fact['value'] === 'failed') {
+                    continue;
+                }
+                if ($fact['field'] === 'status' && isset($observedCounts[$key]) && $observedCounts[$key]['value'] < $minimumChips) {
+                    $conflictingComponents[$key] = true;
+                    $sampleInvalid = $incomplete = true;
+                    $faults[] = self::fault('conflicting_evidence', 'blocking', $key, array_replace($factSource, ['path' => $observedCounts[$key]['path'], 'status_path' => $fact['path']]), false, 'evidence', $observedCounts[$key]['value'], $minimumChips);
+
                     continue;
                 }
                 $active = $fact['field'] === 'active' ? $fact['value'] : true;
@@ -375,7 +383,8 @@ final class TestEvaluator
                 }
             }
             if (! $topologyConflict && $runtimeMining && $sampleComplete && $conflictingComponents === [] && $component['groups']['boards'] === 'present' && $boardIds < $thresholds['expected_boards']) {
-                $faults[] = self::fault('dead_board', 'error', 'boards', $source, in_array('dead_board', $policy['terminal_faults'], true), 'hardware');
+                $boardPath = preg_replace('/\.[^.]+$/', '.boards', $runtimeFacts['mining']['path']);
+                $faults[] = self::fault('dead_board', 'error', 'boards', array_replace($source, ['path' => $boardPath]), in_array('dead_board', $policy['terminal_faults'], true), 'hardware', $boardIds, $thresholds['expected_boards']);
             }
             $fanEvidenceComplete = ! $fanConflict && $component['groups']['fans'] === 'present' && ! array_filter($component['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['field'] === 'rpm' && ! isset($ungradedFans[$fact['component']]) && (($fact['state'] !== 'present' && ! ($fact['state'] === 'absent' && isset($failedFans[$fact['component']]))) || isset($conflictingComponents[preg_replace('#^(board|chain)/([^/]+).*#', 'chain/$2', $fact['component'])])));
             if (! $extraBoards && $runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
