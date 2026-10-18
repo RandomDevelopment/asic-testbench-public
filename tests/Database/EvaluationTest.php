@@ -692,18 +692,10 @@ class EvaluationTest extends TestCase
         $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $this->assertSame('out_of_order', DB::table('telemetry_samples')->where('id', $sampleId)->value('ordering'));
         $this->assertSame(0, DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->count());
-        foreach ([90000, 120000] as $offset) {
-            if (DB::table('workflow_runs')->where('id', $target['run'])->value('outcome') !== null) {
-                break;
-            }
-            $this->timingClock($target['run'], $start + $offset);
-            app(Telemetry::class)->scheduleNext($target['run']);
-            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
-        }
-        if (DB::table('workflow_runs')->where('id', $target['run'])->value('state') === 'evaluation') {
-            app(WorkflowScheduler::class)->reconcile();
-            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'evaluate')->where('state', 'pending')->value('id'));
-        }
+        // Miss one cadence to end continuity under the admitted thirty-minute policy.
+        $this->timingClock($target['run'], $start + 120000);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
         $this->assertSame('CONTAMINATED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
         $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->whereNotNull('outcome')->first());
         $this->assertContains('telemetry-samples/'.$sampleId, array_column($saved['input_refs'], 'ref'));
