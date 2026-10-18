@@ -14,6 +14,7 @@ use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayMutations;
 use App\Jobs\VerifyTerminalSafety;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Carbon;
@@ -283,6 +284,133 @@ class TerminalSafetyTest extends TestCase
             $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
             $this->assertSame(2, DB::table('replay_mutation_effects')->count());
             $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /** @return array<string, array{int}> */
+    public static function previousWriteAttempts(): array
+    {
+        return ['first write available' => [0], 'last write available' => [2]];
+    }
+
+    #[DataProvider('previousWriteAttempts')]
+    public function test_repeated_unplanned_interruptions_preserve_the_remaining_write_budget(int $previousWrites): void
+    {
+        Carbon::setTestNow(now());
+        try {
+            $target = $this->terminal();
+            DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->update(['attempts' => $previousWrites]);
+            $original = DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $service = app(TerminalSafety::class);
+            for ($interruption = 0; $interruption < 3; $interruption++) {
+                $token = (string) Str::uuid();
+                DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->update(['state' => 'running', 'attempts' => $previousWrites + 1, 'attempt_token' => $token, 'workflow_version' => $run->version, 'deadline_at' => now()->addSeconds(10)]);
+                Carbon::setTestNow(now()->addSeconds(11));
+                $service->reconcile();
+                $service->reconcile();
+                $request = DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->first();
+                $this->assertSame('pending', $request->state);
+                $this->assertSame($previousWrites, $request->attempts);
+                $this->assertSame($original->attempt_limit, $request->attempt_limit);
+                $this->assertSame($original->expires_at, $request->expires_at);
+                $this->assertNull($request->attempt_token);
+                $this->assertNull($request->manifest_id);
+                $event = DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('attempt_token', $token)->where('reason', 'worker_recovery')->sole();
+                $this->assertSame($previousWrites + 1, $event->attempt);
+                $this->assertSame($token, $service->document($event)['attempt_token']);
+            }
+            $this->assertSame(3, DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('reason', 'worker_recovery')->count());
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+            $service->run($run->id, $previousWrites + 1);
+            $this->assertSame('pending', DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('state'));
+            $service->run($run->id, $previousWrites);
+            $service->run($run->id, $previousWrites);
+            $finished = DB::table('workflow_runs')->where('id', $run->id)->first();
+            $this->assertSame('verified_stopped', $finished->safety_state);
+            $this->assertSame('complete', $finished->state);
+            $this->assertSame($run->outcome, $finished->outcome);
+            $this->assertSame($run->result_at, $finished->result_at);
+            $this->assertSame($previousWrites + 1, DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->value('attempts'));
+            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_an_unplanned_recovery_cannot_extend_the_request_expiry(): void
+    {
+        $target = $this->terminal();
+        DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'deadline_at' => now()->subSecond(), 'expires_at' => now()->subSecond()]);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $service->run($target['run']);
+        $request = DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->first();
+        $this->assertSame('attention_required', $request->state);
+        $this->assertSame(2, $request->attempts);
+        $this->assertSame('timeout', DB::table('terminal_safety_events')->where('workflow_id', $target['run'])->where('state', 'attention_required')->value('reason'));
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('completed_at'));
+    }
+
+    public function test_a_linked_unclaimed_plan_keeps_its_reserved_write_attempt(): void
+    {
+        $target = $this->terminal();
+        $manifest = $this->interruptedPause($target, 3);
+        $service = app(TerminalSafety::class);
+        $service->reconcile();
+        $this->assertSame(3, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+        $service->run($target['run'], 3);
+        $this->assertSame('attention_required', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+        $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+        $this->assertFalse(DB::table('target_attempts')->where('manifest_id', $manifest)->exists());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function unlinkedPlanWindows(): array
+    {
+        return ['before plan' => [false], 'after plan before link' => [true]];
+    }
+
+    #[DataProvider('unlinkedPlanWindows')]
+    public function test_a_recovered_unlinked_claim_cannot_send_a_stale_pause(bool $planCommitted): void
+    {
+        $target = $this->terminal();
+        $targets = new class($planCommitted) extends ExactTargets
+        {
+            public ?string $manifest = null;
+
+            public function __construct(private bool $planCommitted) {}
+
+            public function plan(User $actor, string $runId, string $action, array $payload, string $key, ?array $destination = null): string
+            {
+                if ($this->planCommitted) {
+                    $this->manifest = parent::plan($actor, $runId, $action, $payload, $key, $destination);
+                }
+                Carbon::setTestNow(now()->addSeconds(11));
+                app(TerminalSafety::class)->reconcile();
+
+                return $this->manifest ??= parent::plan($actor, $runId, $action, $payload, $key, $destination);
+            }
+        };
+        $this->app->instance(ExactTargets::class, $targets);
+        try {
+            $service = app(TerminalSafety::class);
+            $service->run($target['run'], 0);
+            $request = DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->first();
+            $this->assertSame('pending', $request->state);
+            $this->assertSame(0, $request->attempts);
+            $this->assertNull($request->manifest_id);
+            $this->assertNull($request->attempt_token);
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+            $this->assertSame('cancelled', DB::table('target_attempts')->where('manifest_id', $targets->manifest)->value('code'));
+            $this->app->forgetInstance(ExactTargets::class);
+            $service->run($target['run'], 0);
+            $this->assertSame('verified_stopped', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+            $this->assertSame(1, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
         } finally {
             Carbon::setTestNow();
         }
