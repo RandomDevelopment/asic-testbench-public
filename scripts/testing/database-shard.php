@@ -3,7 +3,7 @@
 try {
     $index = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT);
     $total = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
-    if ($total !== 6 || $index === false || $index < 1 || $index > $total || count($argv) !== 5) {
+    if ($total !== 30 || $index === false || $index < 1 || $index > $total || count($argv) !== 5) {
         throw new RuntimeException('Invalid database shard.');
     }
     $source = file_get_contents($argv[1]);
@@ -24,9 +24,18 @@ try {
         }
         $ids[$id] = $base;
     }
-    $methods = array_values(array_unique($ids));
-    sort($methods, SORT_STRING);
-    $selectedMethods = array_values(array_filter($methods, fn ($method, $position) => $position % $total === $index - 1, ARRAY_FILTER_USE_BOTH));
+    $counts = array_count_values($ids);
+    $methods = array_keys($counts);
+    usort($methods, fn ($left, $right) => ($counts[$right] <=> $counts[$left]) ?: strcmp($left, $right));
+    $loads = array_fill(0, $total, 0);
+    $selectedMethods = [];
+    foreach ($methods as $method) {
+        $shard = array_search(min($loads), $loads, true);
+        $loads[$shard] += $counts[$method];
+        if ($shard === $index - 1) {
+            $selectedMethods[] = $method;
+        }
+    }
     if ($selectedMethods === []) {
         throw new RuntimeException('Empty database shard.');
     }
