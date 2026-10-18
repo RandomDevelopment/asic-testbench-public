@@ -39,8 +39,17 @@ def verify_database(container, shard):
             selection.get('inventory_sha256') == hashlib.sha256(source).hexdigest(),
             'database selection has stale or incomplete provenance')
     index, total = map(int, shard.split('/'))
-    methods = sorted({item.split('#', 1)[0] for item in ids})
-    chosen = set(methods[index - 1::total])
+    counts = {}
+    for item in ids:
+        method = item.split('#', 1)[0]
+        counts[method] = counts.get(method, 0) + 1
+    loads = [0] * total
+    chosen = set()
+    for method in sorted(counts, key=lambda item: (-counts[item], item)):
+        position = min(range(total), key=lambda value: loads[value])
+        loads[position] += counts[method]
+        if position == index - 1:
+            chosen.add(method)
     expected = sorted(item for item in ids if item.split('#', 1)[0] in chosen)
     require(bool(expected) and selection.get('selected') == expected,
             'database selection does not match its deterministic shard')

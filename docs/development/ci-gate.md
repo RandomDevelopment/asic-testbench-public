@@ -36,10 +36,14 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses six shards to bound the growing suite within the existing payload deadline.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 47 task shards; all other task counts are unchanged.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
-or duplicated database method or dataset fails the gate. Lifecycle
+or duplicated database method or dataset fails the gate. The selector and trusted
+verifier sort methods by descending expanded case count and then method ID,
+assigning each complete method to the least-loaded shard with index as the tie-breaker.
+Database commands retain JUnit and immediate PHPUnit debug events, so an earlier
+test error remains visible if later work times out before the final summary. Lifecycle
 shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain
 the cancellation readiness and exit 143 proof. Interrupted sleep explicitly exits 143; a completed backstop failure is rejected even when outer cancellation markers exist. Both require successful cleanup.
 Repository shards retain the complete sorted discovery inventory, which must match
