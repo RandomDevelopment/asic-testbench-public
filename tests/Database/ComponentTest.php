@@ -278,13 +278,17 @@ class ComponentTest extends TestCase
         $action = DB::table('workflow_actions')->where('id', DB::table('telemetry_samples')->value('action_id'))->first();
         $document = json_decode($timing->document, true);
         $source = $document['input']['source'];
-        foreach ([null, array_replace($source, ['component' => null]), array_replace($source, ['sha256' => str_repeat('0', 64)]), array_replace($source, ['component' => ['ref' => 'component-evidence/missing', 'sha256' => str_repeat('0', 64)]])] as $index => $invalid) {
+        foreach ([
+            ['kind' => 'watchdog', 'action_id' => 'wrong-action'],
+            ['source' => array_replace($source, ['component' => null])],
+            ['source' => array_replace($source, ['sha256' => str_repeat('0', 64)])],
+            ['source' => array_replace($source, ['component' => ['ref' => 'component-evidence/missing', 'sha256' => str_repeat('0', 64)]])],
+            ['source' => $source, 'kind' => 'watchdog', 'action_id' => 'wrong-action'],
+            ['source' => $source, 'kind' => 'watchdog'],
+        ] as $invalid) {
             $bad = clone $timing;
             $input = $document;
-            $input['input']['source'] = $invalid;
-            if ($index === 0) {
-                $input['input'] = ['kind' => 'watchdog', 'action_id' => 'wrong-action'];
-            }
+            $input['input'] = $invalid;
             $bad->document = json_encode($input, JSON_THROW_ON_ERROR);
             $bad->content_hash = hash('sha256', $bad->document);
             try {
