@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLifecycle(unittest.TestCase):
-    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php", cleanup_failure=False):
+    def run_task(self, task, failure='', dirty=False, arguments=(), revision='synthetic-mock', status_failure=False, ignored=False, changed_during_run=False, artifact_collision=False, ignored_path="app/__pycache__/Probe.php", cleanup_failure=False, log_failure=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / 'docker'
@@ -50,6 +50,15 @@ if 'up' in sys.argv and 'web' in sys.argv:
 if 'run' in sys.argv:
     print('synthetic diagnostic', file=sys.stderr)
     print('{"passed":true}')
+if 'logs' in sys.argv:
+    secrets = {name: os.environ[name] for name in ('DB_PASSWORD', 'MARIADB_ROOT_PASSWORD', 'APP_KEY', 'DB_USERNAME', 'DB_DATABASE')}
+    (state / 'service-secrets.json').write_text(json.dumps(secrets))
+    print('synthetic MariaDB startup error', file=sys.stderr)
+    for name, value in secrets.items():
+        print(name + '=' + value)
+    if os.environ['MOCK_LOG_FAILURE'] == '1':
+        print('synthetic incomplete service log', end='')
+        sys.exit(23)
 if 'down' in sys.argv and os.environ.get('MOCK_CLEANUP_FAILURE') == '1':
     sys.exit(1)
 if os.environ.get('MOCK_FAILURE') and os.environ['MOCK_FAILURE'] in ' '.join(sys.argv[1:]):
@@ -75,7 +84,7 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
             git.chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}',
                        MOCK_LOG=str(tmp / 'log'), MOCK_IGNORED_PATH=ignored_path, MOCK_CHANGED='1' if changed_during_run else '0', MOCK_COLLISION='1' if artifact_collision else '0', MOCK_IGNORED='1' if ignored else '0', MOCK_STATUS_FAILURE='1' if status_failure else '0', MOCK_FAILURE=failure, MOCK_DIRTY='1' if dirty else '0',
-                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'), MOCK_CLEANUP_FAILURE='1' if cleanup_failure else '0')
+                       SOURCE_REVISION=revision, CI_ARTIFACT_ROOT=str(tmp / 'artifacts'), MOCK_CLEANUP_FAILURE='1' if cleanup_failure else '0', MOCK_LOG_FAILURE='1' if log_failure else '0')
             result = subprocess.run(['bash', 'scripts/testing/run.sh', task, *arguments], cwd=ROOT,
                                     env=env, capture_output=True, text=True)
             calls = [json.loads(line) for line in (tmp / 'log').read_text().splitlines()] if (tmp / 'log').exists() else []
@@ -83,6 +92,7 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
             invocation = list((tmp / 'artifacts').glob('testing/*/invocation.txt'))
             self.host_invocation = invocation[0].read_text() if invocation else None
             self.artifacts = artifacts
+            self.service_secrets = json.loads((tmp / 'service-secrets.json').read_text()) if (tmp / 'service-secrets.json').exists() else {}
             self.artifact_modes = [p.stat().st_mode & 0o777 for p in (tmp / 'artifacts').rglob('*') if p.is_dir() and p.name.startswith('test-')]
             return result, calls
 
@@ -174,6 +184,34 @@ while true; do sleep 0.1; done
         self.assertEqual(metadata['exit_code'], 17)
         self.assertEqual(metadata['cleanup_exit_code'], 0)
         self.assertTrue(any('down' in call['args'] for call in calls))
+
+    def test_startup_failure_prints_redacted_service_logs_before_cleanup(self):
+        for log_failure, cleanup_failure in ((False, False), (True, False), (False, True)):
+            with self.subTest(log_failure=log_failure, cleanup_failure=cleanup_failure):
+                result, calls = self.run_task('database', 'up -d', log_failure=log_failure, cleanup_failure=cleanup_failure)
+                self.assertEqual(result.returncode, 17)
+                self.assertIn('synthetic MariaDB startup error', result.stderr)
+                self.assertIn('synthetic MariaDB startup error', self.artifacts['services.log'])
+                if log_failure:
+                    self.assertIn('synthetic incomplete service log', result.stderr)
+                for name in self.service_secrets:
+                    self.assertIn(name + '=[REDACTED]', result.stderr)
+                    self.assertIn(name + '=[REDACTED]', self.artifacts['services.log'])
+                captured = result.stdout + result.stderr + ''.join(self.artifacts.values())
+                self.assertTrue(all(value not in captured for value in self.service_secrets.values()), 'Generated service credentials were retained or printed.')
+                metadata = json.loads(self.artifacts['result.json'])
+                self.assertEqual(metadata['exit_code'], 17)
+                self.assertEqual(metadata['cleanup_exit_code'], int(cleanup_failure))
+                logs = next(i for i, call in enumerate(calls) if 'logs' in call['args'])
+                down = next(i for i, call in enumerate(calls) if 'down' in call['args'])
+                self.assertLess(logs, down)
+                self.assertFalse(any('Database' in call['args'] for call in calls))
+
+    def test_success_does_not_collect_or_print_service_logs(self):
+        result, calls = self.run_task('database')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any('logs' in call['args'] for call in calls))
+        self.assertNotIn('services.log', self.artifacts)
 
     def test_repeat_invocations_have_distinct_names(self):
         projects = [self.run_task('unit')[1][0]['project'] for _ in range(2)]

@@ -27,8 +27,12 @@ class ApplicationPlan(unittest.TestCase):
             timeout = directory / 'timeout'
             timeout.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_PAYLOAD"\n')
             timeout.chmod(0o755)
+            git = directory / 'git'
+            git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo database-adapter-probe; fi\n')
+            git.chmod(0o755)
             env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
-                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'))
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'),
+                       SOURCE_REVISION='database-adapter-probe')
             for index in range(1, 31):
                 result = subprocess.run(['bash', 'scripts/ci/run.sh', 'database', '--shard', f'{index}/30'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
