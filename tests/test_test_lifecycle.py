@@ -164,6 +164,17 @@ while true; do sleep 0.1; done
         self.assertEqual(result.returncode, 17)
         self.assertFalse(any('up' in call['args'] for call in calls))
 
+    def test_database_case_diagnostics_keep_junit_and_preserve_failure_cleanup(self):
+        result, calls = self.run_task('database', '--testsuite Database')
+        self.assertEqual(result.returncode, 17, result.stdout + result.stderr)
+        command = next(call['args'] for call in calls if 'Database' in call['args'])
+        self.assertIn('--debug', command)
+        self.assertIn('/artifacts/junit.xml', command)
+        metadata = json.loads(self.artifacts['result.json'])
+        self.assertEqual(metadata['exit_code'], 17)
+        self.assertEqual(metadata['cleanup_exit_code'], 0)
+        self.assertTrue(any('down' in call['args'] for call in calls))
+
     def test_repeat_invocations_have_distinct_names(self):
         projects = [self.run_task('unit')[1][0]['project'] for _ in range(2)]
         self.assertNotEqual(*projects)
