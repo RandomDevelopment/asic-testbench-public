@@ -6,7 +6,7 @@ final class ComponentEvidence
 {
     public const VERSION = 'component-evidence-1.0';
 
-    public const PARSER = 'asicrs-components-1.2';
+    public const PARSER = 'asicrs-components-1.3';
 
     /** @return array<string, mixed> */
     public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs, string $ordering = 'ordered'): array
@@ -165,7 +165,6 @@ final class ComponentEvidence
                     }
                 }
             }
-            $boardIdentityState = $groups['boards'];
             $groups['fans'] = self::state([$groups['fans'], ...array_values(array_intersect_key($boardIdentityStates, $boardFansReported))]);
             foreach ($facts as $fact) {
                 if (preg_match('#^(board|chain)/[^/]+$#', $fact['component'], $match)) {
@@ -207,8 +206,8 @@ final class ComponentEvidence
                 foreach ($facts as $fact) {
                     if (in_array($fact['field'], $fields, true) && ($group !== 'fans' || $fact['kind'] === 'fan')) {
                         $states[] = $fact['state'];
-                        if ($group === 'sensors' && $fact['state'] !== 'absent' && str_starts_with($fact['component'], 'board/') && in_array($boardIdentityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
-                            $states[] = $boardIdentityState;
+                        if ($group === 'sensors' && $fact['state'] !== 'absent' && preg_match('#^(board/[^/]+)/#', $fact['component'], $owner)) {
+                            $states[] = $boardIdentityStates[$owner[1]] ?? 'absent';
                         }
                     }
                 }
