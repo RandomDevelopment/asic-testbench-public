@@ -322,6 +322,42 @@ class EvaluationTest extends TestCase
         $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
     }
 
+    public function test_startup_watchdog_grades_fresh_no_start_before_the_deadline_sample_runs(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $this->app->instance(ReplayTelemetry::class, new class extends ReplayTelemetry
+        {
+            public function collect(string $runId, int $remainingMs, \Closure $cancelled): array
+            {
+                $capture = parent::collect($runId, $remainingMs, $cancelled);
+                $raw = json_decode($capture['raw'], true);
+                $raw['mining'] = false;
+                $raw['paused'] = false;
+                $raw['hashrate_ths'] = 0;
+                $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+
+                return $capture;
+            }
+        });
+        $this->timingClock($target['run'], $start + 270000);
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $this->timingClock($target['run'], $start + 300000);
+        app(TimedTests::class)->scheduleProgress($target['run']);
+        $watchdog = DB::table('workflow_actions')->where('operation', 'read')->where('input->sample_at_ms', $start + 300000)->first();
+        app(WorkflowScheduler::class)->run($watchdog->id);
+        $this->assertSame('FAIL', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('action_id', $watchdog->id)->first());
+        $faults = array_values(array_filter($saved['result']['faults'], fn ($fault) => $fault['code'] === 'no_start'));
+        $this->assertSame(['$.mining', '$.hashrate_ths'], array_column(array_column($faults, 'source'), 'path'));
+        $this->assertSame([false, 0], array_column($faults, 'observed'));
+        foreach ($faults as $fault) {
+            $this->assertSame($start + 270000, DB::table('telemetry_samples')->where('id', $fault['source']['sample_id'])->value('source_at_ms'));
+        }
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
     /** @return array<string, array{int, bool}> */
     public static function restartedStartupEvidence(): array
     {
