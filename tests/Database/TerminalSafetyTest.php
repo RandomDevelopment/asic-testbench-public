@@ -613,6 +613,43 @@ class TerminalSafetyTest extends TestCase
         DB::table('terminal_safety_events')->where('id', $event->id)->update(['reason' => 'replaced']);
     }
 
+    public function test_operator_retry_refreshes_nearly_expired_ownership_before_queue_delay(): void
+    {
+        Carbon::setTestNow(now()->startOfSecond());
+        try {
+            $target = $this->terminal();
+            $service = app(TerminalSafety::class);
+            Gate::define('replay-mutation', fn () => false);
+            $service->run($target['run']);
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $this->assertSame('attention_required', $run->safety_state);
+            $claim = DB::table('workflow_lease_claims')->where('id', $run->lease_claim_id)->first();
+            Carbon::setTestNow(Carbon::parse($claim->expires_at)->subSecond());
+            Gate::define('replay-mutation', fn () => true);
+            $service->retry($target['actor'], $target['run'], 'Synthetic retry with renewed ownership');
+            $renewed = DB::table('workflow_lease_claims')->where('id', $claim->id)->first();
+            $leases = DB::table('workflow_leases')->where('claim_id', $claim->id)->pluck('expires_at')->all();
+            $expiresAt = now()->addSeconds(60);
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+            Carbon::setTestNow(now()->addSeconds(2));
+            $service->run($target['run']);
+            $finished = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $this->assertSame('verified_stopped', $finished->safety_state);
+            $this->assertSame('complete', $finished->state);
+            $this->assertSame($run->outcome, $finished->outcome);
+            $this->assertSame($run->result_at, $finished->result_at);
+            $this->assertSame($claim->id, $finished->lease_claim_id);
+            $this->assertSame($claim->mac_fence, $finished->mac_fence);
+            $this->assertSame($claim->slot_fence, $finished->slot_fence);
+            $this->assertTrue(Carbon::parse($renewed->expires_at)->equalTo($expiresAt));
+            $this->assertSame([$renewed->expires_at, $renewed->expires_at], $leases);
+            $this->assertSame(2, DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('attempts'));
+            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_reconciliation_rebuilds_lost_queue_hints_without_duplicate_jobs(): void
     {
         $target = $this->terminal();

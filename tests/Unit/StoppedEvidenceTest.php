@@ -49,6 +49,16 @@ class StoppedEvidenceTest extends TestCase
         }
     }
 
+    public function test_declared_fan_capability_requires_at_least_one_rpm_value(): void
+    {
+        $reading = array_replace($this->reading(), ['fan_rpm' => []]);
+        $this->assertSame(['state' => 'attention_required', 'reason' => 'missing_stop_evidence'], StoppedEvidence::assess($reading, $reading['identity'], 1000, 1200));
+        foreach ([[0], [1500], array_fill(0, 16, 100000)] as $values) {
+            $reading['fan_rpm'] = $values;
+            $this->assertSame('verified_stopped', StoppedEvidence::assess($reading, $reading['identity'], 1000, 1200)['state']);
+        }
+    }
+
     public function test_unsupported_metrics_are_explicit_and_use_best_available_runtime_evidence(): void
     {
         $reading = array_replace($this->reading(), ['capabilities' => ['hashrate' => false, 'power' => false, 'fans' => false], 'hashrate_ths' => null, 'power_w' => null, 'fan_rpm' => null]);
