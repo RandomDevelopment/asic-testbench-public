@@ -79,12 +79,20 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         $document = app(TimedTests::class)->document($timing);
-        if (($document['input']['kind'] ?? null) === 'watchdog' && ($document['input']['action_id'] ?? null) !== $action->id) {
+        $input = $document['input'] ?? null;
+        if (! is_array($input)) {
             throw new WorkflowFailure('malformed_result');
         }
-        $source = $document['input']['source'] ?? null;
+        if (array_key_exists('kind', $input)) {
+            if ($input['kind'] !== 'watchdog' || ($input['action_id'] ?? null) !== $action->id) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        } elseif (array_diff(array_keys($input), ['at_ms', 'facts', 'source']) !== [] || ! is_int($input['at_ms'] ?? null) || $input['at_ms'] < 0 || ! is_array($input['facts'] ?? null) || array_diff(array_keys($input['facts']), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete', 'accepted_shares']) !== []) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $source = $input['source'] ?? null;
         if ($source === null) {
-            if (($document['input']['kind'] ?? null) !== 'watchdog') {
+            if (($input['kind'] ?? null) !== 'watchdog') {
                 throw new WorkflowFailure('malformed_result');
             }
 

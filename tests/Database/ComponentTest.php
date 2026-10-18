@@ -241,7 +241,7 @@ class ComponentTest extends TestCase
         $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
         $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
-        $input = $kind === 'sample' ? ['source' => ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]] : ['kind' => 'watchdog', 'action_id' => $id];
+        $input = $kind === 'sample' ? ['at_ms' => $sample->source_at_ms, 'facts' => [], 'source' => ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]] : ['kind' => 'watchdog', 'action_id' => $id];
         $document = json_encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'state' => TestTiming::initial($policy)], JSON_THROW_ON_ERROR);
         $timing = (string) Str::ulid();
         DB::table('test_timing_events')->insert(['id' => $timing, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => hash('sha256', $id), 'source_at_ms' => $sample->source_at_ms, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
@@ -278,13 +278,25 @@ class ComponentTest extends TestCase
         $action = DB::table('workflow_actions')->where('id', DB::table('telemetry_samples')->value('action_id'))->first();
         $document = json_decode($timing->document, true);
         $source = $document['input']['source'];
+        $watchdog = ['source' => $source, 'kind' => 'watchdog', 'action_id' => $action->id];
+        $valid = clone $timing;
+        $valid->document = json_encode(array_replace($document, ['input' => $watchdog]), JSON_THROW_ON_ERROR);
+        $valid->content_hash = hash('sha256', $valid->document);
+        $this->assertSame(app(Telemetry::class)->committedEvidence($action, $timing), app(Telemetry::class)->committedEvidence($action, $valid));
         foreach ([
             ['kind' => 'watchdog', 'action_id' => 'wrong-action'],
-            ['source' => array_replace($source, ['component' => null])],
-            ['source' => array_replace($source, ['sha256' => str_repeat('0', 64)])],
-            ['source' => array_replace($source, ['component' => ['ref' => 'component-evidence/missing', 'sha256' => str_repeat('0', 64)]])],
+            array_replace($document['input'], ['source' => array_replace($source, ['component' => null])]),
+            array_replace($document['input'], ['source' => array_replace($source, ['sha256' => str_repeat('0', 64)])]),
+            array_replace($document['input'], ['source' => array_replace($source, ['component' => ['ref' => 'component-evidence/missing', 'sha256' => str_repeat('0', 64)]])]),
             ['source' => $source, 'kind' => 'watchdog', 'action_id' => 'wrong-action'],
             ['source' => $source, 'kind' => 'watchdog'],
+            ['source' => $source, 'action_id' => 'wrong-action'],
+            array_replace($watchdog, ['kind' => null, 'action_id' => 'wrong-action']),
+            array_replace($watchdog, ['kind' => 'sample', 'action_id' => 'wrong-action']),
+            ['source' => $source],
+            array_replace($document['input'], ['at_ms' => null]),
+            array_replace($document['input'], ['facts' => null]),
+            array_replace($document['input'], ['facts' => ['unknown' => true]]),
         ] as $invalid) {
             $bad = clone $timing;
             $input = $document;
