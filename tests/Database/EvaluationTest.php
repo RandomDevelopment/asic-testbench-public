@@ -671,7 +671,6 @@ class EvaluationTest extends TestCase
 
     public function test_cancelled_late_capture_cannot_be_discarded_as_stabilization_evidence(): void
     {
-        config(['profiles.defaults.test_policy.duration_seconds' => 60]);
         $target = $this->timedWorkflow();
         $start = now()->getTimestampMs();
         foreach ([0, 30000, 60000] as $offset) {
