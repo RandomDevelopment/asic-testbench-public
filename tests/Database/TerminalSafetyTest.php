@@ -222,7 +222,7 @@ class TerminalSafetyTest extends TestCase
         $this->assertSame('attention_required', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
     }
 
-    public function test_target_substitution_and_expired_ownership_never_send_a_pause(): void
+    public function test_target_substitution_never_sends_a_pause(): void
     {
         $target = $this->terminal();
         $state = json_decode(DB::table('replay_target_states')->where('workflow_id', $target['run'])->value('state'), true);
@@ -231,12 +231,16 @@ class TerminalSafetyTest extends TestCase
         app(TerminalSafety::class)->run($target['run']);
         $this->assertSame('attention_required', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
         $this->assertSame(1, DB::table('replay_mutation_effects')->count());
-        $other = $this->terminal();
+    }
+
+    public function test_expired_ownership_never_sends_a_pause(): void
+    {
+        $target = $this->terminal();
         Carbon::setTestNow(now()->addSeconds(61));
         try {
-            app(TerminalSafety::class)->run($other['run']);
-            $this->assertSame('attention_required', DB::table('workflow_runs')->where('id', $other['run'])->value('safety_state'));
-            $this->assertSame(2, DB::table('replay_mutation_effects')->count());
+            app(TerminalSafety::class)->run($target['run']);
+            $this->assertSame('attention_required', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
         } finally {
             Carbon::setTestNow();
         }

@@ -38,6 +38,8 @@ Do not move a miner while stopped state is unresolved. No UI action marks it sto
 
 The first stopped-evidence test commit is `1b613cf`. On the supplemental PHP 8.4 runtime the seven tests failed with exit 2 because `StoppedEvidence` did not exist, then passed with 19 assertions after implementation. Database behavior tests were committed in `e2cd3ef` before the safety service and migrations. A missing Docker binary is an unavailable database check, not a failing behavior proof.
 
+Target substitution and expired ownership use separate database tests. Each starts its own resumed target; a miner left in safety attention still has an incomplete workflow and cannot start another run merely to prepare an expiry fixture.
+
 Run the canonical disposable checks:
 
 ```sh
