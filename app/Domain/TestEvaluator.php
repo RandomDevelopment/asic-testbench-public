@@ -140,11 +140,20 @@ final class TestEvaluator
             }
 
             foreach ($component['facts'] as $fact) {
-                if ($fact['state'] !== 'present' || ! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
+                if (! in_array($fact['kind'], ['board', 'chain'], true) || ! in_array($fact['field'], ['active', 'status'], true)) {
                     continue;
                 }
                 $key = preg_replace('#^board/#', 'chain/', $fact['component']);
                 $factSource = ['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => $fact['path']];
+                if ($fact['state'] !== 'present') {
+                    if ($fact['state'] !== 'absent') {
+                        $conflictingComponents[$key] = true;
+                        $sampleInvalid = $incomplete = true;
+                        $faults[] = self::fault('conflicting_evidence', 'blocking', $key, $factSource, false, 'evidence', $fact['state'], 'present');
+                    }
+
+                    continue;
+                }
                 if ($fact['field'] === 'status' && ! in_array($fact['value'], ['healthy', 'active', 'running', 'failed'], true)) {
                     $conflictingComponents[$key] = true;
                     $sampleInvalid = $incomplete = true;
@@ -395,7 +404,13 @@ final class TestEvaluator
                 $decisionAt = max($deadlineAt, $timing['watermark_ms'] ?? 0, $timing['last_at_ms'] ?? 0);
                 if (! isset($ambiguousSources[$sample['source_at_ms']]) && $sample['source_at_ms'] >= $deadlineAt && ($fields['mining']['value'] === false || $fields['paused']['value'] === true || ($fields['hashrate_ths']['state'] === 'present' && $fields['hashrate_ths']['value'] === 0))) {
                     $startupFailed = true;
-                    $faults[] = self::fault('no_start', 'error', 'runtime', $source, in_array('no_start', $policy['terminal_faults'], true), 'hardware');
+                    foreach (['mining' => false, 'paused' => true, 'hashrate_ths' => 0] as $field => $notStarted) {
+                        if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] === $notStarted) {
+                            $faults[] = self::fault('no_start', 'error', 'runtime', array_replace($source, ['path' => $fields[$field]['path']]), in_array('no_start', $policy['terminal_faults'], true), 'hardware', $notStarted, match ($field) {
+                                'mining' => true, 'paused' => false, 'hashrate_ths' => '> 0',
+                            });
+                        }
+                    }
                 } elseif (! isset($ambiguousSources[$sample['source_at_ms']]) && $runtimeMining && $sample['source_at_ms'] === $latestSourceAt && $sample['source_at_ms'] >= $decisionAt - $policy['max_gap_seconds'] * 1000) {
                     foreach (['hashrate_ths' => 'min_hashrate_ths', 'power_w' => 'min_power_w'] as $field => $threshold) {
                         if ($fields[$field]['state'] === 'present' && $fields[$field]['value'] < $thresholds[$threshold]) {

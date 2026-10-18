@@ -828,6 +828,60 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_unusable_board_or_chain_health_blocks_topology_diagnoses_but_not_independent_faults(): void
+    {
+        foreach (['boards', 'chains'] as $collection) {
+            foreach ([['active' => false, 'status' => null], ['active' => false, 'status' => 123], ['active' => true, 'status' => null, 'asic_count' => 0], ['active' => true, 'status' => 123, 'asic_count' => 100], ['active' => null, 'status' => 'failed'], ['active' => 'invalid', 'status' => 'failed']] as $health) {
+                $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+                $changes = $collection === 'boards'
+                    ? ['boards' => array_replace($boards, [0 => array_replace($boards[0], $health)])]
+                    : ['boards' => $boards, 'chains' => [array_replace(['chain' => 0, 'asic_count' => 108], $health)]];
+                [$sample, $component] = $this->measurement(0, $changes);
+                $policy = TestTiming::defaults();
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, true);
+                $this->assertSame('BLOCKED', $result['outcome']);
+                $this->assertFalse($result['eligible']);
+                $this->assertFalse($result['terminal']);
+                $this->assertSame(0, $result['summaries']['hashrate_ths']['count']);
+                $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+                $unusableField = is_bool($health['active']) ? 'status' : 'active';
+                $this->assertNotEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'evidence' && ($fault['source']['path'] ?? null) === '$.'.$collection.'[0].'.$unusableField));
+
+                $changes['boards'][0]['chip_temp_c'] = 100;
+                $changes['boards'][1]['status'] = 'failed';
+                [$sample, $component] = $this->measurement(0, $changes);
+                $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+                $this->assertSame('FAIL', $result['outcome']);
+                $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+                $this->assertNotEmpty(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'failed_chain' && $fault['component'] === 'board/1'));
+                $this->assertEmpty(array_filter($result['faults'], fn ($fault) => in_array($fault['code'], ['dead_board', 'failed_chain', 'dead_chip'], true) && in_array($fault['component'], ['board/0', 'chain/0'], true)));
+            }
+        }
+    }
+
+    public function test_no_start_faults_retain_each_triggering_field_and_value(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::observe($policy, TestTiming::initial($policy), 0, true, false);
+        $timing = TestTiming::watchdog($policy, $timing, 300000);
+        foreach ([['mining' => false], ['mining' => false, 'paused' => true], ['hashrate_ths' => 0], ['mining' => false, 'paused' => true, 'hashrate_ths' => 0]] as $changes) {
+            [$sample, $component] = $this->measurement(300000, $changes);
+            $result = TestEvaluator::evaluate($policy, $timing, [$sample], [$component], true, true, true);
+            $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'no_start'));
+            $this->assertSame('FAIL', $result['outcome']);
+            $this->assertCount(count($changes), $faults);
+            foreach ($faults as $index => $fault) {
+                $field = array_keys($changes)[$index];
+                $this->assertSame(['sample_id' => $sample['id'], 'component_id' => $component['id'], 'path' => '$.'.$field], $fault['source']);
+                $this->assertSame($changes[$field], $fault['observed']);
+                $this->assertSame(match ($field) {
+                    'mining' => true, 'paused' => false, 'hashrate_ths' => '> 0',
+                }, $fault['expected']);
+                $this->assertSame(in_array('no_start', $policy['terminal_faults'], true), $fault['terminal']);
+            }
+        }
+    }
+
     public function test_profile_without_share_criterion_accepts_unavailable_summary_dimensions(): void
     {
         $policy = TestTiming::defaults();
