@@ -45,7 +45,13 @@ cleanup() {
   local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$status" -ne 0 ]]; then
-    "${compose[@]}" logs --no-color > "$TEST_ARTIFACT_DIR/services.log" 2>&1 || true
+    "${compose[@]}" logs --no-color 2>&1 |
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        for secret in "$DB_PASSWORD" "$MARIADB_ROOT_PASSWORD" "$APP_KEY" "$DB_USERNAME" "$DB_DATABASE"; do
+          line=${line//"$secret"/[REDACTED]}
+        done
+        printf '%s\n' "$line"
+      done | tee "$TEST_ARTIFACT_DIR/services.log" >&2 || true
   fi
   local artifact_volume="${COMPOSE_PROJECT_NAME}_artifacts"
   if docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
@@ -117,7 +123,7 @@ case "$task" in
   unit) command=(vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/junit.xml);;
   health) command=(vendor/bin/phpunit --filter HealthTest --log-junit /artifacts/junit.xml);;
   test) command=(vendor/bin/phpunit --log-junit /artifacts/junit.xml);;
-  database) command=(vendor/bin/phpunit --testsuite Database --log-junit /artifacts/junit.xml);;
+  database) command=(vendor/bin/phpunit --testsuite Database --debug --log-junit /artifacts/junit.xml);;
   format) command=(vendor/bin/pint --test --format=json);;
   analyse) command=(vendor/bin/phpstan analyse --no-progress --error-format=json);;
   syntax) command=(scripts/testing/syntax.php);;
