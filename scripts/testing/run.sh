@@ -117,7 +117,7 @@ case "$task" in
   unit) command=(vendor/bin/phpunit --testsuite Unit --log-junit /artifacts/junit.xml);;
   health) command=(vendor/bin/phpunit --filter HealthTest --log-junit /artifacts/junit.xml);;
   test) command=(vendor/bin/phpunit --log-junit /artifacts/junit.xml);;
-  database) command=(vendor/bin/phpunit --testsuite Database --log-junit /artifacts/junit.xml);;
+  database) command=(vendor/bin/phpunit --testsuite Database --debug --log-junit /artifacts/junit.xml);;
   format) command=(vendor/bin/pint --test --format=json);;
   analyse) command=(vendor/bin/phpstan analyse --no-progress --error-format=json);;
   syntax) command=(scripts/testing/syntax.php);;
