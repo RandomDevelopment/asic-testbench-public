@@ -606,6 +606,50 @@ class EvaluationTest extends TestCase
         $this->assertCount(8, $saved['input_refs']);
     }
 
+    public function test_cancelled_late_capture_cannot_be_discarded_as_stabilization_evidence(): void
+    {
+        config(['profiles.defaults.test_policy.duration_seconds' => 60]);
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach ([0, 30000, 60000] as $offset) {
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        $this->assertSame('testing', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+        $this->timingClock($target['run'], $start + 75000);
+        $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $start + 75000], (string) Str::uuid(), Carbon::now());
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+        $capture['observed_at_ms'] = $start + 59000;
+        $sampleId = app(Telemetry::class)->store($action, $run, $capture);
+        app(Components::class)->extract($sampleId, $action);
+        app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+        $this->assertSame('cancelled', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame('out_of_order', DB::table('telemetry_samples')->where('id', $sampleId)->value('ordering'));
+        $this->assertSame(0, DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->count());
+        foreach ([90000, 120000] as $offset) {
+            if (DB::table('workflow_runs')->where('id', $target['run'])->value('outcome') !== null) {
+                break;
+            }
+            $this->timingClock($target['run'], $start + $offset);
+            app(Telemetry::class)->scheduleNext($target['run']);
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->where('state', 'pending')->value('id'));
+        }
+        if (DB::table('workflow_runs')->where('id', $target['run'])->value('state') === 'evaluation') {
+            app(WorkflowScheduler::class)->reconcile();
+            app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'evaluate')->where('state', 'pending')->value('id'));
+        }
+        $this->assertSame('CONTAMINATED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->whereNotNull('outcome')->first());
+        $this->assertContains('telemetry-samples/'.$sampleId, array_column($saved['input_refs'], 'ref'));
+        $this->assertNotEmpty(array_filter($saved['result']['faults'], fn ($fault) => $fault['code'] === 'conflicting_evidence' && ($fault['source']['sample_id'] ?? null) === $sampleId));
+        $this->assertFalse($saved['result']['eligible']);
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
     public static function committedRecoveryModes(): array
     {
         return ['cancellation' => [false], 'expired third attempt' => [true]];
