@@ -186,6 +186,7 @@ class TerminalSafety
             }
             $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
             $lease = app(WorkflowLeases::class)->acquire($actor, $run->miner_id, $run->slot_id, $snapshot['identity']['mac_address'], $workflowId, 60);
+            app(WorkflowLeases::class)->renew($lease['id'], $lease['mac_fence'], $lease['slot_fence'], 60);
             DB::table('workflow_runs')->where('id', $workflowId)->update(['lease_claim_id' => $lease['id'], 'mac_fence' => $lease['mac_fence'], 'slot_fence' => $lease['slot_fence']]);
             DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->update(['actor_id' => $actor->getKey(), 'state' => 'pending', 'attempt_limit' => $request->attempts + self::MAX_ATTEMPTS, 'attempt_token' => null, 'manifest_id' => $attempt?->state === 'verified' ? $request->manifest_id : null, 'due_at' => now(), 'expires_at' => now()->addSeconds(120), 'updated_at' => now()]);
             $request = DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->first();

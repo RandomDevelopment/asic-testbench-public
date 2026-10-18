@@ -49,7 +49,7 @@ final class StoppedEvidence
                 continue;
             }
             if ($field === 'fan_rpm') {
-                if (! is_array($value) || ! array_is_list($value) || count($value) > 16) {
+                if (! is_array($value) || ! array_is_list($value) || $value === [] || count($value) > 16) {
                     return $attention;
                 }
                 foreach ($value as $rpm) {
