@@ -42,6 +42,42 @@ class TestEvaluatorTest extends TestCase
         $this->assertSame(54, $result['summaries']['temperature_c']['maximum']);
     }
 
+    public function test_late_pre_interval_conflicts_block_grading_without_polluting_summaries(): void
+    {
+        $policy = TestTiming::defaults();
+        $timing = TestTiming::initial($policy);
+        $samples = $components = [];
+        foreach (range(0, 1860000, 30000) as $at) {
+            [$samples[], $components[]] = $this->measurement($at);
+            $timing = TestTiming::observe($policy, $timing, $at, true, true);
+        }
+        foreach (['out_of_order', 'conflicting'] as $ordering) {
+            foreach ([30000, 90000] as $collectedAt) {
+                [$late, $lateComponent] = $this->measurement(30000);
+                $late['id'] = 'late';
+                $late['ordering'] = $ordering;
+                $late['collected_at_ms'] = $collectedAt;
+                $lateComponent['id'] = 'late-component';
+                $lateComponent['sample_id'] = $late['id'];
+                $result = TestEvaluator::evaluate($policy, $timing, [...$samples, $late], [...$components, $lateComponent], true, true, true);
+                $this->assertSame($collectedAt === 90000 ? 'BLOCKED' : 'PASS', $result['outcome']);
+                $this->assertSame($collectedAt === 30000, $result['eligible']);
+                $this->assertSame(61, $result['summaries']['hashrate_ths']['count']);
+                $this->assertTrue($result['coverage_proven']);
+                if ($collectedAt === 90000) {
+                    $faults = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'conflicting_evidence'));
+                    $this->assertCount(1, $faults);
+                    $this->assertSame(['sample_id' => 'late', 'component_id' => 'late-component', 'path' => '$'], $faults[0]['source']);
+                    $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+                }
+            }
+        }
+        $late['ordering'] = 'duplicate';
+        $result = TestEvaluator::evaluate($policy, $timing, [...$samples, $late], [...$components, $lateComponent], true, true, true);
+        $this->assertSame('PASS', $result['outcome']);
+        $this->assertSame(61, $result['summaries']['hashrate_ths']['count']);
+    }
+
     public function test_saved_continuous_interval_produces_deterministic_pass(): void
     {
         $policy = TestTiming::defaults();

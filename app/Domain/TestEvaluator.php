@@ -64,8 +64,10 @@ final class TestEvaluator
             }
             if ($timing['started_at_ms'] !== null && $sample['source_at_ms'] < $timing['started_at_ms']) {
                 $startup = self::evaluate($policy, TestTiming::initial($policy), [$sample], isset($bySample[$sample['id']]) ? [$bySample[$sample['id']]] : [], $identityVerified, $configurationVerified, false);
+                $collectedInInterval = ($sample['collected_at_ms'] ?? $sample['source_at_ms']) >= $timing['started_at_ms'];
+                $incomplete = $incomplete || ($collectedInInterval && ! $startup['eligible']);
                 foreach ($startup['faults'] as $fault) {
-                    if (in_array($fault['classification'], ['hardware', 'performance'], true)) {
+                    if ($collectedInInterval || in_array($fault['classification'], ['hardware', 'performance'], true)) {
                         $faults[] = $fault;
                     }
                 }
