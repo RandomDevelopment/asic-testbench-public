@@ -16,7 +16,7 @@ class DatabaseFixtureTest extends TestCase
     private function rows(): array
     {
         $rows = [];
-        foreach (DB::connection()->getSchemaBuilder()->getTableListing() as $table) {
+        foreach (DB::connection()->getSchemaBuilder()->getTableListing(schemaQualified: false) as $table) {
             $rows[$table] = DB::table($table)->get()->map(fn ($row) => (array) $row)->all();
         }
         ksort($rows);

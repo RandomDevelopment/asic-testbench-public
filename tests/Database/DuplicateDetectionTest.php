@@ -11,22 +11,22 @@ use App\Domain\WorkflowFailure;
 use App\Livewire\Inventory;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\WorkflowFixtures;
 use Tests\TestCase;
 
 class DuplicateDetectionTest extends TestCase
 {
+    use ReusesDatabaseSchema;
     use WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
