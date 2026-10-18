@@ -60,9 +60,12 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         $document = app(TimedTests::class)->document($timing);
+        if (($document['input']['kind'] ?? null) === 'watchdog' && ($document['input']['action_id'] ?? null) !== $action->id) {
+            throw new WorkflowFailure('malformed_result');
+        }
         $source = $document['input']['source'] ?? null;
         if ($source === null) {
-            if (($document['input']['kind'] ?? null) !== 'watchdog' || ($document['input']['action_id'] ?? null) !== $action->id) {
+            if (($document['input']['kind'] ?? null) !== 'watchdog') {
                 throw new WorkflowFailure('malformed_result');
             }
 
