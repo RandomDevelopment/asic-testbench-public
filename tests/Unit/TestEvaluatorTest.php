@@ -567,12 +567,22 @@ class TestEvaluatorTest extends TestCase
     public function test_unmatched_chain_prevents_a_missing_board_diagnosis(): void
     {
         $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1]);
-        foreach ([['chain' => 2, 'active' => true, 'asic_count' => 108], ['chain' => 99, 'status' => 'failed']] as $chain) {
-            $changes = ['boards' => $boards, 'chains' => [$chain]];
+        foreach ([[['chain' => 2, 'active' => true, 'asic_count' => 108]], [['chain' => 99, 'status' => 'failed']], null, 'bad'] as $chains) {
+            $changes = ['boards' => $boards, 'chains' => $chains];
             $result = $this->interval($changes);
             $this->assertSame('BLOCKED', $result['outcome']);
-            $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+            $this->assertFalse($result['eligible']);
+            $this->assertFalse($result['terminal']);
+            if (is_array($chains)) {
+                $this->assertContains('topology_conflict', array_column($result['faults'], 'code'));
+            }
             $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+            [$sample, $component] = $this->measurement(0, $changes);
+            $policy = TestTiming::defaults();
+            $checkpoint = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertNull($checkpoint['outcome']);
+            $this->assertFalse($checkpoint['eligible']);
+            $this->assertNotContains('dead_board', array_column($checkpoint['faults'], 'code'));
             $hot = $this->interval($changes + ['temperature_c' => 99]);
             $this->assertSame('FAIL', $hot['outcome']);
             $this->assertContains('unsafe_temperature', array_column($hot['faults'], 'code'));
