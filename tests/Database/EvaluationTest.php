@@ -4,7 +4,9 @@ namespace Tests\Database;
 
 use App\Application\Components;
 use App\Application\Evaluations;
+use App\Application\ExactTargets;
 use App\Application\Telemetry;
+use App\Application\TimedTests;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
@@ -318,6 +320,71 @@ class EvaluationTest extends TestCase
         $this->assertSame('BLOCKED', $result['outcome']);
         $this->assertNotContains('no_start', array_column($result['faults'], 'code'));
         $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+    }
+
+    /** @return array<string, array{int, bool}> */
+    public static function restartedStartupEvidence(): array
+    {
+        return ['old fault' => [1, false], 'old byte limit' => [35, false], 'current fault' => [1, true]];
+    }
+
+    #[DataProvider('restartedStartupEvidence')]
+    public function test_startup_watchdog_and_recovery_select_only_current_resume_evidence(int $oldCount, bool $currentFault): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        $captureSample = function (int $at) use ($target): string {
+            $this->timingClock($target['run'], $at);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => $at], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            $raw = json_decode($capture['raw'], true);
+            $raw['boards'][0]['asic_count'] = 100;
+            $raw['ignored_padding'] = '';
+            $raw['ignored_padding'] = str_repeat('x', 65000 - strlen(json_encode($raw, JSON_THROW_ON_ERROR)));
+            $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
+            $sample = app(Telemetry::class)->store($action, $run, $capture);
+            app(Components::class)->extract($sample);
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+
+            return $sample;
+        };
+        foreach (range(0, $oldCount - 1) as $index) {
+            $captureSample($start + $index);
+        }
+        $this->timingClock($target['run'], $start + 30000);
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'startup-pause'), $start + 30000, ['mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0, 'complete' => true], ['ref' => 'synthetic/startup-pause', 'sha256' => hash('sha256', 'startup pause')]);
+        $this->timingClock($target['run'], $start + 60000);
+        $resume = app(ExactTargets::class)->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
+        $this->assertSame('verified', app(ExactTargets::class)->execute($resume)['state']);
+        $currentSample = $currentFault ? $captureSample($start + 60000) : null;
+        $this->timingClock($target['run'], $start + 360000);
+        $id = app(WorkflowScheduler::class)->schedule($target['run'], 'read', ['sample_at_ms' => $start + 360000], (string) Str::uuid(), Carbon::now());
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        $timingId = app(TimedTests::class)->watchdog($action, $run);
+        $timing = app(TimedTests::class)->document(DB::table('test_timing_events')->where('id', $timingId)->first());
+        $this->assertSame('startup_timeout', $timing['state']['status']);
+        $this->assertNull($timing['state']['started_at_ms']);
+        $this->assertSame($start + 60000, $timing['state']['startup_at_ms']);
+        foreach (['watchdog', 'recovery'] as $phase) {
+            $result = app(Evaluations::class)->assess($action, $run, $phase, true);
+            $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('id', $result['evaluation_id'])->first());
+            $this->assertSame($currentFault ? 'FAIL' : 'BLOCKED', $result['outcome']);
+            $this->assertFalse($saved['inputs']['evidence_limit_exceeded']);
+            $this->assertFalse($saved['inputs']['evidence_missing']);
+            $this->assertSame($currentFault ? 1 : 0, $saved['inputs']['selected_sample_count']);
+            $this->assertSame($currentFault ? 1 : 0, $saved['inputs']['raw_capture_count']);
+            $this->assertSame($currentFault ? 65000 : 0, $saved['inputs']['raw_input_bytes']);
+            $inputs = app(Evaluations::class)->inputs($saved);
+            $this->assertSame($currentFault ? [$currentSample] : [], array_column($inputs['samples'], 'id'));
+            $this->assertSame($currentFault, in_array('dead_chip', array_column($result['faults'], 'code'), true));
+            $this->assertSame($oldCount + ($currentFault ? 1 : 0), DB::table('telemetry_samples')->count());
+        }
     }
 
     public function test_expanded_evidence_limit_blocks_before_loading_payloads(): void

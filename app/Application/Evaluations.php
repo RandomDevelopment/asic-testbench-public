@@ -39,7 +39,7 @@ class Evaluations
             if (in_array($phase, ['interval', 'sample'], true) && $timing['started_at_ms'] === null) {
                 $query->where('action_id', $action->id);
                 $artifacts->where('action_id', $action->id);
-            } elseif ($timing['started_at_ms'] !== null) {
+            } elseif ($timing['startup_at_ms'] !== null || $timing['started_at_ms'] !== null) {
                 $evidenceSince = $timing['startup_at_ms'] ?? $timing['stabilizing_at_ms'] ?? $timing['started_at_ms'];
                 $capturedSince = Carbon::createFromTimestampMs($evidenceSince)->format('Y-m-d H:i:s.v');
                 $artifacts->where(fn ($rows) => $rows->where('source_at_ms', '>=', $evidenceSince)->orWhere('collected_at', '>=', $capturedSince));
