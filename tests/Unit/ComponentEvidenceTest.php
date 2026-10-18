@@ -131,6 +131,36 @@ class ComponentEvidenceTest extends TestCase
         }
     }
 
+    public function test_sensor_identity_errors_are_scoped_to_reporting_boards(): void
+    {
+        foreach ([
+            [[[]], 'malformed'],
+            [[['chain' => null]], 'unreadable'],
+            [[['chain' => 'bad']], 'malformed'],
+            [[['chain' => 2, 'boardId' => 3]], 'conflicting'],
+            [[['chain' => 2], ['chain' => 2]], 'conflicting'],
+        ] as [$unrelatedBoards, $state]) {
+            foreach (['chip_temp_c' => 50, 'pcb_temp_c' => 0] as $sensor => $value) {
+                $boards = [...$unrelatedBoards, ['chain' => 1, $sensor => $value]];
+                foreach ([$boards, array_reverse($boards)] as $orderedBoards) {
+                    $result = ComponentEvidence::parse(json_encode(['boards' => $orderedBoards]), 0, 0, 45000);
+                    $this->assertSame($state, $result['groups']['boards']);
+                    $this->assertSame('present', $result['groups']['sensors']);
+                    $reading = array_values(array_filter($result['facts'], fn ($fact) => $fact['field'] === 'temperature' && $fact['state'] === 'present'))[0];
+                    $this->assertSame($value, $reading['value']);
+                }
+            }
+        }
+        foreach ([[], [4000]] as $fans) {
+            $boards = [['chain' => 1, 'chip_temp_c' => 50, 'fan_rpm' => $fans], ['chain' => 1, 'boardId' => 2]];
+            foreach ([$boards, array_reverse($boards)] as $orderedBoards) {
+                $result = ComponentEvidence::parse(json_encode(['boards' => $orderedBoards]), 0, 0, 45000);
+                $this->assertSame('conflicting', $result['groups']['sensors']);
+                $this->assertSame('conflicting', $result['groups']['fans']);
+            }
+        }
+    }
+
     public function test_chip_and_sensor_groups_remain_absent_without_measurements(): void
     {
         $parsed = ComponentEvidence::parse('{"boards":[{"boardId":1,"active":true}]}', 0, 0, 45000);
