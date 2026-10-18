@@ -16,7 +16,8 @@ An interrupted read can retry at most three attempts within its original window.
 
 The Workflows page shows operation, status, attempts, due time, deadline, and unknown-outcome warnings. Authorized operators can cancel a selected action belonging to the loaded workflow. Workflow results, report/print state, and independent final safety remain separate.
 
-An expired pending action fails before another queue message is created. Exhausted
+An expired pending action fails before another workflow-action delivery is queued.
+Its terminal result still queues independent final-pause verification. Exhausted
 intake or identity-read retries preserve their attempt evidence and freeze a
 BLOCKED result in `finalizing`, with final safety still pending. Recovery reacquires
 the paired lease before the existing guarded workflow transition. A changed

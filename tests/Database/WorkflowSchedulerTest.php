@@ -11,6 +11,7 @@ use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowAction;
 use App\Domain\WorkflowFailure;
 use App\Jobs\ExecuteWorkflowAction;
+use App\Jobs\VerifyTerminalSafety;
 use App\Livewire\WorkflowIndex;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -99,7 +100,9 @@ class WorkflowSchedulerTest extends TestCase
             $this->assertSame('finalizing', DB::table('workflow_runs')->where('id', $id)->value('state'));
             $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $id)->value('outcome'));
             $this->assertSame('pending', DB::table('workflow_runs')->where('id', $id)->value('safety_state'));
-            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertSame(1, DB::table('terminal_safety_requests')->where('workflow_id', $id)->count());
+            $this->assertSame(1, DB::table('jobs')->count());
+            $this->assertSame(1, DB::table('jobs')->where('payload->terminal_safety_id', $id)->where('payload->terminal_safety_attempt', 0)->count());
         } finally {
             Carbon::setTestNow();
         }
@@ -774,7 +777,11 @@ class WorkflowSchedulerTest extends TestCase
             $this->assertSame(1, DB::table('workflow_action_results')->where('action_id', $action->id)->count());
             $this->assertSame('timeout', DB::table('workflow_action_results')->where('action_id', $action->id)->value('code'));
             $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $id)->value('outcome'));
-            Queue::assertNothingPushed();
+            $this->assertSame('finalizing', DB::table('workflow_runs')->where('id', $id)->value('state'));
+            $this->assertSame('pending', DB::table('workflow_runs')->where('id', $id)->value('safety_state'));
+            $this->assertSame(1, DB::table('terminal_safety_requests')->where('workflow_id', $id)->count());
+            Queue::assertNotPushed(ExecuteWorkflowAction::class);
+            Queue::assertPushed(VerifyTerminalSafety::class, fn ($job) => $job->workflowId === $id && $job->expectedAttempt === 0);
         } finally {
             Carbon::setTestNow();
         }
