@@ -895,6 +895,78 @@ class TestEvaluatorTest extends TestCase
         }
     }
 
+    public function test_healthy_chain_status_cannot_fabricate_numeric_chip_failure(): void
+    {
+        foreach (['boards', 'chains'] as $collection) {
+            foreach (['healthy', 'active', 'running'] as $status) {
+                foreach ([0, 100, 103] as $count) {
+                    $boards = array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => $id === 0 ? $count : 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]);
+                    $changes = ['boards' => $boards];
+                    if ($collection === 'boards') {
+                        $changes['boards'][0]['status'] = $status;
+                    } else {
+                        $changes['chains'] = [['chain' => 0, 'status' => $status, 'asic_count' => $count]];
+                    }
+                    $result = $this->interval($changes, ['chip_tolerance' => 5]);
+                    $this->assertSame($count === 103 ? 'PASS' : 'BLOCKED', $result['outcome']);
+                    $this->assertSame($count === 103, $result['eligible']);
+                    $this->assertFalse($result['terminal']);
+                    $this->assertEmpty(array_filter($result['faults'], fn ($fault) => $fault['classification'] === 'hardware'));
+                    if ($count !== 103) {
+                        $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'conflicting_evidence'))[0];
+                        $this->assertSame(['sample_id' => 'sample-0', 'component_id' => 'component-0', 'path' => '$.'.$collection.'[0].asic_count', 'status_path' => '$.'.$collection.'[0].status'], $fault['source']);
+                        $this->assertSame($count, $fault['observed']);
+                        $this->assertSame(103, $fault['expected']);
+                        $changes['boards'][0]['chip_temp_c'] = 100;
+                        $changes['boards'][1]['status'] = 'failed';
+                        [$sample, $component] = $this->measurement(0, $changes);
+                        $policy = TestTiming::defaults();
+                        $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+                        $this->assertSame('FAIL', $result['outcome']);
+                        $this->assertContains('unsafe_temperature', array_column($result['faults'], 'code'));
+                        $this->assertNotEmpty(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'failed_chain' && $fault['component'] === 'board/1'));
+                    }
+                }
+            }
+        }
+        foreach ([[], ['status' => 'failed']] as $health) {
+            $boards[0] = array_replace($boards[0], ['asic_count' => 0]);
+            unset($boards[0]['status']);
+            $boards[0] += $health;
+            $boards[0]['chip_temp_c'] = 55;
+            unset($boards[1]['status']);
+            [$sample, $component] = $this->measurement(0, ['boards' => $boards]);
+            $policy = TestTiming::defaults();
+            $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+            $this->assertSame('FAIL', $result['outcome']);
+            $this->assertContains('failed_chain', array_column($result['faults'], 'code'));
+        }
+    }
+
+    public function test_missing_board_faults_retain_counts_and_the_actual_collection_path(): void
+    {
+        foreach ([0, 2] as $count) {
+            $boards = array_slice(array_map(fn ($id) => ['chain' => $id, 'active' => true, 'asic_count' => 108, 'fan_rpm' => [4000, 4000], 'chip_temp_c' => 55, 'pcb_temp_c' => 50], [0, 1, 2]), 0, $count);
+            [$sample, $component] = $this->measurement(0, ['boards' => $boards, 'fans' => [['fan' => 90, 'rpm' => 4000], ['fan' => 91, 'rpm' => 4000]]]);
+            $payload = array_map(fn ($field) => $field['value'], $sample['fields']);
+            foreach (['$', '$.minerStatus'] as $prefix) {
+                $raw = json_encode($prefix === '$' ? $payload : $payload + ['apiVersion' => 'synthetic-vnish-status-v1', 'minerStatus' => $payload], JSON_THROW_ON_ERROR);
+                $sample = array_replace($sample, TelemetrySample::parse($raw), ['raw_sha256' => hash('sha256', $raw)]);
+                $component = ComponentEvidence::parse($raw, 0, 0, 45000) + ['id' => 'component-0', 'sample_id' => 'sample-0'];
+                $policy = TestTiming::defaults();
+                foreach ([true, false] as $terminal) {
+                    $policy['terminal_faults'] = $terminal ? ['dead_board'] : [];
+                    $result = TestEvaluator::evaluate($policy, TestTiming::initial($policy), [$sample], [$component], true, true, false);
+                    $fault = array_values(array_filter($result['faults'], fn ($fault) => $fault['code'] === 'dead_board'))[0];
+                    $this->assertSame(['sample_id' => 'sample-0', 'component_id' => 'component-0', 'path' => $prefix.'.boards'], $fault['source']);
+                    $this->assertSame($count, $fault['observed']);
+                    $this->assertSame(3, $fault['expected']);
+                    $this->assertSame($terminal, $fault['terminal']);
+                }
+            }
+        }
+    }
+
     public function test_unusable_board_or_chain_health_blocks_topology_diagnoses_but_not_independent_faults(): void
     {
         foreach (['boards', 'chains'] as $collection) {
