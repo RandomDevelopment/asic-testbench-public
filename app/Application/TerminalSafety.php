@@ -76,8 +76,8 @@ class TerminalSafety
 
                         return;
                     }
-                    // A verified pause needs a fresh read; an unclaimed plan has no external effect.
-                    DB::table('terminal_safety_requests')->where('workflow_id', $current->workflow_id)->update(['state' => 'pending', 'attempt_token' => null, 'due_at' => now(), 'manifest_id' => $attempt === null ? null : $current->manifest_id, 'updated_at' => now()]);
+                    // Only a claim without a linked plan can release its reserved write attempt.
+                    DB::table('terminal_safety_requests')->where('workflow_id', $current->workflow_id)->update(['state' => 'pending', 'attempts' => $current->manifest_id === null ? max(0, $current->attempts - 1) : $current->attempts, 'attempt_token' => null, 'due_at' => now(), 'manifest_id' => $attempt === null ? null : $current->manifest_id, 'updated_at' => now()]);
                     $this->event($current, 'pending', 'worker_recovery', ['read_only' => $attempt !== null]);
                 });
             }
