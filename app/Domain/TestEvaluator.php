@@ -390,7 +390,7 @@ final class TestEvaluator
             if (! $extraBoards && $runtimeMining && $fanEvidenceComplete && $fanCount < $thresholds['min_required_fans']) {
                 $faults[] = self::fault('dead_fan', 'error', 'fans', $source, in_array('dead_fan', $policy['terminal_faults'], true), 'hardware', $fanCount, $thresholds['min_required_fans']);
             }
-            if ($component['groups']['boards'] !== 'present' || array_intersect([$component['groups']['chains'], $component['groups']['chips']], ['conflicting', 'malformed', 'unsupported', 'unreadable', 'stale']) !== [] || ! $fanEvidenceComplete || $component['groups']['sensors'] !== 'present' || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
+            if ($component['groups']['boards'] !== 'present' || array_intersect([$component['groups']['chains'], $component['groups']['chips']], ['conflicting', 'malformed', 'unsupported', 'unreadable', 'stale']) !== [] || ! $fanEvidenceComplete || ($boardKeys !== [] && $component['groups']['sensors'] !== 'present') || array_diff(array_keys($boardKeys), array_keys($counts)) !== [] || count($activityBoards) < count($boardKeys) || array_filter(array_keys($boardKeys), fn ($key) => count($sensorsByBoard[$key] ?? []) < $thresholds['min_sensors_per_board']) !== []) {
                 $sampleInvalid = $incomplete = true;
             }
             if (! $sampleInvalid && $conflictingComponents === []) {
