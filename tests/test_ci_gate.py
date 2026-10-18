@@ -345,6 +345,27 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.gate.verify_database(container, '1/2')
 
+    def test_database_balances_expanded_cases_and_rejects_the_old_method_partition(self):
+        container = self.nested.parent / 'container'
+        heavy = [f'Tests\\Database\\Probe::test_b#{index}' for index in range(6)]
+        ids = ['Tests\\Database\\Probe::test_a', *heavy,
+               'Tests\\Database\\Probe::test_c', 'Tests\\Database\\Probe::test_d']
+        for order in (ids, list(reversed(ids))):
+            source = ('<testSuite>' + ''.join('<testMethod id="' + item + '"/>' for item in order) +
+                      '</testSuite>').encode()
+            (container / 'database-inventory.xml').write_bytes(source)
+            selection = dict(shard='1/2', inventory_sha256=hashlib.sha256(source).hexdigest(),
+                             discovered=len(ids), selected=heavy)
+            (container / 'database-selection.json').write_text(json.dumps(selection))
+            (container / 'junit.xml').write_text('<testsuite>' + ''.join(
+                f'<testcase class="Tests\\Database\\Probe" name="test_b with data set #{index}"/>'
+                for index in range(6)) + '</testsuite>')
+            self.gate.verify_database(container, '1/2')
+            selection['selected'] = [ids[0], ids[-2]]
+            (container / 'database-selection.json').write_text(json.dumps(selection))
+            with self.assertRaisesRegex(ValueError, 'deterministic shard'):
+                self.gate.verify_database(container, '1/2')
+
     def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         block = textwrap.dedent(workflow.rsplit('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
