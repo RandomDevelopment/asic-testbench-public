@@ -1234,11 +1234,13 @@ class ComponentTest extends TestCase
             $json = json_encode($document, JSON_THROW_ON_ERROR);
             $this->importEvidence('telemetry_samples', fn () => DB::table('telemetry_samples')->where('id', $sampleId)->update(['parser_version' => $parser, 'schema_version' => $schema, 'document' => $json, 'content_hash' => hash('sha256', $json)]));
             $this->assertSame($sampleId, DB::table('telemetry_samples')->where('action_id', $id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->value('id'));
-            try {
-                app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
-                $this->fail('Database collation cannot grant current telemetry compatibility.');
-            } catch (WorkflowFailure $failure) {
-                $this->assertSame('unsupported', $failure->getMessage());
+            foreach ([fn () => app(Telemetry::class)->execute($action, $run, 10000, fn () => false), fn () => app(Telemetry::class)->reparse($target['actor'], $original->artifact_id)] as $read) {
+                try {
+                    $read();
+                    $this->fail('Database collation cannot grant current telemetry compatibility.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('unsupported', $failure->getMessage());
+                }
             }
             $this->assertSame(0, DB::table('component_evidence')->count());
             $this->assertSame(0, DB::table('test_timing_events')->count());
@@ -1247,7 +1249,9 @@ class ComponentTest extends TestCase
         $this->importEvidence('telemetry_samples', fn () => DB::table('telemetry_samples')->where('id', $sampleId)->update(['parser_version' => $original->parser_version, 'schema_version' => $original->schema_version, 'document' => $original->document, 'content_hash' => $original->content_hash]));
         $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
         $this->assertSame($sampleId, $result['sample_id']);
+        $this->assertSame($sampleId, app(Telemetry::class)->reparse($target['actor'], $original->artifact_id));
         $this->assertSame(1, DB::table('component_evidence')->count());
+        $this->assertSame(1, DB::table('test_timing_events')->count());
     }
 
     public function test_imported_ordering_and_profile_mismatches_fail_before_extraction(): void

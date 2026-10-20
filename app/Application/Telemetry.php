@@ -177,6 +177,9 @@ class Telemetry
         }
         $existing = DB::table('telemetry_samples')->where('artifact_id', $raw->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         if ($existing !== null) {
+            if ($existing->parser_version !== TelemetrySample::PARSER || $existing->schema_version !== TelemetrySample::VERSION) {
+                throw new WorkflowFailure('unsupported');
+            }
             $this->document($existing);
 
             return $existing->id;
