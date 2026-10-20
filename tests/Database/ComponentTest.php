@@ -348,6 +348,73 @@ class ComponentTest extends TestCase
         $this->assertSame($timing->document, DB::table('test_timing_events')->where('id', $timing->id)->value('document'));
     }
 
+    public static function invalidCommittedTiming(): array
+    {
+        return ['sample reference' => ['sample'], 'component reference' => ['component'], 'incomplete input' => ['input'], 'invalid JSON' => ['json'], 'read JSON' => ['read_json']];
+    }
+
+    #[DataProvider('invalidCommittedTiming')]
+    public function test_invalid_committed_evidence_does_not_abort_other_workflow_recovery(string $corruption): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        $id = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->value('id');
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $action = DB::table('workflow_actions')->where('id', $id)->first();
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+        $timing = DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->first();
+        if ($corruption === 'read_json') {
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed', 'attempt_token' => null]);
+            $id = app(WorkflowScheduler::class)->schedule($run->id, 'read', ['artifact_id' => $timing->id], (string) Str::uuid(), now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $import = (array) $timing;
+            unset($import['sequence']);
+            $import['id'] = (string) Str::ulid();
+            $import['idempotency_key'] = hash('sha256', $id);
+            DB::table('test_timing_events')->insert($import);
+            $timing = (object) $import;
+        }
+        $document = json_decode($timing->document, true);
+        if ($corruption === 'sample') {
+            $document['input']['source']['ref'] = 'telemetry-samples/missing';
+        } elseif ($corruption === 'component') {
+            $document['input']['source']['component']['sha256'] = str_repeat('0', 64);
+        } else {
+            unset($document['input']['facts']['complete']);
+        }
+        $json = in_array($corruption, ['json', 'read_json'], true) ? '{' : json_encode($document, JSON_THROW_ON_ERROR);
+        $trigger = DB::selectOne('SHOW CREATE TRIGGER immutable_test_timing_events_UPDATE')->{'SQL Original Statement'};
+        DB::unprepared('DROP TRIGGER immutable_test_timing_events_UPDATE');
+        try {
+            DB::table('test_timing_events')->where('id', $timing->id)->update(['document' => $json, 'content_hash' => hash('sha256', $json)]);
+        } finally {
+            DB::unprepared($trigger);
+        }
+        $other = $this->workflowTarget(['mac_address' => '020000000002', 'serial_number' => 'synthetic-other', 'controller_id' => 'synthetic-other']);
+        $otherRun = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
+        $later = app(WorkflowScheduler::class)->schedule($otherRun, 'intake', [], (string) Str::uuid(), now());
+        DB::table('workflow_actions')->where('id', $later)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        $this->assertTrue(strcmp($id, $later) < 0);
+        Carbon::setTestNow(now()->addSeconds(11));
+        app(WorkflowScheduler::class)->reconcile();
+        app(WorkflowScheduler::class)->reconcile();
+        $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertNull(DB::table('workflow_actions')->where('id', $id)->value('attempt_token'));
+        $this->assertSame('malformed_result', DB::table('workflow_action_results')->where('action_id', $id)->value('code'));
+        $this->assertSame(1, DB::table('workflow_action_results')->where('action_id', $id)->count());
+        $this->assertSame($corruption === 'read_json' ? null : 'BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame($corruption === 'read_json' ? 'resuming' : 'finalizing', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+        $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
+        $this->assertSame('failed', DB::table('workflow_actions')->where('id', $later)->value('state'));
+        $this->assertSame('interrupted', DB::table('workflow_action_results')->where('action_id', $later)->value('code'));
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $otherRun)->value('outcome'));
+        $this->assertSame($json, DB::table('test_timing_events')->where('id', $timing->id)->value('document'));
+        $this->assertSame(hash('sha256', $json), DB::table('test_timing_events')->where('id', $timing->id)->value('content_hash'));
+        $this->assertSame($corruption === 'read_json' ? 2 : 1, DB::table('test_timing_events')->count());
+        $this->assertSame(1, DB::table('component_evidence')->count());
+    }
+
     public function test_duplicate_startup_watchdog_retains_sample_and_component_references(): void
     {
         $target = $this->timedWorkflow();
