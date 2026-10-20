@@ -92,7 +92,7 @@ class TimedTests
                 $value = $facts[$field] ?? null;
                 $healthy = $healthy && (is_int($value) || is_float($value)) && is_finite((float) $value) && ($state['started_at_ms'] === null ? $value >= $thresholds[$threshold] : $value > 0);
             }
-            if (str_starts_with($source['ref'], 'telemetry-samples/')) {
+            if (str_starts_with($source['ref'], 'telemetry-samples/') && array_key_exists('component', $source)) {
                 app(Components::class)->recorded(substr($source['ref'], strlen('telemetry-samples/')), $source);
             }
             $acceptedShares = $facts['accepted_shares'] ?? null;
