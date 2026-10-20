@@ -193,6 +193,19 @@ class ComponentTest extends TestCase
                 $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $action->id)->update(['operation' => 'sample']));
             }
         }
+        foreach (['artifact_id' => 'telemetry_artifacts', 'action_id' => 'workflow_actions', 'workflow_id' => 'workflow_runs'] as $field => $table) {
+            $colliding = strtolower($sample->{$field});
+            $this->assertNotSame($sample->{$field}, $colliding);
+            $this->assertSame($sample->{$field}, DB::table($table)->where('id', $colliding)->value('id'));
+            $this->importEvidence('telemetry_samples', fn () => DB::table('telemetry_samples')->where('id', $sample->id)->update([$field => $colliding]));
+            try {
+                $this->get($url)->assertNotFound();
+            } finally {
+                $this->importEvidence('telemetry_samples', fn () => DB::table('telemetry_samples')->where('id', $sample->id)->update([$field => $sample->{$field}]));
+            }
+        }
+        $this->get(route('workflow.sample.raw', ['workflow' => strtolower($target['run']), 'sample' => $sample->id]))->assertNotFound();
+        $this->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => strtolower($sample->id)]))->assertNotFound();
         $this->get($url)->assertOk()->assertContent(DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->value('raw'));
     }
 
