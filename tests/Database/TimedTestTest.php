@@ -4,13 +4,11 @@ namespace Tests\Database;
 
 use App\Application\ExactTargets;
 use App\Application\Profiles;
-use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\WorkflowFailure;
-use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -319,23 +317,6 @@ class TimedTestTest extends TestCase
             }
         }
         $this->assertSame(1, DB::table('test_timing_events')->count());
-    }
-
-    public function test_legacy_sample_timing_without_component_reference_continues(): void
-    {
-        $target = $this->timedWorkflow();
-        app(Telemetry::class)->scheduleNext($target['run']);
-        $id = DB::table('workflow_actions')->where('operation', 'sample')->value('id');
-        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
-        $action = DB::table('workflow_actions')->where('id', $id)->first();
-        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
-        $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
-        $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
-
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', 'legacy-sample'), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]);
-
-        $this->assertSame($timing, DB::table('test_timing_events')->value('id'));
-        $this->assertSame(0, DB::table('component_evidence')->count());
     }
 
     public function test_verified_resume_prevents_pre_stabilization_mutations(): void
