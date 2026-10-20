@@ -1269,6 +1269,10 @@ class ComponentTest extends TestCase
         $component = DB::table('component_evidence')->first();
         $colliding = strtolower($target['run']);
         $this->assertNotSame($target['run'], $colliding);
+        // Model an imported collating identifier without changing the production guards.
+        $trigger = DB::selectOne('SHOW CREATE TRIGGER freeze_workflow_context')->{'SQL Original Statement'};
+        DB::unprepared('DROP TRIGGER freeze_workflow_context');
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
         try {
             DB::table('workflow_runs')->where('id', $target['run'])->update(['id' => $colliding]);
             $this->assertSame($colliding, DB::table('workflow_runs')->where('id', $sample->workflow_id)->value('id'));
@@ -1292,6 +1296,8 @@ class ComponentTest extends TestCase
             $this->assertSame(1, DB::table('component_evidence')->count());
         } finally {
             DB::table('workflow_runs')->where('id', $colliding)->update(['id' => $target['run']]);
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+            DB::unprepared($trigger);
         }
         $this->assertSame($component->id, app(Components::class)->extract($sample->id));
     }
