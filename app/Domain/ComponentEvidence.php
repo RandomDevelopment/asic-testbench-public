@@ -6,7 +6,7 @@ final class ComponentEvidence
 {
     public const VERSION = 'component-evidence-1.0';
 
-    public const PARSER = 'asicrs-components-1.4';
+    public const PARSER = 'asicrs-components-1.5';
 
     /** @return array<string, mixed> */
     public static function parse(string $json, int $sourceAtMs, int $collectedAtMs, int $maxAgeMs, string $ordering = 'ordered'): array
@@ -102,17 +102,15 @@ final class ComponentEvidence
                         $warnings[] = $path.':duplicate_component';
                         $groups[$group] = self::state([$groups[$group], 'conflicting']);
                     }
-                    if ($tracksChips) {
-                        if ($id['state'] === 'conflicting') {
-                            foreach ($aliases as $alias) {
-                                $candidate = $item[$alias] ?? null;
-                                if (is_int($candidate) && $candidate >= 0 && $candidate <= 1000000) {
-                                    $componentIdentityStates[($group === 'boards' ? 'board/' : 'chain/').$candidate] = 'conflicting';
-                                }
+                    if ($tracksChips && $id['state'] === 'conflicting') {
+                        foreach ($aliases as $alias) {
+                            $candidate = $item[$alias] ?? null;
+                            if (is_int($candidate) && $candidate >= 0 && $candidate <= 1000000) {
+                                $componentIdentityStates[($group === 'boards' ? 'board/' : 'chain/').$candidate] = 'conflicting';
                             }
                         }
-                        $componentIdentityStates[$component] = self::state([$componentIdentityStates[$component] ?? 'absent', $id['state'] === 'absent' ? 'malformed' : $id['state'], isset($seen[$component]) ? 'conflicting' : 'absent']);
                     }
+                    $componentIdentityStates[$component] = self::state([$componentIdentityStates[$component] ?? 'absent', $id['state'] === 'absent' ? 'malformed' : $id['state'], isset($seen[$component]) ? 'conflicting' : 'absent']);
                     $seen[$component] = true;
                     $id['component'] = $component;
                     $facts[] = $id;
@@ -158,8 +156,12 @@ final class ComponentEvidence
             }
             $measurements = [];
             foreach ($facts as $index => $fact) {
-                if ($fact['kind'] === 'fan' && preg_match('#^(board/[^/]+)/fan/#', $fact['component'], $owner)) {
-                    $identityState = $componentIdentityStates[$owner[1]] ?? 'absent';
+                if ($fact['kind'] === 'fan' && $fact['field'] !== 'id' && $fact['state'] !== 'absent') {
+                    $owner = $fact['component'];
+                    if (preg_match('#^(board/[^/]+)/fan/#', $owner, $board)) {
+                        $owner = $board[1];
+                    }
+                    $identityState = $componentIdentityStates[$owner] ?? 'absent';
                     if (in_array($identityState, ['conflicting', 'malformed', 'unreadable', 'unsupported'], true)) {
                         $facts[$index]['state'] = self::state([$fact['state'], $identityState]);
                         $facts[$index]['value'] = null;

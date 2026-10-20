@@ -84,6 +84,7 @@ class ComponentTest extends TestCase
             '1.1 ambiguous reporter RPM' => ['asicrs-components-1.1', [['chain' => 1, 'fan_rpm' => [0]], ['chain' => 1, 'boardId' => 2]], 'fans', 'conflicting', 'conflicting'],
             '1.2 aggregate sensor identity' => ['asicrs-components-1.2', [['chain' => 'bad'], ['chain' => 1, 'chip_temp_c' => 50]], 'sensors', 'malformed', 'present'],
             '1.3 aggregate chip identity' => ['asicrs-components-1.3', [['chain' => 'bad'], ['chain' => 1, 'asicCount' => 108]], 'chips', 'malformed', 'present'],
+            '1.4 standalone fan identity' => ['asicrs-components-1.4', [], 'fans', 'malformed', 'malformed'],
         ];
     }
 
@@ -99,6 +100,9 @@ class ComponentTest extends TestCase
         $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
         $raw = json_decode($capture['raw'], true);
         $raw['boards'] = $boards;
+        if ($parser === 'asicrs-components-1.4') {
+            $raw['fans'] = [['rpm' => 4000, 'required' => false, 'status' => 'running']];
+        }
         $capture['raw'] = json_encode($raw, JSON_THROW_ON_ERROR);
         $sampleId = app(Telemetry::class)->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
@@ -114,6 +118,18 @@ class ComponentTest extends TestCase
                     $fact['state'] = 'present';
                     $fact['value'] = 0;
                     $legacy['warnings'] = array_values(array_diff($legacy['warnings'], [$fact['path'].':conflicting']));
+                }
+            }
+            unset($fact);
+        }
+        if ($parser === 'asicrs-components-1.4') {
+            foreach ($legacy['facts'] as &$fact) {
+                if ($fact['kind'] === 'fan' && $fact['field'] !== 'id') {
+                    $fact['state'] = 'present';
+                    $fact['value'] = match ($fact['field']) {
+                        'rpm' => 4000, 'required' => false, 'status' => 'running',
+                    };
+                    $legacy['warnings'] = array_values(array_diff($legacy['warnings'], [$fact['path'].':malformed']));
                 }
             }
             unset($fact);
@@ -134,6 +150,15 @@ class ComponentTest extends TestCase
             $fan = array_values(array_filter($current['facts'], fn ($fact) => $fact['kind'] === 'fan'))[0];
             $this->assertSame('conflicting', $fan['state']);
             $this->assertNull($fan['value']);
+        }
+        if ($parser === 'asicrs-components-1.4') {
+            $oldDocument = app(Components::class)->document($old);
+            $oldRpm = array_values(array_filter($oldDocument['facts'], fn ($fact) => $fact['field'] === 'rpm'))[0];
+            $newRpm = array_values(array_filter($current['facts'], fn ($fact) => $fact['field'] === 'rpm'))[0];
+            $this->assertSame('present', $oldRpm['state']);
+            $this->assertSame(4000, $oldRpm['value']);
+            $this->assertSame('malformed', $newRpm['state']);
+            $this->assertNull($newRpm['value']);
         }
         $this->assertSame((array) $old, (array) DB::table('component_evidence')->where('id', $oldId)->first());
         $this->assertSame(2, DB::table('component_evidence')->where('sample_id', $sampleId)->count());
@@ -1177,7 +1202,7 @@ class ComponentTest extends TestCase
         $original = (array) DB::table('workflow_actions')->where('id', $sample->action_id)->first();
         $other = $this->workflowTarget(['mac_address' => '020000000099', 'serial_number' => 'synthetic-other-serial', 'controller_id' => 'synthetic-other-controller']);
         $otherRun = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
-        foreach (['workflow_id' => $otherRun, 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
+        foreach (['id' => strtolower($sample->action_id), 'workflow_id' => $otherRun, 'operation' => 'read', 'workflow_version' => $sample->workflow_version + 1] as $field => $value) {
             $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $value]));
             try {
                 app(Telemetry::class)->document($sample);
@@ -1188,6 +1213,35 @@ class ComponentTest extends TestCase
                 $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $original[$field]]));
             }
         }
+    }
+
+    public function test_historical_component_reads_reject_collating_sample_references(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('component_evidence')->first();
+        $colliding = strtolower($original->sample_id);
+        $this->assertNotSame($original->sample_id, $colliding);
+        $this->assertSame($original->sample_id, DB::table('telemetry_samples')->where('id', $colliding)->value('id'));
+        foreach ([ComponentEvidence::PARSER, 'asicrs-components-1.4'] as $parser) {
+            $row = clone $original;
+            $row->sample_id = $colliding;
+            $row->parser_version = $parser;
+            $document = json_decode($row->document, true);
+            $document['sample_id'] = $colliding;
+            $document['parser_version'] = $parser;
+            $row->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $row->content_hash = hash('sha256', $row->document);
+            try {
+                app(Components::class)->document($row);
+                $this->fail('Historical documents must retain the exact selected sample ID.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $this->assertSame((array) $original, (array) DB::table('component_evidence')->first());
+        $this->assertSame(1, DB::table('component_evidence')->count());
     }
 
     public function test_current_component_document_rejects_unknown_top_level_fields(): void

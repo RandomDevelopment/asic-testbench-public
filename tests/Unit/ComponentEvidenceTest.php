@@ -368,6 +368,46 @@ class ComponentEvidenceTest extends TestCase
         }
     }
 
+    public function test_standalone_fan_identity_errors_taint_only_their_own_facts(): void
+    {
+        $reading = ['rpm' => 4000, 'required' => true, 'status' => 'running'];
+        foreach ([
+            [[$reading], 'malformed'],
+            [[['fan' => null] + $reading], 'unreadable'],
+            [[['fan' => 'bad'] + $reading], 'malformed'],
+            [[['fan' => 0] + $reading, ['fan' => 0, 'rpm' => 0, 'required' => false, 'status' => 'failed']], 'conflicting'],
+        ] as [$fans, $state]) {
+            foreach ([$fans, array_reverse($fans)] as $ordered) {
+                foreach ([false, true] as $wrapped) {
+                    $data = ['fans' => [...$ordered, ['fan' => 99, 'rpm' => 0, 'required' => false, 'status' => 'running']]];
+                    $raw = $wrapped ? ['apiVersion' => 'synthetic-miner-status-v1', 'minerStatus' => $data] : $data;
+                    $result = ComponentEvidence::parse(json_encode($raw), 1000, 1000, 45000);
+                    $this->assertSame($state, $result['groups']['fans']);
+                    $facts = array_filter($result['facts'], fn ($fact) => $fact['kind'] === 'fan' && $fact['component'] !== 'fan/99' && $fact['field'] !== 'id');
+                    $this->assertNotEmpty($facts);
+                    foreach ($facts as $fact) {
+                        $this->assertSame($state, $fact['state']);
+                        $this->assertNull($fact['value']);
+                        $this->assertSame(1000, $fact['source_at_ms']);
+                        $this->assertContains($fact['path'].':'.$state, $result['warnings']);
+                    }
+                    $valid = array_column(array_filter($result['facts'], fn ($fact) => $fact['component'] === 'fan/99'), null, 'field');
+                    $this->assertSame(0, $valid['rpm']['value']);
+                    $this->assertSame(false, $valid['required']['value']);
+                    $this->assertSame('present', $valid['rpm']['state']);
+                    $this->assertSame('present', $valid['required']['state']);
+                    $this->assertArrayNotHasKey('outcome', $result);
+                }
+            }
+        }
+        $empty = ComponentEvidence::parse('{"fans":[{}]}', 0, 0, 45000);
+        $this->assertSame('malformed', $empty['groups']['fans']);
+        foreach ($empty['facts'] as $fact) {
+            $this->assertSame('absent', $fact['state']);
+            $this->assertNull($fact['value']);
+        }
+    }
+
     public function test_unversioned_envelopes_and_cross_chain_measurements_fail_closed(): void
     {
         $result = ComponentEvidence::parse('{"minerStatus":{"boards":[{"boardId":1,"active":false}]}}', 0, 0, 45000);
