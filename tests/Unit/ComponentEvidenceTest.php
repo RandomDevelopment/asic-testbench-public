@@ -171,6 +171,30 @@ class ComponentEvidenceTest extends TestCase
         $this->assertSame('unreadable', $parsed['groups']['sensors']);
     }
 
+    public function test_chip_identity_errors_are_scoped_to_components_reporting_counts(): void
+    {
+        foreach (['boards', 'chains'] as $group) {
+            foreach ([[], ['chain' => null], ['chain' => 'bad'], ['chain' => 2, 'boardId' => 3]] as $unrelated) {
+                foreach (['asic_count', 'asicCount', 'chipCount', 'expectedChipCount'] as $field) {
+                    $items = [$unrelated, ['chain' => 1, $field => 0]];
+                    foreach ([$items, array_reverse($items)] as $ordered) {
+                        $parsed = ComponentEvidence::parse(json_encode([$group => $ordered]), 0, 0, 45000);
+                        $this->assertSame('present', $parsed['groups']['chips']);
+                        $counts = array_values(array_filter($parsed['facts'], fn ($fact) => $fact['field'] === ($field === 'expectedChipCount' ? 'expected_chips' : 'observed_chips') && $fact['state'] === 'present'));
+                        $this->assertSame(0, $counts[0]['value']);
+                    }
+                }
+            }
+            foreach ([['chain' => 1], ['chain' => 1, 'boardId' => 2]] as $overlap) {
+                $items = [['chain' => 1, 'asicCount' => 108], $overlap];
+                foreach ([$items, array_reverse($items)] as $ordered) {
+                    $parsed = ComponentEvidence::parse(json_encode([$group => $ordered]), 0, 0, 45000);
+                    $this->assertSame('conflicting', $parsed['groups']['chips']);
+                }
+            }
+        }
+    }
+
     public function test_later_valid_fans_cannot_clear_malformed_collection_state(): void
     {
         foreach ([false, true] as $reverse) {

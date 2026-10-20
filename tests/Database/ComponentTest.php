@@ -83,6 +83,7 @@ class ComponentTest extends TestCase
             '1.0 aggregate fan identity' => ['asicrs-components-1.0', [['chain' => 'bad'], ['chain' => 1, 'fan_rpm' => [4000]]], 'fans', 'malformed', 'present'],
             '1.1 ambiguous reporter RPM' => ['asicrs-components-1.1', [['chain' => 1, 'fan_rpm' => [0]], ['chain' => 1, 'boardId' => 2]], 'fans', 'conflicting', 'conflicting'],
             '1.2 aggregate sensor identity' => ['asicrs-components-1.2', [['chain' => 'bad'], ['chain' => 1, 'chip_temp_c' => 50]], 'sensors', 'malformed', 'present'],
+            '1.3 aggregate chip identity' => ['asicrs-components-1.3', [['chain' => 'bad'], ['chain' => 1, 'asicCount' => 108]], 'chips', 'malformed', 'present'],
         ];
     }
 
@@ -241,7 +242,7 @@ class ComponentTest extends TestCase
         $sampleId = app(Telemetry::class)->store($action, $run, app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false));
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
         $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
-        $input = $kind === 'sample' ? ['at_ms' => $sample->source_at_ms, 'facts' => [], 'source' => ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]] : ['kind' => 'watchdog', 'action_id' => $id];
+        $input = $kind === 'sample' ? ['at_ms' => $sample->source_at_ms, 'facts' => ['complete' => false, 'mining' => null, 'paused' => null, 'hashrate_ths' => null, 'power_w' => null], 'source' => ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash]] : ['kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $id, 'prior_id' => null, 'prior_sha256' => null];
         $document = json_encode(['timing_version' => TestTiming::VERSION, 'profile_version_id' => $run->profile_version_id, 'policy' => $policy, 'input' => $input, 'state' => TestTiming::initial($policy)], JSON_THROW_ON_ERROR);
         $timing = (string) Str::ulid();
         DB::table('test_timing_events')->insert(['id' => $timing, 'workflow_id' => $run->id, 'workflow_version' => $run->version, 'profile_version_id' => $run->profile_version_id, 'idempotency_key' => hash('sha256', $id), 'source_at_ms' => $sample->source_at_ms, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => now()]);
@@ -278,11 +279,20 @@ class ComponentTest extends TestCase
         $action = DB::table('workflow_actions')->where('id', DB::table('telemetry_samples')->value('action_id'))->first();
         $document = json_decode($timing->document, true);
         $source = $document['input']['source'];
-        $watchdog = ['source' => $source, 'kind' => 'watchdog', 'action_id' => $action->id];
+        $watchdog = ['source' => $source, 'kind' => 'watchdog', 'checked_at_ms' => now()->getTimestampMs(), 'action_id' => $action->id, 'prior_id' => null, 'prior_sha256' => null];
         $valid = clone $timing;
         $valid->document = json_encode(array_replace($document, ['input' => $watchdog]), JSON_THROW_ON_ERROR);
         $valid->content_hash = hash('sha256', $valid->document);
         $this->assertSame(app(Telemetry::class)->committedEvidence($action, $timing), app(Telemetry::class)->committedEvidence($action, $valid));
+        foreach ([
+            array_replace($document['input'], ['facts' => ['complete' => false, 'mining' => false, 'paused' => true, 'hashrate_ths' => 0, 'power_w' => 0, 'accepted_shares' => 0]]),
+            array_replace($document['input'], ['facts' => ['complete' => false, 'mining' => null, 'paused' => null, 'hashrate_ths' => null, 'power_w' => null]]),
+            array_replace($watchdog, ['prior_id' => (string) Str::ulid(), 'prior_sha256' => str_repeat('a', 64)]),
+        ] as $input) {
+            $valid->document = json_encode(array_replace($document, ['input' => $input]), JSON_THROW_ON_ERROR);
+            $valid->content_hash = hash('sha256', $valid->document);
+            $this->assertSame(app(Telemetry::class)->committedEvidence($action, $timing), app(Telemetry::class)->committedEvidence($action, $valid));
+        }
         foreach ([
             ['kind' => 'watchdog', 'action_id' => 'wrong-action'],
             array_replace($document['input'], ['source' => array_replace($source, ['component' => null])]),
@@ -297,6 +307,31 @@ class ComponentTest extends TestCase
             array_replace($document['input'], ['at_ms' => null]),
             array_replace($document['input'], ['facts' => null]),
             array_replace($document['input'], ['facts' => ['unknown' => true]]),
+            ...array_map(function ($path) use ($document) {
+                $input = $document['input'];
+                Arr::forget($input, $path);
+
+                return $input;
+            }, ['facts.complete', 'facts.mining', 'facts.paused', 'facts.hashrate_ths', 'facts.power_w']),
+            ...array_map(function ($path) use ($watchdog) {
+                $input = $watchdog;
+                Arr::forget($input, $path);
+
+                return $input;
+            }, ['checked_at_ms', 'prior_id', 'prior_sha256']),
+            ...array_map(function ($field) use ($document) {
+                $input = $document['input'];
+                $input['facts'][$field] = 'invalid';
+
+                return $input;
+            }, ['complete', 'mining', 'paused', 'hashrate_ths', 'power_w', 'accepted_shares']),
+            array_replace($watchdog, ['checked_at_ms' => '0']),
+            array_replace($watchdog, ['checked_at_ms' => -1]),
+            array_replace($watchdog, ['prior_id' => []]),
+            array_replace($watchdog, ['prior_sha256' => 'invalid']),
+            array_replace($watchdog, ['prior_id' => (string) Str::ulid()]),
+            array_replace($watchdog, ['prior_sha256' => str_repeat('a', 64)]),
+            array_replace($watchdog, ['unknown' => true]),
         ] as $invalid) {
             $bad = clone $timing;
             $input = $document;
@@ -883,6 +918,33 @@ class ComponentTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_component_documents_preserve_json_list_container_types(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $row = DB::table('component_evidence')->first();
+        $original = $row->document;
+        $document = json_decode($original, true);
+        foreach ([ComponentEvidence::PARSER, 'historical-components-0.9'] as $parser) {
+            $row->parser_version = $document['parser_version'] = $parser;
+            foreach (['facts', 'warnings', 'location.warnings'] as $path) {
+                $bad = $document;
+                Arr::set($bad, $path, (object) Arr::get($bad, $path));
+                $row->document = json_encode($bad, JSON_THROW_ON_ERROR);
+                $row->content_hash = hash('sha256', $row->document);
+                try {
+                    app(Components::class)->document($row);
+                    $this->fail('A JSON object must not become a list: '.$path);
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                }
+            }
+        }
+        $this->assertSame($original, DB::table('component_evidence')->where('id', $row->id)->value('document'));
+        $this->assertSame(1, DB::table('component_evidence')->count());
     }
 
     public function test_malformed_component_document_shapes_are_structured_failures(): void

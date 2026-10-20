@@ -65,11 +65,29 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         if (array_key_exists('kind', $input)) {
-            if ($input['kind'] !== 'watchdog' || ($input['action_id'] ?? null) !== $action->id) {
+            $required = ['kind', 'action_id', 'checked_at_ms', 'prior_id', 'prior_sha256'];
+            if (array_diff($required, array_keys($input)) !== [] || array_diff(array_keys($input), [...$required, 'source']) !== [] || $input['kind'] !== 'watchdog' || $input['action_id'] !== $action->id || ! is_int($input['checked_at_ms']) || $input['checked_at_ms'] < 0) {
                 throw new WorkflowFailure('malformed_result');
             }
-        } elseif (array_diff(array_keys($input), ['at_ms', 'facts', 'source']) !== [] || ! is_int($input['at_ms'] ?? null) || $input['at_ms'] < 0 || ! is_array($input['facts'] ?? null) || array_diff(array_keys($input['facts']), ['mining', 'paused', 'hashrate_ths', 'power_w', 'complete', 'accepted_shares']) !== []) {
-            throw new WorkflowFailure('malformed_result');
+            if (! (($input['prior_id'] === null && $input['prior_sha256'] === null) || (is_string($input['prior_id']) && $input['prior_id'] !== '' && is_string($input['prior_sha256']) && preg_match('/^[a-f0-9]{64}$/D', $input['prior_sha256'])))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        } else {
+            $required = ['complete', 'mining', 'paused', 'hashrate_ths', 'power_w'];
+            if (count($input) !== 3 || array_diff(array_keys($input), ['at_ms', 'facts', 'source']) !== [] || ! is_int($input['at_ms'] ?? null) || $input['at_ms'] < 0 || ! is_array($input['facts'] ?? null) || array_diff($required, array_keys($input['facts'])) !== [] || array_diff(array_keys($input['facts']), [...$required, 'accepted_shares']) !== []) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            foreach ($input['facts'] as $field => $value) {
+                $valid = match ($field) {
+                    'complete' => is_bool($value),
+                    'mining', 'paused' => $value === null || is_bool($value),
+                    'accepted_shares' => $value === null || (is_int($value) && $value >= 0),
+                    default => $value === null || ((is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= 0),
+                };
+                if (! $valid) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+            }
         }
         $source = $input['source'] ?? null;
         if ($source === null) {

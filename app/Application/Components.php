@@ -80,9 +80,13 @@ class Components
             throw new WorkflowFailure('unsupported');
         }
         try {
-            $document = CanonicalJson::decode($row->document);
+            $shape = CanonicalJson::decode($row->document, false);
+            $document = json_decode($row->document, true, 32, JSON_THROW_ON_ERROR);
         } catch (\JsonException $failure) {
             throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
+        if (! is_object($shape) || ! is_array($shape->facts ?? null) || array_filter($shape->facts, fn ($fact) => ! is_object($fact)) || ! is_object($shape->groups ?? null) || ! is_array($shape->warnings ?? null) || ! is_object($shape->location ?? null) || ! is_object($shape->location->identify_light ?? null) || ! is_array($shape->location->warnings ?? null)) {
+            throw new WorkflowFailure('malformed_result');
         }
         if (! is_array($document) || ! is_array($document['facts'] ?? null) || ! array_is_list($document['facts']) || ! is_array($document['location']['identify_light'] ?? null)) {
             throw new WorkflowFailure('malformed_result');
