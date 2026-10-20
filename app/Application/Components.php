@@ -9,6 +9,7 @@ use App\Domain\WorkflowFailure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Components
 {
@@ -33,7 +34,7 @@ class Components
                 throw new WorkflowFailure('unsupported');
             }
             $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
-            if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+            if ($run === null || $run->id !== $sample->workflow_id || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
                 throw new WorkflowFailure('malformed_result');
             }
             if ($action !== null && ($run->version !== $action->workflow_version || $run->outcome !== null || ! in_array($run->state, ['resuming', 'stabilizing', 'testing'], true))) {
@@ -72,7 +73,7 @@ class Components
             throw new WorkflowFailure('malformed_result');
         }
         $run = DB::table('workflow_runs')->where('id', $sample->workflow_id)->first();
-        if ($run === null || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
+        if ($run === null || $run->id !== $sample->workflow_id || $sample->profile_version_id !== $run->profile_version_id || ! in_array($sample->ordering, ['ordered', 'duplicate', 'conflicting', 'out_of_order'], true)) {
             throw new WorkflowFailure('malformed_result');
         }
         $measurement = app(Telemetry::class)->document($sample);
@@ -124,7 +125,11 @@ class Components
             }
         }
         if ($row->parser_version === ComponentEvidence::PARSER) {
-            $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+            try {
+                $policy = app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+            } catch (ValidationException $failure) {
+                throw new WorkflowFailure('malformed_result', previous: $failure);
+            }
             $expected = ComponentEvidence::parse($raw->raw, $raw->source_at_ms, $measurement['collected_at_ms'], $policy['max_gap_seconds'] * 1000, $sample->ordering);
             $expected += ['raw_ref' => 'telemetry-artifacts/'.$raw->id, 'sample_id' => $sample->id, 'profile_version_id' => $sample->profile_version_id, 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class];
             if (CanonicalJson::encode($document) !== CanonicalJson::encode($expected)) {

@@ -287,7 +287,7 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         try {
-            $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
+            $document = CanonicalJson::decode($sample->document);
         } catch (\JsonException $failure) {
             throw new WorkflowFailure('malformed_result', previous: $failure);
         }

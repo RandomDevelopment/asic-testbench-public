@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TimedWorkflowFixtures;
@@ -1009,6 +1010,48 @@ class ComponentTest extends TestCase
         $this->assertSame($component->content_hash, $result['component_sha256']);
     }
 
+    public function test_invalid_retained_profile_keeps_component_raw_access(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = DB::table('telemetry_samples')->first();
+        $component = DB::table('component_evidence')->first();
+        $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->first();
+        $profile = DB::table('profile_versions')->where('id', $sample->profile_version_id)->first();
+        $definition = DB::selectOne('SHOW CREATE TRIGGER immutable_profile_UPDATE')->{'SQL Original Statement'};
+        $import = function (array $changes) use ($profile, $definition): void {
+            DB::unprepared('DROP TRIGGER immutable_profile_UPDATE');
+            try {
+                DB::table('profile_versions')->where('id', $profile->id)->update($changes);
+            } finally {
+                DB::unprepared($definition);
+            }
+        };
+        foreach ([['content_hash' => str_repeat('0', 64)], ['schema_version' => 999]] as $changes) {
+            try {
+                $import($changes);
+                try {
+                    app(Components::class)->document($component);
+                    $this->fail('Invalid retained profiles must be structured evidence failures.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                    $this->assertInstanceOf(ValidationException::class, $failure->getPrevious());
+                }
+                Livewire::actingAs($target['actor'])->withQueryParams(['run' => $target['run']])->test(WorkflowIndex::class)
+                    ->assertSee('Component interpretation unavailable')->assertSee('Raw artifact '.$raw->id);
+                $this->actingAs($target['actor'])->get(route('workflow.sample.raw', ['workflow' => $target['run'], 'sample' => $sample->id]))
+                    ->assertOk()->assertContent($raw->raw);
+                $this->assertSame((array) $component, (array) DB::table('component_evidence')->first());
+                $this->assertSame((array) $sample, (array) DB::table('telemetry_samples')->first());
+                $this->assertSame((array) $raw, (array) DB::table('telemetry_artifacts')->where('id', $raw->id)->first());
+            } finally {
+                $import(['content_hash' => $profile->content_hash, 'schema_version' => $profile->schema_version]);
+            }
+        }
+        $this->assertSame(json_decode($component->document, true), app(Components::class)->document($component));
+    }
+
     public function test_historical_component_rendering_requires_complete_document_shapes(): void
     {
         $target = $this->timedWorkflow();
@@ -1213,6 +1256,42 @@ class ComponentTest extends TestCase
                 $this->importActionRequest(fn () => DB::table('workflow_actions')->where('id', $sample->action_id)->update([$field => $original[$field]]));
             }
         }
+    }
+
+    public function test_component_reads_require_the_exact_selected_workflow(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $sample = DB::table('telemetry_samples')->first();
+        $component = DB::table('component_evidence')->first();
+        $colliding = strtolower($target['run']);
+        $this->assertNotSame($target['run'], $colliding);
+        try {
+            DB::table('workflow_runs')->where('id', $target['run'])->update(['id' => $colliding]);
+            $this->assertSame($colliding, DB::table('workflow_runs')->where('id', $sample->workflow_id)->value('id'));
+            $reads = [fn () => app(Components::class)->extract($sample->id), fn () => app(Components::class)->document($component)];
+            $historical = clone $component;
+            $document = json_decode($historical->document, true);
+            $historical->parser_version = $document['parser_version'] = 'historical-components-0.9';
+            $historical->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $historical->content_hash = hash('sha256', $historical->document);
+            $reads[] = fn () => app(Components::class)->document($historical);
+            foreach ($reads as $read) {
+                try {
+                    $read();
+                    $this->fail('The selected workflow must match the saved reference exactly.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                }
+            }
+            $this->assertSame((array) $component, (array) DB::table('component_evidence')->first());
+            $this->assertSame((array) $sample, (array) DB::table('telemetry_samples')->first());
+            $this->assertSame(1, DB::table('component_evidence')->count());
+        } finally {
+            DB::table('workflow_runs')->where('id', $colliding)->update(['id' => $target['run']]);
+        }
+        $this->assertSame($component->id, app(Components::class)->extract($sample->id));
     }
 
     public function test_historical_component_reads_reject_collating_sample_references(): void
