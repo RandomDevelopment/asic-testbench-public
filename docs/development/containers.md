@@ -28,7 +28,7 @@ The `coordination` profile defines the bounded queue worker and scheduler comman
 ./scripts/testing/containers.sh --fail-after-start
 ```
 
-The first command runs the no-database isolation suite before creating a new project. It builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tag. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
+The first command runs only `tests/Unit/TestDatabaseGuardTest.php` without MariaDB. That focused guard must pass before the production project's database starts; it does not run the full unit suite. Full unit and feature coverage runs in the application task against disposable MariaDB. The container command builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tags. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
 
 These scripts never accept an existing database address or project name. Cancellation and cleanup retain project labels. An uncatchable kill still requires targeted removal of that abandoned project.
 

@@ -119,13 +119,32 @@ class ShardTests(unittest.TestCase):
                  if line.startswith('test-inventory: ')]
         self.assertEqual(json.loads(line.removeprefix('test-inventory: ')), inventory)
 
+    def test_shared_checks_execute_once_while_all_four_regression_partitions_execute(self):
+        import runpy
+        from unittest.mock import patch
+        commands = []
+
+        def completed(command, **kwargs):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, '', '')
+
+        for index in range(1, 5):
+            with patch.object(subprocess, 'run', side_effect=completed), \
+                    patch.object(sys, 'argv', ['check-repository.py', '--shard', f'{index}/4']), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                runpy.run_path(str(ROOT / 'scripts/ci/check-repository.py'), run_name='__main__')
+        self.assertEqual(sum(str(ROOT / 'scripts/ci/test-contract.py') in command for command in commands), 1)
+        self.assertEqual(sum(str(ROOT / 'tests/scripts/validate-fixtures.py') in command for command in commands), 1)
+        self.assertEqual([command[-1] for command in commands if str(RUNNER) in command],
+                         ['1/4', '2/4', '3/4', '4/4'])
+
     def test_five_minute_limit_and_container_shard_forwarding(self):
         plan = json.loads((ROOT / 'scripts/ci/plan.json').read_text())
         self.assertEqual(plan['max_job_minutes'], 5)
         self.assertEqual(plan['target_wall_clock_minutes'], 5)
         self.assertEqual(plan['tasks'][0]['shards'], 4)
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        self.assertEqual(workflow.count('timeout-minutes: 5'), 3)
+        self.assertEqual(workflow.count('timeout-minutes: 5'), 4)
         self.assertIn('run --rm -T test --shard "$index/$total"',
                       (ROOT / 'scripts/ci/run.sh').read_text())
         self.assertIn('COPY scripts/ci /workspace/scripts/ci',

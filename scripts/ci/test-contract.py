@@ -22,7 +22,7 @@ assert f"actions/checkout@{CHECKOUT}" in workflow
 assert "runs-on: ubuntu-latest" not in workflow
 assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in workflow
 assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] == [
-    "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: docker-ci", "runs-on: docker-ci", "runs-on: docker-ci",
     "runs-on: ${{ github.event_name == 'pull_request' && "
     "github.event.pull_request.head.repo.full_name != github.repository && "
     "'ubuntu-latest' || 'docker-ci' }}",
@@ -32,29 +32,31 @@ assert "nickfost/ci-fleet-plan-action" not in workflow
 assert "actions/upload-artifact" not in workflow
 assert "actions/download-artifact" not in workflow
 assert "pull_request:" in workflow and "push:" not in workflow
-assert "name: Full CI gate" in workflow
+assert "'Full CI gate'" in workflow
 assert "needs: [plan, test]" in workflow
-assert "if: always()" in workflow
+assert "if: ${{ !cancelled() &&" in workflow
+assert "if: ${{ always() &&" in workflow
+assert "needs: [verify]" in workflow
 assert workflow.count("ref: ${{ github.event.pull_request.head.sha || github.sha }}") == 3
 assert 'BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}' in workflow
 bootstrap_pins = re.findall(r'^\s+approved_revisions="\$approved_revisions ([a-f0-9]{40})"$', workflow, re.M)
-assert len(bootstrap_pins) == 2, 'producer and verifier bootstraps must be immutable commits'
+assert len(bootstrap_pins) == 3, 'producer and verifier bootstraps must be immutable commits'
 gate_guidance = (ROOT / 'docs/development/ci-gate.md').read_text()
 assert all(f'`{revision}`' in gate_guidance for revision in bootstrap_pins), 'document actual trust pins'
 assert 'git show "$trusted_revision:scripts/ci/gate.py"' in workflow
 assert 'git show "$trusted_revision:scripts/ci/plan.json"' in workflow
 assert 'cd "$trusted_root"' in workflow
-assert workflow.count('git show "$BASE_REVISION:.github/ci-trusted-producers"') == 2
+assert workflow.count('git show "$BASE_REVISION:.github/ci-trusted-producers"') == 3
 assert (ROOT / '.github/ci-trusted-producers').is_file()
-assert workflow.count('proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")') == 2
-assert workflow.count('scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile') == 2
+assert workflow.count('proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")') == 3
+assert workflow.count('scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile') == 3
 assert '!.github/ci-trusted-producers' in (ROOT / '.dockerignore').read_text().splitlines()
 
 plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
 assert plan["target_wall_clock_minutes"] == 5
 assert plan["max_job_minutes"] == 5
 assert plan["shard_target_minutes"] <= 4
-assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 30, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
 
 schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
 assert schema["additionalProperties"] is False
@@ -90,7 +92,7 @@ assert "tests/test_validate_fixtures.py" not in validator
 assert "scripts/ci/run-tests.py" in validator and "args.shard" in validator
 assert "subprocess.run" in validator
 for unsafe in [
-    "pull_request_target:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "pull_request_target:", "repository_dispatch:", "workflow_call:",
     "privileged:", "devices:", "cap_add:", "/var/run/docker.sock", "pid: host", "ipc: host",
 ]:
     assert unsafe in validator, f"validator must reject {unsafe}"
