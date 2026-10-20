@@ -293,6 +293,40 @@ class ComponentTest extends TestCase
             $valid->content_hash = hash('sha256', $valid->document);
             $this->assertSame(app(Telemetry::class)->committedEvidence($action, $timing), app(Telemetry::class)->committedEvidence($action, $valid));
         }
+        foreach (['sample' => substr($source['ref'], strlen('telemetry-samples/')), 'component' => substr($source['component']['ref'], strlen('component-evidence/'))] as $kind => $referenceId) {
+            foreach ([strtolower($referenceId), $referenceId.' '] as $colliding) {
+                $this->assertNotSame($referenceId, $colliding);
+                $this->assertSame($referenceId, DB::table($kind === 'sample' ? 'telemetry_samples' : 'component_evidence')->where('id', $colliding)->value('id'));
+                $input = $document;
+                Arr::set($input, $kind === 'sample' ? 'input.source.ref' : 'input.source.component.ref', ($kind === 'sample' ? 'telemetry-samples/' : 'component-evidence/').$colliding);
+                $bad = clone $timing;
+                $bad->document = json_encode($input, JSON_THROW_ON_ERROR);
+                $bad->content_hash = hash('sha256', $bad->document);
+                $reads = [fn () => app(Telemetry::class)->committedEvidence($action, $bad)];
+                if ($kind === 'sample') {
+                    $reads[] = fn () => app(Components::class)->recorded($colliding, $source);
+                }
+                foreach ($reads as $read) {
+                    try {
+                        $read();
+                        $this->fail('Collation must not change an exact frozen reference.');
+                    } catch (WorkflowFailure $failure) {
+                        $this->assertSame('malformed_result', $failure->getMessage());
+                    }
+                }
+            }
+        }
+        foreach ([[$timing, TimedTests::class], [DB::table('telemetry_samples')->where('action_id', $action->id)->first(), Telemetry::class]] as [$row, $reader]) {
+            $bad = clone $row;
+            $bad->document = '{';
+            $bad->content_hash = hash('sha256', $bad->document);
+            try {
+                app($reader)->document($bad);
+                $this->fail('Malformed JSON must be a structured evidence failure.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
         foreach ([
             ['kind' => 'watchdog', 'action_id' => 'wrong-action'],
             array_replace($document['input'], ['source' => array_replace($source, ['component' => null])]),
@@ -350,11 +384,11 @@ class ComponentTest extends TestCase
 
     public static function invalidCommittedTiming(): array
     {
-        return ['sample reference' => ['sample'], 'component reference' => ['component'], 'incomplete input' => ['input'], 'invalid JSON' => ['json'], 'read JSON' => ['read_json']];
+        return ['sample reference' => ['sample', 'recover'], 'component reference' => ['component', 'recover'], 'incomplete input' => ['input', 'recover'], 'invalid JSON' => ['json', 'recover'], 'read JSON' => ['read_json', 'recover'], 'cancel sample reference' => ['sample', 'cancel'], 'cancel component reference' => ['component', 'cancel'], 'cancel incomplete input' => ['input', 'cancel'], 'cancel invalid JSON' => ['json', 'cancel'], 'cancel read JSON' => ['read_json', 'cancel'], 'worker invalid JSON' => ['json', 'worker'], 'worker read JSON' => ['read_json', 'worker']];
     }
 
     #[DataProvider('invalidCommittedTiming')]
-    public function test_invalid_committed_evidence_does_not_abort_other_workflow_recovery(string $corruption): void
+    public function test_invalid_committed_evidence_does_not_abort_other_workflow_recovery(string $corruption, string $path): void
     {
         $target = $this->timedWorkflow();
         app(Telemetry::class)->scheduleNext($target['run']);
@@ -396,6 +430,17 @@ class ComponentTest extends TestCase
         $later = app(WorkflowScheduler::class)->schedule($otherRun, 'intake', [], (string) Str::uuid(), now());
         DB::table('workflow_actions')->where('id', $later)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
         $this->assertTrue(strcmp($id, $later) < 0);
+        $token = DB::table('workflow_actions')->where('id', $id)->value('attempt_token');
+        if ($path === 'worker') {
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'pending', 'attempts' => 0, 'attempt_token' => null]);
+            app(WorkflowScheduler::class)->run($id);
+        } elseif ($path === 'cancel') {
+            app(WorkflowScheduler::class)->cancel($target['actor'], $id);
+            app(WorkflowScheduler::class)->cancel($other['actor'], $id);
+            $this->assertSame($target['actor']->id, DB::table('workflow_action_cancellations')->where('action_id', $id)->value('actor_id'));
+            $this->assertSame($token, DB::table('workflow_action_cancellations')->where('action_id', $id)->value('attempt_token'));
+            $this->assertSame(1, DB::table('workflow_action_cancellations')->where('action_id', $id)->count());
+        }
         Carbon::setTestNow(now()->addSeconds(11));
         app(WorkflowScheduler::class)->reconcile();
         app(WorkflowScheduler::class)->reconcile();
@@ -403,8 +448,8 @@ class ComponentTest extends TestCase
         $this->assertNull(DB::table('workflow_actions')->where('id', $id)->value('attempt_token'));
         $this->assertSame('malformed_result', DB::table('workflow_action_results')->where('action_id', $id)->value('code'));
         $this->assertSame(1, DB::table('workflow_action_results')->where('action_id', $id)->count());
-        $this->assertSame($corruption === 'read_json' ? null : 'BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
-        $this->assertSame($corruption === 'read_json' ? 'resuming' : 'finalizing', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
+        $this->assertSame('BLOCKED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+        $this->assertSame('finalizing', DB::table('workflow_runs')->where('id', $target['run'])->value('state'));
         $this->assertSame('pending', DB::table('workflow_runs')->where('id', $target['run'])->value('safety_state'));
         $this->assertSame('failed', DB::table('workflow_actions')->where('id', $later)->value('state'));
         $this->assertSame('interrupted', DB::table('workflow_action_results')->where('action_id', $later)->value('code'));

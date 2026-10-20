@@ -143,7 +143,7 @@ class Components
             throw new WorkflowFailure('malformed_result');
         }
         $row = DB::table('component_evidence')->where('id', substr($reference['ref'], strlen('component-evidence/')))->where('sample_id', $sampleId)->first();
-        if ($row === null || $row->content_hash !== ($reference['sha256'] ?? null)) {
+        if ($row === null || $reference['ref'] !== 'component-evidence/'.$row->id || $row->sample_id !== $sampleId || $row->content_hash !== ($reference['sha256'] ?? null)) {
             throw new WorkflowFailure('malformed_result');
         }
         $this->document($row);

@@ -101,7 +101,7 @@ class Telemetry
             throw new WorkflowFailure('malformed_result');
         }
         $sample = DB::table('telemetry_samples')->where('id', substr($source['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->first();
-        if ($sample === null || $sample->content_hash !== ($source['sha256'] ?? null) || $sample->profile_version_id !== $timing->profile_version_id) {
+        if ($sample === null || $source['ref'] !== 'telemetry-samples/'.$sample->id || $sample->content_hash !== ($source['sha256'] ?? null) || $sample->profile_version_id !== $timing->profile_version_id) {
             throw new WorkflowFailure('malformed_result');
         }
         $this->document($sample);
@@ -283,7 +283,11 @@ class Telemetry
         if ($action === null || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $sample->action_id !== $raw->action_id || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
-        $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException $failure) {
+            throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
         if (! is_array($document) || ! is_array($document['fields'] ?? null) || ! is_array($document['warnings'] ?? null) || ! array_is_list($document['warnings']) || array_filter($document['warnings'], fn ($warning) => ! is_string($warning)) || ! is_bool($document['complete'] ?? null) || ! is_int($document['collected_at_ms'] ?? null) || ! is_string($document['source_class'] ?? null) || ! is_string($document['agent_version'] ?? null)) {
             throw new WorkflowFailure('malformed_result');
         }
