@@ -430,9 +430,10 @@ class ComponentTest extends TestCase
     public function test_invalid_committed_evidence_does_not_abort_other_workflow_recovery(string $corruption, string $path): void
     {
         $target = $this->timedWorkflow();
+        $attempts = $path === 'worker' ? 1 : 3;
         app(Telemetry::class)->scheduleNext($target['run']);
         $id = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->value('id');
-        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+        DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => $attempts, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
         $action = DB::table('workflow_actions')->where('id', $id)->first();
         $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
         app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
@@ -440,7 +441,7 @@ class ComponentTest extends TestCase
         if ($corruption === 'read_json') {
             DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed', 'attempt_token' => null]);
             $id = app(WorkflowScheduler::class)->schedule($run->id, 'read', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), now());
-            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => $attempts, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
             $import = (array) $timing;
             unset($import['sequence']);
             $import['id'] = (string) Str::ulid();
@@ -480,7 +481,7 @@ class ComponentTest extends TestCase
         $this->assertTrue(strcmp($id, $later) < 0);
         $token = DB::table('workflow_actions')->where('id', $id)->value('attempt_token');
         if ($path === 'worker') {
-            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'pending', 'attempts' => 0, 'attempt_token' => null]);
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'pending', 'attempt_token' => null]);
             app(WorkflowScheduler::class)->run($id);
         } elseif ($path === 'cancel') {
             app(WorkflowScheduler::class)->cancel($target['actor'], $id);
@@ -493,6 +494,7 @@ class ComponentTest extends TestCase
         app(WorkflowScheduler::class)->reconcile();
         app(WorkflowScheduler::class)->reconcile();
         $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+        $this->assertSame($path === 'worker' ? 2 : 3, DB::table('workflow_actions')->where('id', $id)->value('attempts'));
         $this->assertNull(DB::table('workflow_actions')->where('id', $id)->value('attempt_token'));
         $this->assertSame('malformed_result', DB::table('workflow_action_results')->where('action_id', $id)->value('code'));
         $this->assertSame(1, DB::table('workflow_action_results')->where('action_id', $id)->count());
