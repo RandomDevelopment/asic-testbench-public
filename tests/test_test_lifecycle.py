@@ -174,6 +174,39 @@ while true; do sleep 0.1; done
         self.assertEqual(result.returncode, 17)
         self.assertFalse(any('up' in call['args'] for call in calls))
 
+    def test_only_safety_guards_repeat_before_database_and_browser_setup(self):
+        for task in ('database', 'browser'):
+            result, calls = self.run_task(task)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            guards = [call['args'] for call in calls if '/artifacts/guard-junit.xml' in call['args']]
+            self.assertEqual(len(guards), 1)
+            self.assertIn('tests/Unit/TestDatabaseGuardTest.php', guards[0])
+            self.assertNotIn('--testsuite', guards[0])
+
+    def test_application_runs_full_unit_and_feature_coverage_once_after_safety_guards(self):
+        result, calls = self.run_task('application')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        suites = [call for call in calls if 'vendor/bin/phpunit' in call['args']]
+        self.assertEqual(len(suites), 2)
+        self.assertIn('tests/Unit/TestDatabaseGuardTest.php', suites[0]['args'])
+        self.assertIn('Unit,Feature', suites[1]['args'])
+        self.assertEqual(sum('Unit,Feature' in call['args'] for call in suites), 1)
+        self.assertTrue(any('up' in call['args'] for call in calls))
+
+    def test_quality_shares_one_build_and_preserves_each_failure_and_cleanup(self):
+        for failure, expected in [('', 0), ('vendor/bin/pint', 17),
+                                  ('scripts/testing/syntax.php', 17), ('scripts/testing/policy.php', 17)]:
+            result, calls = self.run_task('quality', failure)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            self.assertEqual(sum('build' in call['args'] for call in calls), 1)
+            self.assertTrue(any('down' in call['args'] for call in calls))
+            self.assertEqual(json.loads(self.artifacts['result.json'])['exit_code'], expected)
+            checks = [name for name in ('format', 'syntax', 'policy')
+                      if name + '.result.json' in self.artifacts]
+            self.assertEqual(json.loads(self.artifacts[checks[-1] + '.result.json'])['exit_code'], expected)
+            if not failure:
+                self.assertEqual(checks, ['format', 'syntax', 'policy'])
+
     def test_database_case_diagnostics_keep_junit_and_preserve_failure_cleanup(self):
         result, calls = self.run_task('database', '--testsuite Database')
         self.assertEqual(result.returncode, 17, result.stdout + result.stderr)

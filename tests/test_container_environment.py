@@ -16,10 +16,11 @@ class ContainerEnvironment(unittest.TestCase):
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
             (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+            (scripts / 'identity.sh').write_text((ROOT / 'scripts/testing/identity.sh').read_text())
             (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
             (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
-            runner.write_text('#!/bin/sh\nexit 0\n')
+            runner.write_text('#!/bin/sh\n[ "$*" = "unit tests/Unit/TestDatabaseGuardTest.php" ] || exit 19\n')
             runner.chmod(0o755)
             parent = root / 'shared-parent'
             parent.touch()
@@ -42,6 +43,9 @@ exit 0
 ''')
             docker.chmod(0o755)
             env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
+                       GITHUB_REPOSITORY='RandomDevelopment/asic-testbench',
+                       GITHUB_RUN_ID='12345678901', GITHUB_RUN_ATTEMPT='12',
+                       CI_FLEET_TASK='containers', CI_FLEET_SHARD_INDEX='2', CI_FLEET_SHARD_TOTAL='3',
                        SOURCE_REVISION='cache-proof', MOCK_PARENT=str(parent),
                        MOCK_REMOVED=str(root / 'removed'), MOCK_DATABASE=str(root / 'database'))
             result = subprocess.run(['bash', str(scripts / 'containers.sh'), 'persistence'],
@@ -51,6 +55,8 @@ exit 0
             self.assertTrue((root / 'removed').exists())
             result_file, = (root / 'artifacts/containers').glob('*/result.json')
             self.assertEqual(json.loads(result_file.read_text())['cleanup_exit_code'], 0)
+            self.assertLessEqual(len(result_file.parent.name), 63)
+            self.assertIn('-12345678901-12-containers-2of3-', result_file.parent.name)
 
     def test_every_built_image_has_project_identity_in_its_metadata(self):
         for name in ('compose.yaml', 'compose.test.yaml', 'compose.ci.yaml'):
@@ -119,10 +125,11 @@ exit 0
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
                 (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
+                (scripts / 'identity.sh').write_text((ROOT / 'scripts/testing/identity.sh').read_text())
                 (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
                 (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'
-                runner.write_text('#!/bin/sh\nexit 0\n')
+                runner.write_text('#!/bin/sh\n[ "$*" = "unit tests/Unit/TestDatabaseGuardTest.php" ] || exit 19\n')
                 runner.chmod(0o755)
                 docker = root / 'docker'
                 docker.write_text('''#!/bin/sh

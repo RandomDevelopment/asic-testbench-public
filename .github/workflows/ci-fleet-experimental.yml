@@ -2,8 +2,15 @@ name: Full CI
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+    types: [opened, reopened, synchronize, edited]
+
+# Metadata edits must not cancel validation, and edits to closed PRs must not share main's group.
+concurrency:
+  group: full-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.state != 'open' || (github.event.action == 'edited' && !github.event.changes.base)) && github.run_id || 'validation' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,8 +25,15 @@ env:
     remaining=$((225 - ($(date +%s) - started)))
     (( remaining > 0 )) || exit 124
     token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-    repo=$(printf '%s' "${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]' | cut -c1-12)
-    name="ci-${repo:0:10}-${GITHUB_RUN_ID:0:12}-${GITHUB_RUN_ATTEMPT:0:4}-${GITHUB_JOB:0:6}-${token}"
+    repo=$(printf '%s' "${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-12)
+    task=${TASK:-$GITHUB_JOB}
+    shard=${SHARD:-1/1}
+    name="ci-$repo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${task:0:10}-${shard/\//of}-$token"
+    name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-')
+    if (( ${#name} > 63 )); then
+      digest=$(printf '%s\0' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$task" "$shard" | sha256sum)
+      name="ci-$repo-${digest:0:16}-$token"
+    fi
     report="$GITHUB_WORKSPACE/helper-results/$name"
     mkdir -p "$report"
     cleanup() {
@@ -62,6 +76,8 @@ env:
         --label "io.randomdevelopment.ci-fleet.repository=$GITHUB_REPOSITORY" \
         --label "io.randomdevelopment.ci-fleet.run-id=$GITHUB_RUN_ID" \
         --label "io.randomdevelopment.ci-fleet.run-attempt=$GITHUB_RUN_ATTEMPT" \
+        --label "io.randomdevelopment.ci-fleet.task=$task" \
+        --label "io.randomdevelopment.ci-fleet.shard=$shard" \
         --network "${CI_HELPER_NETWORK:-none}" --read-only --cap-drop all \
         --security-opt no-new-privileges --user 65534:65534 \
         --pids-limit 64 --memory 512m --cpus 1 \
@@ -74,12 +90,14 @@ env:
 
 jobs:
   plan:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || (github.event.pull_request.state == 'open' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base))
     runs-on: docker-ci
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - name: Start helper budget
+        run: echo "CI_HELPER_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Reject non-default manual dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -91,11 +109,58 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Approve producers and select required tasks
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+          TESTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          approved_revisions="$BASE_REVISION"
+          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
+            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
+          else
+            # Bootstrap only: immutable producer revision reviewed for this rollout.
+            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
+          fi
+          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
+          for candidate in $approved_revisions $proposed_revisions; do
+            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
+            git cat-file -e "$candidate^{commit}" || exit 1
+          done
+          trusted_revision=
+          for candidate in $approved_revisions; do
+            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
+              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
+              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
+              package.json package-lock.json playwright.config.cjs; then
+              trusted_revision="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$trusted_revision" ]]; then
+            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
+            exit 1
+          fi
+          trusted_root=$(mktemp -d)
+          trap 'rm -rf "$trusted_root"' EXIT
+          mkdir -p "$trusted_root/scripts/ci"
+          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
+          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          selection_args=()
+          if [[ "$IS_PR" == true ]]; then
+            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$trusted_root/changed-paths"
+            selection_args=(--changes changed-paths)
+          fi
+          chmod -R a+rX "$trusted_root"
+          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/selection.py "${selection_args[@]}" > "$RUNNER_TEMP/selected-ci-plan.json"
+          echo "SELECTED_CI_PLAN=$RUNNER_TEMP/selected-ci-plan.json" >> "$GITHUB_ENV"
       - id: plan
         name: Validate and expand project task plan
         uses: RandomDevelopment/ci-fleet/.github/actions/plan@02b7f53cf2197c6162aa29cc2eed13677d12b459
         with:
           group: full
+          plan-path: ${{ env.SELECTED_CI_PLAN }}
 
   test:
     needs: plan
@@ -156,6 +221,7 @@ jobs:
           trap 'rm -rf "$trusted_root"' EXIT
           mkdir -p "$trusted_root/scripts/ci" "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT"
           git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
+          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
           git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
           cp -R artifacts/. "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT/"
           chmod -R a+rX "$trusted_root"
@@ -163,11 +229,11 @@ jobs:
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
             --task "$TASK" --shard "$SHARD"
 
-  gate:
-    name: Full CI gate
-    if: always()
+  verify:
+    name: Verify CI evidence
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.base))) }}
     needs: [plan, test]
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'docker-ci' }}
+    runs-on: docker-ci
     timeout-minutes: 5
     permissions:
       contents: read
@@ -175,11 +241,6 @@ jobs:
       actions: read
       checks: read
     steps:
-      - name: Reject fork pull request
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo 'Trusted full validation is unavailable for fork pull requests. Move reviewed work to a same-repository branch.' >&2
-          exit 1
       - name: Reject non-default manual dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -259,10 +320,43 @@ jobs:
           trap 'rm -rf "$trusted_root"' EXIT
           mkdir -p "$trusted_root/scripts/ci"
           git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
+          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
           git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          selection_args=()
+          if [[ -n "$PR_NUMBER" ]]; then
+            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$trusted_root/changed-paths"
+            selection_args=(--changes changed-paths)
+          fi
           chmod -R a+rX "$trusted_root"
           cd "$trusted_root"
           CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$trusted_root" \
             python3 scripts/ci/gate.py --github-repository "$GITHUB_REPOSITORY" \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
-            --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS"
+            --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS" "${selection_args[@]}"
+
+  gate:
+    name: ${{ github.event_name == 'pull_request' && (github.event.pull_request.state != 'open' || (github.event.action == 'edited' && !github.event.changes.base)) && 'CI metadata edit' || 'Full CI gate' }}
+    if: ${{ always() && (github.event_name != 'pull_request' || (github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.base))) }}
+    needs: [verify]
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'docker-ci' }}
+    timeout-minutes: 5
+    steps:
+      - name: Reject fork pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo 'Trusted full validation is unavailable for fork pull requests. Move reviewed work to a same-repository branch.' >&2
+          exit 1
+      - name: Require successful evidence verification
+        if: always()
+        env:
+          VERIFICATION_RESULT: ${{ needs.verify.result }}
+        run: |
+          if [[ "$VERIFICATION_RESULT" != success ]]; then
+            echo "Evidence verification did not succeed: $VERIFICATION_RESULT" >&2
+            exit 1
+          fi
+      - name: Reject cancelled validation
+        if: cancelled()
+        run: |
+          echo 'Cancelled validation cannot satisfy Full CI gate.' >&2
+          exit 1
