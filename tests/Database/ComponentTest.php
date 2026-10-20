@@ -400,7 +400,7 @@ class ComponentTest extends TestCase
         $timing = DB::table('test_timing_events')->where('idempotency_key', hash('sha256', $id))->first();
         if ($corruption === 'read_json') {
             DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed', 'attempt_token' => null]);
-            $id = app(WorkflowScheduler::class)->schedule($run->id, 'read', ['artifact_id' => $timing->id], (string) Str::uuid(), now());
+            $id = app(WorkflowScheduler::class)->schedule($run->id, 'read', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), now());
             DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 3, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
             $import = (array) $timing;
             unset($import['sequence']);
@@ -418,13 +418,22 @@ class ComponentTest extends TestCase
             unset($document['input']['facts']['complete']);
         }
         $json = in_array($corruption, ['json', 'read_json'], true) ? '{' : json_encode($document, JSON_THROW_ON_ERROR);
+        $checks = (int) DB::scalar('SELECT @@SESSION.check_constraint_checks');
+        $this->assertSame(1, $checks);
         $trigger = DB::selectOne('SHOW CREATE TRIGGER immutable_test_timing_events_UPDATE')->{'SQL Original Statement'};
         DB::unprepared('DROP TRIGGER immutable_test_timing_events_UPDATE');
         try {
+            // Model corrupt restored bytes only for this write in the disposable database.
+            DB::statement('SET SESSION check_constraint_checks = 0');
             DB::table('test_timing_events')->where('id', $timing->id)->update(['document' => $json, 'content_hash' => hash('sha256', $json)]);
         } finally {
-            DB::unprepared($trigger);
+            try {
+                DB::statement('SET SESSION check_constraint_checks = '.$checks);
+            } finally {
+                DB::unprepared($trigger);
+            }
         }
+        $this->assertSame($checks, (int) DB::scalar('SELECT @@SESSION.check_constraint_checks'));
         $other = $this->workflowTarget(['mac_address' => '020000000002', 'serial_number' => 'synthetic-other', 'controller_id' => 'synthetic-other']);
         $otherRun = app(Workflows::class)->create($other['actor'], $other['miner'], $other['slot'], $other['profile'], (string) Str::uuid());
         $later = app(WorkflowScheduler::class)->schedule($otherRun, 'intake', [], (string) Str::uuid(), now());
