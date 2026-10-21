@@ -24,50 +24,65 @@ final class StockFirmwareDetectionTest extends TestCase
     /** @return iterable<string, array{string, string, string, ?string}> */
     public static function observations(): iterable
     {
-        yield 'explicit stock with product version' => ['{"device_info":{"make":"Bitmain","model":"Antminer S21","firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)","control_board_version":{"name":"synthetic-board"}}', 'asicrs', 'confirmed', 'stock'];
+        yield 'archived ASIC.rs wrapper payload' => ['{"make":"Bitmain","model":"Antminer S21","firmware":"Stock","firmware_version":"FR-1.12(251009-S21)","control_board":"synthetic-board"}', 'asicrs', 'confirmed', 'stock'];
+        yield 'wrapper product version without family' => ['{"make":"Bitmain","model":"Antminer S21","firmware":null,"firmware_version":"FR-1.12(251009-S21)","control_board":null}', 'asicrs', 'probable', 'stock'];
         yield 'system info explicit stock' => ['{"fw_name":"Bitmain","minertype":"Antminer S21","system_filesystem_version":"FR-1.12(251009-S21)"}', 'bitmain-system-info', 'confirmed', 'stock'];
-        yield 'stock label without version' => ['{"device_info":{"firmware":"Stock"}}', 'asicrs', 'probable', 'stock'];
+        yield 'stock label without version' => ['{"firmware":"Stock"}', 'asicrs', 'probable', 'stock'];
         yield 'stock product version without family' => ['{"manufacturer":"Bitmain","minertype":"Antminer S21","system_filesystem_version":"FR-1.12(251009-S21)"}', 'bitmain-system-info', 'probable', 'stock'];
-        yield 'hardware identity alone' => ['{"device_info":{"make":"Bitmain","model":"Antminer S21"}}', 'asicrs', 'unknown', null];
-        yield 'aftermarket on Bitmain hardware' => ['{"device_info":{"make":"Bitmain","model":"Antminer S21","firmware":"VNish"},"firmware_version":"1.2.3"}', 'asicrs', 'unsupported', null];
-        yield 'Braiins on Bitmain hardware' => ['{"device_info":{"make":"Bitmain","model":"Antminer S21","firmware":"Braiins OS"}}', 'asicrs', 'unsupported', null];
-        yield 'LuxOS lookalike' => ['{"device_info":{"firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)","fw_name":"LuxOS"}', 'asicrs', 'conflicting', null];
+        yield 'hardware identity alone' => ['{"make":"Bitmain","model":"Antminer S21"}', 'asicrs', 'unknown', null];
+        yield 'aftermarket on Bitmain hardware' => ['{"make":"Bitmain","model":"Antminer S21","firmware":"VNish","firmware_version":"1.2.3"}', 'asicrs', 'unsupported', null];
+        yield 'Braiins on Bitmain hardware' => ['{"make":"Bitmain","model":"Antminer S21","firmware":"Braiins OS"}', 'asicrs', 'unsupported', null];
+        yield 'LuxOS lookalike' => ['{"firmware":"Stock","firmware_version":"FR-1.12(251009-S21)","fw_name":"LuxOS"}', 'asicrs', 'conflicting', null];
         yield 'MegaMiner build contradicts stock' => ['{"fw_name":"stock","build_name":"MegaMiner","system_filesystem_version":"FR-1.12(251009-S21)"}', 'bitmain-system-info', 'conflicting', null];
-        yield 'version contradicts stock' => ['{"device_info":{"firmware":"Stock"},"firmware_version":"vnish-1.2.3"}', 'asicrs', 'conflicting', null];
-        yield 'unknown firmware label' => ['{"device_info":{"firmware":"custom"}}', 'asicrs', 'unsupported', null];
-        yield 'unknown family contradicts an alias' => ['{"device_info":{"firmware":"custom"},"fw_name":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
-        yield 'unknown alias contradicts stock' => ['{"device_info":{"firmware":"Stock"},"firmware_family":"custom","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
-        yield 'malformed parent does not disappear' => ['{"device_info":false,"fw_name":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
-        yield 'unrecognized version' => ['{"device_info":{"firmware":"Stock"},"firmware_version":"2026-10-21"}', 'asicrs', 'unsupported', null];
-        yield 'malformed product version' => ['{"device_info":{"firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21"}', 'asicrs', 'unsupported', null];
-        yield 'contradictory model' => ['{"device_info":{"firmware":"Stock","model":"Antminer S19"},"firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
-        yield 'contradictory manufacturer' => ['{"device_info":{"firmware":"Stock","make":"other"},"firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
+        yield 'version contradicts stock' => ['{"firmware":"Stock","firmware_version":"vnish-1.2.3"}', 'asicrs', 'conflicting', null];
+        yield 'unknown firmware label' => ['{"firmware":"custom"}', 'asicrs', 'unsupported', null];
+        yield 'unknown family contradicts an alias' => ['{"firmware":"custom","fw_name":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
+        yield 'unknown alias contradicts stock' => ['{"firmware":"Stock","firmware_family":"custom","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
+        yield 'false family does not disappear' => ['{"firmware":false,"fw_name":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
+        yield 'unrecognized version' => ['{"firmware":"Stock","firmware_version":"2026-10-21"}', 'asicrs', 'unsupported', null];
+        yield 'malformed product version' => ['{"firmware":"Stock","firmware_version":"FR-1.12(251009-S21"}', 'asicrs', 'unsupported', null];
+        yield 'contradictory model' => ['{"firmware":"Stock","model":"Antminer S19","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
+        yield 'contradictory manufacturer' => ['{"firmware":"Stock","make":"other","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'conflicting', null];
+        yield 'upstream response is not the saved wrapper' => ['{"device_info":{"make":"Bitmain","model":"Antminer S21","firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
         yield 'empty response' => ['{}', 'asicrs', 'unknown', null];
-        yield 'missing and false differ' => ['{"device_info":{"firmware":false},"firmware_version":false}', 'asicrs', 'unknown', null];
-        yield 'version type is not coerced' => ['{"device_info":{"firmware":"Stock"},"firmware_version":123}', 'asicrs', 'unknown', null];
+        yield 'missing and false differ' => ['{"firmware":false,"firmware_version":false}', 'asicrs', 'unknown', null];
+        yield 'version type is not coerced' => ['{"firmware":"Stock","firmware_version":123}', 'asicrs', 'unknown', null];
         yield 'malformed JSON' => ['{', 'asicrs', 'unknown', null];
         yield 'array is not an object' => ['[]', 'asicrs', 'unknown', null];
-        yield 'duplicate key' => ['{"device_info":{"firmware":"VNish","firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
-        yield 'escaped duplicate key' => ['{"device_info":{"firmware":"VNish","\\u0066irmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
+        yield 'duplicate key' => ['{"firmware":"VNish","firmware":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
+        yield 'escaped duplicate key' => ['{"firmware":"VNish","\\u0066irmware":"Stock","firmware_version":"FR-1.12(251009-S21)"}', 'asicrs', 'unknown', null];
         yield 'oversized payload' => [str_repeat(' ', 65537), 'asicrs', 'unknown', null];
     }
 
     public function test_raw_fields_paths_and_upstream_parser_are_retained_without_reinterpreting_the_board(): void
     {
-        $json = '{"device_info":{"make":"Bitmain","model":"Antminer S21","firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)","control_board_version":{"name":"synthetic-board"}}';
+        $json = '{"make":"Bitmain","model":"Antminer S21","firmware":"Stock","firmware_version":"FR-1.12(251009-S21)","control_board":{"name":"synthetic-board"}}';
         $result = StockFirmwareDetection::parse($json, $this->artifact($json));
         $this->assertSame('FR-1.12(251009-S21)', $result['version']);
         $this->assertSame('Antminer S21', $result['model']);
         $this->assertSame('synthetic-board', $result['control_board']);
-        $this->assertSame('$.control_board_version.name', $result['fields']['control_board']['path']);
+        $this->assertSame('$.control_board.name', $result['fields']['control_board']['path']);
         $this->assertSame('Stock', $result['fields']['family']['raw']);
         $this->assertSame('saved-observation-1.0', $result['evidence']['parser_version']);
         $this->assertSame($result, StockFirmwareDetection::parse($json, $this->artifact($json)));
     }
 
+    public function test_archived_wrapper_fields_are_retained_at_their_root_paths(): void
+    {
+        $json = '{"ip":"192.0.2.1","mac":"02:00:00:00:00:01","serial_number":"synthetic-serial","make":"Bitmain","model":"Antminer S21","firmware":"Stock","firmware_version":"FR-1.12(251009-S21)","control_board":"synthetic-board"}';
+        $result = StockFirmwareDetection::parse($json, $this->artifact($json));
+        $this->assertSame('confirmed', $result['confidence']);
+        $this->assertSame('Antminer S21', $result['model']);
+        $this->assertSame('synthetic-board', $result['control_board']);
+        $this->assertSame('$.firmware', $result['fields']['family']['path']);
+        $this->assertSame('$.model', $result['fields']['model']['path']);
+        $this->assertSame('$.control_board', $result['fields']['control_board']['path']);
+        $this->assertSame('Bitmain', $result['fields']['make']['raw']);
+    }
+
     public function test_false_is_retained_as_malformed_instead_of_unknown(): void
     {
-        $json = '{"device_info":{"firmware":false}}';
+        $json = '{"firmware":false}';
         $result = StockFirmwareDetection::parse($json, $this->artifact($json));
         $this->assertFalse($result['fields']['family']['raw']);
         $this->assertSame('malformed', $result['fields']['family']['state']);
@@ -83,7 +98,7 @@ final class StockFirmwareDetectionTest extends TestCase
 
     public function test_sanitized_capture_provenance_does_not_establish_compatibility(): void
     {
-        $json = '{"device_info":{"firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)"}';
+        $json = '{"firmware":"Stock","firmware_version":"FR-1.12(251009-S21)"}';
         $artifact = array_replace($this->artifact($json), ['source_class' => 'sanitized-capture']);
         $result = StockFirmwareDetection::parse($json, $artifact);
         $this->assertSame('sanitized-capture', $result['evidence']['source_class']);

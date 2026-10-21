@@ -8,7 +8,7 @@ final class StockFirmwareDetection
 {
     public const VERSION = 'stock-detection-1.0';
 
-    public const PARSER = 'stock-signatures-1.0';
+    public const PARSER = 'stock-signatures-1.1';
 
     /** @param array<string, mixed> $artifact
      * @return array<string, mixed>
@@ -20,7 +20,7 @@ final class StockFirmwareDetection
             throw new InvalidArgumentException('Unsupported firmware observation format.');
         }
         $paths = $format === 'asicrs'
-            ? ['family' => ['device_info', 'firmware'], 'version' => ['firmware_version'], 'model' => ['device_info', 'model'], 'control_board' => ['control_board_version'], 'make' => ['device_info', 'make']]
+            ? ['family' => ['firmware'], 'version' => ['firmware_version'], 'model' => ['model'], 'control_board' => ['control_board'], 'make' => ['make']]
             : ['family' => ['fw_name'], 'version' => ['system_filesystem_version'], 'model' => ['minertype'], 'control_board' => ['platform'], 'make' => ['manufacturer']];
         $paths += ['fw_name' => ['fw_name'], 'build_name' => ['build_name'], 'firmware_family' => ['firmware_family']];
         $warnings = [];
@@ -35,9 +35,6 @@ final class StockFirmwareDetection
         } catch (\JsonException) {
             $data = new \stdClass;
             $warnings[] = 'malformed_payload';
-        }
-        if ($format === 'asicrs' && isset($data->device_info) && ! $data->device_info instanceof \stdClass) {
-            $warnings[] = 'device_info:malformed';
         }
         $fields = [];
         foreach ($paths as $name => $path) {

@@ -8,16 +8,16 @@ The parser implements [ADR-0004](../adr/ADR-0004-typed-versioned-agent-apis.md),
 
 Call `StockFirmwareDetection::parse($json, $artifact, $format)` with the original saved JSON bytes and an artifact containing exactly `ref`, `sha256`, `source_class`, and `parser_version`. The parser checks the SHA-256 against those bytes. Source class must be `synthetic` or `sanitized-capture`. The caller owns artifact storage, access control, provenance review, and capture sanitization. A matching hash proves byte integrity, not the authenticity of the firmware's claims.
 
-The schema is `stock-detection-1.0`, and the signatures/parser version is `stock-signatures-1.0`. Unsupported formats or invalid artifact metadata throw `InvalidArgumentException`. Malformed JSON, duplicate object members, wrong field types, and payloads over 65,536 bytes produce an `unknown` result with warnings. False values remain in the raw fields and count as malformed strings. Missing or null fields remain unknown.
+The schema is `stock-detection-1.0`, and the signatures/parser version is `stock-signatures-1.1`. Unsupported formats or invalid artifact metadata throw `InvalidArgumentException`. Malformed JSON, duplicate object members, wrong field types, and payloads over 65,536 bytes produce an `unknown` result with warnings. False values remain in the raw fields and count as malformed strings. Missing or null fields remain unknown.
 
 | Format | Family | Version | Model | Control board | Manufacturer |
 | --- | --- | --- | --- | --- | --- |
-| `asicrs` | `device_info.firmware` | `firmware_version` | `device_info.model` | `control_board_version`, either a string or an object's `name` | `device_info.make` |
+| `asicrs` | `firmware` | `firmware_version` | `model` | `control_board`, either a string or an object's `name` | `make` |
 | `bitmain-system-info` | `fw_name`, when present | `system_filesystem_version` | `minertype` | `platform`, when present | `manufacturer`, when present |
 
 Both formats also inspect `fw_name`, `firmware_family`, and `build_name` for contradictory labels. They retain these labels and paths in `fields`. The ASIC.rs shape follows the archived read wrapper in [asic_rs_single_miner_json.py](../../previous-work/scripts/full-sanitized/openclaw-vm111/workspace-scripts/asic_rs_single_miner_json.py). The product-version field follows the archived [Get-StockFirmwareVersion implementation](../../previous-work/scripts/full-sanitized/windows11games-vm108/current/Enforce-MegaMiner-VNish.ps1). These files are read-only historical references. The parser does not run them or copy their fallback/version guesses.
 
-The current read-only agent contract does not supply these firmware fields. Existing discovery, stored observations, exact-target expectations, and agent API versions remain unchanged. A caller must supply an approved saved response in one of the documented formats. The parser does not search for a response inside arbitrary API envelopes or substitute a `fw_version` build date for the product version.
+The current read-only agent contract does not supply these firmware fields. Existing discovery, stored observations, exact-target expectations, and agent API versions remain unchanged. A caller must supply an approved saved response in one of the documented formats. The `asicrs` format expects the archived wrapper's output, not the upstream response with nested `device_info` and `control_board_version` fields. Parser version `stock-signatures-1.1` corrects that field mapping; older interpretations retain their original parser version. It does not search arbitrary API envelopes or substitute a `fw_version` build date for the product version.
 
 ## Confidence rules
 
