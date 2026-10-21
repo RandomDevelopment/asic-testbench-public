@@ -100,7 +100,7 @@ class Profiles
             'policy.thresholds.expected_chips_per_chain' => 'required|integer:strict|min:1|max:10000',
             'policy.shares_must_increase' => 'required|boolean:strict',
             'policy.thresholds.chip_tolerance' => 'required|integer:strict|min:0|lt:policy.thresholds.expected_chips_per_chain',
-            'policy.thresholds.min_sensors_per_board' => 'required|integer:strict|min:1|max:16',
+            'policy.thresholds.min_sensors_per_board' => 'required|integer:strict|min:1|max:2',
             'policy.thresholds.min_required_fans' => 'required|integer:strict|min:1|max:64',
             'policy.terminal_faults' => 'present|array|list|max:6',
             'policy.terminal_faults.*' => 'required|distinct|in:dead_fan,dead_board,failed_chain,unsafe_temperature,dead_chip,no_start',
@@ -109,8 +109,8 @@ class Profiles
         if ($policy['startup_timeout_seconds'] <= $firstQualifyingSample) {
             throw ValidationException::withMessages(['test_policy' => 'Startup timeout must allow an initial cadence delay and exceed the sample boundary that proves stabilization.']);
         }
-        if ((int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
-            throw ValidationException::withMessages(['test_policy' => 'Duration and cadence exceed the supported 512-sample evaluation window.']);
+        if ((int) ceil($policy['startup_timeout_seconds'] / $policy['sample_seconds']) + (int) ceil($policy['duration_seconds'] / $policy['sample_seconds']) + 1 > 512) {
+            throw ValidationException::withMessages(['test_policy' => 'Startup deadline, duration and cadence exceed the supported 512-sample evaluation window.']);
         }
     }
 

@@ -21,3 +21,5 @@ Legacy immutable documents record schema version 1. New defaults use schema 2 fo
 Cloning selects and loads the clone's initial version. Subsequent saves publish only to that clone.
 
 Startup timeout must exceed one initial sampling cadence plus the cadence-rounded stabilization period. The first observation need not coincide with verified resume. With 61-second stabilization and 60-second sampling, the timeout must exceed 180 seconds. Equal deadlines cannot admit a completing stabilization observation. Collection delays and unhealthy observations can still exhaust the startup window.
+
+The required sensor count per board is limited to one or two. The current component parser extracts only `chip_temp_c` and `pcb_temp_c`; profiles requiring more sensors are rejected before publication or selection. Supporting more sensors requires a parser and profile-contract change.

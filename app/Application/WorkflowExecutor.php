@@ -49,16 +49,29 @@ class WorkflowExecutor
             if (isset($input['sample_at_ms'])) {
                 $id = app(TimedTests::class)->watchdog($action, $run);
 
-                return $id === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $id);
+                $progress = $id === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $id);
+                if ($progress['outcome'] !== null) {
+                    return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
+                }
+
+                return $progress;
             }
             if (! is_string($input['artifact_id'] ?? null)) {
                 throw new WorkflowFailure('unsupported', noEffect: true);
             }
 
-            return app(TimedTests::class)->result($run, $input['artifact_id']);
+            $progress = app(TimedTests::class)->result($run, $input['artifact_id']);
+            if ($progress['outcome'] !== null) {
+                return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
+            }
+
+            return $progress;
         }
         if ($action->operation === 'sample' && in_array($run->state, ['resuming', 'stabilizing', 'testing'], true)) {
             return app(Telemetry::class)->execute($action, $run, $remainingMs, $cancelled);
+        }
+        if ($action->operation === 'evaluate' && $run->state === 'evaluation') {
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'final', true));
         }
         // Later issue owners implement their typed operation here, with their own evidence tests.
         throw new WorkflowFailure('unsupported', noEffect: true);

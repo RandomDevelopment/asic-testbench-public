@@ -24,7 +24,12 @@ class Telemetry
         if ($committed !== null) {
             $evidence = $this->committedEvidence($action, $committed);
 
-            return app(TimedTests::class)->result($run, $committed->id) + $evidence;
+            $progress = app(TimedTests::class)->result($run, $committed->id);
+            if ($progress['outcome'] !== null) {
+                $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'recovery', true));
+            }
+
+            return $progress + $evidence;
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -36,21 +41,35 @@ class Telemetry
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
         $componentId = app(Components::class)->extract($id, $action);
-
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
-            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')] : app(TimedTests::class)->result($run, $watchdog) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+            $progress = $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null] : app(TimedTests::class)->result($run, $watchdog);
+            if ($progress['outcome'] !== null) {
+                $progress = app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'watchdog', true));
+            }
+
+            return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
+        $assessment = app(Evaluations::class)->assess($action, $run, 'sample', false);
+        if ($assessment['outcome'] !== null) {
+            return app(Evaluations::class)->transition($assessment) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+        }
+
         $fields = $document['fields'];
-        $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered' && $fields['faults']['value'] === []];
+        $facts = ['complete' => $sample->ordering === 'ordered' && $assessment['eligible']];
         foreach (['mining', 'paused', 'hashrate_ths', 'power_w'] as $name) {
             $facts[$name] = $fields[$name]['value'];
         }
         $facts['accepted_shares'] = $fields['shares']['state'] === 'present' ? $fields['shares']['value']['accepted'] : null;
         $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]], $action);
 
-        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+        $progress = app(TimedTests::class)->result($run, $timing);
+        if ($progress['outcome'] !== null) {
+            return app(Evaluations::class)->transition(app(Evaluations::class)->assess($action, $run, 'interval', false)) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+        }
+
+        return $progress + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
     }
 
     /** @return array<string, mixed> */
@@ -283,6 +302,13 @@ class Telemetry
     {
         $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->where('workflow_id', $sample->workflow_id)->first();
         $action = DB::table('workflow_actions')->where('id', $sample->action_id)->first();
+
+        return $this->documentFromRows($sample, $raw, $action);
+    }
+
+    /** @return array<string, mixed> */
+    public function documentFromRows(\stdClass $sample, ?\stdClass $raw, ?\stdClass $action): array
+    {
         if ($action === null || $action->id !== $sample->action_id || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $raw->id !== $sample->artifact_id || $raw->workflow_id !== $sample->workflow_id || $sample->action_id !== $raw->action_id || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }

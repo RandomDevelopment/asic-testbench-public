@@ -467,9 +467,14 @@ class TelemetryTest extends TestCase
         });
         foreach ([0, 30, 60, 90] as $offset) {
             $this->timingClock($target['run'], $start + $offset * 1000);
-            app(Telemetry::class)->scheduleNext($target['run']);
-            $action = DB::table('workflow_actions')->where('workflow_id', $target['run'])->where('operation', 'sample')->where('state', 'pending')->first();
-            app(WorkflowScheduler::class)->run($action->id);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], hash('sha256', 'storage-'.$offset), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            app(Telemetry::class)->store($action, $run, $capture);
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed', 'attempt_token' => null]);
+
         }
         $this->assertSame(['ordered', 'duplicate', 'conflicting', 'out_of_order'], DB::table('telemetry_samples')->orderBy('sequence')->pluck('ordering')->all());
         $this->assertSame(4, DB::table('telemetry_artifacts')->count());

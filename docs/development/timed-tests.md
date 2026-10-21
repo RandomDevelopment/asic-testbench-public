@@ -26,7 +26,7 @@ Run the controlled-time and database contracts:
 
 Tests advance clocks through startup delay, completion, interruption, restart and contamination. No job sleeps through a test. #26 supplies cadence and source artifacts, #28 extracts components, and #27 evaluates saved evidence. #29 must independently pause every terminal outcome and preserve the frozen result.
 
-The frozen thresholds include chip-deficit tolerance and minimum required fan count. Accepted-share progression is an explicit policy criterion. Duration/cadence combinations that require more than 512 interval samples fail validation before workflow admission. These are schema-2 initial-contract fields; legacy schema-1 bytes remain unchanged.
+The frozen thresholds include chip-deficit tolerance and minimum required fan count. Accepted-share progression is an explicit policy criterion. The maximum startup capture count plus the timed interval must fit within the supported 512-sample evaluation batch before workflow admission. These are schema-2 initial-contract fields; legacy schema-1 bytes remain unchanged.
 
 Startup hashrate/power minimums gate stabilization. Once timing starts, affirmative mining, unpaused state, positive hashrate/power and valid evidence preserve continuity. Non-terminal hardware or performance faults remain saved for evaluation rather than being relabelled as missing evidence. Separate frozen minimum-average and minimum-final hashrate thresholds grade the completed interval.
 
