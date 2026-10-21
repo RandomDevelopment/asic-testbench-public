@@ -22,25 +22,9 @@ class Telemetry
     {
         $committed = DB::table('test_timing_events')->where('workflow_id', $run->id)->where('idempotency_key', hash('sha256', $action->id))->first();
         if ($committed !== null) {
-            $timing = app(TimedTests::class)->document($committed);
-            $reference = $timing['input']['source'] ?? null;
-            if (($timing['input']['kind'] ?? null) === 'watchdog' && ($timing['input']['action_id'] ?? null) === $action->id) {
-                $sample = DB::table('telemetry_samples')->where('action_id', $action->id)->where('workflow_id', $run->id)->orderBy('sequence')->first();
-            } else {
-                if (! is_array($reference) || ! str_starts_with($reference['ref'] ?? '', 'telemetry-samples/')) {
-                    throw new WorkflowFailure('malformed_result');
-                }
-                $sample = DB::table('telemetry_samples')->where('id', substr($reference['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $run->id)->first();
-                if ($sample !== null && $sample->content_hash !== $reference['sha256']) {
-                    throw new WorkflowFailure('malformed_result');
-                }
-            }
-            if ($sample === null) {
-                throw new WorkflowFailure('malformed_result');
-            }
-            $this->document($sample);
+            $evidence = $this->committedEvidence($action, $committed);
 
-            return app(TimedTests::class)->result($run, $committed->id) + ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+            return app(TimedTests::class)->result($run, $committed->id) + $evidence;
         }
         $existing = DB::table('telemetry_samples')->where('action_id', $action->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         $raw = $existing === null ? DB::table('telemetry_artifacts')->where('action_id', $action->id)->first() : null;
@@ -51,11 +35,12 @@ class Telemetry
         $id = $capture === null ? $existing->id : $this->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $id)->first();
         $document = $this->document($sample);
+        $componentId = app(Components::class)->extract($id, $action);
 
         if ($sample->ordering === 'duplicate') {
             $watchdog = app(TimedTests::class)->watchdog($action, $run);
 
-            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash] : app(TimedTests::class)->result($run, $watchdog);
+            return $watchdog === null ? ['state' => null, 'reason' => 'stage_verified', 'outcome' => null, 'safety_state' => null, 'sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')] : app(TimedTests::class)->result($run, $watchdog) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
         }
         $fields = $document['fields'];
         $facts = ['complete' => $document['complete'] && $sample->ordering === 'ordered' && $fields['faults']['value'] === []];
@@ -63,9 +48,70 @@ class Telemetry
             $facts[$name] = $fields[$name]['value'];
         }
         $facts['accepted_shares'] = $fields['shares']['state'] === 'present' ? $fields['shares']['value']['accepted'] : null;
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $action->id), $sample->ordering === 'ordered' ? $sample->source_at_ms : $document['collected_at_ms'], $facts, ['ref' => 'telemetry-samples/'.$id, 'sha256' => $sample->content_hash, 'component' => ['ref' => 'component-evidence/'.$componentId, 'sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')]], $action);
 
-        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash];
+        return app(TimedTests::class)->result($run, $timing) + ['sample_id' => $id, 'sample_sha256' => $sample->content_hash, 'component_id' => $componentId, 'component_sha256' => DB::table('component_evidence')->where('id', $componentId)->value('content_hash')];
+    }
+
+    /** @return array<string, mixed> */
+    public function committedEvidence(\stdClass $action, \stdClass $timing): array
+    {
+        if ($timing->workflow_id !== $action->workflow_id || $timing->workflow_version !== $action->workflow_version || $timing->idempotency_key !== hash('sha256', $action->id)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $document = app(TimedTests::class)->document($timing);
+        $input = $document['input'] ?? null;
+        if (! is_array($input)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        if (array_key_exists('kind', $input)) {
+            $required = ['kind', 'action_id', 'checked_at_ms', 'prior_id', 'prior_sha256'];
+            if (array_diff($required, array_keys($input)) !== [] || array_diff(array_keys($input), [...$required, 'source']) !== [] || $input['kind'] !== 'watchdog' || $input['action_id'] !== $action->id || ! is_int($input['checked_at_ms']) || $input['checked_at_ms'] < 0) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            if (! (($input['prior_id'] === null && $input['prior_sha256'] === null) || (is_string($input['prior_id']) && $input['prior_id'] !== '' && is_string($input['prior_sha256']) && preg_match('/^[a-f0-9]{64}$/D', $input['prior_sha256'])))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        } else {
+            $required = ['complete', 'mining', 'paused', 'hashrate_ths', 'power_w'];
+            if (count($input) !== 3 || array_diff(array_keys($input), ['at_ms', 'facts', 'source']) !== [] || ! is_int($input['at_ms'] ?? null) || $input['at_ms'] < 0 || ! is_array($input['facts'] ?? null) || array_diff($required, array_keys($input['facts'])) !== [] || array_diff(array_keys($input['facts']), [...$required, 'accepted_shares']) !== []) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            foreach ($input['facts'] as $field => $value) {
+                $valid = match ($field) {
+                    'complete' => is_bool($value),
+                    'mining', 'paused' => $value === null || is_bool($value),
+                    'accepted_shares' => $value === null || (is_int($value) && $value >= 0),
+                    default => $value === null || ((is_int($value) || is_float($value)) && is_finite((float) $value) && $value >= 0),
+                };
+                if (! $valid) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+            }
+        }
+        $source = $input['source'] ?? null;
+        if ($source === null) {
+            if (($input['kind'] ?? null) !== 'watchdog') {
+                throw new WorkflowFailure('malformed_result');
+            }
+
+            return $action->operation === 'sample' ? ['legacy_sample_source_missing' => true] : [];
+        }
+        if (! is_array($source) || ! is_string($source['ref'] ?? null) || ! str_starts_with($source['ref'], 'telemetry-samples/')) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $sample = DB::table('telemetry_samples')->where('id', substr($source['ref'], strlen('telemetry-samples/')))->where('action_id', $action->id)->where('workflow_id', $action->workflow_id)->first();
+        if ($sample === null || $source['ref'] !== 'telemetry-samples/'.$sample->id || $sample->content_hash !== ($source['sha256'] ?? null) || $sample->profile_version_id !== $timing->profile_version_id) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        $this->document($sample);
+        $evidence = ['sample_id' => $sample->id, 'sample_sha256' => $sample->content_hash];
+        if (! array_key_exists('component', $source)) {
+            // Pre-component timing remains immutable; recovery cannot invent its interpretation.
+            return $evidence + ['legacy_component_reference_missing' => true];
+        }
+
+        return $evidence + ['component_id' => app(Components::class)->recorded($sample->id, $source), 'component_sha256' => $source['component']['sha256']];
     }
 
     /** Internal synthetic replay captures only.
@@ -131,6 +177,9 @@ class Telemetry
         }
         $existing = DB::table('telemetry_samples')->where('artifact_id', $raw->id)->where('parser_version', TelemetrySample::PARSER)->where('schema_version', TelemetrySample::VERSION)->first();
         if ($existing !== null) {
+            if ($existing->parser_version !== TelemetrySample::PARSER || $existing->schema_version !== TelemetrySample::VERSION) {
+                throw new WorkflowFailure('unsupported');
+            }
             $this->document($existing);
 
             return $existing->id;
@@ -222,7 +271,10 @@ class Telemetry
                 throw new WorkflowFailure('malformed_result');
             }
 
-            return $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            $id = $this->interpret($raw, $action, $run, $old->ordering, $actor->getKey());
+            app(Components::class)->extract($id);
+
+            return $id;
         });
     }
 
@@ -230,11 +282,29 @@ class Telemetry
     public function document(\stdClass $sample): array
     {
         $raw = DB::table('telemetry_artifacts')->where('id', $sample->artifact_id)->where('workflow_id', $sample->workflow_id)->first();
-        if ($raw === null || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
+        $action = DB::table('workflow_actions')->where('id', $sample->action_id)->first();
+        if ($action === null || $action->id !== $sample->action_id || $action->workflow_id !== $sample->workflow_id || $action->operation !== 'sample' || $action->workflow_version !== $sample->workflow_version || $raw === null || $raw->id !== $sample->artifact_id || $raw->workflow_id !== $sample->workflow_id || $sample->action_id !== $raw->action_id || $sample->source_at_ms !== $raw->source_at_ms || ! hash_equals($sample->content_hash, hash('sha256', $sample->document)) || ! hash_equals($raw->content_hash, hash('sha256', $raw->raw))) {
             throw new WorkflowFailure('malformed_result');
         }
-        $document = json_decode($sample->document, true, flags: JSON_THROW_ON_ERROR);
-        if ($document['raw_sha256'] !== $raw->content_hash || $document['parser_version'] !== $sample->parser_version || $document['schema_version'] !== $sample->schema_version) {
+        try {
+            $document = CanonicalJson::decode($sample->document);
+        } catch (\JsonException $failure) {
+            throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
+        if (! is_array($document) || ! is_array($document['fields'] ?? null) || ! is_array($document['warnings'] ?? null) || ! array_is_list($document['warnings']) || array_filter($document['warnings'], fn ($warning) => ! is_string($warning)) || ! is_bool($document['complete'] ?? null) || ! is_int($document['collected_at_ms'] ?? null) || ! is_string($document['source_class'] ?? null) || ! is_string($document['agent_version'] ?? null)) {
+            throw new WorkflowFailure('malformed_result');
+        }
+        foreach ($document['fields'] as $name => $field) {
+            if (! is_string($name) || ! is_array($field) || ! is_string($field['state'] ?? null) || ! array_key_exists('value', $field) || ! array_key_exists('unit', $field) || ($field['unit'] !== null && ! is_string($field['unit']))) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
+        foreach (['source_at_ms' => $raw->source_at_ms, 'collected_at_ms' => Carbon::parse($raw->collected_at)->getTimestampMs(), 'agent_version' => $raw->agent_version, 'source_class' => $raw->source_class] as $field => $expected) {
+            if (($document[$field] ?? null) !== $expected) {
+                throw new WorkflowFailure('malformed_result');
+            }
+        }
+        if (($document['raw_sha256'] ?? null) !== $raw->content_hash || ($document['parser_version'] ?? null) !== $sample->parser_version || ($document['schema_version'] ?? null) !== $sample->schema_version) {
             throw new WorkflowFailure('unsupported');
         }
         if ($sample->parser_version === TelemetrySample::PARSER) {
@@ -242,7 +312,7 @@ class Telemetry
                 throw new WorkflowFailure('unsupported');
             }
             $expected = TelemetrySample::parse($raw->raw);
-            if (CanonicalJson::encode($document['fields'] ?? null) !== CanonicalJson::encode($expected['fields'])) {
+            if (CanonicalJson::encode($document['fields']) !== CanonicalJson::encode($expected['fields'])) {
                 throw new WorkflowFailure('malformed_result');
             }
         }

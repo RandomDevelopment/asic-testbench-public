@@ -5,6 +5,7 @@ use App\Livewire\Bench;
 use App\Livewire\Inventory;
 use App\Livewire\ProfileEditor;
 use App\Livewire\WorkflowIndex;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
@@ -19,6 +20,22 @@ Route::middleware('auth')->group(function () {
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
+    Route::get('/workflows/{workflow}/samples/{sample}/raw', function (string $workflow, string $sample) {
+        $row = DB::table('telemetry_samples')->where('workflow_id', $workflow)->where('id', $sample)->first();
+        abort_unless($row !== null && $row->id === $sample && $row->workflow_id === $workflow, 404);
+        $artifact = DB::table('telemetry_artifacts')
+            ->join('workflow_actions', 'workflow_actions.id', '=', 'telemetry_artifacts.action_id')
+            ->where('telemetry_artifacts.id', $row->artifact_id)
+            ->where('telemetry_artifacts.workflow_id', $workflow)
+            ->where('telemetry_artifacts.action_id', $row->action_id)
+            ->where('workflow_actions.workflow_id', $workflow)
+            ->where('workflow_actions.workflow_version', $row->workflow_version)
+            ->where('workflow_actions.operation', 'sample')
+            ->select('telemetry_artifacts.*', 'workflow_actions.id as source_action_id', 'workflow_actions.workflow_id as source_workflow_id', 'workflow_actions.workflow_version as source_workflow_version', 'workflow_actions.operation as source_operation')->first();
+        abort_unless($artifact !== null && $artifact->id === $row->artifact_id && $artifact->workflow_id === $row->workflow_id && $artifact->action_id === $row->action_id && $artifact->source_action_id === $row->action_id && $artifact->source_workflow_id === $row->workflow_id && $artifact->source_workflow_version === $row->workflow_version && $artifact->source_operation === 'sample' && hash_equals($artifact->content_hash, hash('sha256', $artifact->raw)), 404);
+
+        return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
+    })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
     foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
         Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
     }

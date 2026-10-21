@@ -5,7 +5,9 @@ namespace Tests\Database;
 use App\Application\Telemetry;
 use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
+use App\Domain\ComponentEvidence;
 use App\Domain\TargetManifest;
+use App\Domain\TelemetrySample;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -172,7 +174,7 @@ class TelemetryTest extends TestCase
     /** @return array<string, array{string}> */
     public static function duplicateRecoveryModes(): array
     {
-        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'cancellation' => ['cancel']];
+        return ['late finalization' => ['finalize'], 'expired restart' => ['expired'], 'exhausted restart' => ['exhausted'], 'cancellation' => ['cancel'], 'incompatible component schema' => ['schema'], 'invalid sample' => ['bad_sample'], 'invalid component' => ['bad_component']];
     }
 
     #[DataProvider('duplicateRecoveryModes')]
@@ -218,12 +220,28 @@ class TelemetryTest extends TestCase
             $action = DB::table('workflow_actions')->where('id', $id)->first();
             $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
             app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
+            if ($mode === 'schema') {
+                $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+                $this->importEvidence('component_evidence', fn () => DB::table('component_evidence')->where('sample_id', $sample->id)->update(['schema_version' => strtoupper(ComponentEvidence::VERSION)]));
+            }
+            if (in_array($mode, ['bad_sample', 'bad_component'], true)) {
+                $sample = DB::table('telemetry_samples')->where('action_id', $id)->first();
+                $table = $mode === 'bad_sample' ? 'telemetry_samples' : 'component_evidence';
+                $this->importEvidence($table, fn () => DB::table($table)->where($mode === 'bad_sample' ? 'id' : 'sample_id', $sample->id)->update(['document' => '{}', 'content_hash' => hash('sha256', '{}')]));
+            }
             if ($mode === 'cancel') {
                 app(WorkflowScheduler::class)->cancel($target['actor'], $id);
             } else {
                 Carbon::setTestNow($mode === 'expired' ? Carbon::parse($action->expires_at)->addSecond() : now()->addSeconds(11));
                 app(WorkflowScheduler::class)->reconcile();
             }
+        }
+        if (in_array($mode, ['schema', 'bad_sample', 'bad_component'], true)) {
+            $this->assertSame('failed', DB::table('workflow_actions')->where('id', $id)->value('state'));
+            $this->assertFalse(DB::table('workflow_action_results')->where('action_id', $id)->where('code', 'success')->exists());
+            $this->assertSame(1, DB::table('test_timing_events')->count());
+
+            return;
         }
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));
         $row = DB::table('workflow_action_results')->where('action_id', $id)->first();
@@ -234,9 +252,104 @@ class TelemetryTest extends TestCase
         $this->assertTrue($result['duplicate_noop']);
         $this->assertSame($sample->id, $result['sample_id']);
         $this->assertSame($sample->content_hash, $result['sample_sha256']);
+        $component = DB::table('component_evidence')->where('sample_id', $sample->id)->first();
+        $this->assertSame($component->id, $result['component_id']);
+        $this->assertSame($component->content_hash, $result['component_sha256']);
         $this->assertSame(1, DB::table('test_timing_events')->count());
         $this->assertSame(2, DB::table('telemetry_artifacts')->count());
         $this->assertNull(DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+    }
+
+    public function test_historical_metadata_must_match_the_retained_capture(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach (['collected_at_ms' => 0, 'source_at_ms' => 0, 'source_class' => 'observed', 'agent_version' => 'foreign-agent'] as $field => $value) {
+            $sample = clone $original;
+            $document = json_decode($sample->document, true);
+            $sample->parser_version = $document['parser_version'] = 'historical-parser';
+            $document[$field] = $value;
+            if ($field === 'source_at_ms') {
+                $sample->source_at_ms = $value;
+            }
+            $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample->content_hash = hash('sha256', $sample->document);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('Historical metadata must match immutable raw provenance.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+    }
+
+    public function test_sample_documents_reject_duplicate_object_members(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach ([TelemetrySample::PARSER, 'historical-telemetry-0.9'] as $parser) {
+            $row = clone $original;
+            $document = json_decode($row->document, true);
+            $row->parser_version = $document['parser_version'] = $parser;
+            $reordered = array_reverse($document, true);
+            $row->document = json_encode($reordered, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+            $row->content_hash = hash('sha256', $row->document);
+            $this->assertSame($reordered, app(Telemetry::class)->document($row));
+            $valid = json_encode($document, JSON_THROW_ON_ERROR);
+            foreach ([
+                '{"complete":false,'.substr($valid, 1),
+                '{"comple\\u0074e":false,'.substr($valid, 1),
+                str_replace('"fields":{', '"fields":{"mining":{"value":false},', $valid),
+            ] as $ambiguous) {
+                $row->document = $ambiguous;
+                $row->content_hash = hash('sha256', $ambiguous);
+                try {
+                    app(Telemetry::class)->document($row);
+                    $this->fail('Ambiguous telemetry document members must be rejected.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                }
+            }
+        }
+        $this->assertSame((array) $original, (array) DB::table('telemetry_samples')->first());
+    }
+
+    public function test_historical_sample_shape_is_checked_before_display(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach (['fields' => null, 'warnings' => 'invalid', 'field' => ['value' => 1]] as $container => $value) {
+            $sample = clone $original;
+            $document = json_decode($sample->document, true);
+            $sample->parser_version = $document['parser_version'] = 'historical-parser';
+            if ($container === 'field') {
+                $document['fields'] = ['hashrate_ths' => $value];
+            } else {
+                $document[$container] = $value;
+            }
+            $sample->document = json_encode($document, JSON_THROW_ON_ERROR);
+            $sample->content_hash = hash('sha256', $sample->document);
+            try {
+                app(Telemetry::class)->document($sample);
+                $this->fail('Malformed historical telemetry must not reach rendering.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('malformed_result', $failure->getMessage());
+            }
+        }
+        $import = (array) $sample;
+        unset($import['sequence']);
+        $import['id'] = (string) Str::ulid();
+        DB::table('telemetry_samples')->insert($import);
+        $this->actingAs($target['actor']);
+        Livewire::withQueryParams(['run' => $target['run'], 'sample' => $import['id']])->test(WorkflowIndex::class)
+            ->assertSee('Telemetry interpretation unavailable')
+            ->assertSee($sample->artifact_id);
     }
 
     public function test_current_sample_parser_rejects_measurements_not_in_the_raw_capture(): void
@@ -523,6 +636,7 @@ class TelemetryTest extends TestCase
         $before = DB::table('test_timing_events')->count();
         $id = app(Telemetry::class)->reparse($target['actor'], $raw['id']);
         $this->assertNotSame($sample['id'], $id);
+        $this->assertSame(1, DB::table('component_evidence')->where('sample_id', $id)->count());
         $this->assertSame(2, DB::table('telemetry_samples')->where('artifact_id', $raw['id'])->count());
         $this->assertSame($id, app(Telemetry::class)->reparse($target['actor'], $raw['id']));
         $this->assertSame($before, DB::table('test_timing_events')->count());
@@ -573,7 +687,7 @@ class TelemetryTest extends TestCase
         $old['document'] = json_encode($document, JSON_THROW_ON_ERROR);
         $old['content_hash'] = hash('sha256', $old['document']);
         DB::table('telemetry_samples')->insert($old);
-        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $old['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$old['id'], 'sha256' => $old['content_hash']], $action);
+        app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $old['source_at_ms'], ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $this->componentSource($old['id']), $action);
         $result = app(Telemetry::class)->execute($action, $run, 10000, fn () => false);
         $this->assertSame($old['id'], $result['sample_id']);
         $this->assertSame(2, DB::table('telemetry_samples')->count());
@@ -713,7 +827,7 @@ class TelemetryTest extends TestCase
         $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
         $sampleId = app(Telemetry::class)->store($action, $run, $capture);
         $sample = DB::table('telemetry_samples')->where('id', $sampleId)->first();
-        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], ['ref' => 'telemetry-samples/'.$sampleId, 'sha256' => $sample->content_hash], $action);
+        $timing = app(TimedTests::class)->record($run->id, $run->version, hash('sha256', $id), $sample->source_at_ms, ['complete' => true, 'mining' => true, 'paused' => false, 'hashrate_ths' => 193, 'power_w' => 3450], $this->componentSource($sampleId), $action);
         Carbon::setTestNow(now()->addSeconds(11));
         app(WorkflowScheduler::class)->reconcile();
         $this->assertSame('completed', DB::table('workflow_actions')->where('id', $id)->value('state'));

@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Application\Components;
+use App\Application\Telemetry;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\LeaseFailure;
@@ -23,6 +25,9 @@ class WorkflowIndex extends Component
 {
     #[Url(as: 'run')]
     public string $selectedRun = '';
+
+    #[Url(as: 'sample')]
+    public string $selectedSample = '';
 
     public string $selectedAction = '';
 
@@ -93,6 +98,33 @@ class WorkflowIndex extends Component
         $latest = DB::table('telemetry_samples')->whereIn('artifact_id', $captures->pluck('id'))->selectRaw('MAX(sequence) as sequence')->groupBy('artifact_id');
         $samples = DB::table('telemetry_samples')->whereIn('sequence', $latest)->get()->sortBy(fn ($sample) => $captures->search(fn ($capture) => $capture->id === $sample->artifact_id))->values();
 
-        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'samples' => $samples, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
+        if ($run !== null && $this->selectedSample !== '' && ! $samples->contains('id', $this->selectedSample)) {
+            $selected = DB::table('telemetry_samples')->where('workflow_id', $run->id)->where('id', $this->selectedSample)->first();
+            if ($selected !== null) {
+                $samples->push($selected);
+            }
+        }
+        $measurements = [];
+        foreach ($samples as $sample) {
+            try {
+                $measurements[$sample->id] = app(Telemetry::class)->document($sample);
+            } catch (WorkflowFailure|\JsonException) {
+                $measurements[$sample->id] = null;
+            }
+        }
+        $components = DB::table('component_evidence')->whereIn('sample_id', $samples->pluck('id'))->orderBy('parser_version')->orderBy('id')->get()->groupBy('sample_id');
+        $componentDocuments = [];
+        foreach ($components as $interpretations) {
+            foreach ($interpretations as $interpretation) {
+                try {
+                    $componentDocuments[$interpretation->id] = app(Components::class)->document($interpretation);
+                } catch (WorkflowFailure|\JsonException) {
+                    $componentDocuments[$interpretation->id] = null;
+                }
+            }
+        }
+
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'components' => $components, 'componentDocuments' => $componentDocuments, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
+
     }
 }
