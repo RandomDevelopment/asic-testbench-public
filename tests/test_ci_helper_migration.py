@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class HelperMigrationTests(unittest.TestCase):
     def test_all_jobs_use_fleet_and_five_minute_limit(self):
-        for name, count in [('ci-fleet-experimental.yml', 3), ('conventional-commits.yml', 2)]:
+        for name, count in [('ci-fleet-experimental.yml', 4), ('conventional-commits.yml', 2)]:
             with self.subTest(workflow=name):
                 workflow = (ROOT / '.github/workflows' / name).read_text()
                 runners = ['docker-ci'] * count
@@ -18,7 +18,8 @@ class HelperMigrationTests(unittest.TestCase):
                 self.assertEqual(workflow.count('timeout-minutes: 5'), count)
                 self.assertNotIn('actions/setup-python', workflow)
                 self.assertNotIn('max-parallel', workflow)
-                self.assertNotIn('concurrency:', workflow)
+                self.assertIn('cancel-in-progress: true', workflow)
+                self.assertIn('github.event.pull_request.number || github.ref', workflow)
 
     def test_forks_receive_failure_before_checkout_on_a_hosted_runner(self):
         full = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
@@ -26,7 +27,7 @@ class HelperMigrationTests(unittest.TestCase):
         gate = full.split('  gate:\n', 1)[1]
         header, steps = gate.split('    steps:\n', 1)
         fork = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository"
-        self.assertIn('    if: always()\n', header)
+        self.assertIn('    if: ${{ always() &&', header)
         self.assertIn("runs-on: ${{ " + fork + " && 'ubuntu-latest' || 'docker-ci' }}", header)
         first = steps.split('      - name:', 2)[1]
         self.assertIn('Reject fork pull request', first)
@@ -102,6 +103,15 @@ assert args[args.index('--user') + 1] == '65534:65534'
 assert '--read-only' in args and '--rm' in args
 name = args[args.index('--name') + 1]
 assert len(name) <= 63, name
+labels = dict(args[i + 1].split('=', 1) for i, value in enumerate(args) if value == '--label')
+for key, value in {
+    'repository': os.environ['GITHUB_REPOSITORY'],
+    'run-id': os.environ['GITHUB_RUN_ID'],
+    'run-attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+    'task': os.environ.get('TASK', os.environ['GITHUB_JOB']),
+    'shard': os.environ.get('SHARD', '1/1'),
+}.items():
+    assert labels['io.randomdevelopment.ci-fleet.' + key] == value, labels
 image = next(i for i, value in enumerate(args) if value.startswith('python:'))
 assert '@sha256:' in args[image]
 assert args[image + 1:image + 3] == ['sh', '-c']
@@ -161,6 +171,21 @@ class HelperReplayTests(unittest.TestCase):
 
     def test_workflows_share_identical_launcher(self):
         self.assertEqual(helper_source(), helper_source('conventional-commits.yml'))
+
+    def test_shard_helper_keeps_readable_identity(self):
+        result, _ = self.run_helper('python3', '-c', 'pass',
+                                    TASK='database', SHARD='2/30', GITHUB_RUN_ID='12345678901')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report, = (self.root / 'helper-results').iterdir()
+        self.assertIn('-12345678901-12-database-2of30-', report.name)
+
+    def test_long_helper_identity_is_bounded_and_keeps_exact_labels(self):
+        result, _ = self.run_helper('python3', '-c', 'pass',
+                                    TASK='repository-contract', SHARD='4/4',
+                                    GITHUB_RUN_ID='123456789012345678901234567890')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report, = (self.root / 'helper-results').iterdir()
+        self.assertRegex(report.name, r'^ci-asic-testben-[a-f0-9]{16}-[a-f0-9]{12}$')
 
     def test_streamed_input_preserves_output_and_leaves_no_token_in_verifier(self):
         (self.input / 'data.txt').write_text('matrix=deterministic\n')

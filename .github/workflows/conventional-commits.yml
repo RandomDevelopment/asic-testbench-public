@@ -9,6 +9,10 @@ on:
       # "V1.2.3") are validated and rejected by commitlint.py.
       - "**"
 
+concurrency:
+  group: commitlint-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -22,8 +26,15 @@ env:
     remaining=$((225 - ($(date +%s) - started)))
     (( remaining > 0 )) || exit 124
     token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-    repo=$(printf '%s' "${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]' | cut -c1-12)
-    name="ci-${repo:0:10}-${GITHUB_RUN_ID:0:12}-${GITHUB_RUN_ATTEMPT:0:4}-${GITHUB_JOB:0:6}-${token}"
+    repo=$(printf '%s' "${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-12)
+    task=${TASK:-$GITHUB_JOB}
+    shard=${SHARD:-1/1}
+    name="ci-$repo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${task:0:10}-${shard/\//of}-$token"
+    name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-')
+    if (( ${#name} > 63 )); then
+      digest=$(printf '%s\0' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$task" "$shard" | sha256sum)
+      name="ci-$repo-${digest:0:16}-$token"
+    fi
     report="$GITHUB_WORKSPACE/helper-results/$name"
     mkdir -p "$report"
     cleanup() {
@@ -66,6 +77,8 @@ env:
         --label "io.randomdevelopment.ci-fleet.repository=$GITHUB_REPOSITORY" \
         --label "io.randomdevelopment.ci-fleet.run-id=$GITHUB_RUN_ID" \
         --label "io.randomdevelopment.ci-fleet.run-attempt=$GITHUB_RUN_ATTEMPT" \
+        --label "io.randomdevelopment.ci-fleet.task=$task" \
+        --label "io.randomdevelopment.ci-fleet.shard=$shard" \
         --network "${CI_HELPER_NETWORK:-none}" --read-only --cap-drop all \
         --security-opt no-new-privileges --user 65534:65534 \
         --pids-limit 64 --memory 512m --cpus 1 \

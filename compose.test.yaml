@@ -1,9 +1,17 @@
 name: "${COMPOSE_PROJECT_NAME:?unique project required}"
+x-ci-labels: &ci-labels
+  io.randomdevelopment.ci-fleet.repository: "${GITHUB_REPOSITORY:-local/asic-testbench}"
+  io.randomdevelopment.ci-fleet.run-id: "${GITHUB_RUN_ID:-local}"
+  io.randomdevelopment.ci-fleet.run-attempt: "${GITHUB_RUN_ATTEMPT:-1}"
+  io.randomdevelopment.ci-fleet.task: "${CI_FLEET_TASK:-local}"
+  io.randomdevelopment.ci-fleet.shard: "${CI_FLEET_SHARD_INDEX:-1}/${CI_FLEET_SHARD_TOTAL:-1}"
 services:
   test: &application-test
+    labels: *ci-labels
     image: "${COMPOSE_PROJECT_NAME}-test"
     build:
       labels:
+        <<: *ci-labels
         asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.test
@@ -41,8 +49,10 @@ services:
       timeout: 2s
       retries: 30
   browser:
+    labels: *ci-labels
     build:
       labels:
+        <<: *ci-labels
         asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.browser
@@ -54,9 +64,11 @@ services:
     security_opt: [no-new-privileges:true]
     networks: [test]
   audit:
+    labels: *ci-labels
     image: "${COMPOSE_PROJECT_NAME}-test"
     build:
       labels:
+        <<: *ci-labels
         asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.test
@@ -66,6 +78,7 @@ services:
     security_opt: [no-new-privileges:true]
     networks: [dependency-audit]
   database:
+    labels: *ci-labels
     image: mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
     environment:
       MARIADB_DATABASE: "${DB_DATABASE:?disposable database required}"
@@ -82,9 +95,12 @@ services:
       retries: 30
     networks: [test]
 networks:
-  dependency-audit: {}
+  dependency-audit:
+    labels: *ci-labels
   test:
+    labels: *ci-labels
     internal: true
 
 volumes:
-  artifacts: {}
+  artifacts:
+    labels: *ci-labels

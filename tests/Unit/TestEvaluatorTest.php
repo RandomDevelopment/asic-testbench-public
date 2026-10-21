@@ -90,15 +90,15 @@ class TestEvaluatorTest extends TestCase
         $result = TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true);
         $this->assertSame('PASS', $result['outcome']);
         $this->assertSame($result, TestEvaluator::evaluate($policy, $timing, $samples, $components, true, true, true));
-        $this->assertSame('evaluator-1.2', $result['evaluator_version']);
-        $this->assertSame('asicrs-components-1.3', TestEvaluator::COMPONENT_PARSER);
-        foreach (['asicrs-components-1.0', 'asicrs-components-1.1', 'asicrs-components-1.2'] as $parser) {
+        $this->assertSame('evaluator-1.3', $result['evaluator_version']);
+        $this->assertSame('asicrs-components-1.5', TestEvaluator::COMPONENT_PARSER);
+        foreach (['asicrs-components-1.0', 'asicrs-components-1.1', 'asicrs-components-1.2', 'asicrs-components-1.3', 'asicrs-components-1.4'] as $parser) {
             $historical = array_map(fn ($component) => array_replace($component, ['parser_version' => $parser]), $components);
             $rejected = TestEvaluator::evaluate($policy, $timing, $samples, $historical, true, true, true);
             $this->assertSame('BLOCKED', $rejected['outcome']);
-            $this->assertSame('evaluator-1.2', $rejected['evaluator_version']);
+            $this->assertSame('evaluator-1.3', $rejected['evaluator_version']);
         }
-        foreach (['evaluator-1.0', 'evaluator-1.1'] as $version) {
+        foreach (['evaluator-1.0', 'evaluator-1.1', 'evaluator-1.2'] as $version) {
             $frozen = ['evaluator_version' => $version, 'profile_version_id' => 'historical-profile', 'result' => array_replace($result, ['evaluator_version' => $version])];
             $json = json_encode($frozen, JSON_THROW_ON_ERROR);
             $row = (object) ['document' => $json, 'content_hash' => hash('sha256', $json), 'evaluator_version' => $version, 'profile_version_id' => 'historical-profile', 'outcome' => 'PASS'];

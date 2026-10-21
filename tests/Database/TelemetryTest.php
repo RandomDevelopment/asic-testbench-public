@@ -7,6 +7,7 @@ use App\Application\TimedTests;
 use App\Application\WorkflowScheduler;
 use App\Domain\ComponentEvidence;
 use App\Domain\TargetManifest;
+use App\Domain\TelemetrySample;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Livewire\WorkflowIndex;
@@ -282,6 +283,39 @@ class TelemetryTest extends TestCase
                 $this->assertSame('malformed_result', $failure->getMessage());
             }
         }
+    }
+
+    public function test_sample_documents_reject_duplicate_object_members(): void
+    {
+        $target = $this->timedWorkflow();
+        app(Telemetry::class)->scheduleNext($target['run']);
+        app(WorkflowScheduler::class)->run(DB::table('workflow_actions')->where('operation', 'sample')->value('id'));
+        $original = DB::table('telemetry_samples')->first();
+        foreach ([TelemetrySample::PARSER, 'historical-telemetry-0.9'] as $parser) {
+            $row = clone $original;
+            $document = json_decode($row->document, true);
+            $row->parser_version = $document['parser_version'] = $parser;
+            $reordered = array_reverse($document, true);
+            $row->document = json_encode($reordered, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+            $row->content_hash = hash('sha256', $row->document);
+            $this->assertSame($reordered, app(Telemetry::class)->document($row));
+            $valid = json_encode($document, JSON_THROW_ON_ERROR);
+            foreach ([
+                '{"complete":false,'.substr($valid, 1),
+                '{"comple\\u0074e":false,'.substr($valid, 1),
+                str_replace('"fields":{', '"fields":{"mining":{"value":false},', $valid),
+            ] as $ambiguous) {
+                $row->document = $ambiguous;
+                $row->content_hash = hash('sha256', $ambiguous);
+                try {
+                    app(Telemetry::class)->document($row);
+                    $this->fail('Ambiguous telemetry document members must be rejected.');
+                } catch (WorkflowFailure $failure) {
+                    $this->assertSame('malformed_result', $failure->getMessage());
+                }
+            }
+        }
+        $this->assertSame((array) $original, (array) DB::table('telemetry_samples')->first());
     }
 
     public function test_historical_sample_shape_is_checked_before_display(): void
