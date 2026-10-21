@@ -6,7 +6,7 @@ The parser implements [ADR-0004](../adr/ADR-0004-typed-versioned-agent-apis.md),
 
 ## Input and versions
 
-Call `StockFirmwareDetection::parse($json, $artifact, $format)` with the original saved JSON bytes and an artifact containing exactly `ref`, `sha256`, `source_class`, and `parser_version`. The parser checks the SHA-256 against those bytes. Source class must be `synthetic` or `sanitized_capture`. The caller owns artifact storage, access control, provenance review, and capture sanitization. A matching hash proves byte integrity, not the authenticity of the firmware's claims.
+Call `StockFirmwareDetection::parse($json, $artifact, $format)` with the original saved JSON bytes and an artifact containing exactly `ref`, `sha256`, `source_class`, and `parser_version`. The parser checks the SHA-256 against those bytes. Source class must be `synthetic` or `sanitized-capture`. The caller owns artifact storage, access control, provenance review, and capture sanitization. A matching hash proves byte integrity, not the authenticity of the firmware's claims.
 
 The schema is `stock-detection-1.0`, and the signatures/parser version is `stock-signatures-1.0`. Unsupported formats or invalid artifact metadata throw `InvalidArgumentException`. Malformed JSON, duplicate object members, wrong field types, and payloads over 65,536 bytes produce an `unknown` result with warnings. False values remain in the raw fields and count as malformed strings. Missing or null fields remain unknown.
 

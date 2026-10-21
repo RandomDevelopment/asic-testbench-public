@@ -84,9 +84,9 @@ final class StockFirmwareDetectionTest extends TestCase
     public function test_sanitized_capture_provenance_does_not_establish_compatibility(): void
     {
         $json = '{"device_info":{"firmware":"Stock"},"firmware_version":"FR-1.12(251009-S21)"}';
-        $artifact = array_replace($this->artifact($json), ['source_class' => 'sanitized_capture']);
+        $artifact = array_replace($this->artifact($json), ['source_class' => 'sanitized-capture']);
         $result = StockFirmwareDetection::parse($json, $artifact);
-        $this->assertSame('sanitized_capture', $result['evidence']['source_class']);
+        $this->assertSame('sanitized-capture', $result['evidence']['source_class']);
         $this->assertSame('confirmed', $result['confidence']);
         $this->assertSame('unverified', $result['compatibility']);
     }

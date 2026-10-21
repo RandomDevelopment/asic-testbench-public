@@ -122,7 +122,7 @@ final class StockFirmwareDetection
         if (array_diff(array_keys($artifact), $keys) || array_diff($keys, array_keys($artifact))
             || ! is_string($artifact['ref']) || ! preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._\/-]{0,159}$/D', $artifact['ref'])
             || ! is_string($artifact['sha256']) || ! hash_equals(hash('sha256', $json), $artifact['sha256'])
-            || ! in_array($artifact['source_class'], ['synthetic', 'sanitized_capture'], true)
+            || ! in_array($artifact['source_class'], ['synthetic', 'sanitized-capture'], true)
             || ! is_string($artifact['parser_version']) || ! preg_match('/^[a-zA-Z0-9._-]{1,80}$/D', $artifact['parser_version'])) {
             throw new InvalidArgumentException('Invalid firmware evidence reference.');
         }
