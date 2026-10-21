@@ -14,7 +14,7 @@ class ApplicationPlan(unittest.TestCase):
     def test_plan_contains_canonical_tasks_and_deterministic_counts(self):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 4, 'application': 1, 'database': 30,
-                    'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1,
+                    'quality': 1, 'analyse': 1,
                     'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
@@ -206,7 +206,7 @@ esac
         self.assertNotIn('max-parallel', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
         self.assertIn('--task "$TASK" --shard "$SHARD"', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
         self.assertNotIn('upload-artifact', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
-        self.assertIn('if: always()', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
+        self.assertIn('if: ${{ !cancelled() &&', (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text())
 
     def test_slow_cleanup_preserves_payload_result_within_job_budget(self):
         for payload_status, cleanup_status in ((0, 0), (17, 0), (0, 124), (17, 124)):

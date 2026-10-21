@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
+source ./scripts/testing/identity.sh
 mode=${1:-all}
 case "$mode" in all|runtime|persistence|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|persistence|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-identity="${GITHUB_REPOSITORY:-local/asic-testbench}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${CI_FLEET_TASK:-containers}-${CI_FLEET_SHARD_INDEX:-1}of${CI_FLEET_SHARD_TOTAL:-1}"
-identity=$(printf '%s' "$identity" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | cut -c1-40)
-export COMPOSE_PROJECT_NAME="test-${identity}-${run_token}" TEST_RUN_TOKEN=$run_token APP_ENV=testing
+export CI_FLEET_TASK="${CI_FLEET_TASK:-containers}"
+set_ci_identity test "$run_token"
+export TEST_RUN_TOKEN=$run_token APP_ENV=testing
 export APP_URL=http://bench.example.invalid SESSION_SECURE_COOKIE=true
 
 export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
@@ -54,7 +55,7 @@ if [[ -n ${CI_RESOURCE_REGISTRY:-} ]]; then
   printf '%s\n' "$COMPOSE_PROJECT_NAME" >> "$CI_RESOURCE_REGISTRY"
 fi
 printf 'Source revision %s, container project %s\n' "$(git rev-parse HEAD)" "$COMPOSE_PROJECT_NAME"
-./scripts/testing/run.sh unit &
+./scripts/testing/run.sh unit tests/Unit/TestDatabaseGuardTest.php &
 guard_pid=$!
 "${compose[@]}" --profile coordination build web proxy
 guard_status=0
@@ -85,7 +86,7 @@ old_web=$("${compose[@]}" ps -q web)
 old_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$old_web")
 "${compose[@]}" stop web
 "${compose[@]}" rm -f web
-reservation=$(docker run -d --network "${COMPOSE_PROJECT_NAME}_application" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.service=recreation-probe --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint php "${COMPOSE_PROJECT_NAME}-web" -r 'sleep(60);')
+reservation=$(docker run -d --network "${COMPOSE_PROJECT_NAME}_application" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.service=recreation-probe "${CI_DOCKER_LABELS[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint php "${COMPOSE_PROJECT_NAME}-web" -r 'sleep(60);')
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 30 web
 new_web=$("${compose[@]}" ps -q web)
 new_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$new_web")

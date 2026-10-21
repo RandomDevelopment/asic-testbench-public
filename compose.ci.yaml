@@ -1,9 +1,17 @@
 name: "${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}"
+x-ci-labels: &ci-labels
+  io.randomdevelopment.ci-fleet.repository: "${GITHUB_REPOSITORY:-local/asic-testbench}"
+  io.randomdevelopment.ci-fleet.run-id: "${GITHUB_RUN_ID:-local}"
+  io.randomdevelopment.ci-fleet.run-attempt: "${GITHUB_RUN_ATTEMPT:-1}"
+  io.randomdevelopment.ci-fleet.task: "${CI_FLEET_TASK:-local}"
+  io.randomdevelopment.ci-fleet.shard: "${CI_FLEET_SHARD_INDEX:-1}/${CI_FLEET_SHARD_TOTAL:-1}"
 
 services:
   test:
+    labels: *ci-labels
     build:
       labels:
+        <<: *ci-labels
         asic.project: "${COMPOSE_PROJECT_NAME:?unique project required}"
       context: .
       dockerfile: Dockerfile.ci
@@ -14,4 +22,5 @@ services:
 
 networks:
   ci:
+    labels: *ci-labels
     internal: true

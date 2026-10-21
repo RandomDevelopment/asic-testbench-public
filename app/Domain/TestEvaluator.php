@@ -4,9 +4,9 @@ namespace App\Domain;
 
 final class TestEvaluator
 {
-    public const VERSION = 'evaluator-1.2';
+    public const VERSION = 'evaluator-1.3';
 
-    public const COMPONENT_PARSER = 'asicrs-components-1.3';
+    public const COMPONENT_PARSER = 'asicrs-components-1.5';
 
     public const MAX_INPUT_BYTES = 2097152;
 

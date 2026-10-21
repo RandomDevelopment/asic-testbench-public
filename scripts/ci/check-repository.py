@@ -21,7 +21,7 @@ REQUIRED = [
     "docs/migration/legacy-script-catalog.md",
     "docs/migration/legacy-miner-testing-lessons.md",
     "scripts/ci/plan.json", "scripts/ci/plan.schema.json", "scripts/ci/run.sh",
-    "scripts/ci/test-contract.py", "scripts/ci/gate.py", "scripts/ci/cleanup-repository.sh",
+    "scripts/ci/test-contract.py", "scripts/ci/gate.py", "scripts/ci/selection.py", "scripts/ci/cleanup-repository.sh",
     "tests/scripts/validate-fixtures.py",
     "tests/fixtures/scripts/validate-fixtures.py",
     "tests/fixtures/schema.json",
@@ -53,7 +53,7 @@ for rel in REQUIRED:
 
 try:
     plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
-    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 30, 'format': 1, 'analyse': 1, 'syntax': 1, 'policy': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+    expected_counts = {'repository-contract': 4, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
     if plan.get("schema_version") != 1 or plan.get("target_wall_clock_minutes") != 5 or plan.get("max_job_minutes") != 5:
         errors.append("plan must use schema v1 and the five-minute scheduling objective")
     if not 1 <= plan.get("shard_target_minutes", 0) <= 4:
@@ -87,13 +87,13 @@ for required in [
 
 workflow = (ROOT / ".github/workflows/ci-fleet-experimental.yml").read_text()
 if [line.strip() for line in workflow.splitlines() if line.strip().startswith("runs-on:")] != [
-    "runs-on: docker-ci", "runs-on: docker-ci",
+    "runs-on: docker-ci", "runs-on: docker-ci", "runs-on: docker-ci",
     "runs-on: ${{ github.event_name == 'pull_request' && "
     "github.event.pull_request.head.repo.full_name != github.repository && "
     "'ubuntu-latest' || 'docker-ci' }}",
 ]:
     errors.append("workflow runners must request docker-ci alone except hosted fork rejection")
-if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  pull_request:", "    types: [opened, reopened, synchronize, ready_for_review, edited]"]:
+if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  schedule:", "    - cron: '17 5 * * 1'", "  pull_request:", "    types: [opened, reopened, synchronize, edited]"]:
     errors.append("workflow must validate dispatched runs and every eligible PR head")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
     errors.append("workflow permissions must be exactly contents: read")
@@ -107,7 +107,7 @@ for required in [
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "max-parallel",
     "actions/upload-artifact", "actions/download-artifact",
-    "pull_request_target:", "push:", "schedule:", "repository_dispatch:", "workflow_call:",
+    "pull_request_target:", "push:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
     if forbidden in workflow:
@@ -135,7 +135,7 @@ for required in [
         errors.append(f"Dockerfile missing: {required}")
 
 runner = (ROOT / "scripts/ci/run.sh").read_text()
-for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "./scripts/ci/cleanup-repository.sh", "cut -c1-63", "tr '[:upper:]' '[:lower:]'"]:
+for required in ["fast|full", "COMPOSE_PROJECT_NAME", "trap cleanup EXIT", "./scripts/ci/cleanup-repository.sh", "source ./scripts/testing/identity.sh", "set_ci_identity ci"]:
     if required not in runner:
         errors.append(f"run.sh missing: {required}")
 for forbidden in ["docker system prune", "container_name", "network_mode: host"]:
@@ -151,20 +151,20 @@ if errors:
         print(f"- {error}", file=sys.stderr)
     raise SystemExit(1)
 
-print("repository-contract: running contract regressions", flush=True)
-regression = subprocess.run(
-    [sys.executable, str(ROOT / "scripts/ci/test-contract.py")],
-    cwd=ROOT,
-    text=True,
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-)
-if regression.returncode != 0:
+if not args.shard or args.shard.startswith('1/'):
+    print("repository-contract: running contract regressions", flush=True)
+    regression = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/ci/test-contract.py")],
+        cwd=ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if regression.returncode != 0:
+        sys.stdout.write(regression.stdout)
+        sys.stderr.write(regression.stderr)
+        raise SystemExit(regression.returncode)
     sys.stdout.write(regression.stdout)
-    sys.stderr.write(regression.stderr)
-    raise SystemExit(regression.returncode)
-sys.stdout.write(regression.stdout)
-
 fixture_commands = (
     (
         [sys.executable, str(ROOT / "tests/scripts/validate-fixtures.py")],
@@ -180,6 +180,8 @@ fixture_commands = (
     ),
 )
 for command, label in fixture_commands:
+    if label == "fixture-validator" and args.shard and not args.shard.startswith("1/"):
+        continue
     print(f"repository-contract: running {label}", flush=True)
     completed = subprocess.run(
         command,

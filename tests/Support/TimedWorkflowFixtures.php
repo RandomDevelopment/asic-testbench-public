@@ -46,9 +46,12 @@ trait TimedWorkflowFixtures
     {
         $definition = DB::selectOne('SHOW CREATE TRIGGER freeze_workflow_action_request')->{'SQL Original Statement'};
         DB::unprepared('DROP TRIGGER freeze_workflow_action_request');
+        // Model an imported action identity without changing production guards.
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
         try {
             $import();
         } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
             DB::unprepared($definition);
         }
     }

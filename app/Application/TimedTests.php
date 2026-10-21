@@ -127,7 +127,11 @@ class TimedTests
             throw new WorkflowFailure('malformed_result');
         }
 
-        return json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            return json_decode($row->document, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException $failure) {
+            throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
     }
 
     /** @return array<string, mixed> */

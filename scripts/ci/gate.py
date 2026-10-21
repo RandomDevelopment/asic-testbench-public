@@ -11,6 +11,9 @@ from pathlib import Path
 import urllib.request
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from selection import changed_paths, select_plan
+
 RECEIPT_TITLE = 'ci-fleet verified shard v1'
 
 
@@ -131,10 +134,17 @@ def verify(plan, root, revision, run_id, attempt, needs, only=None, receipt=None
             code = result.get('exit_code')
             require(type(code) is int, 'missing nested task exit code')
             nested_task = result.get('task')
-            expected_task = {'application': 'test', 'containers': 'unit',
+            expected_task = {'containers': 'unit',
                              'lifecycle': 'database' if shard == '2/3' else 'unit'}.get(task, task)
             require(nested_task == expected_task, 'nested command does not match planned task')
-            if nested_task in ('unit', 'test', 'database', 'browser') and not (
+            if nested_task == 'quality':
+                for check in ('format', 'syntax', 'policy'):
+                    evidence = json.loads((nested.parent / f'{check}.result.json').read_text())
+                    require(type(evidence.get('exit_code')) is int and evidence['exit_code'] == 0,
+                            f'quality check failed: {check}')
+                    require(bool((nested.parent / f'{check}.stdout.log').read_text().strip()),
+                            f'quality output is missing: {check}')
+            if nested_task in ('unit', 'test', 'application', 'database', 'browser') and not (
                     task == 'lifecycle' and shard == '3/3'):
                 name = 'browser-junit.xml' if nested_task == 'browser' else 'junit.xml'
                 junit = ET.parse(nested.parent / 'container' / name)
@@ -293,9 +303,12 @@ def main():
     parser.add_argument('--needs')
     parser.add_argument('--task')
     parser.add_argument('--shard')
+    parser.add_argument('--changes', type=Path)
     args = parser.parse_args()
     try:
         plan = json.loads(Path('scripts/ci/plan.json').read_text())
+        if args.changes:
+            plan = select_plan(plan, changed_paths(args.changes))
         if args.task or args.shard:
             require(args.task and args.shard and args.artifacts, 'local shard evidence is required')
             receipt = verify_shard(plan, args.artifacts, args.revision, args.run_id,

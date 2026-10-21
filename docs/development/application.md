@@ -15,6 +15,8 @@ Run application checks inside project containers. The host needs Bash, Docker En
 ```sh
 ./scripts/testing/run.sh health
 ./scripts/testing/run.sh unit
+./scripts/testing/run.sh application
+./scripts/testing/run.sh quality
 ./scripts/testing/run.sh test
 ./scripts/testing/run.sh database
 ./scripts/testing/run.sh test --filter HealthTest
@@ -28,7 +30,7 @@ The `.env.example` contains invalid database credentials on purpose. The test ru
 
 ## Database lifecycle
 
-Every invocation creates a random run token and a unique Compose project. Database-backed commands first run the isolation unit suite without MariaDB. Only passing guards permit startup of a newly created MariaDB service with a tmpfs data directory. The database and user names contain only letters and digits, so MariaDB grants cannot interpret underscore or percent wildcards. The root credential is generated for that container only.
+Every invocation creates a random run token and a unique Compose project. Database-backed commands first run `tests/Unit/TestDatabaseGuardTest.php` without MariaDB. The separate `application` command runs all unit/feature coverage once against disposable MariaDB. Only passing guards permit startup of a newly created MariaDB service with a tmpfs data directory. The database and user names contain only letters and digits, so MariaDB grants cannot interpret underscore or percent wildcards. The root credential is generated for that container only.
 
 The PHP guard rejects a non-MariaDB driver, external hostname, socket, URL override, unexpected port, empty password, root user, or database/user name inconsistent with the token. Laravel tests check the resolved connection before a database operation. Tests verify literal grants and transaction rollback. Fixture migration tests migrate up, repeat, migrate down, and rebuild.
 
