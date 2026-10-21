@@ -16,7 +16,8 @@ An interrupted read can retry at most three attempts within its original window.
 
 The Workflows page shows operation, status, attempts, due time, deadline, and unknown-outcome warnings. Authorized operators can cancel a selected action belonging to the loaded workflow. Workflow results, report/print state, and independent final safety remain separate.
 
-An expired pending action fails before another queue message is created. Exhausted
+An expired pending action fails before another workflow-action delivery is queued.
+Its terminal result still queues independent final-pause verification. Exhausted
 intake or identity-read retries preserve their attempt evidence and freeze a
 BLOCKED result in `finalizing`, with final safety still pending. Recovery reacquires
 the paired lease before the existing guarded workflow transition. A changed
@@ -25,9 +26,12 @@ the scheduler does not bypass fencing or infer a hardware failure.
 An idempotent scheduling retry repairs a lost queue hint. Cancelling required
 intake or identity-review work aborts the safely owned workflow and leaves final
 safety pending, rather than silently stranding or restarting the cancelled stage.
-Report, print and terminal-safety handlers remain separate issue work. They must
-not advance the main stage version for independent effects or suppress final
-pause when reporting fails. Keep abort and stale-worker invalidation intact.
+Report and print handlers remain separate issue work. They must not advance the
+main stage version for independent effects. [Terminal safety](terminal-safety.md)
+uses its own persisted request and bounded queue job. It runs independently of
+these action states, including failed or unknown print work, and cannot be
+cancelled through the generic action cancellation control. Keep abort and
+stale-worker invalidation intact.
 
 Tests were committed first as `0d375af`. The supplemental PHP 8.4 operation test failed with exit 2 because its class was absent. Canonical tests verify lost-queue recovery, concurrent separate-process delivery, restart after an interrupted read, unknown writes, cancellation, timeouts, retry evidence, and stale results after worker replacement:
 

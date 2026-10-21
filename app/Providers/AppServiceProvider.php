@@ -7,6 +7,7 @@ use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
 use App\Jobs\DiscoverAddress;
 use App\Jobs\ExecuteWorkflowAction;
+use App\Jobs\VerifyTerminalSafety;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
@@ -66,6 +67,7 @@ class AppServiceProvider extends ServiceProvider
             return match (true) {
                 $job instanceof DiscoverAddress => ['discovery_run_id' => $job->runId],
                 $job instanceof ExecuteWorkflowAction => ['workflow_action_id' => $job->actionId, 'workflow_action_attempt' => $job->expectedAttempt],
+                $job instanceof VerifyTerminalSafety => ['terminal_safety_id' => $job->workflowId, 'terminal_safety_attempt' => $job->expectedAttempt],
                 default => [],
             };
         });

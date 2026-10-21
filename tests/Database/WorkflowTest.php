@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\MinerIdentity;
 use App\Application\Profiles;
+use App\Application\TerminalSafety;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
 use App\Domain\WorkflowFailure;
@@ -155,9 +156,10 @@ class WorkflowTest extends TestCase
         $service = app(Workflows::class);
         $version = 1;
         $evidence = [['ref' => 'synthetic/workflow.json', 'sha256' => hash('sha256', 'synthetic workflow')]];
-        foreach (['identity_review', 'ready', 'firmware_planning', 'configuring', 'resuming', 'stabilizing', 'testing', 'evaluation', 'finalizing', 'final_pause', 'verifying_stopped', 'complete'] as $state) {
-            $service->advance($id, $version++, $state, $state === 'complete' ? 'stop_verified' : 'stage_verified', (string) Str::uuid(), $evidence, $state === 'finalizing' ? 'PASS' : null, (string) Str::uuid(), $state === 'complete' ? 'verified_stopped' : null);
+        foreach (['identity_review', 'ready', 'firmware_planning', 'configuring', 'resuming', 'stabilizing', 'testing', 'evaluation', 'finalizing'] as $state) {
+            $service->advance($id, $version++, $state, 'stage_verified', (string) Str::uuid(), $evidence, $state === 'finalizing' ? 'PASS' : null, (string) Str::uuid());
         }
+        app(TerminalSafety::class)->run($id);
         $run = DB::table('workflow_runs')->where('id', $id)->first();
         $this->assertSame('PASS', $run->outcome);
         $this->assertSame('complete', $run->state);
@@ -249,7 +251,6 @@ class WorkflowTest extends TestCase
         $service = app(Workflows::class);
         $service->abort($actor, $id, 1, (string) Str::uuid());
         $service->advance($id, 2, 'final_pause', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
-        $service->advance($id, 3, 'verifying_stopped', 'stage_verified', (string) Str::uuid(), [], null, (string) Str::uuid());
         $before = DB::table('workflow_runs')->where('id', $id)->first();
         if ($guard === 'expired') {
             Carbon::setTestNow(now()->addSeconds(61));
@@ -260,19 +261,19 @@ class WorkflowTest extends TestCase
         }
         try {
             try {
-                $service->advance($id, 4, 'complete', 'stop_verified', (string) Str::uuid(), [['ref' => 'synthetic/stop.json', 'sha256' => hash('sha256', 'synthetic')]], null, (string) Str::uuid(), 'verified_stopped');
+                $service->advance($id, 3, 'verifying_stopped', 'stage_verified', (string) Str::uuid(), [['ref' => 'synthetic/stop.json', 'sha256' => hash('sha256', 'synthetic')]], null, (string) Str::uuid());
                 $this->fail('A lost target guard authorized completion.');
             } catch (WorkflowFailure $failure) {
-                $this->assertSame('stale_lease', $failure->getMessage());
+                $this->assertSame('invalid_transition', $failure->getMessage());
             }
             $key = (string) Str::uuid();
             $job = (string) Str::uuid();
-            $service->advance($id, 4, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
-            $service->advance($id, 4, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
+            $service->advance($id, 3, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
+            $service->advance($id, 3, 'safety_attention', 'safety_unresolved', $key, [], null, $job, 'attention_required');
             $after = DB::table('workflow_runs')->where('id', $id)->first();
             $this->assertSame('safety_attention', $after->state);
             $this->assertSame('attention_required', $after->safety_state);
-            $this->assertSame(5, $after->version);
+            $this->assertSame(4, $after->version);
             $this->assertSame($before->outcome, $after->outcome);
             $this->assertSame($before->result_at, $after->result_at);
             $this->assertNull($after->completed_at);
