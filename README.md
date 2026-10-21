@@ -59,6 +59,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Manifesto](MANIFESTO.md)
 - [Feature Plan](FEATURES.md)
 - [Roadmap](ROADMAP.md)
+- [Stock firmware detection](docs/development/stock-firmware-detection.md)
 - [Project Specification](PROJECT_SPEC.md)
 - [Current Physical Workflow](docs/operations/current-workflow.md)
 - [Hardware-in-the-Loop Procedure](docs/operations/hardware-in-the-loop.md)
