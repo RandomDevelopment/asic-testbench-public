@@ -192,6 +192,42 @@ esac
                 self.assertIn('synthetic-build-stderr', build.read_text())
                 self.assertFalse((artifact.parent / 'output.log').exists())
 
+    def test_repository_cleanup_failure_reports_diagnostics_and_preserves_payload_exit(self):
+        for payload_status, cleanup_status in ((0, 17), (0, 124), (19, 17), (19, 124)):
+            with self.subTest(payload_status=payload_status, cleanup_status=cleanup_status), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                timeout = directory / 'timeout'
+                timeout.write_text('''#!/bin/sh
+case "$*" in
+  *cleanup-repository.sh*)
+    echo synthetic-repository-cleanup-error >&2
+    exit "$MOCK_CLEANUP_STATUS";;
+  *"build test"*) exit 0;;
+esac
+echo synthetic-repository-payload
+exit "$MOCK_PAYLOAD_STATUS"
+''')
+                timeout.chmod(0o755)
+                docker = directory / 'docker'
+                docker.write_text('#!/bin/sh\nexit 0\n')
+                docker.chmod(0o755)
+                git = directory / 'git'
+                git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo cleanup-probe; fi\n')
+                git.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='cleanup-probe',
+                           MOCK_PAYLOAD_STATUS=str(payload_status), MOCK_CLEANUP_STATUS=str(cleanup_status))
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '4/4'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, payload_status or 1, result.stdout + result.stderr)
+                self.assertIn('synthetic-repository-cleanup-error', result.stderr)
+                self.assertIn(f'command exit {cleanup_status}', result.stderr)
+                artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+                recorded = json.loads(artifact.read_text())
+                self.assertEqual(recorded['exit_code'], payload_status or 1)
+                self.assertEqual(recorded['cleanup_exit_code'], 1)
+                self.assertIn('synthetic-repository-cleanup-error', (artifact.parent / 'cleanup.log').read_text())
+
     def test_both_termination_graces_and_job_overheads_fit_five_minutes(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
         payload = int(re.search(r'local remaining=\$\(\((\d+) -', runner).group(1))
