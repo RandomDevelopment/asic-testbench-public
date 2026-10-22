@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -299,8 +300,6 @@ def github_evidence(repository, run_id, attempt, *, deadline=None):
                 return items
         raise ValueError('GitHub evidence exceeds page limit')
 
-    jobs = pages(f'/actions/runs/{run_id}/attempts/{attempt}/jobs', 'jobs')
-
     def annotations(job):
         if not job.get('name', '').startswith('test ('):
             return job, None
@@ -317,8 +316,18 @@ def github_evidence(repository, run_id, attempt, *, deadline=None):
             job = current
         return job, pages('/check-runs/' + url.rsplit('/', 1)[-1] + '/annotations')
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        snapshots = list(pool.map(annotations, jobs))
+    # A socket timeout cannot bound trickled responses or executor shutdown.
+    previous_handler = signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    try:
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, 'GitHub evidence observation deadline exceeded')
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+        jobs = pages(f'/actions/runs/{run_id}/attempts/{attempt}/jobs', 'jobs')
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            snapshots = list(pool.map(annotations, jobs))
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
     jobs = [job for job, _ in snapshots]
     records = {job['id']: records for job, records in snapshots if records is not None}
     return jobs, records

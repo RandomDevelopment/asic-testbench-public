@@ -100,7 +100,8 @@ including requests and five-second waits. A direct lookup can resolve a stale
 attempt listing only when the job identity matches. All jobs must still report
 completed/successful and carry one valid receipt. Terminal failures, invalid
 evidence and API errors fail immediately; persistent publication delays fail at
-the deadline. The refresh and a final head/base/ref recheck share the existing
+the deadline. A Linux process alarm bounds slow response reads; launcher cleanup
+still runs if the verifier terminates. The refresh and a final head/base/ref recheck share the existing
 225-second helper window, including checkout. No payload, cleanup, termination
 grace or five-minute job deadline increases, and task payloads are not retried.
 Each shard's offline verifier receives only the gate and plan extracted from the

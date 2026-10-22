@@ -121,6 +121,9 @@ Failed, cancelled or skipped jobs, stale identities, conflicting inventories,
 duplicate or malformed receipts and API errors still fail without retry.
 Persistently pending jobs or missing receipts fail when the observation window
 expires. Diagnostics identify the shard name, job ID, status and conclusion.
+The Linux verifier arms a process alarm while fetching evidence, so a trickled
+response or an in-flight reader cannot hold it beyond the absolute deadline.
+The workflow-owned launcher still owns helper-container cleanup after termination.
 The window fits inside the existing shared 225-second helper budget; it does not
 extend checkout, payload, cleanup, termination or five-minute job deadlines.
 The workflow checks the live PR head/base and both branch refs again after

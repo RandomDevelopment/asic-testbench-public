@@ -5,6 +5,10 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
+import sys
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -247,6 +251,34 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'deadline'):
                 gate.github_evidence('example/project', '123', '2', deadline=3.0)
         self.assertEqual(timeouts, [3.0, 1.0])
+
+    def test_trickled_response_cannot_hold_the_process_past_deadline(self):
+        source = textwrap.dedent('''
+            import importlib.util, io, json, os, sys, time
+            from unittest.mock import patch
+            spec = importlib.util.spec_from_file_location('gate', sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            class Trickle(io.BytesIO):
+                def read(self, size):
+                    for _ in range(20):
+                        time.sleep(0.025)
+                    return super().read(size)
+            def urlopen(request, timeout):
+                if '/jobs?' in request.full_url:
+                    return io.BytesIO(json.dumps({'jobs': [{
+                        'id': 1, 'name': 'test (application, 1, 1, 2)',
+                        'status': 'completed', 'conclusion': 'success',
+                        'check_run_url': 'https://api.github.com/repos/example/project/check-runs/1'
+                    }]}).encode())
+                return Trickle(b'[]')
+            with patch.dict(os.environ, CI_HELPER_TOKEN='synthetic-token'), \\
+                    patch.object(gate.urllib.request, 'urlopen', side_effect=urlopen):
+                gate.github_evidence('example/project', '123', '2', deadline=time.monotonic() + 0.1)
+        ''')
+        result = subprocess.run([sys.executable, '-c', source, str(ROOT / 'scripts/ci/gate.py')],
+                                capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, -signal.SIGALRM, result.stdout + result.stderr)
 
     def test_api_paginates_jobs_and_annotations_and_bounds_responses(self):
         urls = []
