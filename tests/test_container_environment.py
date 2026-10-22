@@ -2,6 +2,7 @@ import json
 """Static container safety checks precede lifecycle execution."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -100,6 +101,24 @@ exit 0
         self.assertIn('USER 65534:65534', dockerfile)
         self.assertIn('composer install', dockerfile)
         self.assertIn('--no-dev', dockerfile)
+
+    def test_php_security_baseline_covers_every_runtime_and_composer_metadata(self):
+        composer = json.loads((ROOT / 'composer.json').read_text())
+        lock = json.loads((ROOT / 'composer.lock').read_text())
+        baseline = composer['config']['platform']['php']
+        self.assertGreaterEqual(tuple(map(int, baseline.split('.'))), (8, 5, 12))
+        self.assertEqual(composer['require']['php'], '^' + baseline)
+        self.assertEqual(lock['platform']['php'], composer['require']['php'])
+        self.assertEqual(lock['platform-overrides']['php'], baseline)
+        bases = []
+        for name in ('Dockerfile', 'Dockerfile.agent', 'Dockerfile.test'):
+            source = (ROOT / name).read_text()
+            base = source.splitlines()[0].split()[1]
+            self.assertRegex(base, rf'^php:{re.escape(baseline)}-fpm-alpine@sha256:[a-f0-9]{{64}}$')
+            bases.append(base)
+            if name != 'Dockerfile.agent':
+                self.assertRegex(source, r'COPY --from=composer:[^\s]+@sha256:[a-f0-9]{64} /usr/bin/composer ')
+        self.assertEqual(len(set(bases)), 1)
 
     def test_replay_agent_has_its_own_secret_free_read_only_package(self):
         compose = (ROOT / 'compose.yaml').read_text().split('  miner-agent:\n', 1)[1].split('  firmware-worker:\n', 1)[0]

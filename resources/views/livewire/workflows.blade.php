@@ -20,6 +20,30 @@
             @if($run->safety_state === 'attention_required')<p role="alert">This miner's stopped state is unresolved. Check the identified miner and bench slot.</p>@endif
             <p role="status">Stage {{ $run->state }}. Result {{ $run->outcome ?? 'Not determined' }}. Safety {{ $run->safety_state }}.</p>
             <p>Profile version {{ $run->profile_version_id }}. Started {{ $run->created_at }}.</p>
+            @if($safety)
+                <h3>Independent final safety</h3>
+                <p>Verification {{ $safety->state }}. Attempts {{ $safety->attempts }}. Report and printer failures cannot cancel this work.</p>
+                @foreach($safetyEvents as $safetyEvent)
+                    @php($stop = app(\App\Application\TerminalSafety::class)->document($safetyEvent))
+                    <details>
+                        <summary>{{ $safetyEvent->recorded_at }}. {{ $safetyEvent->state }}. {{ $safetyEvent->reason }}.</summary>
+                        <p>Evidence terminal-safety-events/{{ $safetyEvent->id }}. SHA-256 {{ $safetyEvent->content_hash }}.</p>
+                        @if(isset($stop['reading']))
+                            <p>{{ json_encode($stop['reading']['source_class'] ?? null) }} evidence. Observed {{ json_encode($stop['reading']['observed_at_ms'] ?? null) }}.</p>
+                            <p>Hashrate {{ isset($stop['reading']['hashrate_ths']) ? json_encode($stop['reading']['hashrate_ths']) : 'Unavailable' }} TH/s. Power {{ isset($stop['reading']['power_w']) ? json_encode($stop['reading']['power_w']) : 'Unavailable' }} W. Fans {{ json_encode($stop['reading']['fan_rpm'] ?? null) }} RPM.</p>
+                            <p>Measurement capabilities {{ json_encode($stop['reading']['capabilities'] ?? null) }}. An unsupported measurement does not prove zero.</p>
+                        @endif
+                    </details>
+                @endforeach
+                @if($safety->state === 'attention_required')
+                    <p role="alert">Stopping is unverified. Check the miner identified above before moving it. An unknown mutation outcome must be reconciled before another write.</p>
+                    <form wire:submit="retrySafety">
+                        <label for="safety-reason">Reason for retrying safety verification</label>
+                        <input id="safety-reason" wire:model="safetyReason" required maxlength="1000">
+                        <button type="submit" wire:loading.attr="disabled">Retry safety verification</button>
+                    </form>
+                @endif
+            @endif
             @if($run->outcome === null)<button wire:click="abortRun" wire:loading.attr="disabled">Abort workflow</button>@endif
             @if($timing)
                 @php($interval = app(\App\Application\TimedTests::class)->document($timing)['state'])

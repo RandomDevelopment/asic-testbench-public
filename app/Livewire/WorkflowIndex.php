@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Application\Components;
 use App\Application\Evaluations;
 use App\Application\Telemetry;
+use App\Application\TerminalSafety;
 use App\Application\Workflows;
 use App\Application\WorkflowScheduler;
 use App\Domain\LeaseFailure;
@@ -31,6 +32,8 @@ class WorkflowIndex extends Component
     public string $selectedSample = '';
 
     public string $selectedAction = '';
+
+    public string $safetyReason = '';
 
     #[Locked]
     public string $runId = '';
@@ -72,6 +75,16 @@ class WorkflowIndex extends Component
             throw ValidationException::withMessages(['selectedAction' => 'The workflow changed or cannot be cancelled safely. Reload its current state.']);
         }
         $this->version = (int) DB::table('workflow_runs')->where('id', $this->runId)->value('version');
+    }
+
+    public function retrySafety(TerminalSafety $safety): void
+    {
+        try {
+            $safety->retry($this->actor(), $this->runId, $this->safetyReason);
+        } catch (LeaseFailure|WorkflowFailure) {
+            throw ValidationException::withMessages(['safetyReason' => 'Safety verification cannot retry with uncertain effects or conflicting target ownership. Review the identified miner and retained evidence.']);
+        }
+        $this->safetyReason = '';
     }
 
     private function actor(): User
@@ -129,8 +142,10 @@ class WorkflowIndex extends Component
         $assessment = $evaluation === null ? null : app(Evaluations::class)->document($evaluation);
         $componentIds = array_map(fn ($reference) => substr($reference['ref'], strlen('component-evidence/')), array_filter($assessment['input_refs'] ?? [], fn ($reference) => str_starts_with($reference['ref'], 'component-evidence/')));
         $evaluationSamples = DB::table('component_evidence')->whereIn('id', $componentIds)->pluck('sample_id', 'id');
+        $safety = $run === null ? null : DB::table('terminal_safety_requests')->where('workflow_id', $run->id)->first();
+        $safetyEvents = $run === null ? collect() : DB::table('terminal_safety_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->limit(20)->get();
 
-        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'evaluation' => $evaluation, 'assessment' => $assessment, 'evaluationSamples' => $evaluationSamples, 'components' => $components, 'componentDocuments' => $componentDocuments, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
+        return view('livewire.workflows', ['runs' => $runs, 'run' => $run, 'targetSlot' => $targetSlot, 'safety' => $safety, 'safetyEvents' => $safetyEvents, 'evaluation' => $evaluation, 'assessment' => $assessment, 'evaluationSamples' => $evaluationSamples, 'components' => $components, 'componentDocuments' => $componentDocuments, 'samples' => $samples, 'measurements' => $measurements, 'timing' => $run === null ? null : DB::table('test_timing_events')->where('workflow_id', $run->id)->orderByDesc('sequence')->first(), 'events' => $this->runId === '' ? [] : DB::table('workflow_events')->where('workflow_id', $this->runId)->orderBy('sequence')->get(), 'actions' => $this->runId === '' ? [] : DB::table('workflow_actions')->where('workflow_id', $this->runId)->orderBy('created_at')->get(), 'cancellations' => $this->runId === '' ? [] : DB::table('workflow_action_cancellations')->join('workflow_actions', 'workflow_actions.id', '=', 'workflow_action_cancellations.action_id')->where('workflow_actions.workflow_id', $this->runId)->whereColumn('workflow_action_cancellations.attempt_token', 'workflow_actions.attempt_token')->pluck('workflow_action_cancellations.action_id')->all()]);
 
     }
 }

@@ -1,6 +1,6 @@
 # Container environments
 
-`compose.yaml` is the production service layout. `compose.dev.yaml` changes the application environment for local development. Both use the same locked application dependencies, PHP 8.5.11 FPM image, MariaDB 11.4 LTS image, and nginx reverse proxy. Image references include immutable digests.
+`compose.yaml` is the production service layout. `compose.dev.yaml` changes the application environment for local development. Both use the same locked application dependencies, PHP 8.5.12 FPM image, MariaDB 11.4 LTS image, and nginx reverse proxy. Image references include immutable digests.
 
 Set a unique `COMPOSE_PROJECT_NAME`, an instance `APP_KEY`, a public `APP_URL`, and container-local database credentials through your instance environment. No shared passwords are supplied. The database and application storage are persistent volumes owned by that project. Application processes run as UID 65534; nginx runs as UID 101. MariaDB's entrypoint initializes its own volume and then runs its database process as its container-local user.
 
@@ -17,9 +17,15 @@ docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordi
 
 The coordination profile stays active for lifecycle operations: use `COMPOSE_PROFILES=coordination docker compose --env-file /path/to/instance.env -f compose.yaml stop` and the same setting on the restart command. Production web, proxy, and database services restart after a daemon or host restart.
 
-For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. Source edits require an image rebuild. Dependency layers are cached independently of application code.
+For development, add `-f compose.dev.yaml`. The test image includes development tools; the FPM runtime installs production dependencies only. The application, replay agent, and test images pin the same PHP FPM base. The application and test images copy the Composer executable from its pinned image, so Composer's embedded PHP does not select their runtime. The test image also retains Composer's UTC timezone and `memory_limit=-1` setting for CLI tools. Source edits require an image rebuild. Dependency layers are cached independently of application code.
 
 The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `replay-agent` profile starts the [authenticated read-only miner-agent](miner-agent.md) against the approved synthetic corpus. The `disabled-adapters` profile still names the firmware-worker boundary, which exits with code 78 if started. Neither service includes vendor tools or live miner access.
+
+## PHP security updates
+
+PHP 8.5.12 is the minimum patched baseline for [CVE-2026-109618 and CVE-2026-109619](https://www.php.net/archive/2026.php#2026-10-21-5). A dependency update alone does not replace the PHP engine. Rebuild application, agent, and test images after updating their base-image pins.
+
+The project owner confirmed that there are no deployments for issue #135. Replacing deployed containers and collecting running-image evidence are therefore not applicable to that issue.
 
 ## Disposable lifecycle verification
 

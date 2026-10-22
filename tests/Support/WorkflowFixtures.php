@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Application\MinerIdentity;
 use App\Application\Profiles;
+use App\Application\TerminalSafety;
 use App\Application\Workflows;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,9 +36,7 @@ trait WorkflowFixtures
         $workflows = app(Workflows::class);
         $id = $workflows->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
         $workflows->abort($target['actor'], $id, 1, (string) Str::uuid());
-        foreach (['final_pause', 'verifying_stopped', 'complete'] as $index => $state) {
-            $workflows->advance($id, $index + 2, $state, $state === 'complete' ? 'stop_verified' : 'stage_verified', (string) Str::uuid(), [['ref' => 'synthetic/stopped.json', 'sha256' => hash('sha256', 'synthetic stopped state')]], null, (string) Str::uuid(), $state === 'complete' ? 'verified_stopped' : null);
-        }
+        app(TerminalSafety::class)->run($id);
 
         return $id;
     }

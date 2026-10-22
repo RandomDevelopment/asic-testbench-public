@@ -4,7 +4,7 @@ The application is Laravel. The bootstrap comes from `laravel/laravel` revision 
 
 ## Supported tools
 
-The selected framework is Laravel 13.35.0. [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases) and the framework's Composer manifest require PHP 8.3 or later. The skeleton uses PHPUnit 12.5. PHP 8.5.11, Composer 2.10.3, and PHPUnit 12.5 meet those constraints. Composer resolves and locks transitive dependencies against PHP 8.5.11.
+The selected framework is Laravel 13.35.0. [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases) and the framework's Composer manifest require PHP 8.3 or later. The skeleton uses PHPUnit 12.5. The application requires PHP 8.5.12 or later in the PHP 8 series. PHP 8.5.12, Composer 2.10.3, and PHPUnit 12.5 are the selected baseline. Composer resolves and locks transitive dependencies against PHP 8.5.12.
 
 Node 24.21.0 is an LTS release. Playwright 1.64.0 requires Node 20 or later. These are the selected browser tooling versions for the later shell issue. The foundation has no JavaScript assets and does not install unused frontend tools.
 

@@ -4,10 +4,12 @@ namespace App\Infrastructure\MinerAgent;
 
 use App\Application\ExactTargets;
 use App\Application\WorkflowLeases;
+use App\Domain\StoppedEvidence;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Models\User;
 use Closure;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,6 +18,8 @@ use Illuminate\Support\Str;
 class ReplayMutations
 {
     public const VERSION = 'replay-mutations-1.0';
+
+    public const STOP_METRICS_VERSION = 'replay-stop-metrics-1.0';
 
     /** @param array<string, mixed> $expected */
     public function initialize(string $runId, array $expected): void
@@ -61,13 +65,43 @@ class ReplayMutations
             $id = (string) Str::ulid();
             $document = Contract::canonicalJson($data);
             $hash = hash('sha256', $document);
-            DB::table('target_read_artifacts')->insert(['id' => $id, 'workflow_id' => $runId, 'correlation_id' => $request['correlation_id'], 'operation' => $request['operation'], 'document' => $document, 'content_hash' => $hash, 'recorded_at' => now()]);
+            $observedAt = $clock();
+            DB::table('target_read_artifacts')->insert(['id' => $id, 'workflow_id' => $runId, 'correlation_id' => $request['correlation_id'], 'operation' => $request['operation'], 'document' => $document, 'content_hash' => $hash, 'recorded_at' => Carbon::createFromTimestampMs($observedAt, now()->getTimezone())->format('Y-m-d H:i:s.v')]);
             Contract::checkpoint($request, $clock(), $cancelled());
 
-            return Contract::canonicalJson(['api_version' => Contract::TARGET_VERSION, 'agent_version' => Contract::TARGET_AGENT_VERSION, 'correlation_id' => $request['correlation_id'], 'operation' => $request['operation'], 'replayed' => true, 'data' => $data, 'artifact' => ['ref' => 'target-read-artifacts/'.$id, 'sha256' => $hash, 'source_class' => 'synthetic', 'parser_version' => 'replay-target-read-1.0'], 'observed_at_ms' => $clock(), 'error' => null]);
+            return Contract::canonicalJson(['api_version' => Contract::TARGET_VERSION, 'agent_version' => Contract::TARGET_AGENT_VERSION, 'correlation_id' => $request['correlation_id'], 'operation' => $request['operation'], 'replayed' => true, 'data' => $data, 'artifact' => ['ref' => 'target-read-artifacts/'.$id, 'sha256' => $hash, 'source_class' => 'synthetic', 'parser_version' => 'replay-target-read-1.0'], 'observed_at_ms' => $observedAt, 'error' => null]);
         };
 
         return new Client($transport, $credential, $clock, Contract::TARGET_VERSION);
+    }
+
+    /** @return array<string, mixed> */
+    public function stopEvidence(string $runId, Closure $cancelled, int $deadlineMs): array
+    {
+        $client = $this->client($runId, $cancelled);
+        $reads = [];
+        foreach (['observation', 'runtime_status'] as $operation) {
+            $remaining = min(1000, $deadlineMs - now()->getTimestampMs());
+            if ($remaining < 1 || $cancelled()) {
+                throw new WorkflowFailure('timeout', noEffect: true);
+            }
+            $reads[$operation] = $client->read($operation, $runId, (string) Str::uuid(), now()->getTimestampMs(), $remaining, $cancelled);
+        }
+        $runtime = $reads['runtime_status']['data'];
+        $configured = $this->state($runId)['stop_metrics'] ?? null;
+        $metrics = $configured ?? ['capabilities' => ['hashrate' => true, 'power' => true, 'fans' => true], 'hashrate_ths' => $runtime['mining'] ? 200.0 : 0.0, 'power_w' => $runtime['mining'] ? 3500 : 0, 'fan_rpm' => $runtime['mining'] ? [5000, 5000] : [1500, 1500]];
+        $references = array_map(fn ($read) => ['ref' => $read['artifact']['ref'], 'sha256' => $read['artifact']['sha256']], array_values($reads));
+        $observedAt = now()->getTimestampMs();
+        if ($observedAt >= $deadlineMs) {
+            throw new WorkflowFailure('timeout', noEffect: true);
+        }
+        $raw = Contract::canonicalJson(['schema_version' => self::STOP_METRICS_VERSION, 'source_class' => 'synthetic', 'observed_at_ms' => $observedAt, 'basis' => $configured === null ? 'runtime_model' : 'replay_state', 'runtime_ref' => $references[1], 'capabilities' => $metrics['capabilities'] ?? null, 'hashrate_ths' => $metrics['hashrate_ths'] ?? null, 'power_w' => $metrics['power_w'] ?? null, 'fan_rpm' => $metrics['fan_rpm'] ?? null]);
+        $id = (string) Str::ulid();
+        $hash = hash('sha256', $raw);
+        DB::table('target_read_artifacts')->insert(['id' => $id, 'workflow_id' => $runId, 'correlation_id' => (string) Str::uuid(), 'operation' => 'stop_metrics', 'document' => $raw, 'content_hash' => $hash, 'recorded_at' => Carbon::createFromTimestampMs($observedAt, now()->getTimezone())->format('Y-m-d H:i:s.v')]);
+        $references[] = ['ref' => 'target-read-artifacts/'.$id, 'sha256' => $hash];
+
+        return ['schema_version' => StoppedEvidence::VERSION, 'source_class' => 'synthetic', 'observed_at_ms' => min($reads['observation']['observed_at_ms'], $reads['runtime_status']['observed_at_ms'], $observedAt), 'identity' => $reads['observation']['data'], 'runtime' => $runtime, 'capabilities' => $metrics['capabilities'] ?? null, 'hashrate_ths' => $metrics['hashrate_ths'] ?? null, 'power_w' => $metrics['power_w'] ?? null, 'fan_rpm' => $metrics['fan_rpm'] ?? null, 'read_refs' => $references];
     }
 
     /** @param array<mixed> $payload

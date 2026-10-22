@@ -835,12 +835,12 @@ class ExactTargetTest extends TestCase
         $this->assertSame(0, DB::table('replay_mutation_effects')->count());
     }
 
-    private function finishRun(array $target): void
+    private function completeHistoricalRun(array $target): void
     {
-        app(Workflows::class)->abort($target['actor'], $target['run'], 1, (string) Str::uuid());
-        foreach (['final_pause', 'verifying_stopped', 'complete'] as $index => $state) {
-            app(Workflows::class)->advance($target['run'], $index + 2, $state, $state === 'complete' ? 'stop_verified' : 'stage_verified', (string) Str::uuid(), [['ref' => 'synthetic/stopped.json', 'sha256' => hash('sha256', 'synthetic stopped state')]], null, (string) Str::uuid(), $state === 'complete' ? 'verified_stopped' : null);
-        }
+        // Model legacy completed history; current safety completion rejects unresolved effects.
+        $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+        DB::table('workflow_runs')->where('id', $run->id)->update(['state' => 'complete', 'outcome' => 'ABORTED', 'safety_state' => 'verified_stopped', 'result_at' => now(), 'completed_at' => now()]);
+        app(WorkflowLeases::class)->release($run->lease_claim_id, $run->mac_fence, $run->slot_fence);
     }
 
     public function test_unknown_write_in_a_prior_run_blocks_planning_for_the_same_target(): void
@@ -849,7 +849,7 @@ class ExactTargetTest extends TestCase
         $service = app(ExactTargets::class);
         $id = $service->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
         $this->assertSame('unknown', $service->execute($id, fn () => DB::table('replay_mutation_effects')->where('manifest_id', $id)->exists())['state']);
-        $this->finishRun($target);
+        $this->completeHistoricalRun($target);
         $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
         $this->expectException(WorkflowFailure::class);
         $this->expectExceptionMessage('unresolved_outcome');
@@ -861,7 +861,7 @@ class ExactTargetTest extends TestCase
         $target = $this->workflow();
         $service = app(ExactTargets::class);
         $old = $service->plan($target['actor'], $target['run'], 'resume', [], (string) Str::uuid());
-        $this->finishRun($target);
+        $this->completeHistoricalRun($target);
         $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
         $new = $service->plan($target['actor'], $run, 'resume', [], (string) Str::uuid());
         DB::table('target_attempts')->insert(['manifest_id' => $old, 'state' => 'unknown', 'code' => 'interrupted', 'job_id' => (string) Str::uuid(), 'started_at' => now()->subSeconds(11), 'deadline_at' => now()->subSecond(), 'finished_at' => now()]);
