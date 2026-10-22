@@ -1,7 +1,10 @@
-FROM composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac AS runtime
+FROM php:8.5.12-fpm-alpine@sha256:4c9541a4506014672d074652a1cc9754d3c5f97cad6c6027bae35be0e4a4dea9 AS runtime
 RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
     && docker-php-ext-install -j4 pdo_mysql \
-    && apk del .build-deps
+    && apk del .build-deps \
+    && apk add --no-cache unzip
+COPY --from=composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac /usr/local/etc/php/php-cli.ini /usr/local/etc/php/php-cli.ini
 WORKDIR /workspace
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --no-progress --no-scripts
