@@ -138,7 +138,11 @@ and policy result records and nonempty output for each command.
 
 Helper cleanup still runs before a job can succeed and prints its payload and
 cleanup exit codes. A helper cleanup failure invalidates its job even if it already
-emitted a record. Failure diagnostics remain in normal job logs; no separate archive
+emitted a record. Repository cleanup failures print their retained log and raw
+command exit status before the task exits. Their cleanup result remains failing,
+and an earlier payload failure retains its original exit code. This reporting
+does not establish why cleanup failed or change any deadline.
+Failure diagnostics remain in normal job logs; no separate archive
 or storage service is provisioned. GitHub still provides Actions coordination,
 check metadata and job-log hosting with platform-managed retention. This removes
 the Actions artifact-storage dependency, not those remaining GitHub dependencies.

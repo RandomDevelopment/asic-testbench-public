@@ -37,6 +37,7 @@ The cancellation shard also requires successful canonical cleanup metadata befor
 The adapter and canonical runner share the Docker-allowlist input check. Ignored documentation, workflow, and container inputs mark source evidence dirty. The scanner fails unreadable sources rather than treating them as empty.
 
 Repository-contract shards retain combined Docker build stdout and stderr in `build.log`, including failing or timed-out builds before the payload starts. Build failures preserve their original exit code in task metadata.
+Repository cleanup failures also print `cleanup.log` and the cleanup command's raw exit status in the job log. The result metadata retains the existing cleanup failure flag and preserves an already failing payload's exit code. A nonzero status alone does not identify the failed Docker operation or prove a timeout. The 35-second cleanup deadline and five-second termination grace are unchanged.
 
 The repository image groups its allowlisted inputs into fewer copy layers to reduce cold construction time on the fleet classic builder. Image-input tests still verify every required validator input is packaged and quarantined sources are excluded.
 
