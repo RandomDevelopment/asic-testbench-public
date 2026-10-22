@@ -95,6 +95,14 @@ dropped capabilities, no bind mounts, resource limits and no network by default.
 Only the workflow-embedded PR checker and final status aggregation receive the
 job's read-only GitHub token and bridge networking. They read the current PR
 head/base and branch refs, then this attempt's jobs and verified-status annotations.
+Pending job status or absent annotations can refresh for up to 60 seconds total,
+including requests and five-second waits. A direct lookup can resolve a stale
+attempt listing only when the job identity matches. All jobs must still report
+completed/successful and carry one valid receipt. Terminal failures, invalid
+evidence and API errors fail immediately; persistent publication delays fail at
+the deadline. The refresh and a final head/base/ref recheck share the existing
+225-second helper window, including checkout. No payload, cleanup, termination
+grace or five-minute job deadline increases, and task payloads are not retried.
 Each shard's offline verifier receives only the gate and plan extracted from the
 selected trusted producer plus that shard's local evidence. Task results cannot
 supply the verifier or API checker. See [temporary evidence and verified statuses](ci-gate.md#temporary-evidence-and-verified-statuses). PR-title and commit

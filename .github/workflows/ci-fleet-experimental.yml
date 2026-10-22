@@ -287,8 +287,6 @@ jobs:
             chmod -R a+rX "$api_input"
             CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$api_input" \
               python3 check.py "$GITHUB_REPOSITORY" "$PR_NUMBER" "$TESTED_REVISION" "$BASE_REVISION" "$PR_HEAD_REF" "$PR_BASE_REF"
-            rm -rf "$api_input"
-            trap - EXIT
           fi
           approved_revisions="$BASE_REVISION"
           if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
@@ -317,7 +315,7 @@ jobs:
             exit 1
           fi
           trusted_root=$(mktemp -d)
-          trap 'rm -rf "$trusted_root"' EXIT
+          trap 'rm -rf "$trusted_root" "${api_input:-}"' EXIT
           mkdir -p "$trusted_root/scripts/ci"
           git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
           git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
@@ -333,6 +331,10 @@ jobs:
             python3 scripts/ci/gate.py --github-repository "$GITHUB_REPOSITORY" \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS" "${selection_args[@]}"
+          if [[ -n "$PR_NUMBER" ]]; then
+            CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$api_input" \
+              python3 check.py "$GITHUB_REPOSITORY" "$PR_NUMBER" "$TESTED_REVISION" "$BASE_REVISION" "$PR_HEAD_REF" "$PR_BASE_REF"
+          fi
 
   gate:
     name: ${{ github.event_name == 'pull_request' && (github.event.pull_request.state != 'open' || (github.event.action == 'edited' && !github.event.changes.base)) && 'CI metadata edit' || 'Full CI gate' }}

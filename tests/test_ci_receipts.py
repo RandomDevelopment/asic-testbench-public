@@ -36,6 +36,88 @@ class ReceiptTests(unittest.TestCase):
     def test_complete_verified_statuses_pass(self):
         self.assertEqual(self.verify(), 2)
 
+    def test_refreshes_pending_jobs_then_missing_receipts_before_acceptance(self):
+        pending = copy.deepcopy(self.jobs)
+        pending[0].update(status='in_progress', conclusion=None)
+        absent = {**self.annotations, 1: []}
+        clock = [100.0]
+
+        def fetch(*args, deadline):
+            self.assertEqual(deadline, 160.0)
+            clock[0] += 2
+            return snapshots.pop(0)
+
+        snapshots = [(pending, absent), (self.jobs, absent), (self.jobs, self.annotations)]
+        with patch.object(gate, 'github_evidence', side_effect=fetch) as api, \
+                patch.object(gate.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(gate.time, 'sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+            self.assertEqual(gate.verify_github(self.plan, 'example/project', 'a' * 40, '123', '2'), 2)
+        self.assertEqual(api.call_count, 3)
+        self.assertLess(clock[0], 160.0)
+
+    def test_persistent_pending_jobs_or_absent_receipts_expire(self):
+        pending = copy.deepcopy(self.jobs)
+        pending[0].update(status='in_progress', conclusion=None)
+        for jobs, annotations, reason in [
+            (pending, self.annotations, 'in_progress'),
+            (self.jobs, {**self.annotations, 1: []}, 'receipt'),
+        ]:
+            with self.subTest(reason=reason):
+                clock = [0.0]
+                with patch.object(gate, 'github_evidence', return_value=(jobs, annotations)) as api, \
+                        patch.object(gate.time, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch.object(gate.time, 'sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+                    with self.assertRaisesRegex(ValueError, 'timed out.*' + reason):
+                        gate.verify_github(self.plan, 'example/project', 'a' * 40, '123', '2')
+                self.assertEqual(clock[0], 60.0)
+                self.assertLessEqual(api.call_count, 13)
+
+    def test_evidence_arriving_after_observation_deadline_cannot_pass(self):
+        clock = [0.0]
+
+        def fetch(*args, deadline):
+            clock[0] = deadline + 1
+            return self.jobs, self.annotations
+
+        with patch.object(gate, 'github_evidence', side_effect=fetch), \
+                patch.object(gate.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(gate.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, 'deadline'):
+                gate.verify_github(self.plan, 'example/project', 'a' * 40, '123', '2')
+            sleep.assert_not_called()
+
+    def test_invalid_or_failed_evidence_is_not_retried(self):
+        pending = copy.deepcopy(self.jobs)
+        pending[0].update(status='in_progress', conclusion=None)
+        failed = copy.deepcopy(pending)
+        failed[1]['conclusion'] = 'failure'
+        stale = copy.deepcopy(self.jobs)
+        stale[0]['run_attempt'] = 1
+        for jobs, annotations in [
+            (failed, self.annotations), (stale, self.annotations),
+            (self.jobs, {**self.annotations, 1: self.annotations[1] * 2}),
+        ]:
+            with self.subTest(jobs=jobs, annotations=annotations):
+                with patch.object(gate, 'github_evidence', return_value=(jobs, annotations)) as api, \
+                        patch.object(gate.time, 'sleep') as sleep:
+                    with self.assertRaises(ValueError):
+                        gate.verify_github(self.plan, 'example/project', 'a' * 40, '123', '2')
+                    self.assertEqual(api.call_count, 1)
+                    sleep.assert_not_called()
+
+    def test_api_errors_are_not_retried(self):
+        with patch.object(gate, 'github_evidence', side_effect=OSError('synthetic API error')) as api, \
+                patch.object(gate.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(OSError, 'synthetic API error'):
+                gate.verify_github(self.plan, 'example/project', 'a' * 40, '123', '2')
+            self.assertEqual(api.call_count, 1)
+            sleep.assert_not_called()
+
+    def test_pending_shard_diagnostic_identifies_the_job(self):
+        self.jobs[0].update(status='in_progress', conclusion=None)
+        with self.assertRaisesRegex(ValueError, r'repository-contract, 1, 2, 2.*id=1.*in_progress'):
+            self.verify()
+
     def test_database_shards_require_matching_inventory_fingerprints(self):
         self.plan['tasks'][0]['id'] = 'database'
         for index, job in enumerate(self.jobs, 1):
@@ -100,6 +182,7 @@ class ReceiptTests(unittest.TestCase):
 
         def urlopen(request, timeout):
             self.assertEqual(request.get_header('Authorization'), 'Bearer synthetic-token')
+            self.assertEqual(request.get_header('Cache-control'), 'no-cache')
             self.assertEqual(timeout, 10)
             url = request.full_url
             urls.append(url)
@@ -119,6 +202,51 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'check identity'):
                 gate.github_evidence('example/project', '123', '2')
         self.assertTrue(all(url.startswith('https://api.github.com/repos/example/project/') for url in urls))
+
+    def test_pending_listing_can_refresh_only_the_same_job(self):
+        job = {**self.jobs[0], 'check_run_url': 'https://api.github.com/repos/example/project/check-runs/1'}
+        pending = {**job, 'status': 'in_progress', 'conclusion': None}
+        direct = copy.deepcopy(job)
+        urls = []
+
+        def urlopen(request, timeout):
+            urls.append(request.full_url)
+            if '/jobs?' in request.full_url:
+                data = {'jobs': [pending]}
+            elif request.full_url.endswith('/actions/jobs/1'):
+                data = direct
+            else:
+                data = self.annotations[1]
+            return io.BytesIO(json.dumps(data).encode())
+
+        with patch.dict(os.environ, CI_HELPER_TOKEN='synthetic-token'), \
+                patch.object(gate.urllib.request, 'urlopen', side_effect=urlopen):
+            jobs, _ = gate.github_evidence('example/project', '123', '2')
+            self.assertEqual(jobs[0]['status'], 'completed')
+            self.assertTrue(any(url.endswith('/actions/jobs/1') for url in urls))
+            for field, value in [('id', 2), ('run_attempt', 1), ('head_sha', 'c' * 40),
+                                 ('check_run_url', 'https://other.invalid/check-runs/1')]:
+                with self.subTest(field=field):
+                    direct = {**job, field: value}
+                    with self.assertRaisesRegex(ValueError, 'job identity'):
+                        gate.github_evidence('example/project', '123', '2')
+
+    def test_api_requests_share_the_observation_deadline(self):
+        job = {**self.jobs[0], 'check_run_url': 'https://api.github.com/repos/example/project/check-runs/1'}
+        clock, timeouts = [0.0], []
+
+        def urlopen(request, timeout):
+            timeouts.append(timeout)
+            clock[0] += 2
+            data = {'jobs': [job]} if '/jobs?' in request.full_url else self.annotations[1]
+            return io.BytesIO(json.dumps(data).encode())
+
+        with patch.dict(os.environ, CI_HELPER_TOKEN='synthetic-token'), \
+                patch.object(gate.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(gate.urllib.request, 'urlopen', side_effect=urlopen):
+            with self.assertRaisesRegex(ValueError, 'deadline'):
+                gate.github_evidence('example/project', '123', '2', deadline=3.0)
+        self.assertEqual(timeouts, [3.0, 1.0])
 
     def test_api_paginates_jobs_and_annotations_and_bounds_responses(self):
         urls = []

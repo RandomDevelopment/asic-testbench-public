@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -15,6 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from selection import changed_paths, select_plan
 
 RECEIPT_TITLE = 'ci-fleet verified shard v1'
+
+
+class PendingEvidence(ValueError):
+    """GitHub has not published complete job status or receipt data yet."""
 
 
 def require(condition, message):
@@ -217,18 +222,26 @@ def verify_receipts(plan, jobs, annotations, revision, run_id, attempt):
     require(bool(expected), 'full plan is empty')
     seen = set()
     fingerprints = {'repository_inventory_sha256': set(), 'database_inventory_sha256': set()}
+    pending = []
     for job in jobs:
         name = job.get('name', '')
         if not name.startswith('test ('):
             continue
         require(name in expected and name not in seen, 'unexpected or duplicate shard job')
         seen.add(name)
-        require(job.get('status') == 'completed' and job.get('conclusion') == 'success',
-                'shard job did not succeed')
         require(str(job.get('run_id')) == run_id and str(job.get('run_attempt')) == attempt and
                 job.get('head_sha') == revision, 'stale shard job')
         require(job.get('labels') == ['docker-ci'], 'shard job did not use the fleet route')
+        identity = f"{name} id={job.get('id')} status={job.get('status')} conclusion={job.get('conclusion')}"
+        if job.get('status') in ('queued', 'in_progress') and job.get('conclusion') is None:
+            pending.append(identity)
+        else:
+            require(job.get('status') == 'completed' and job.get('conclusion') == 'success',
+                    'shard job did not succeed: ' + identity)
         records = [a for a in annotations.get(job['id'], []) if a.get('title') == RECEIPT_TITLE]
+        if not records:
+            pending.append('missing verified shard receipt: ' + identity)
+            continue
         require(len(records) == 1 and records[0].get('annotation_level') == 'notice',
                 'missing or duplicate verified shard receipt')
         receipt = json.loads(records[0]['message'])
@@ -250,20 +263,28 @@ def verify_receipts(plan, jobs, annotations, revision, run_id, attempt):
     require(seen == set(expected), 'missing shard jobs')
     require(all(len(values) <= 1 for values in fingerprints.values()),
             'shards used conflicting test inventories')
+    if pending:
+        raise PendingEvidence('; '.join(pending))
     return len(seen)
 
 
-def github_evidence(repository, run_id, attempt):
+def github_evidence(repository, run_id, attempt, *, deadline=None):
     require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository) and
             run_id.isdigit() and attempt.isdigit(), 'invalid GitHub run identity')
     base = f'https://api.github.com/repos/{repository}'
+    if deadline is None:
+        deadline = time.monotonic() + 60
 
     def api(path):
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, 'GitHub evidence observation deadline exceeded')
         request = urllib.request.Request(base + path, headers={
             'Authorization': 'Bearer ' + os.environ['CI_HELPER_TOKEN'],
-            'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
-        with urllib.request.urlopen(request, timeout=10) as response:
+            'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+            'Cache-Control': 'no-cache'})
+        with urllib.request.urlopen(request, timeout=min(10, remaining)) as response:
             raw = response.read(2097153)
+        require(time.monotonic() < deadline, 'GitHub evidence observation deadline exceeded')
         require(len(raw) <= 2097152, 'GitHub response exceeds evidence limit')
         return json.loads(raw)
 
@@ -281,15 +302,45 @@ def github_evidence(repository, run_id, attempt):
     jobs = pages(f'/actions/runs/{run_id}/attempts/{attempt}/jobs', 'jobs')
 
     def annotations(job):
+        if not job.get('name', '').startswith('test ('):
+            return job, None
         # Never send the token to a URL supplied in the response.
         url = job.get('check_run_url', '')
         require(url.startswith(base + '/check-runs/') and url.rsplit('/', 1)[-1].isdigit(),
                 'invalid shard check identity')
-        return job['id'], pages('/check-runs/' + url.rsplit('/', 1)[-1] + '/annotations')
+        if job.get('status') in ('queued', 'in_progress') and job.get('conclusion') is None:
+            require(type(job.get('id')) is int and job['id'] > 0, 'invalid shard job identity')
+            current = api('/actions/jobs/' + str(job['id']))
+            require(isinstance(current, dict) and all(current.get(field) == job.get(field) for field in
+                        ('id', 'name', 'run_id', 'run_attempt', 'head_sha', 'labels', 'check_run_url')),
+                    'refreshed shard job identity changed')
+            job = current
+        return job, pages('/check-runs/' + url.rsplit('/', 1)[-1] + '/annotations')
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        records = dict(pool.map(annotations, [j for j in jobs if j.get('name', '').startswith('test (')]))
+        snapshots = list(pool.map(annotations, jobs))
+    jobs = [job for job, _ in snapshots]
+    records = {job['id']: records for job, records in snapshots if records is not None}
     return jobs, records
+
+
+def verify_github(plan, repository, revision, run_id, attempt):
+    deadline = time.monotonic() + 60
+    pending = 'incomplete publication'
+    while True:
+        require(time.monotonic() < deadline, 'GitHub evidence timed out: ' + str(pending))
+        jobs, records = github_evidence(repository, run_id, attempt, deadline=deadline)
+        try:
+            count = verify_receipts(plan, jobs, records, revision, run_id, attempt)
+        except PendingEvidence as exc:
+            pending = exc
+            print('Waiting for GitHub evidence: ' + str(exc), file=sys.stderr)
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, 'GitHub evidence timed out: ' + str(exc))
+            time.sleep(min(5, remaining))
+        else:
+            require(time.monotonic() < deadline, 'GitHub evidence observation deadline exceeded')
+            return count
 
 
 def main():
@@ -320,8 +371,7 @@ def main():
             require(set(needs) == {'plan', 'test'} and
                     all(job.get('result') == 'success' for job in needs.values()),
                     'all prerequisite jobs must succeed')
-            jobs, records = github_evidence(args.github_repository, args.run_id, args.attempt)
-            count = verify_receipts(plan, jobs, records, args.revision, args.run_id, args.attempt)
+            count = verify_github(plan, args.github_repository, args.revision, args.run_id, args.attempt)
         else:
             count = verify(plan, args.artifacts, args.revision, args.run_id, args.attempt, needs)
     except (ValueError, KeyError, TypeError, OSError, ET.ParseError) as exc:

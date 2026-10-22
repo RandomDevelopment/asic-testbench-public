@@ -108,6 +108,26 @@ Unknown task jobs and API errors also fail. A partial retry lacks complete curre
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.
 
+GitHub can publish a shard's successful steps before its job conclusion or
+verified-receipt annotation becomes visible. The final verifier refreshes these
+incomplete publication states for at most 60 seconds, including API requests and
+five-second waits. Requests ask caches to revalidate. A pending job also receives
+a direct job lookup; its ID, name, run, attempt, source revision, labels and check
+URL must match the attempt listing. Only an actual completed/successful job
+response and exactly one valid receipt can satisfy acceptance. Steps, logs and
+the matrix dependency result cannot substitute for them.
+
+Failed, cancelled or skipped jobs, stale identities, conflicting inventories,
+duplicate or malformed receipts and API errors still fail without retry.
+Persistently pending jobs or missing receipts fail when the observation window
+expires. Diagnostics identify the shard name, job ID, status and conclusion.
+The window fits inside the existing shared 225-second helper budget; it does not
+extend checkout, payload, cleanup, termination or five-minute job deadlines.
+The workflow checks the live PR head/base and both branch refs again after
+evidence verification, so a branch change during refresh cannot pass the gate.
+Persistent platform publication failures require investigation, not repeated
+unchanged task runs or acceptance of incomplete evidence.
+
 The combined quality task additionally requires separate successful format, syntax
 and policy result records and nonempty output for each command.
 

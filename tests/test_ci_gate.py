@@ -407,20 +407,27 @@ class GateTests(unittest.TestCase):
             path.chmod(0o755)
         (self.root / 'sitecustomize.py').write_text(textwrap.dedent('''
             import io, json, os, urllib.request
+            from pathlib import Path
 
             def urlopen(request, timeout):
                 url = request.full_url
                 assert request.get_header('Authorization') == 'Bearer synthetic-token'
                 assert timeout in (10, 20)
                 if '/pulls/' in url:
+                    if os.environ.get('PR_READS'):
+                        counter = Path(os.environ['PR_READS'])
+                        counter.write_text(str(int(counter.read_text()) + 1))
                     data = {'head': {'sha': os.environ['TESTED_REVISION']},
                             'base': {'sha': os.environ.get('CURRENT_BASE', os.environ['BASE_REVISION'])}}
                 elif url.endswith('/git/ref/heads/feature/one%2Btwo'):
-                    data = {'object': {'sha': os.environ.get('CURRENT_HEAD_REF', os.environ['TESTED_REVISION'])}}
+                    changed = os.environ.get('CHANGE_AFTER_VERIFY') and int(Path(os.environ['PR_READS']).read_text()) > 1
+                    data = {'object': {'sha': 'c' * 40 if changed else os.environ.get('CURRENT_HEAD_REF', os.environ['TESTED_REVISION'])}}
                 elif url.endswith('/git/ref/heads/main'):
                     data = {'object': {'sha': os.environ.get('CURRENT_BASE_REF', os.environ['BASE_REVISION'])}}
                 elif '/actions/runs/123/attempts/2/jobs?' in url:
-                    data = {'jobs': []}
+                    data = {'jobs': json.loads(os.environ.get('PUBLISHED_JOBS', '[]'))}
+                elif '/check-runs/1/annotations?' in url:
+                    data = json.loads(os.environ['PUBLISHED_RECEIPTS'])
                 else:
                     raise AssertionError(url)
                 return io.BytesIO(json.dumps(data).encode())
@@ -455,6 +462,31 @@ class GateTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn(message, result.stderr)
             del env[field]
+
+        plan = self.root / 'published-plan.json'
+        plan.write_text(json.dumps({'tasks': [dict(id='application', shards=1,
+                                                  groups=['full'], estimated_minutes_per_shard=2)]}))
+        receipt = dict(schema_version=1, revision='a' * 40, run_id='123', run_attempt='2',
+                       task='application', shard='1/1', repository_inventory_sha256=None,
+                       database_inventory_sha256=None)
+        counter = self.root / 'pr-reads'
+        env.update(SOURCE_PLAN=str(plan), PR_READS=str(counter),
+                   PUBLISHED_JOBS=json.dumps([dict(id=1, name='test (application, 1, 1, 2)',
+                       status='completed', conclusion='success', run_id=123, run_attempt=2,
+                       head_sha='a' * 40, labels=['docker-ci'],
+                       check_run_url='https://api.github.com/repos/RandomDevelopment/asic-testbench/check-runs/1')]),
+                   PUBLISHED_RECEIPTS=json.dumps([dict(title=self.gate.RECEIPT_TITLE,
+                       annotation_level='notice', message=json.dumps(receipt))]))
+        for change, expected in [('', 0), ('1', 1)]:
+            counter.write_text('0')
+            env['CHANGE_AFTER_VERIFY'] = change
+            result = subprocess.run(['bash', '-e', '-c', block], cwd=self.root,
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            self.assertEqual(counter.read_text(), '2')
+            self.assertIn('CI gate passed: 1 current-head shards', result.stdout)
+            if change:
+                self.assertIn('PR head branch changed', result.stderr)
 
     def test_workflow_rejects_changed_evidence_producers_before_execution(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
