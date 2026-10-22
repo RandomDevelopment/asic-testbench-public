@@ -2,9 +2,9 @@
 
 ## Current status
 
-Reconciled on 2026-10-21 against `main` at `96b6f36`, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
+Reconciled on 2026-10-22 against `main` at `c653fbb`, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
 
-Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 has merged workflow, scheduling, timing, telemetry, component evidence, and evaluation. Independent terminal pause remains under review in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112).
+Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 is merged, including workflow, scheduling, timing, telemetry, component evidence, evaluation, and independent terminal pause in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112). These remain replay implementations; physical stopped-state verification is unproven.
 
 The firmware interface is under review in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Report schemas, text/PDF rendering, and corrections are under review in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113), [#115](https://github.com/RandomDevelopment/asic-testbench/pull/115), [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116), and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
 
@@ -12,7 +12,7 @@ The current implementation item is stock Bitmain detection, [issue #31](https://
 
 Replay bench setup and intake are tracked separately in [issue #107](https://github.com/RandomDevelopment/asic-testbench/issues/107) and [PR #109](https://github.com/RandomDevelopment/asic-testbench/pull/109). Destination admission before live adapters is tracked in [issue #108](https://github.com/RandomDevelopment/asic-testbench/issues/108).
 
-The CI migration, database workload bounds, and duplicate-run reduction are merged through [PR #119](https://github.com/RandomDevelopment/asic-testbench/pull/119), [#125](https://github.com/RandomDevelopment/asic-testbench/pull/125), and [#130](https://github.com/RandomDevelopment/asic-testbench/pull/130). Their issues remain open. The threat-model draft is under review in [PR #110](https://github.com/RandomDevelopment/asic-testbench/pull/110); the Phase 7 review and appliance gates remain pending.
+The PHP 8.5.12 runtime security update is merged in [PR #136](https://github.com/RandomDevelopment/asic-testbench/pull/136). The CI migration, database workload bounds, and duplicate-run reduction are merged through [PR #119](https://github.com/RandomDevelopment/asic-testbench/pull/119), [#125](https://github.com/RandomDevelopment/asic-testbench/pull/125), and [#130](https://github.com/RandomDevelopment/asic-testbench/pull/130). Their issues remain open. The threat-model draft is under review in [PR #110](https://github.com/RandomDevelopment/asic-testbench/pull/110); the Phase 7 review and appliance gates remain pending.
 
 ## Phase 0: Planning
 
@@ -64,7 +64,7 @@ This phase is bounded by ADR-0003 and ADR-0007: mutations require exact-target i
 - [x] Save periodic telemetry samples. Issue #26, [PR #102](https://github.com/RandomDevelopment/asic-testbench/pull/102).
 - [x] Detect startup and runtime failures. Issue #27, [PR #104](https://github.com/RandomDevelopment/asic-testbench/pull/104).
 - [x] Extract board, chain, chip, fan, and temperature evidence. Issue #28, [PR #103](https://github.com/RandomDevelopment/asic-testbench/pull/103).
-- [ ] Implement terminal pause verification.
+- [x] Implement terminal pause verification. Issue #29, [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112).
 
 This phase is bounded by ADR-0008 and ADR-0010: evaluation is profile-versioned and deterministic, while final pause is an independent persisted safety workflow.
 
