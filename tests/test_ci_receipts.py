@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import textwrap
@@ -254,11 +253,14 @@ class ReceiptTests(unittest.TestCase):
 
     def test_trickled_response_cannot_hold_the_process_past_deadline(self):
         source = textwrap.dedent('''
-            import importlib.util, io, json, os, sys, time
+            import importlib.util, io, json, os, signal, sys, time
             from unittest.mock import patch
             spec = importlib.util.spec_from_file_location('gate', sys.argv[1])
             gate = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(gate)
+            if sys.argv[2] == 'pid1':
+                # Namespace PID 1 ignores default-disposition termination signals.
+                gate.signal.SIG_DFL = signal.SIG_IGN
             class Trickle(io.BytesIO):
                 def read(self, size):
                     for _ in range(20):
@@ -276,9 +278,12 @@ class ReceiptTests(unittest.TestCase):
                     patch.object(gate.urllib.request, 'urlopen', side_effect=urlopen):
                 gate.github_evidence('example/project', '123', '2', deadline=time.monotonic() + 0.1)
         ''')
-        result = subprocess.run([sys.executable, '-c', source, str(ROOT / 'scripts/ci/gate.py')],
-                                capture_output=True, text=True, timeout=3)
-        self.assertEqual(result.returncode, -signal.SIGALRM, result.stdout + result.stderr)
+        for mode in ('child', 'pid1'):
+            with self.subTest(mode=mode):
+                result = subprocess.run([sys.executable, '-c', source, str(ROOT / 'scripts/ci/gate.py'), mode],
+                                        capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('GitHub evidence observation deadline exceeded', result.stderr)
 
     def test_api_paginates_jobs_and_annotations_and_bounds_responses(self):
         urls = []

@@ -123,6 +123,8 @@ Persistently pending jobs or missing receipts fail when the observation window
 expires. Diagnostics identify the shard name, job ID, status and conclusion.
 The Linux verifier arms a process alarm while fetching evidence, so a trickled
 response or an in-flight reader cannot hold it beyond the absolute deadline.
+Its caught signal handler exits the process directly, including when the verifier
+is container PID 1; unwinding an executor would wait for its blocked readers.
 The workflow-owned launcher still owns helper-container cleanup after termination.
 The window fits inside the existing shared 225-second helper budget; it does not
 extend checkout, payload, cleanup, termination or five-minute job deadlines.

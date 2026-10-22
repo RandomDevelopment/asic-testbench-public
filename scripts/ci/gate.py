@@ -317,7 +317,11 @@ def github_evidence(repository, run_id, attempt, *, deadline=None):
         return job, pages('/check-runs/' + url.rsplit('/', 1)[-1] + '/annotations')
 
     # A socket timeout cannot bound trickled responses or executor shutdown.
-    previous_handler = signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    def expired(signum, frame):
+        os.write(2, b'CI gate failed: GitHub evidence observation deadline exceeded\n')
+        os._exit(1)
+
+    previous_handler = signal.signal(signal.SIGALRM, expired)
     try:
         remaining = deadline - time.monotonic()
         require(remaining > 0, 'GitHub evidence observation deadline exceeded')
