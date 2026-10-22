@@ -63,7 +63,12 @@ cleanup() {
   local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$task" == repository-contract ]]; then
-    timeout --signal=TERM --kill-after=5s 35s ./scripts/ci/cleanup-repository.sh > "$artifact/cleanup.log" 2>&1 || cleanup_status=1
+    timeout --signal=TERM --kill-after=5s 35s ./scripts/ci/cleanup-repository.sh > "$artifact/cleanup.log" 2>&1 || {
+      local command_status=$?
+      cat "$artifact/cleanup.log" >&2 || true
+      printf 'Repository cleanup failed with command exit %s; cleanup deadline is 35 seconds\n' "$command_status" >&2
+      cleanup_status=1
+    }
   fi
   if [[ -s "$CI_RESOURCE_REGISTRY" ]]; then
     if ! SOURCE_REVISION="$revision" timeout --signal=TERM --kill-after=5s 35s ./scripts/testing/reap.sh "$CI_RESOURCE_REGISTRY" > "$artifact/cleanup.log" 2>&1; then

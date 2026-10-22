@@ -108,12 +108,41 @@ Unknown task jobs and API errors also fail. A partial retry lacks complete curre
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.
 
+GitHub can publish a shard's successful steps before its job conclusion or
+verified-receipt annotation becomes visible. The final verifier refreshes these
+incomplete publication states for at most 60 seconds, including API requests and
+five-second waits. Requests ask caches to revalidate. A pending job also receives
+a direct job lookup; its ID, name, run, attempt, source revision, labels and check
+URL must match the attempt listing. Only an actual completed/successful job
+response and exactly one valid receipt can satisfy acceptance. Steps, logs and
+the matrix dependency result cannot substitute for them.
+
+Failed, cancelled or skipped jobs, stale identities, conflicting inventories,
+duplicate or malformed receipts and API errors still fail without retry.
+Persistently pending jobs or missing receipts fail when the observation window
+expires. Diagnostics identify the shard name, job ID, status and conclusion.
+The Linux verifier arms a process alarm while fetching evidence, so a trickled
+response or an in-flight reader cannot hold it beyond the absolute deadline.
+Its caught signal handler exits the process directly, including when the verifier
+is container PID 1; unwinding an executor would wait for its blocked readers.
+The workflow-owned launcher still owns helper-container cleanup after termination.
+The window fits inside the existing shared 225-second helper budget; it does not
+extend checkout, payload, cleanup, termination or five-minute job deadlines.
+The workflow checks the live PR head/base and both branch refs again after
+evidence verification, so a branch change during refresh cannot pass the gate.
+Persistent platform publication failures require investigation, not repeated
+unchanged task runs or acceptance of incomplete evidence.
+
 The combined quality task additionally requires separate successful format, syntax
 and policy result records and nonempty output for each command.
 
 Helper cleanup still runs before a job can succeed and prints its payload and
 cleanup exit codes. A helper cleanup failure invalidates its job even if it already
-emitted a record. Failure diagnostics remain in normal job logs; no separate archive
+emitted a record. Repository cleanup failures print their retained log and raw
+command exit status before the task exits. Their cleanup result remains failing,
+and an earlier payload failure retains its original exit code. This reporting
+does not establish why cleanup failed or change any deadline.
+Failure diagnostics remain in normal job logs; no separate archive
 or storage service is provisioned. GitHub still provides Actions coordination,
 check metadata and job-log hosting with platform-managed retention. This removes
 the Actions artifact-storage dependency, not those remaining GitHub dependencies.
