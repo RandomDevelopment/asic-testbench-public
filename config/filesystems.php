@@ -1,5 +1,18 @@
 <?php
 
+$firmwareTemporary = [
+    'driver' => 'local',
+    'root' => storage_path('firmware-private/tmp'),
+    'visibility' => 'private',
+    'directory_visibility' => 'private',
+    'permissions' => [
+        'file' => ['public' => 0600, 'private' => 0600],
+        'dir' => ['public' => 0700, 'private' => 0700],
+    ],
+    'throw' => true,
+    'report' => false,
+];
+
 return [
 
     /*
@@ -29,6 +42,11 @@ return [
     */
 
     'disks' => [
+
+        'firmware-temporary' => $firmwareTemporary,
+
+        // Livewire selects this name under APP_ENV=testing, including browser uploads.
+        'tmp-for-tests' => $firmwareTemporary,
 
         'local' => [
             'driver' => 'local',

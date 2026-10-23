@@ -2,10 +2,12 @@
 
 namespace App\Application;
 
+use App\Domain\FirmwarePlan;
 use App\Domain\HistoryFacts;
 use App\Domain\LeaseFailure;
 use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
+use App\Infrastructure\Firmware\ReplayFirmware;
 use App\Infrastructure\MinerAgent\Contract;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayMutations;
@@ -67,7 +69,7 @@ class ExactTargets
             if ($observation === null) {
                 throw new WorkflowFailure('target_mismatch');
             }
-            $expected = json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version];
+            $expected = app(ReplayFirmware::class)->currentExpected($run, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
             $slot = DB::table('bench_slots')->where('id', $run->slot_id)->first();
             abort_unless($slot !== null, 404);
             if ($slot->site_id !== $frozen['site_id']) {
@@ -78,11 +80,17 @@ class ExactTargets
             $now = now()->getTimestampMs();
             $document = ['id' => $id, 'schema_version' => TargetManifest::VERSION, 'workflow_id' => $runId, 'workflow_version' => $run->version, 'miner_id' => $run->miner_id, 'chassis_id' => $run->chassis_id, 'controller_id' => $link->controller_id, 'site_id' => $slot->site_id, 'slot_id' => $run->slot_id, 'expected' => $expected, 'action' => $action, 'payload_hash' => $payloadHash, 'destination' => $destination, 'authorization' => ['actor_id' => $actor->getKey(), 'capability' => 'replay-mutation', 'mode' => 'replay'], 'lease' => ['id' => $run->lease_claim_id, 'mac_fence' => $run->mac_fence, 'slot_fence' => $run->slot_fence], 'created_at_ms' => $now, 'expires_at_ms' => $now + 30000, 'idempotency_key' => $key];
             TargetManifest::validate($document);
+            if ($action === 'firmware' && $payload !== []) {
+                app(ReplayFirmware::class)->driver()->validate($document, $payload);
+            }
             DB::table('target_manifests')->insert(['id' => $id, 'workflow_id' => $runId, 'idempotency_key' => $key, 'document' => Contract::canonicalJson($document), 'encrypted_payload' => Crypt::encryptString(Contract::canonicalJson($payload)), 'signature' => TargetManifest::sign($document, (string) config('app.key')), 'created_at' => now()]);
             if ($run->target_manifest === null) {
                 DB::table('workflow_runs')->where('id', $runId)->update(['target_manifest' => Contract::canonicalJson(['id' => $id, 'schema_version' => TargetManifest::VERSION, 'sha256' => hash('sha256', Contract::canonicalJson($document))])]);
             }
             app(ReplayMutations::class)->initialize($runId, $expected);
+            if ($action === 'firmware' && $payload !== []) {
+                app(ReplayFirmware::class)->initialize($runId, $payload);
+            }
 
             return $id;
         });
@@ -173,8 +181,12 @@ class ExactTargets
             if (! hash_equals(TargetManifest::payloadHash($payload, (string) config('app.key')), $document['payload_hash'])) {
                 throw new WorkflowFailure('invalid_manifest');
             }
-            if ($document['action'] === 'firmware') {
-                throw new WorkflowFailure('unsupported');
+            $firmware = $document['action'] === 'firmware';
+            if ($firmware) {
+                if ($payload === []) {
+                    throw new WorkflowFailure('unsupported');
+                }
+                app(ReplayFirmware::class)->driver()->validate($document, $payload);
             }
             $this->guard($document);
             if ($cancelled()) {
@@ -182,7 +194,9 @@ class ExactTargets
             }
             $sent = true;
             try {
-                $receipt = app(ReplayMutations::class)->mutate($manifest, $payload, $cancelled, $deadline);
+                $receipt = $firmware
+                    ? app(ReplayFirmware::class)->mutate($manifest, $payload, $cancelled, $deadline)
+                    : app(ReplayMutations::class)->mutate($manifest, $payload, $cancelled, $deadline);
             } catch (WorkflowFailure $failure) {
                 if ($failure->noEffect) {
                     $sent = false;
@@ -190,16 +204,32 @@ class ExactTargets
                 }
                 throw $failure;
             }
-            if (array_diff(array_keys($receipt), ['acknowledged', 'manifest_id', 'action', 'adapter_version']) || ($receipt['acknowledged'] ?? null) !== true || ($receipt['manifest_id'] ?? null) !== $manifest->id || ($receipt['action'] ?? null) !== $document['action'] || ($receipt['adapter_version'] ?? null) !== ReplayMutations::VERSION) {
+            $adapterVersion = $firmware ? ReplayFirmware::VERSION : ReplayMutations::VERSION;
+            if ($firmware) {
+                try {
+                    FirmwarePlan::result(is_array($receipt['firmware_result'] ?? null) ? $receipt['firmware_result'] : []);
+                } catch (Throwable) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+                if ($receipt['firmware_result']['state'] !== 'verified' || $receipt['firmware_result']['mode'] !== 'synthetic' || array_column($receipt['firmware_result']['stages'], 'stage') !== $payload['stages']) {
+                    throw new WorkflowFailure('malformed_result');
+                }
+            }
+            if (array_diff(array_keys($receipt), $firmware ? ['acknowledged', 'manifest_id', 'action', 'adapter_version', 'firmware_result'] : ['acknowledged', 'manifest_id', 'action', 'adapter_version']) || ($receipt['acknowledged'] ?? null) !== true || ($receipt['manifest_id'] ?? null) !== $manifest->id || ($receipt['action'] ?? null) !== $document['action'] || ($receipt['adapter_version'] ?? null) !== $adapterVersion) {
                 throw new WorkflowFailure('malformed_result');
             }
             $this->evidence($manifest->id, 'mutation', $receipt);
             $postflight = $read();
             $this->evidence($id, 'postflight', $postflight);
-            TargetManifest::assertMatches($document['expected'], $postflight['observation']['data']);
+            if ($firmware) {
+                app(ReplayFirmware::class)->verify($manifest, $payload, $postflight['observation']['data'], $cancelled, $deadline);
+            } else {
+                TargetManifest::assertMatches($document['expected'], $postflight['observation']['data']);
+            }
             $observed = $postflight['observation']['data'];
             $runtime = $postflight['runtime_status']['data'];
             $matches = match ($document['action']) {
+                'firmware' => true,
                 'pool_replace' => hash_equals($document['payload_hash'], $observed['pools_hash']),
                 'settings_apply' => hash_equals($document['payload_hash'], $observed['settings_hash']),
                 'resume' => $runtime['mining'] === true && $runtime['paused'] === false,
@@ -289,7 +319,7 @@ class ExactTargets
             if ($observation === null) {
                 throw new WorkflowFailure('target_mismatch');
             }
-            TargetManifest::assertMatches($document['expected'], json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]);
+            TargetManifest::assertMatches($document['expected'], app(ReplayFirmware::class)->currentExpected($run, json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR) + ['ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version]));
             app(WorkflowLeases::class)->run($document['lease']['id'], $document['lease']['mac_fence'], $document['lease']['slot_fence'], fn () => null);
         });
     }

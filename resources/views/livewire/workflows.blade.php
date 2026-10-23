@@ -117,6 +117,28 @@
                     </p>
                 @endforeach
             @endif
+            @if($firmwareUnavailable)
+                <h3>Firmware transition history</h3>
+                <p role="alert">Firmware evidence is unavailable or failed integrity verification. Review the retained records before another operation.</p>
+            @elseif(($firmware['attempts'] ?? []) !== [])
+                <h3>Firmware transition history</h3>
+                <p><a href="{{ route('workflow.firmware.diagnostics', ['workflow' => $run->id]) }}">Download safe firmware diagnostics</a></p>
+                @foreach($firmware['attempts'] as $attempt)
+                    <details>
+                        <summary>Manifest {{ $attempt['manifest_id'] }}. Original attempt {{ $attempt['state'] }}. {{ $attempt['code'] ?? 'No failure recorded' }}.</summary>
+                        <p>Destination {{ $attempt['destination']['version'] ?? 'Unavailable' }}. SHA-256 {{ $attempt['destination']['sha256'] ?? 'Unavailable' }}.</p>
+                        <ol>
+                            @foreach($attempt['events'] as $event)
+                                <li>{{ $event['recorded_at'] }}. {{ $event['phase'] }}. SHA-256 {{ $event['sha256'] }}.
+                                    @if(isset($event['document']['classification'])){{ $event['document']['classification'] }}.@endif
+                                    @if(isset($event['document']['stage'])){{ $event['document']['stage'] }}.@endif
+                                    @if(isset($event['document']['state'])){{ $event['document']['state'] }}.@endif
+                                </li>
+                            @endforeach
+                        </ol>
+                    </details>
+                @endforeach
+            @endif
             <h3>Workflow timeline</h3>
             <ol>
                 @foreach($events as $event)

@@ -61,6 +61,10 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Roadmap](ROADMAP.md)
 - [Stock firmware detection](docs/development/stock-firmware-detection.md)
 - [Firmware-family classification](docs/development/firmware-classification.md)
+- [Firmware catalogs and artifact verification](docs/development/firmware-catalog.md)
+- [Firmware replay coverage](docs/development/firmware-replay.md)
+- [Vendor replay adapters](docs/development/firmware-vendor-adapters.md)
+- [Transition evidence and readback](docs/development/firmware-transition-evidence.md)
 - [Project Specification](PROJECT_SPEC.md)
 - [Current Physical Workflow](docs/operations/current-workflow.md)
 - [Hardware-in-the-Loop Procedure](docs/operations/hardware-in-the-loop.md)
@@ -115,10 +119,12 @@ See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.
 
 The [read-only miner-agent contract](docs/development/miner-agent.md) runs an authenticated replay service on the private container network. Its tests use the approved synthetic corpus and fake transports. Live ASIC.rs access and mutations require later implementation and separate authorization.
 
+The [firmware-driver contract](docs/development/firmware-drivers.md) adds signed exact-target synthetic transitions, optional stock intermediates, configuration readback, dry-run planning, and read-only reconciliation. Administrators manage reviewed immutable manifests and private local artifacts at `/firmware-catalog`. Profile selection pins exact catalog IDs; planning and each mutation stage recheck artifact bytes and revocation. Workflows expose transition history and safe diagnostic downloads. The [replay coverage document](docs/development/firmware-replay.md) lists the remaining capture gaps. It does not establish vendor or hardware compatibility.
+
 ### Rollback
 
-Before cutover, revert the merge commit for this PR. That restores the previous README and removes every additive contract file together:
+Before cutover, identify this integration's merge commit and revert it against its first parent, the previous main revision. Preserve catalog tables, private storage, manifests, attempts and evidence. Do not use a destructive migration rollback to remove retained history.
 
 ```bash
-git revert <merge-commit-for-this-pr>
+git revert -m 1 <integration-merge-commit>
 ```

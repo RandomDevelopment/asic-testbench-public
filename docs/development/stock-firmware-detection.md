@@ -48,3 +48,5 @@ Run the focused tests and existing quality checks in the repository's PHP 8.5 co
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse
 ```
+
+The [firmware replay inventory](firmware-replay.md) adds hash-pinned golden classification inputs and documents the remaining reviewed-capture gaps. The Phase 4 pipeline retains this parser's existing confidence and evidence rules; catalog selection never turns a classifier result into hardware compatibility or execution authorization.

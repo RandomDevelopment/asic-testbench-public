@@ -40,7 +40,7 @@ class Profiles
         }
         Validator::make($data, [
             'firmware_catalog' => 'present|array|list|max:20',
-            'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
+            'firmware_catalog.*' => 'distinct|string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
             'pools' => 'present|array|list|max:3',
             'pools.*' => 'array:url,worker_template,secret_reference',
             'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\]):[0-9]{1,5}\z#'],
@@ -166,6 +166,7 @@ class Profiles
 
         return DB::transaction(function () use ($actor, $profile, $data) {
             abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first() !== null, 404);
+            app(FirmwareCatalog::class)->validateSelection($data['firmware_catalog']);
             $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
             $id = (string) Str::ulid();
             $document = json_encode($data, JSON_THROW_ON_ERROR);
@@ -195,11 +196,12 @@ class Profiles
     public function select(User $actor, string $site, string $version): void
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
-        $this->configuration($version);
+        $configuration = $this->configuration($version);
         abort_unless(DB::table('sites')->where('id', $site)->exists(), 404);
-        DB::transaction(function () use ($actor, $site, $version) {
+        DB::transaction(function () use ($actor, $site, $version, $configuration) {
             $previous = DB::table('sites')->where('id', $site)->lockForUpdate()->first();
             abort_unless($previous !== null, 404);
+            app(FirmwareCatalog::class)->validateSelection($configuration['firmware_catalog']);
             DB::table('sites')->where('id', $site)->update(['profile_version_id' => $version, 'updated_at' => now()]);
             DB::table('profile_selection_events')->insert(['id' => (string) Str::ulid(), 'site_id' => $site, 'from_version_id' => $previous->profile_version_id, 'to_version_id' => $version, 'actor_user_id' => $actor->getKey(), 'created_at' => now()]);
         });

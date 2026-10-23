@@ -14,3 +14,9 @@ User attribution and audit actions belong to #12. Versioned profiles belong to #
 ```
 
 No migration or schema came from the quarantined archive.
+
+## Firmware catalog and transition evidence
+
+Migration `2026_10_22_000001_create_firmware_catalog.php` adds immutable `firmware_artifacts`, `firmware_artifact_revocations`, and `firmware_artifact_purges`. An admitted manifest has a unique content digest and release identity, canonical metadata hash, keyed integrity signature, approving administrator, and timestamp. Withdrawal and private-byte removal append attributed records. MariaDB triggers reject updates or deletes of these histories. Private bytes remain outside public storage and database exports. See [catalog intake and storage](firmware-catalog.md).
+
+Firmware plans and attempts reuse the existing exact-target tables. Content-hashed `target_evidence` and `target_read_artifacts` retain ordered stages, tool-stream artifacts, readback, catalog-manifest references, original outcomes, and later reconciliation observations. A matching read after an unknown attempt preserves the original unknown record and does not grant another write. [Transition evidence](firmware-transition-evidence.md) defines retention, redaction, and authorized exports. No existing observation, workflow snapshot, target manifest, or release record is rewritten.

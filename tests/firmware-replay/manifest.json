@@ -1,0 +1,1111 @@
+{
+  "capture_gaps": [
+    "stock-full-response",
+    "megaminer-vnish-response",
+    "braiins-restore-success-and-failure",
+    "hashcore-install-success-and-failure",
+    "interrupted-and-ambiguous-vendor-output",
+    "post-reboot-mismatch"
+  ],
+  "cases": [
+    {
+      "behavior": "address-change",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": null,
+        "recovery": "none",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "install_destination",
+          "rediscover_destination",
+          "verify_destination",
+          "pool_replace",
+          "settings_apply",
+          "verify_configuration"
+        ],
+        "state": "verified",
+        "writes": 3
+      },
+      "kind": "transition",
+      "name": "address-change-with-proven-identity",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "200befbf006db7896b5665692c03a160ccaefad477631b02d96fd7c4eeb81e51",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "unknown",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "unknown",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "ambiguous-install",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "4e8127c80e8cadd3121a903bfb73977fff06d18ec9ac4361c43b6696efa402d6",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "authorization",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "unauthorized",
+        "recovery": "replan",
+        "stages": [],
+        "state": "blocked",
+        "writes": 0
+      },
+      "kind": "transition",
+      "name": "authorization-revoked",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "7d897200c59d1eacb35c2e7cd4b0a6d352347626ef2cb28aa6a443e570e52c49",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "distributor": null,
+        "family": "braiins"
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "braiins-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":\"Braiins OS\",\"firmware_version\":\"1.2.3\"}",
+      "raw_sha256": "66bd028e0343b43de2a601760bcf73e3b2b2d72fd1021996e3b88f8a139d197a",
+      "source_class": "synthetic",
+      "source_sha256": "2c75e6e14b7b7ca55418ca40e29344d1cefc21987e4683f986855cb9c260bdd9"
+    },
+    {
+      "behavior": "",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": null,
+        "recovery": "none",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "restore_stock",
+          "rediscover_stock",
+          "verify_stock",
+          "install_destination",
+          "rediscover_destination",
+          "verify_destination",
+          "pool_replace",
+          "settings_apply",
+          "verify_configuration"
+        ],
+        "state": "verified",
+        "writes": 4
+      },
+      "kind": "transition",
+      "name": "braiins-restore-and-install-success",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "stock",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-stock-1.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "ff44ff42548229c6457b5d5ea513af575f16af8c2bff26b6290ce58e53535ba4",
+          "source_class": "synthetic",
+          "version": "synthetic-stock-1.0"
+        },
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "braiins",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "bc21360333853bd7076800a22d4d5f3abbe7ccabd53659a942b9876847fe9bb3",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "cancel-after-effect",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "cancelled",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "cancelled-after-effect",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "345ae8e7e88ad81255f1037eefafb1a9901d83c7794cb27cd30028fa250a1960",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "conflicting",
+        "distributor": null,
+        "family": null
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "contradictory-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":\"Stock\",\"firmware_version\":\"FR-1.12(251009-S21)\",\"fw_name\":\"VNish\"}",
+      "raw_sha256": "313f6cbf3b715404b35add46155e40649ed6ba38474bb319572ae793c1ce51ab",
+      "source_class": "synthetic",
+      "source_sha256": "c8a20a7cf5f100799f00edfa4328facbc59a5ee105e407408316492dbf3a929c"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "unknown",
+        "distributor": null,
+        "family": null
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "false-is-not-missing",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":false,\"firmware_version\":false}",
+      "raw_sha256": "cda899e2ed4cef233b4f3e4b6332c005e4247dd38b6ecb9021c339b65e3c5c9f",
+      "source_class": "synthetic",
+      "source_sha256": "e4486e110545aa30be2a76fa8d9290099e8ebe9d9d259fa93881c9a766f4a1aa"
+    },
+    {
+      "behavior": "interruption",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "interrupted",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "interrupted-install",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "8077248927404e2f8e310320a826433c3dadfac96761ea6d68a01d7e6624758d",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "fence",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "stale_lease",
+        "recovery": "replan",
+        "stages": [],
+        "state": "blocked",
+        "writes": 0
+      },
+      "kind": "transition",
+      "name": "lease-replaced",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "23a13cff4332a196e5c20623a0940f6e2fbf63cc03cca786a42b253d61593cd2",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "distributor": null,
+        "family": "luxos"
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "luxos-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":\"LuxOS\",\"firmware_version\":\"1.2.3\"}",
+      "raw_sha256": "0ea582dadc0d633e664a229395362179a71b61ba7c2e0bba8a9e1f9e95413f55",
+      "source_class": "synthetic",
+      "source_sha256": "5b9da525a70b69d3a1451d4366e4147b654a42b399ff3ef9eac256e0eb72d722"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "distributor": "megaminer",
+        "family": "vnish"
+      },
+      "format": "vnish-info",
+      "kind": "classification",
+      "name": "megaminer-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"build_name\":\"MegaMiner\",\"fw_name\":\"vnish\",\"fw_version\":\"1.2.3\",\"model\":\"S21\",\"platform\":\"synthetic-board\"}",
+      "raw_sha256": "b71e8cacabc9da206c5dfd1f5f45766c4e6344eb301821faaa8a1d94b4374c9c",
+      "source_class": "synthetic",
+      "source_sha256": "58882d124f37e890a0fae18de98ba527c5091c34e2cdbf72ff385820fbbd4e67"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "probable",
+        "distributor": null,
+        "family": "braiins"
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "missing-version-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":\"Braiins OS\"}",
+      "raw_sha256": "53938f639e2e0c3961f33750b93e9b2e2f388b0deae9cfe0329ba6afbe821b2a",
+      "source_class": "synthetic",
+      "source_sha256": "584ff0c161cacbdb3480c775b846523682863419adf5a97e9c4833c1de674042"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "distributor": "SyntheticVendor",
+        "family": "vnish"
+      },
+      "format": "vnish-info",
+      "kind": "classification",
+      "name": "other-vnish-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"build_name\":\"SyntheticVendor\",\"fw_name\":\"vnish\",\"fw_version\":\"1.2.3\"}",
+      "raw_sha256": "0fd3aa793d94deb8658fa0aab9ae9b74d98ea10ba0a87e0d2854c8deab8ebfb6",
+      "source_class": "synthetic",
+      "source_sha256": "a1b5480b142a9c28d20ef8b0551bde64a5955e1463dd69c4a0afc39e8d3cdb0a"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "distributor": null,
+        "family": "stock"
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "stock-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"control_board\":\"synthetic-board\",\"firmware\":\"Stock\",\"firmware_version\":\"FR-1.12(251009-S21)\",\"make\":\"Bitmain\",\"model\":\"S21\"}",
+      "raw_sha256": "cb0e876e6ad4fa25bcc293da70d110c12dc41b64c189c230891a5a6ceba41c46",
+      "source_class": "synthetic",
+      "source_sha256": "ad2d264547d8861ca8a20da07db0bc44312d7d2b1c83db7a011def678c0d279c"
+    },
+    {
+      "behavior": "",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": null,
+        "recovery": "none",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "install_destination",
+          "rediscover_destination",
+          "verify_destination",
+          "pool_replace",
+          "settings_apply",
+          "verify_configuration"
+        ],
+        "state": "verified",
+        "writes": 3
+      },
+      "kind": "transition",
+      "name": "stock-install-success",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "f8eade40ce7c145a113d0eb3d32e60b8f596e855497bc2bc25408e221600b4ef",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "identity",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "target_mismatch",
+        "recovery": "replan",
+        "stages": [],
+        "state": "blocked",
+        "writes": 0
+      },
+      "kind": "transition",
+      "name": "target-mismatch",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "95fe5a46ce672b08e02b2bf338dea9cc47f203952d1db85c319401698edf9366",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "timeout-after-effect",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "timeout",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "timeout-after-effect",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "94d9d468d881209175c0e9b3874fc53c032fc7c76f4ed7e52d4559d9542eb4e4",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "failure",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "unreachable",
+        "recovery": "replan",
+        "stages": [
+          "detect_source",
+          "validate_compatibility"
+        ],
+        "state": "blocked",
+        "writes": 0
+      },
+      "kind": "transition",
+      "name": "tool-fails-before-effect",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "0eac3035eac42df6fb2a3800c0a9f2c0898d3c32660aab0a9aba9cd849ec5379",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "unknown",
+        "distributor": null,
+        "family": null
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "unknown-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{}",
+      "raw_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "source_class": "synthetic",
+      "source_sha256": "c640b8749b25df8a20f5e55b2cc5632e90466cf294dedaadd017c561fda9b4f8"
+    },
+    {
+      "expected": {
+        "compatibility": "unverified",
+        "confidence": "unsupported",
+        "distributor": null,
+        "family": "luxos"
+      },
+      "format": "asicrs",
+      "kind": "classification",
+      "name": "unsupported-version-evidence",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware\":\"LuxOS\",\"firmware_version\":\"unreviewed\"}",
+      "raw_sha256": "5f8acb7f85f67b95c56367fa34f0b3b2605cae8efccc44f6b4f7d32577b16013",
+      "source_class": "synthetic",
+      "source_sha256": "456b5404d5a607673ff42d4dfd3f56902d05758f43b365dc12c0fc1e2ebe8fb0"
+    },
+    {
+      "behavior": "",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": null,
+        "recovery": "none",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "install_destination",
+          "rediscover_destination",
+          "verify_destination",
+          "pool_replace",
+          "settings_apply",
+          "verify_configuration"
+        ],
+        "state": "verified",
+        "writes": 3
+      },
+      "kind": "transition",
+      "name": "vnish-reinstall-success",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "vnish",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "e69cd267f91a8d3f0fb581292bafbe475534811f4ada85f891602b98ee079d74",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "destination",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "readback_mismatch",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "install_destination"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "wrong-destination-readback",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": null,
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "stock",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "6fbdace32fe001d8fdf533d05f0ccef8f31559834ddd2bc333dba45e5fa5e5d3",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    },
+    {
+      "behavior": "stock",
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "code": "readback_mismatch",
+        "recovery": "reconcile",
+        "stages": [
+          "detect_source",
+          "validate_compatibility",
+          "restore_stock"
+        ],
+        "state": "unknown",
+        "writes": 1
+      },
+      "kind": "transition",
+      "name": "wrong-stock-intermediate",
+      "request": {
+        "configuration": {
+          "pools": [],
+          "settings": {
+            "ignore_broken_sensors": false
+          }
+        },
+        "control_board": "synthetic-board",
+        "destination": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "vnish",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-2.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "6e175e7460ed32392399c5be0625885f8de15323049a582cd39d5c6d193ca1ab",
+          "source_class": "synthetic",
+          "version": "synthetic-2.0"
+        },
+        "intermediate": {
+          "control_board": "synthetic-board",
+          "distributor": "synthetic",
+          "family": "stock",
+          "model": "S21",
+          "provenance": {
+            "approved": true,
+            "notices_ref": "synthetic/notices",
+            "origin_ref": "synthetic/origin",
+            "policy": "synthetic-only-1.0",
+            "reviewed_by": 1
+          },
+          "ref": "synthetic/synthetic-stock-1.0",
+          "schema_version": "firmware-driver-1.0",
+          "sha256": "ff44ff42548229c6457b5d5ea513af575f16af8c2bff26b6290ce58e53535ba4",
+          "source_class": "synthetic",
+          "version": "synthetic-stock-1.0"
+        },
+        "model": "S21",
+        "schema_version": "firmware-driver-1.0",
+        "source": {
+          "confidence": "confirmed",
+          "evidence": {
+            "parser_version": "synthetic-detection-1.0",
+            "ref": "synthetic/detection",
+            "sha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d",
+            "source_class": "synthetic"
+          },
+          "family": "braiins",
+          "version": "synthetic-1.0"
+        }
+      },
+      "source_class": "synthetic",
+      "source_sha256": "5d687925b648f3121b9b774c0a611c8a8cb42e823b4fc9f93eff26ac89977c71",
+      "tool_versions": {
+        "braiins": "synthetic-tool-1.0",
+        "hashcore": "synthetic-tool-1.0"
+      }
+    }
+  ],
+  "hardware_validated": false,
+  "schema_version": "firmware-replay-1.0",
+  "source_class": "synthetic"
+}

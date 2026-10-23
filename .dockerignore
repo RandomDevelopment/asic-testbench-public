@@ -52,8 +52,6 @@
 !routes/**
 !public/
 !public/**
-!storage/
-!storage/**/.gitignore
 !phpunit.xml
 !scripts/testing/
 !scripts/testing/**
