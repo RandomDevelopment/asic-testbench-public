@@ -397,4 +397,87 @@ class FirmwareVendorAdapterTest extends TestCase
             }
         }
     }
+
+    public static function malformedIdentityReadbacks(): array
+    {
+        return ['MAC array' => ['mac_address', []], 'serial array' => ['serial_number', []],
+            'controller boolean' => ['controller_id', false], 'invalid identifier' => ['serial_number', 'invalid serial']];
+    }
+
+    #[DataProvider('malformedIdentityReadbacks')]
+    public function test_malformed_identity_readback_requires_manual_recovery_without_repeat_dispatch(string $field, mixed $value): void
+    {
+        foreach (self::adapters() as [$class, $source]) {
+            [$manifest, $plan, $before] = self::bundle($source);
+            $completed = false;
+            $guard = function () use (&$completed): void {
+                if ($completed) {
+                    throw new WorkflowFailure('changed_plan', noEffect: true);
+                }
+            };
+            $transport = new VendorReplay(function (array $invocation) use ($field, $value): array {
+                $reply = VendorReplay::fixture($invocation);
+                $reply['readback']['identity'][$field] = $value;
+
+                return $reply;
+            });
+            $adapter = new $class(fn () => 100);
+            $result = $adapter->execute($manifest, $plan, $before, $transport, $guard, fn () => false, 1000);
+            $this->assertSame('unknown', $result['state']);
+            $this->assertSame('malformed_result', $result['code']);
+            $this->assertSame('manual_recovery', $result['recovery']['action']);
+            $this->assertFalse($result['recovery']['retryable']);
+            $this->assertFalse($result['no_effect']);
+            $this->assertNull($result['readback']);
+            $this->assertSame(1, $transport->calls);
+            $completed = true;
+            $duplicate = $adapter->execute($manifest, $plan, $before, $transport, $guard, fn () => false, 1000);
+            $this->assertSame('blocked', $duplicate['state']);
+            $this->assertSame('changed_plan', $duplicate['code']);
+            $this->assertTrue($duplicate['no_effect']);
+            $this->assertSame(1, $transport->calls);
+        }
+    }
+
+    #[DataProvider('adapters')]
+    public function test_valid_and_nullable_identity_readbacks_remain_supported(string $class, string $source): void
+    {
+        foreach ([false, true] as $nullable) {
+            [$manifest, $plan, $before] = self::bundle($source);
+            if ($nullable) {
+                foreach (['serial_number', 'controller_id'] as $field) {
+                    $manifest['expected'][$field] = $before['identity'][$field] = null;
+                }
+            }
+            $transport = new VendorReplay(function (array $invocation): array {
+                $reply = VendorReplay::fixture($invocation);
+                $reply['readback']['identity']['mac_address'] = '02:00:00:00:00:01';
+
+                return $reply;
+            });
+            $result = (new $class(fn () => 100))->execute($manifest, $plan, $before, $transport, fn () => null, fn () => false, 1000);
+            $this->assertSame('verified', $result['state']);
+            $this->assertNull($result['code']);
+            $this->assertSame('none', $result['recovery']['action']);
+            $this->assertFalse($result['no_effect']);
+            $this->assertSame($manifest['expected']['serial_number'], $result['readback']['identity']['serial_number']);
+            $this->assertSame($manifest['expected']['controller_id'], $result['readback']['identity']['controller_id']);
+            $this->assertSame(1, $transport->calls);
+        }
+    }
+
+    #[DataProvider('adapters')]
+    public function test_unrelated_invalid_argument_is_not_classified_as_malformed_readback(string $class, string $source): void
+    {
+        [$manifest, $plan, $before] = self::bundle($source);
+        $transport = new VendorReplay(function (): never {
+            throw new \InvalidArgumentException('Synthetic callback failure.');
+        });
+        $result = (new $class(fn () => 100))->execute($manifest, $plan, $before, $transport, fn () => null, fn () => false, 1000);
+        $this->assertSame('unknown', $result['state']);
+        $this->assertSame('internal_error', $result['code']);
+        $this->assertSame('reconcile', $result['recovery']['action']);
+        $this->assertFalse($result['no_effect']);
+        $this->assertSame(1, $transport->calls);
+    }
 }

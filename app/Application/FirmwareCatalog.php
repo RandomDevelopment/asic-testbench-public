@@ -155,6 +155,9 @@ class FirmwareCatalog
     /** @param list<string> $ids */
     public function validateSelection(array $ids): void
     {
+        if (count($ids) !== count(array_unique($ids))) {
+            throw ValidationException::withMessages(['firmware_catalog' => 'Select each catalog manifest only once.']);
+        }
         sort($ids, SORT_STRING);
         foreach ($ids as $id) {
             try {

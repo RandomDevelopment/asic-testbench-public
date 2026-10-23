@@ -18,6 +18,8 @@ A resumable migration also prevents updates to profile identity records, preserv
 
 Legacy immutable documents record schema version 1. New defaults use schema 2 for [continuous timing policy](timed-tests.md). Its validator has fixed fields and rules independent of installation defaults. Future contract changes must add a new validator and explicit compatibility handling, while retaining the version 1 validator. Unknown contracts fail before viewing or selection. The resumable migration assigns version 1 to existing documents without rewriting their bytes, hashes, or immutability triggers. Rollback refuses to discard any later contract identifier.
 
+Publishing a new profile version or selecting one for a site requires distinct, admitted, reviewed, unrevoked catalog manifest IDs with verified private bytes. Historical schema 1 and 2 versions containing duplicate identifiers remain readable and can be loaded, corrected and saved or cloned into a new version. These admission checks never rewrite historical configuration bytes or hashes.
+
 Cloning selects and loads the clone's initial version. Subsequent saves publish only to that clone.
 
 Startup timeout must exceed one initial sampling cadence plus the cadence-rounded stabilization period. The first observation need not coincide with verified resume. With 61-second stabilization and 60-second sampling, the timeout must exceed 180 seconds. Equal deadlines cannot admit a completing stabilization observation. Collection delays and unhealthy observations can still exhaust the startup window.

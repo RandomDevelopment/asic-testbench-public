@@ -9,6 +9,7 @@ use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use InvalidArgumentException;
 use Throwable;
 
 abstract class VendorAdapter
@@ -204,7 +205,11 @@ abstract class VendorAdapter
         self::keys($readback['identity'], array_keys($invocation['target']));
         $artifact = $invocation['artifact'];
         $expected = array_replace($invocation['target'], ['ip_address' => $readback['identity']['ip_address'], 'firmware_family' => $artifact['family'], 'firmware_version' => $artifact['version']]);
-        TargetManifest::assertMatches($expected, $readback['identity']);
+        try {
+            TargetManifest::assertMatches($expected, $readback['identity']);
+        } catch (InvalidArgumentException $failure) {
+            throw new WorkflowFailure('malformed_result', previous: $failure);
+        }
         try {
             FirmwarePlan::firmware($readback['firmware']);
         } catch (WorkflowFailure $failure) {

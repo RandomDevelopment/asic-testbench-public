@@ -40,7 +40,7 @@ class Profiles
         }
         Validator::make($data, [
             'firmware_catalog' => 'present|array|list|max:20',
-            'firmware_catalog.*' => 'distinct|string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
+            'firmware_catalog.*' => 'string|regex:/^[a-zA-Z0-9._-]{1,100}\z/',
             'pools' => 'present|array|list|max:3',
             'pools.*' => 'array:url,worker_template,secret_reference',
             'pools.*.url' => ['required', 'string', 'regex:#^stratum\+(tcp|ssl)://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\]):[0-9]{1,5}\z#'],

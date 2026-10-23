@@ -32,6 +32,41 @@ class FirmwareCatalogTest extends TestCase
         app(Profiles::class)->create($actor, 'Unreviewed catalog', $configuration);
     }
 
+    public function test_duplicate_catalog_choices_are_rejected_at_new_admission_boundaries(): void
+    {
+        [$actor, $id] = $this->intake();
+        $profiles = app(Profiles::class);
+        $version = $this->profile($actor, [$id]);
+        $profile = DB::table('profile_versions')->where('id', $version)->value('profile_id');
+        $configuration = $profiles->configuration($version);
+        $configuration['firmware_catalog'] = [$id, $id];
+        $document = json_encode($configuration, JSON_THROW_ON_ERROR);
+        $legacy = (string) Str::ulid();
+        DB::table('profile_versions')->insert(['id' => $legacy, 'profile_id' => $profile, 'version' => 2, 'schema_version' => 2, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
+        $site = (string) Str::ulid();
+        DB::table('sites')->insert(['id' => $site, 'name' => 'Synthetic', 'timezone' => 'UTC']);
+        $profiles->select($actor, $site, $version);
+
+        foreach ([
+            fn () => app(FirmwareCatalog::class)->validateSelection([$id, $id]),
+            fn () => $profiles->create($actor, 'Duplicate choices', $configuration),
+            fn () => $profiles->publish($actor, $profile, $configuration),
+            fn () => $profiles->select($actor, $site, $legacy),
+        ] as $admit) {
+            try {
+                $admit();
+                $this->fail('Duplicate catalog choices were admitted.');
+            } catch (ValidationException $failure) {
+                $this->assertArrayHasKey('firmware_catalog', $failure->errors());
+            }
+        }
+        $this->assertSame(1, DB::table('profiles')->count());
+        $this->assertSame(2, DB::table('profile_versions')->count());
+        $this->assertSame($version, DB::table('sites')->where('id', $site)->value('profile_version_id'));
+        $this->assertSame(1, DB::table('profile_selection_events')->count());
+        $this->assertSame($configuration, $profiles->configuration($legacy));
+    }
+
     private function actor(bool $administrator = true): User
     {
         return User::query()->create(['name' => 'Synthetic', 'email' => Str::ulid().'@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => $administrator]);
