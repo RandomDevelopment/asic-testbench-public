@@ -107,6 +107,11 @@ test('operator can match replay miners and append attributed chassis corrections
   await page.getByLabel('Discovery candidate').selectOption(first);
   await page.getByRole('button', { name: 'Review identity', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Identity new.' })).toBeVisible();
+  const firmware = page.getByRole('region', { name: 'Intake firmware evidence', exact: true });
+  await expect(firmware).toContainText('unknown');
+  await expect(firmware).toContainText('Detection does not authorize firmware changes.');
+  await firmware.getByText('Firmware evidence details', { exact: true }).click();
+  await expect(firmware).toContainText('discovery-candidates/');
   const second = await page.locator('#identity-candidate option').filter({ hasText: '192.0.2.2' }).getAttribute('value');
   await page.getByLabel('Discovery candidate').selectOption(second);
   await page.getByRole('button', { name: 'Review identity', exact: true }).click();

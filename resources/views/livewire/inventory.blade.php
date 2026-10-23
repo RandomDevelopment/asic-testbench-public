@@ -70,6 +70,7 @@
                 @endforeach
             </dl>
         @endif
+        <x-firmware-evidence :detection="$firmware" />
         <p role="status">Identity {{ $decision->outcome }}. {{ $decision->reason }}</p>
         @if($decision->resolution_type)<p>Physical resolution: {{ $decision->resolution_type }}</p>@endif
         @if($decision->miner_id)<p>Miner {{ $decision->miner_id }}</p>@endif
@@ -115,6 +116,7 @@
                         @if(count($profiles) === 0)<p role="alert">No supported test profiles are available. Ask an administrator to publish a profile with a supported timing policy.</p>@endif
                         @if($profilePlanError)<p role="alert">{{ $profilePlanError }}</p>@endif
                         @if($profilePlan)
+                            <x-firmware-evidence :detection="$firmware" :planning="true" />
                             <section aria-label="Selected profile plan">
                                 <h4>Selected profile plan</h4>
                                 <p>Firmware transition is determined during firmware planning. Approved firmware catalog: {{ implode(', ', $profilePlan['firmware_catalog']) ?: 'None selected' }}.</p>

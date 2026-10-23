@@ -2,13 +2,13 @@
 
 ## Current status
 
-Reconciled on 2026-10-22 against `main` at `f842a20`, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
+Reconciled on 2026-10-22 against `main` at `01d0330`, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
 
 Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 is merged, including workflow, scheduling, timing, telemetry, component evidence, evaluation, and independent terminal pause in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112). These remain replay implementations; physical stopped-state verification is unproven.
 
 The firmware interface is under review in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Report schemas, text/PDF rendering, and corrections are under review in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113), [#115](https://github.com/RandomDevelopment/asic-testbench/pull/115), [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116), and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
 
-The current implementation item is stock Bitmain detection, [issue #31](https://github.com/RandomDevelopment/asic-testbench/issues/31). This change adds its [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests against the proposed #30 boundary. Integrating classification into planning/intake is downstream work in #32, under review in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137), and depends on that contract. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
+The stock Bitmain [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134). Issue #31 remains open for reviewed captures and compatibility evidence. The current implementation item is [issue #32](https://github.com/RandomDevelopment/asic-testbench/issues/32): saved-evidence family/distributor classification and advisory intake/profile-plan review in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137). Firmware-driver execution still depends on the proposed #30 contract. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
 
 Replay bench setup and intake are tracked separately in [issue #107](https://github.com/RandomDevelopment/asic-testbench/issues/107) and [PR #109](https://github.com/RandomDevelopment/asic-testbench/pull/109). Destination admission before live adapters is tracked in [issue #108](https://github.com/RandomDevelopment/asic-testbench/issues/108).
 
@@ -71,8 +71,8 @@ This phase is bounded by ADR-0008 and ADR-0010: evaluation is profile-versioned 
 ## Phase 4: Firmware Drivers
 
 - [ ] Define the firmware-driver interface.
-- [ ] Implement stock Bitmain detection. Issue #31's read-only parser and synthetic tests are included in this change; production compatibility remains unverified.
-- [ ] Detect MegaMiner VNish, other VNish distributions, Braiins OS, LuxOS, and unknown firmware without guessing.
+- [ ] Implement stock Bitmain detection. Issue #31's read-only parser and synthetic tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134); reviewed captures and production compatibility remain unverified.
+- [ ] Detect MegaMiner VNish, other VNish distributions, Braiins OS, LuxOS, and unknown firmware without guessing. Issue #32 adds [saved-evidence classification](docs/development/firmware-classification.md) and intake/profile-plan review in this change; production compatibility remains unverified.
 - [ ] Implement a profile-selected firmware catalog with user-supplied firmware support.
 - [ ] Implement the HashCore Toolkit Linux adapter.
 - [ ] Implement the Braiins Toolbox restore adapter.

@@ -4,16 +4,19 @@ namespace App\Livewire;
 
 use App\Application\ChassisFacts;
 use App\Application\DuplicateDetection;
+use App\Application\FirmwareEvidence;
 use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
 use App\Application\Profiles;
 use App\Domain\LeaseFailure;
 use App\Domain\WorkflowFailure;
+use App\Infrastructure\MinerAgent\Failure;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -180,6 +183,15 @@ class Inventory extends Component
             }
         }
 
-        return view('livewire.inventory', ['intake' => $available && $this->decisionId !== '' ? app(DuplicateDetection::class)->inspect($this->decisionId) : null, 'slots' => $available ? DB::table('bench_slots')->orderBy('name')->get() : [], 'profiles' => $profiles, 'profilePlan' => $profilePlan, 'profilePlanError' => $profilePlanError, 'candidates' => $candidates, 'miners' => $available ? DB::table('miners')->orderByDesc('id')->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first(), 'history' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->timeline($this->historyMiner) : [], 'identifiers' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->identifiers($this->historyMiner) : [], 'conflicts' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->conflicts($this->historyMiner) : [], 'factHistory' => $available && $this->loadedChassis !== '' && $this->loadedFactMiner === $this->historyMiner ? app(ChassisFacts::class)->history($this->loadedChassis) : []]);
+        $firmware = null;
+        if ($available && $this->reviewedCandidate !== '') {
+            try {
+                $firmware = app(FirmwareEvidence::class)->candidate($this->reviewedCandidate);
+            } catch (InvalidArgumentException|\JsonException|Failure) {
+                $firmware = null;
+            }
+        }
+
+        return view('livewire.inventory', ['firmware' => $firmware, 'intake' => $available && $this->decisionId !== '' ? app(DuplicateDetection::class)->inspect($this->decisionId) : null, 'slots' => $available ? DB::table('bench_slots')->orderBy('name')->get() : [], 'profiles' => $profiles, 'profilePlan' => $profilePlan, 'profilePlanError' => $profilePlanError, 'candidates' => $candidates, 'miners' => $available ? DB::table('miners')->orderByDesc('id')->get() : [], 'decision' => $this->decisionId === '' ? null : DB::table('identity_decisions')->where('id', $this->decisionId)->first(), 'observation' => $this->reviewedCandidate === '' ? null : DB::table('discovery_candidates')->where('id', $this->reviewedCandidate)->first(), 'history' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->timeline($this->historyMiner) : [], 'identifiers' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->identifiers($this->historyMiner) : [], 'conflicts' => $available && $this->historyMiner !== '' ? app(MinerHistory::class)->conflicts($this->historyMiner) : [], 'factHistory' => $available && $this->loadedChassis !== '' && $this->loadedFactMiner === $this->historyMiner ? app(ChassisFacts::class)->history($this->loadedChassis) : []]);
     }
 }
