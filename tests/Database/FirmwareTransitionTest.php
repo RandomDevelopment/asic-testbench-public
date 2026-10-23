@@ -11,24 +11,24 @@ use App\Domain\TargetManifest;
 use App\Domain\WorkflowFailure;
 use App\Infrastructure\Firmware\ReplayFirmware;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareTransitionTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
@@ -37,12 +37,8 @@ class FirmwareTransitionTest extends TestCase
     private function transition(string $source = 'stock'): array
     {
         $number = ++$this->targetNumber;
-        $target = $this->workflowTarget(['firmware_family' => $source, 'mac_address' => sprintf('0200000000%02x', $number), 'serial_number' => 'synthetic-serial-'.$number, 'controller_id' => 'synthetic-controller-'.$number]);
-        $target['run'] = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
-        $target['request'] = FirmwareDriverTest::request($source);
-        $target['manifest'] = app(FirmwareTransitions::class)->plan($target['actor'], $target['run'], $target['request'], (string) Str::uuid());
 
-        return $target;
+        return $this->firmwareTransition($source, ['mac_address' => sprintf('0200000000%02x', $number), 'serial_number' => 'synthetic-serial-'.$number, 'controller_id' => 'synthetic-controller-'.$number]);
     }
 
     public function test_signed_plan_executes_once_and_keeps_source_destination_stage_and_hash_evidence(): void

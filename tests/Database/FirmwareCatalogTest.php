@@ -16,11 +16,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Support\CatalogArtifacts;
+use Tests\Support\FirmwareFixtures;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
 class FirmwareCatalogTest extends TestCase
 {
+    use FirmwareFixtures;
     use ReusesDatabaseSchema;
 
     public function test_profile_cannot_publish_unknown_or_unreviewed_manifest(): void
@@ -75,15 +77,8 @@ class FirmwareCatalogTest extends TestCase
     private function intake(?array $metadata = null, ?string $bytes = null): array
     {
         $actor = $this->actor();
-        $path = tempnam(sys_get_temp_dir(), 'catalog-text-');
-        file_put_contents($path, $bytes ?? CatalogArtifacts::BYTES);
-        try {
-            $id = app(FirmwareCatalog::class)->intake($actor, $metadata ?? CatalogArtifacts::manifest(), $path, true);
-        } finally {
-            unlink($path);
-        }
 
-        return [$actor, $id];
+        return [$actor, $this->intakeFirmware($actor, $metadata, $bytes)];
     }
 
     private function profile(User $actor, array $ids): string

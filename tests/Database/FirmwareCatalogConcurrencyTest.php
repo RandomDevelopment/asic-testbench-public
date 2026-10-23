@@ -5,7 +5,6 @@ namespace Tests\Database;
 use App\Application\CatalogFirmwareTransitions;
 use App\Application\ExactTargets;
 use App\Application\FirmwareCatalog;
-use App\Application\FirmwareTransitions;
 use App\Application\Profiles;
 use App\Application\Workflows;
 use App\Domain\FirmwarePlan;
@@ -19,15 +18,15 @@ use Illuminate\Support\Str;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\Support\CatalogArtifacts;
+use Tests\Support\FirmwareFixtures;
 use Tests\Support\ReusesDatabaseSchema;
-use Tests\Support\WorkflowFixtures;
 use Tests\TestCase;
 use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareCatalogConcurrencyTest extends TestCase
 {
+    use FirmwareFixtures;
     use ReusesDatabaseSchema;
-    use WorkflowFixtures;
 
     protected function setUp(): void
     {
@@ -44,31 +43,6 @@ class FirmwareCatalogConcurrencyTest extends TestCase
         parent::tearDown();
     }
 
-    private function transition(?string $artifact = null, bool $plan = true, array $facts = []): array
-    {
-        $target = $this->workflowTarget($facts + ['firmware_family' => 'stock']);
-        if ($artifact === null) {
-            $file = tempnam(sys_get_temp_dir(), 'catalog-concurrency-');
-            file_put_contents($file, CatalogArtifacts::BYTES);
-            try {
-                $artifact = app(FirmwareCatalog::class)->intake($target['actor'], CatalogArtifacts::manifest(), $file, true);
-            } finally {
-                unlink($file);
-            }
-        }
-        $data = config('profiles.defaults');
-        $data['firmware_catalog'] = [$artifact];
-        $profile = DB::table('profile_versions')->where('id', $target['profile'])->value('profile_id');
-        $version = app(Profiles::class)->publish($target['actor'], $profile, $data);
-        $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $version, (string) Str::uuid());
-        $request = FirmwareDriverTest::request();
-        $resolved = app(FirmwareCatalog::class)->resolve($target['actor'], $version, $artifact, 'S21', 'synthetic-board');
-        $request['destination'] = $resolved['artifact'];
-        $manifest = $plan ? app(FirmwareTransitions::class)->plan($target['actor'], $run, $request, (string) Str::uuid()) : null;
-
-        return $target + compact('artifact', 'version', 'run', 'request', 'manifest', 'resolved');
-    }
-
     private function revokeFromPeer(array $target): void
     {
         DB::setDefaultConnection('catalog_peer');
@@ -81,7 +55,7 @@ class FirmwareCatalogConcurrencyTest extends TestCase
 
     public function test_current_revocation_read_rejects_a_commit_after_the_transaction_snapshot(): void
     {
-        $target = $this->transition();
+        $target = $this->catalogTransition();
         $this->assertSame('REPEATABLE-READ', DB::selectOne('SELECT @@tx_isolation AS isolation_level')->isolation_level);
         DB::beginTransaction();
         try {
@@ -98,7 +72,7 @@ class FirmwareCatalogConcurrencyTest extends TestCase
 
     public function test_guarded_effect_rejects_a_withdrawal_committed_after_its_snapshot(): void
     {
-        $target = $this->transition();
+        $target = $this->catalogTransition();
         $before = function () use ($target): void {
             $this->assertGreaterThan(0, DB::transactionLevel());
             $this->assertFalse(DB::table('firmware_artifact_revocations')->where('artifact_id', $target['artifact'])->exists());
@@ -128,8 +102,8 @@ class FirmwareCatalogConcurrencyTest extends TestCase
 
     public function test_planning_and_execution_of_distinct_workflows_share_registry_then_artifact_lock_order(): void
     {
-        $executor = $this->transition();
-        $planner = $this->transition($executor['artifact'], false, ['mac_address' => '020000000002', 'serial_number' => 'synthetic-serial-2', 'controller_id' => 'synthetic-controller-2']);
+        $executor = $this->catalogTransition();
+        $planner = $this->catalogTransition($executor['artifact'], false, ['mac_address' => '020000000002', 'serial_number' => 'synthetic-serial-2', 'controller_id' => 'synthetic-controller-2']);
         $input = new InputStream;
         $execute = new Process([PHP_BINARY, base_path('tests/Fixtures/catalog-lock-order.php'), 'execute', $executor['manifest']]);
         $execute->setInput($input)->setTimeout(15);
@@ -162,14 +136,8 @@ class FirmwareCatalogConcurrencyTest extends TestCase
         $actor = $this->operator(true);
         $bytes = "Harmless synthetic stock intermediate bytes.\n";
         $metadata = array_replace(CatalogArtifacts::manifest(), ['family' => 'stock', 'version' => 'synthetic-stock-1.0', 'sha256' => hash('sha256', $bytes), 'size_bytes' => strlen($bytes)]);
-        $file = tempnam(sys_get_temp_dir(), 'catalog-intermediate-');
-        file_put_contents($file, $bytes);
-        try {
-            $intermediate = app(FirmwareCatalog::class)->intake($actor, $metadata, $file, true);
-        } finally {
-            unlink($file);
-        }
-        $target = $this->transition();
+        $intermediate = $this->intakeFirmware($actor, $metadata, $bytes);
+        $target = $this->catalogTransition();
         $data = config('profiles.defaults');
         $data['firmware_catalog'] = [$target['artifact'], $intermediate];
         $next = $this->workflowTarget(['firmware_family' => 'braiins', 'mac_address' => '020000000002', 'serial_number' => 'synthetic-serial-2', 'controller_id' => 'synthetic-controller-2']);

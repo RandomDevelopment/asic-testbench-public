@@ -20,8 +20,7 @@ class FirmwareReadbackProofTest extends TestCase
     public function test_new_readback_proof_requires_complete_fresh_evidence(string $mode): void
     {
         $proof = FirmwareProof::bundle();
-        $manifest = json_decode($proof['manifest']->document, true);
-        $run = (object) ['id' => $manifest['workflow_id'], 'version' => 2, 'miner_id' => $manifest['miner_id'], 'chassis_id' => $manifest['chassis_id'], 'slot_id' => $manifest['slot_id'], 'target_snapshot' => json_encode(['controller_id' => $manifest['controller_id'], 'site_id' => $manifest['site_id']])];
+        [$run, $canonical] = FirmwareProof::target($proof);
         $body = json_decode($proof['read']->document, true) + ['observed_at_ms' => 100, 'not_before_ms' => 100, 'deadline_ms' => 1000, 'boot_complete' => true, 'capabilities' => ['pools' => true, 'settings' => true]];
         if ($mode === 'stale') {
             $body['observed_at_ms'] = 99;
@@ -34,17 +33,12 @@ class FirmwareReadbackProofTest extends TestCase
         } elseif ($mode === 'partial-metadata') {
             unset($body['deadline_ms']);
         }
-        $proof['read']->document = CanonicalJson::encode($body);
-        $proof['read']->content_hash = hash('sha256', $proof['read']->document);
-        $verification = json_decode($proof['verification']->document, true);
-        $verification['evidence']['sha256'] = $proof['read']->content_hash;
-        $proof['verification']->document = CanonicalJson::encode($verification);
-        $proof['verification']->content_hash = hash('sha256', $proof['verification']->document);
+        FirmwareProof::replaceReadback($proof, $body);
         if ($mode !== 'fresh') {
             $this->expectException(WorkflowFailure::class);
             $this->expectExceptionMessage('invalid_manifest');
         }
-        $expected = VerifiedTransition::expected($run, $manifest['expected'], $proof, FirmwareProof::KEY);
+        $expected = VerifiedTransition::expected($run, $canonical, $proof, FirmwareProof::KEY);
         $this->assertSame('synthetic-2.0', $expected['firmware_version']);
     }
 
@@ -57,7 +51,7 @@ class FirmwareReadbackProofTest extends TestCase
     public function test_new_metadata_is_bound_to_real_attempt_and_source_recording_times(string $mode): void
     {
         $proof = FirmwareProof::bundle();
-        $manifest = json_decode($proof['manifest']->document, true);
+        [$run, $canonical] = FirmwareProof::target($proof);
         $body = json_decode($proof['read']->document, true) + ['observed_at_ms' => 100, 'not_before_ms' => 100, 'deadline_ms' => 1000, 'boot_complete' => true, 'capabilities' => ['pools' => true, 'settings' => true]];
         if ($mode === 'outside-attempt') {
             $body['observed_at_ms'] = $body['not_before_ms'] = 25000;
@@ -79,19 +73,19 @@ class FirmwareReadbackProofTest extends TestCase
         } elseif ($mode === 'legacy-seconds') {
             $proof['attempt']->started_at = $proof['attempt']->finished_at = '1970-01-01 00:00:00.000';
         }
-        $this->read($proof, $body);
+        FirmwareProof::replaceReadback($proof, $body);
         if ($mode !== 'legacy-seconds') {
             $this->expectException(WorkflowFailure::class);
             $this->expectExceptionMessage('invalid_manifest');
         }
-        $expected = VerifiedTransition::expected($this->workflowRun($manifest), $manifest['expected'], $proof, FirmwareProof::KEY);
+        $expected = VerifiedTransition::expected($run, $canonical, $proof, FirmwareProof::KEY);
         $this->assertSame('synthetic-2.0', $expected['firmware_version']);
     }
 
     public function test_reviewed_new_ip_can_use_retained_proof_without_rewriting_historical_source(): void
     {
         $proof = FirmwareProof::bundle();
-        $manifest = json_decode($proof['manifest']->document, true);
+        [$run, $canonical] = FirmwareProof::target($proof);
         $original = $proof['manifest']->document;
         $agent = json_decode($proof['agent_read']->document, true);
         $agent['ip_address'] = '192.0.2.25';
@@ -100,34 +94,19 @@ class FirmwareReadbackProofTest extends TestCase
         $body = json_decode($proof['read']->document, true);
         $body['identity']['ip_address'] = '192.0.2.25';
         $body['agent_evidence']['sha256'] = $proof['agent_read']->content_hash;
-        $this->read($proof, $body);
+        FirmwareProof::replaceReadback($proof, $body);
         foreach (['192.0.2.1', '192.0.2.99'] as $unreviewed) {
             try {
-                VerifiedTransition::expected($this->workflowRun($manifest), array_replace($manifest['expected'], ['ip_address' => $unreviewed]), $proof, FirmwareProof::KEY);
+                VerifiedTransition::expected($run, array_replace($canonical, ['ip_address' => $unreviewed]), $proof, FirmwareProof::KEY);
                 $this->fail('The final location must equal the reviewed current location.');
             } catch (WorkflowFailure $failure) {
                 $this->assertSame('invalid_manifest', $failure->getMessage());
             }
         }
-        $canonical = array_replace($manifest['expected'], ['ip_address' => '192.0.2.25']);
-        $expected = VerifiedTransition::expected($this->workflowRun($manifest), $canonical, $proof, FirmwareProof::KEY);
+        $canonical['ip_address'] = '192.0.2.25';
+        $expected = VerifiedTransition::expected($run, $canonical, $proof, FirmwareProof::KEY);
         $this->assertSame('192.0.2.25', $expected['ip_address']);
         $this->assertSame('synthetic-2.0', $expected['firmware_version']);
         $this->assertSame($original, $proof['manifest']->document);
-    }
-
-    private function read(array $proof, array $body): void
-    {
-        $proof['read']->document = CanonicalJson::encode($body);
-        $proof['read']->content_hash = hash('sha256', $proof['read']->document);
-        $verification = json_decode($proof['verification']->document, true);
-        $verification['evidence']['sha256'] = $proof['read']->content_hash;
-        $proof['verification']->document = CanonicalJson::encode($verification);
-        $proof['verification']->content_hash = hash('sha256', $proof['verification']->document);
-    }
-
-    private function workflowRun(array $manifest): \stdClass
-    {
-        return (object) ['id' => $manifest['workflow_id'], 'version' => 2, 'miner_id' => $manifest['miner_id'], 'chassis_id' => $manifest['chassis_id'], 'slot_id' => $manifest['slot_id'], 'target_snapshot' => json_encode(['controller_id' => $manifest['controller_id'], 'site_id' => $manifest['site_id']])];
     }
 }

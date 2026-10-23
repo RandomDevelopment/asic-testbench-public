@@ -2,42 +2,34 @@
 
 namespace Tests\Database;
 
-use App\Application\FirmwareTransitions;
-use App\Application\Workflows;
 use App\Domain\CanonicalJson;
 use App\Domain\WorkflowFailure;
-use App\Infrastructure\Firmware\ReplayFirmware;
 use App\Infrastructure\Firmware\ReplaySession;
 use App\Infrastructure\Firmware\VendorReplay;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
-use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareLockedReadinessTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
     private function transition(string $source): array
     {
-        $target = $this->workflowTarget(['firmware_family' => $source]);
-        $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
-        $plan = app(ReplayFirmware::class)->driver()->plan(FirmwareDriverTest::request($source));
-        $id = app(FirmwareTransitions::class)->plan($target['actor'], $run, FirmwareDriverTest::request($source), (string) Str::uuid());
-        $manifest = DB::table('target_manifests')->where('id', $id)->first();
+        $target = $this->firmwareTransition($source);
+        $manifest = DB::table('target_manifests')->where('id', $target['manifest'])->first();
 
-        return [$run, $id, $plan, new ReplaySession($manifest, $plan)];
+        return [$target['run'], $target['manifest'], $target['plan'], new ReplaySession($manifest, $target['plan'])];
     }
 
     public static function lockedChanges(): array

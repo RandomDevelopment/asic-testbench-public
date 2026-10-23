@@ -3,41 +3,27 @@
 namespace Tests\Database;
 
 use App\Application\ExactTargets;
-use App\Application\FirmwareTransitions;
 use App\Application\MinerIdentity;
-use App\Application\Workflows;
 use App\Domain\CanonicalJson;
 use App\Domain\WorkflowFailure;
-use App\Infrastructure\Firmware\ReplayFirmware;
 use App\Infrastructure\Firmware\ReplaySession;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
-use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareEvidenceReviewRegressionTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
-    }
-
-    private function transition(string $source = 'stock'): array
-    {
-        $target = $this->workflowTarget(['firmware_family' => $source]);
-        $target['run'] = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
-        $target['plan'] = app(ReplayFirmware::class)->driver()->plan(FirmwareDriverTest::request($source));
-        $target['manifest'] = app(FirmwareTransitions::class)->plan($target['actor'], $target['run'], FirmwareDriverTest::request($source), (string) Str::uuid());
-
-        return $target;
     }
 
     public static function mutationPreflights(): array
@@ -48,7 +34,7 @@ class FirmwareEvidenceReviewRegressionTest extends TestCase
     #[DataProvider('mutationPreflights')]
     public function test_current_unknown_readiness_blocks_the_next_guarded_mutation(string $source, string $after, array $effects): void
     {
-        $target = $this->transition($source);
+        $target = $this->firmwareTransition($source);
         $changed = false;
         $result = app(ExactTargets::class)->execute($target['manifest'], function () use ($target, $after, &$changed): bool {
             if (! $changed && DB::table('target_evidence')->where('manifest_id', $target['manifest'])->where('phase', 'firmware_stage')->where('document->stage', $after)->exists()) {
@@ -71,7 +57,7 @@ class FirmwareEvidenceReviewRegressionTest extends TestCase
 
     public function test_changed_ip_requires_review_then_allows_a_fresh_pause_without_changing_source_history(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $historical = DB::table('target_manifests')->where('id', $target['manifest'])->value('document');
         $snapshot = DB::table('workflow_runs')->where('id', $target['run'])->value('target_snapshot');
         $changed = false;
@@ -103,7 +89,7 @@ class FirmwareEvidenceReviewRegressionTest extends TestCase
 
     public function test_correctly_hashed_future_proof_cannot_authorize_a_later_action(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
         $manifest = DB::table('target_manifests')->where('id', $target['manifest'])->first();
         $document = json_decode($manifest->document, true);

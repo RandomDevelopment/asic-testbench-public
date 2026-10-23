@@ -45,6 +45,24 @@ class FirmwareProof
         ];
     }
 
+    public static function target(array $proof): array
+    {
+        $document = json_decode($proof['manifest']->document, true);
+        $run = (object) ['id' => $document['workflow_id'], 'version' => 2, 'miner_id' => $document['miner_id'], 'chassis_id' => $document['chassis_id'], 'slot_id' => $document['slot_id'], 'target_snapshot' => json_encode(['controller_id' => $document['controller_id'], 'site_id' => $document['site_id']])];
+
+        return [$run, $document['expected']];
+    }
+
+    public static function replaceReadback(array $proof, array $body): void
+    {
+        $proof['read']->document = CanonicalJson::encode($body);
+        $proof['read']->content_hash = hash('sha256', $proof['read']->document);
+        $verification = json_decode($proof['verification']->document, true);
+        $verification['evidence']['sha256'] = $proof['read']->content_hash;
+        $proof['verification']->document = CanonicalJson::encode($verification);
+        $proof['verification']->content_hash = hash('sha256', $proof['verification']->document);
+    }
+
     private static function artifact(string $id, string $workflowId, string $operation, array $body): \stdClass
     {
         $json = CanonicalJson::encode($body);

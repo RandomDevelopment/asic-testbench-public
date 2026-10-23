@@ -3,24 +3,21 @@
 namespace Tests\Database;
 
 use App\Application\ExactTargets;
-use App\Application\FirmwareTransitions;
-use App\Application\Workflows;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
-use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareNavigationTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
@@ -37,9 +34,9 @@ class FirmwareNavigationTest extends TestCase
 
     public function test_verified_firmware_has_an_operator_timeline_and_safe_download(): void
     {
-        $target = $this->workflowTarget(['firmware_family' => 'stock']);
-        $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
-        $manifest = app(FirmwareTransitions::class)->plan($target['actor'], $run, FirmwareDriverTest::request(), (string) Str::uuid());
+        $target = $this->firmwareTransition();
+        $run = $target['run'];
+        $manifest = $target['manifest'];
         $this->assertSame('verified', app(ExactTargets::class)->execute($manifest)['state']);
         $this->actingAs($target['actor'])->get('/workflows?run='.$run)->assertOk()->assertSee('Firmware transition history')->assertSee($manifest);
         $response = $this->get('/workflows/'.$run.'/firmware/diagnostics');

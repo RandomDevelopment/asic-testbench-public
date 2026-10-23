@@ -4,46 +4,32 @@ namespace Tests\Database;
 
 use App\Application\ExactTargets;
 use App\Application\FirmwareTransitions;
-use App\Application\Workflows;
 use App\Domain\CanonicalJson;
 use App\Domain\WorkflowFailure;
-use App\Infrastructure\Firmware\ReplayFirmware;
 use App\Infrastructure\Firmware\ReplaySession;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
-use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareAuditTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
-    }
-
-    private function transition(): array
-    {
-        $target = $this->workflowTarget(['firmware_family' => 'stock']);
-        $target['run'] = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $target['profile'], (string) Str::uuid());
-        $target['plan'] = app(ReplayFirmware::class)->driver()->plan(FirmwareDriverTest::request());
-        $target['manifest'] = app(FirmwareTransitions::class)->plan($target['actor'], $target['run'], FirmwareDriverTest::request(), (string) Str::uuid());
-
-        return $target;
     }
 
     public function test_safe_bundle_retains_hashed_plan_attempt_and_raw_evidence_without_secrets(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $manifest = DB::table('target_manifests')->where('id', $target['manifest'])->first();
         $session = new ReplaySession($manifest, $target['plan']);
         $session->record(['stage' => 'install_destination', 'password' => 'do-not-retain-password', 'stdout' => 'do-not-retain-output', 'url' => 'https://private.invalid/secret', 'environment' => ['TOKEN' => 'do-not-retain-token']], 'firmware_diagnostic');
@@ -72,7 +58,7 @@ class FirmwareAuditTest extends TestCase
 
     public function test_repeated_reconciliation_retains_attempt_and_manual_recovery_classification(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $result = app(ExactTargets::class)->execute($target['manifest'], fn () => DB::table('target_evidence')->where('phase', 'firmware_effect')->exists());
         $this->assertSame('unknown', $result['state']);
         $attempt = DB::table('target_attempts')->where('manifest_id', $target['manifest'])->first();
@@ -89,7 +75,7 @@ class FirmwareAuditTest extends TestCase
 
     public function test_bundle_fails_closed_for_a_missing_referenced_artifact(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $manifest = DB::table('target_manifests')->where('id', $target['manifest'])->first();
         (new ReplaySession($manifest, $target['plan']))->record(['evidence' => ['ref' => 'target-read-artifacts/01ARZ3NDEKTSV4RRFFQ69G5FAV', 'sha256' => str_repeat('0', 64), 'source_class' => 'synthetic', 'parser_version' => 'synthetic-1.0']]);
         $this->expectException(WorkflowFailure::class);
@@ -99,7 +85,7 @@ class FirmwareAuditTest extends TestCase
 
     public function test_tool_output_has_immutable_references_and_redacts_unknown_content(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         $manifest = DB::table('target_manifests')->where('id', $target['manifest'])->first();
         $artifacts = [];
         foreach (['stdout' => 'synthetic: success', 'stderr' => 'private-token-do-not-retain'] as $stream => $content) {
@@ -129,7 +115,7 @@ class FirmwareAuditTest extends TestCase
 
     public function test_timeline_requires_authorization(): void
     {
-        $target = $this->transition();
+        $target = $this->firmwareTransition();
         Gate::define('workflow-approval', fn () => false);
         $this->expectException(AuthorizationException::class);
         app(FirmwareTransitions::class)->timeline($target['actor'], $target['run']);

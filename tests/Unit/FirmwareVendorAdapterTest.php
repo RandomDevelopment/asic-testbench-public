@@ -303,26 +303,19 @@ class FirmwareVendorAdapterTest extends TestCase
     #[DataProvider('adapters')]
     public function test_rediscovery_accepts_new_single_ip_only_with_retained_identity_and_exact_artifact(string $class, string $source): void
     {
-        foreach (['ip', 'serial', 'controller', 'hash', 'board', 'distributor'] as $field) {
+        foreach ([
+            'ip' => [],
+            'serial' => ['identity' => ['serial_number' => 'swapped']],
+            'controller' => ['identity' => ['controller_id' => 'swapped']],
+            'hash' => ['firmware' => ['sha256' => str_repeat('0', 64)]],
+            'board' => ['firmware' => ['control_board' => 'swapped']],
+            'distributor' => ['firmware' => ['distributor' => 'swapped']],
+        ] as $field => $changes) {
             [$manifest, $plan, $before] = self::bundle($source);
-            $transport = new VendorReplay(function (array $invocation) use ($field): array {
+            $transport = new VendorReplay(function (array $invocation) use ($changes): array {
                 $reply = VendorReplay::fixture($invocation);
                 $reply['readback']['identity']['ip_address'] = '192.0.2.9';
-                if ($field === 'serial') {
-                    $reply['readback']['identity']['serial_number'] = 'swapped';
-                }
-                if ($field === 'controller') {
-                    $reply['readback']['identity']['controller_id'] = 'swapped';
-                }
-                if ($field === 'hash') {
-                    $reply['readback']['firmware']['sha256'] = str_repeat('0', 64);
-                }
-                if ($field === 'board') {
-                    $reply['readback']['firmware']['control_board'] = 'swapped';
-                }
-                if ($field === 'distributor') {
-                    $reply['readback']['firmware']['distributor'] = 'swapped';
-                }
+                $reply['readback'] = array_replace_recursive($reply['readback'], $changes);
 
                 return $reply;
             });
@@ -376,7 +369,7 @@ class FirmwareVendorAdapterTest extends TestCase
 
     public function test_malformed_firmware_readback_requires_manual_recovery(): void
     {
-        foreach ([['stock', HashcoreAdapter::class], ['braiins', BraiinsAdapter::class]] as [$source, $class]) {
+        foreach (self::adapters() as [$class, $source]) {
             [$manifest, $plan, $before] = self::bundle($source);
             foreach (['scalar', 'missing-hash'] as $shape) {
                 $transport = new VendorReplay(function (array $invocation) use ($shape): array {

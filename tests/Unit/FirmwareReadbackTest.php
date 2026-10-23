@@ -39,24 +39,24 @@ class FirmwareReadbackTest extends TestCase
     public static function readbackCases(): array
     {
         return [
-            'IP change' => ['ip', 'verified_success', null],
-            'swapped miner' => ['identity', 'target_mismatch', 'target_mismatch'],
-            'wrong firmware' => ['firmware', 'firmware_mismatch', 'readback_mismatch'],
-            'wrong branding' => ['branding', 'firmware_mismatch', 'readback_mismatch'],
-            'incomplete boot' => ['partial', 'partial_transition', 'readback_mismatch'],
+            'IP change' => ['ip', 'verified_success', null, ['identity' => ['ip_address' => '192.0.2.25']]],
+            'swapped miner' => ['identity', 'target_mismatch', 'target_mismatch', ['identity' => ['mac_address' => '020000000002']]],
+            'wrong firmware' => ['firmware', 'firmware_mismatch', 'readback_mismatch', ['firmware' => ['version' => 'wrong-version']]],
+            'wrong branding' => ['branding', 'firmware_mismatch', 'readback_mismatch', ['firmware' => ['distributor' => 'wrong-brand']]],
+            'incomplete boot' => ['partial', 'partial_transition', 'readback_mismatch', ['boot_complete' => false]],
             'unreachable' => ['unreachable', 'unreachable_unknown', 'unreachable'],
             'cancelled' => ['cancelled', 'manual_recovery_required', 'cancelled'],
             'expired' => ['timeout', 'unreachable_unknown', 'timeout'],
-            'stale observation' => ['stale', 'unreachable_unknown', 'stale_data'],
-            'unknown boot' => ['unknown-boot', 'partial_transition', 'readback_mismatch'],
-            'unknown capability' => ['unknown-capability', 'partial_transition', 'readback_mismatch'],
-            'missing timestamp' => ['unknown-time', 'unreachable_unknown', 'stale_data'],
-            'missing capability' => ['capability', 'partial_transition', 'readback_mismatch'],
+            'stale observation' => ['stale', 'unreachable_unknown', 'stale_data', ['observed_at_ms' => 99]],
+            'unknown boot' => ['unknown-boot', 'partial_transition', 'readback_mismatch', ['boot_complete' => null]],
+            'unknown capability' => ['unknown-capability', 'partial_transition', 'readback_mismatch', ['capabilities' => null]],
+            'missing timestamp' => ['unknown-time', 'unreachable_unknown', 'stale_data', ['observed_at_ms' => null]],
+            'missing capability' => ['capability', 'partial_transition', 'readback_mismatch', ['capabilities' => ['settings' => null]]],
         ];
     }
 
     #[DataProvider('readbackCases')]
-    public function test_fresh_readback_classifies_ambiguity_and_never_mutates(string $mode, string $classification, ?string $code): void
+    public function test_fresh_readback_classifies_ambiguity_and_never_mutates(string $mode, string $classification, ?string $code, array $changes = []): void
     {
         $plan = FirmwarePlan::build(FirmwareDriverTest::request());
         $manifest = FirmwareDriverTest::manifest($plan);
@@ -84,28 +84,7 @@ class FirmwareReadbackTest extends TestCase
         $session->observation['identity']['firmware_version'] = $plan['request']['destination']['version'];
         $session->observation['firmware'] = array_intersect_key($plan['request']['destination'], array_flip(['family', 'version', 'distributor', 'control_board', 'sha256']));
         $session->observation += ['observed_at_ms' => 100, 'boot_complete' => true, 'capabilities' => ['pools' => true, 'settings' => true]];
-        if ($mode === 'ip') {
-            $session->observation['identity']['ip_address'] = '192.0.2.25';
-        } elseif ($mode === 'identity') {
-            $session->observation['identity']['mac_address'] = '020000000002';
-        } elseif ($mode === 'firmware') {
-            $session->observation['firmware']['version'] = 'wrong-version';
-        } elseif ($mode === 'branding') {
-            $session->observation['firmware']['distributor'] = 'wrong-brand';
-        } elseif ($mode === 'partial') {
-            $session->observation['boot_complete'] = false;
-        } elseif ($mode === 'stale') {
-            $session->observation['observed_at_ms'] = 99;
-        } elseif ($mode === 'unknown-boot') {
-            $session->observation['boot_complete'] = null;
-        } elseif ($mode === 'unknown-capability') {
-            $session->observation['capabilities'] = null;
-        } elseif ($mode === 'unknown-time') {
-            $session->observation['observed_at_ms'] = null;
-        } elseif ($mode === 'capability') {
-            $session->observation['capabilities']['settings'] = null;
-        }
-        $clock = 100;
+        $session->observation = array_replace_recursive($session->observation, $changes);
         $events = [];
         $readback = new TransitionReadback(function () use (&$clock) {
             return $clock;

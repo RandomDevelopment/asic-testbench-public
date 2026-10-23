@@ -5,28 +5,27 @@ namespace Tests\Database;
 use App\Application\ExactTargets;
 use App\Application\FirmwareCatalog;
 use App\Application\FirmwareTransitions;
-use App\Application\Profiles;
 use App\Application\Workflows;
 use App\Domain\WorkflowFailure;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CatalogArtifacts;
-use Tests\Support\WorkflowFixtures;
+use Tests\Support\FirmwareFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 use Tests\Unit\FirmwareDriverTest;
 
 class FirmwareCatalogIntegrationTest extends TestCase
 {
-    use WorkflowFixtures;
+    use FirmwareFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
@@ -34,28 +33,6 @@ class FirmwareCatalogIntegrationTest extends TestCase
     {
         File::deleteDirectory(storage_path('firmware-private'));
         parent::tearDown();
-    }
-
-    private function catalogTransition(): array
-    {
-        $target = $this->workflowTarget(['firmware_family' => 'stock']);
-        $file = tempnam(sys_get_temp_dir(), 'firmware-text-');
-        file_put_contents($file, CatalogArtifacts::BYTES);
-        try {
-            $id = app(FirmwareCatalog::class)->intake($target['actor'], CatalogArtifacts::manifest(), $file, true);
-        } finally {
-            unlink($file);
-        }
-        $configuration = config('profiles.defaults');
-        $configuration['firmware_catalog'] = [$id];
-        $profile = DB::table('profile_versions')->where('id', $target['profile'])->value('profile_id');
-        $version = app(Profiles::class)->publish($target['actor'], $profile, $configuration);
-        $run = app(Workflows::class)->create($target['actor'], $target['miner'], $target['slot'], $version, (string) Str::uuid());
-        $request = FirmwareDriverTest::request();
-        $request['destination'] = app(FirmwareCatalog::class)->resolve($target['actor'], $version, $id, 'S21', 'synthetic-board')['artifact'];
-        $manifest = app(FirmwareTransitions::class)->plan($target['actor'], $run, $request, (string) Str::uuid());
-
-        return $target + ['artifact' => $id, 'manifest' => $manifest, 'run' => $run, 'request' => $request];
     }
 
     public function test_catalog_bytes_and_frozen_revision_reach_real_executor_and_vendor_audit(): void
