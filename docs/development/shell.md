@@ -1,6 +1,6 @@
 # Operator shell
 
-The bench route is the primary application landing area. Livewire 4.4.7 supplies its component and bundled Alpine runtime. Blade renders read-only placeholders for inventory, workflows, profiles, reports, printers, appliance status, and administration. No miner or printer controls exist. Issue #12 adds authentication and administrator access before this stack is usable.
+The bench route is the primary application landing area. Livewire 4.4.8 supplies its component and bundled Alpine runtime. Application pages require authentication. Inventory, workflows and profiles have their own components; the firmware catalog requires administrator access. Reports, printers, appliance status and administration remain placeholder pages. Firmware execution is limited to synthetic replay, and printer controls are not implemented.
 
 The layout wraps navigation on narrow screens, marks the current page, provides a skip link, labels inputs, and renders validation errors and flash messages with accessible roles. Status labels name unknown, blocked, failed, active, and completed states. Status text does not depend on color.
 
