@@ -68,6 +68,11 @@ Structured stdout logs contain only validated correlation ID, allowlisted operat
 
 ## Versioning and safety boundary
 
+Future live adapters must consume the standalone [destination-admission contract](destination-admission.md)
+and prove its DNS, connected-peer, credential and response-budget rules at their transport boundary.
+The policy is tested with fakes only. It does not alter this replay client or authorize live access.
+Consuming integration and issue #59 enforcement review remain required before enabling a live adapter.
+
 Unknown versions, operations, extra keys, addresses, ranges, target lists, and shell text fail closed. Capability discovery advertises reads only. There are no pool/settings writes, pause, resume, firmware, discovery, or arbitrary-command endpoints. Issue [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) owns later mutations after identity, leases, authorization, and persisted workflows exist. Issues #30 through #40 own firmware adapters.
 
 Keep contract 1.0 stable. Adding a fixture, changing normalization, or widening capabilities requires new shared contract tests, reviewed provenance/redaction, and an explicit version revision. A live transport/backend requires separate operator authorization and the safety review described above. Never substitute live access when a replay fails.

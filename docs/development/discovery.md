@@ -27,3 +27,7 @@ Run the canonical container checks:
 The first commit `9eb81ca` contains tests before implementation. The standalone scope tests failed with exit 2 because `DiscoveryScope` was absent, then passed with two tests and twelve assertions after implementation. The standalone check used PHPUnit 12.5.38 and host PHP 8.4.26 with a task-local mbstring module; it is not the canonical PHP 8.5 container suite. Hosted run [38165115220](https://github.com/RandomDevelopment/asic-testbench/actions/runs/38165115220) tests the test-only commit separately. PR evidence records final canonical results.
 
 Hardware discovery requires separate operator authorization, a reviewed live adapter, exact scope limits, network denial tests, and dedicated hardware validation. Synthetic replay proves the software flow only.
+
+The standalone [destination-admission contract](destination-admission.md) defines explicit private
+miner admission and management/container exclusions for future live reads. A bounded replay scope
+does not grant contact permission. Consuming integration and issue #59 review remain open.
