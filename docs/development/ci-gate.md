@@ -142,6 +142,12 @@ emitted a record. Repository cleanup failures print their retained log and raw
 command exit status before the task exits. Their cleanup result remains failing,
 and an earlier payload failure retains its original exit code. This reporting
 does not establish why cleanup failed or change any deadline.
+Cleanup operation markers retain their own timestamps even when the adapter
+prints a buffered cleanup log later. Each start names an operation and owned
+resource; its finish records elapsed whole seconds and the command's exit code.
+An interrupted command can have a start without a finish. These diagnostics
+preserve command output and failure handling and do not establish successful
+cleanup without the required result metadata and resource checks.
 Failure diagnostics remain in normal job logs; no separate archive
 or storage service is provisioned. GitHub still provides Actions coordination,
 check metadata and job-log hosting with platform-managed retention. This removes

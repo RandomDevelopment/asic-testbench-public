@@ -9,6 +9,7 @@ case "$task" in
 esac
 source ./scripts/testing/source-inputs.sh
 source ./scripts/testing/identity.sh
+source ./scripts/testing/cleanup-timing.sh
 tested_revision=$(git rev-parse HEAD)
 if [[ -n ${SOURCE_REVISION:-} && "$SOURCE_REVISION" != "$tested_revision" ]]; then
   echo 'SOURCE_REVISION does not match the checkout' >&2
@@ -41,7 +42,7 @@ cleanup() {
   local cleanup_status=0
   trap - EXIT INT TERM
   if [[ "$status" -ne 0 ]]; then
-    "${compose[@]}" logs --no-color 2>&1 |
+    cleanup_step service-logs "$COMPOSE_PROJECT_NAME" "${compose[@]}" logs --no-color 2>&1 |
       while IFS= read -r line || [[ -n "$line" ]]; do
         for secret in "$DB_PASSWORD" "$MARIADB_ROOT_PASSWORD" "$APP_KEY" "$DB_USERNAME" "$DB_DATABASE"; do
           line=${line//"$secret"/[REDACTED]}
@@ -50,23 +51,23 @@ cleanup() {
       done | tee "$TEST_ARTIFACT_DIR/services.log" >&2 || true
   fi
   local artifact_volume="${COMPOSE_PROJECT_NAME}_artifacts"
-  if docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
+  if cleanup_step artifact-volume-inspect "$artifact_volume" docker volume inspect "$artifact_volume" >/dev/null 2>&1; then
     local helper="${COMPOSE_PROJECT_NAME}-artifact-export"
-    if docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" "${CI_DOCKER_LABELS[@]}" \
+    if cleanup_step artifact-export-create "$helper" docker create --name "$helper" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" "${CI_DOCKER_LABELS[@]}" \
       --mount "type=volume,source=$artifact_volume,target=/artifacts" \
       --entrypoint /bin/true "${COMPOSE_PROJECT_NAME}-test" >/dev/null; then
       mkdir -p "$TEST_ARTIFACT_DIR/container"
-      docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || cleanup_status=1
-      docker container rm "$helper" >/dev/null || cleanup_status=1
+      cleanup_step artifact-copy "$helper" docker cp "$helper:/artifacts/." "$TEST_ARTIFACT_DIR/container/" || cleanup_status=1
+      cleanup_step artifact-helper-remove "$helper" docker container rm "$helper" >/dev/null || cleanup_status=1
     else cleanup_status=1; fi
   fi
-  if ! "${compose[@]}" down --remove-orphans --volumes --timeout 10; then cleanup_status=1; fi
+  if ! cleanup_step compose-down "$COMPOSE_PROJECT_NAME" "${compose[@]}" down --remove-orphans --volumes --timeout 10; then cleanup_status=1; fi
   ./scripts/testing/remove-images.sh "$COMPOSE_PROJECT_NAME" || cleanup_status=1
   local resources
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
-    resources=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || cleanup_status=1
+    resources=$(cleanup_step resource-list "$COMPOSE_PROJECT_NAME/$kind" docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}") || cleanup_status=1
     if [[ -n "$resources" ]]; then echo "Cleanup failed: project $COMPOSE_PROJECT_NAME retains $kind resources" >&2; cleanup_status=1; fi
   done
   if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi

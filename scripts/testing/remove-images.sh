@@ -5,10 +5,11 @@ project=${1:?owned project required}
   echo 'Refusing an invalid image cleanup project' >&2
   exit 1
 }
+source "$(dirname "$0")/cleanup-timing.sh"
 status=0
 inspect_tag() {
   local message code
-  message=$(docker image inspect --format '{{.Id}}' "$1" 2>&1) && return 0
+  message=$(cleanup_step image-inspect "$1" docker image inspect --format '{{.Id}}' "$1" 2>&1) && return 0
   code=$?
   while [[ "$message" == $'\n'* ]]; do message=${message#$'\n'}; done
   if [[ "$code" -eq 1 && "$message" == "Error response from daemon: No such image: $1" ]]; then
@@ -25,7 +26,7 @@ for service in test web browser proxy miner-agent; do
   if [[ "$code" -eq 1 ]]; then continue; fi
   if [[ "$code" -ne 0 ]]; then status=1; continue; fi
   printf 'Removing owned image tag %s\n' "$tag"
-  docker image rm --no-prune "$tag" >/dev/null || status=1
+  cleanup_step image-remove "$tag" docker image rm --no-prune "$tag" >/dev/null || status=1
   inspect_tag "$tag"
   code=$?
   if [[ "$code" -ne 1 ]]; then

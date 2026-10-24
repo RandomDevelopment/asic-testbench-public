@@ -103,6 +103,11 @@ if args[0] == 'ls-files' and os.environ['MOCK_IGNORED'] == '1':
             self.assertTrue(any('down' in call['args'] for call in calls))
             for kind in ('container', 'network', 'volume'):
                 self.assertTrue(any(call['args'][:2] == [kind, 'ls'] for call in calls))
+            cleanup = next(i for i, call in enumerate(calls)
+                           if call['args'][:2] == ['volume', 'inspect'] or 'logs' in call['args'])
+            for marker in ('cleanup-start ', 'cleanup-finish '):
+                self.assertEqual(sum(line.startswith(marker) for line in result.stderr.splitlines()),
+                                 len(calls[cleanup:]), result.stderr)
 
     def test_cleanup_result_is_separate_and_preserves_payload_failure(self):
         for failure, cleanup_failure, expected in [('', False, 0), ('', True, 1), ('run --rm', True, 17)]:

@@ -89,6 +89,13 @@ else: sys.exit(31)
                 self.assertTrue(all(call[:2] in (['image', 'inspect'], ['image', 'rm'])
                                     for call in calls))
                 self.assertTrue(all(call[-1].startswith(project + '-') for call in calls))
+                starts = [line for line in completed.stderr.splitlines() if line.startswith('cleanup-start ')]
+                finishes = [line for line in completed.stderr.splitlines() if line.startswith('cleanup-finish ')]
+                self.assertEqual(len(starts), len(calls), completed.stderr)
+                self.assertEqual(len(finishes), len(calls), completed.stderr)
+                for start, finish, call in zip(starts, finishes, calls):
+                    self.assertIn(' resource=' + call[-1], start)
+                    self.assertIn(' resource=' + call[-1], finish)
 
 
 if __name__ == '__main__':
