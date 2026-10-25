@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Inspect a supplied release candidate offline. Never publish or activate it."""
 import argparse
+from datetime import datetime
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from contract import REQUIRED_ARTIFACTS, canonical, decode, exact, require, validate_manifest, verify_artifacts, verify_signed
+from contract import MAX_DOCUMENT_BYTES, REQUIRED_ARTIFACTS, canonical, decode, digest, exact, require, validate_manifest, verify_artifacts, verify_signed
 
 
 def compose(manifest):
@@ -127,6 +130,85 @@ def source_sbom(root, source_sha):
                                "relatedSpdxElement": item["SPDXID"]} for item in packages]}
 
 
+def verify_provenance(manifest, raw, expected_builder):
+    """Check signed-manifest bindings; this does not authenticate a builder's identity."""
+    validate_manifest(manifest)
+    expected = manifest["artifacts"]["provenance.json"]
+    require(isinstance(raw, bytes) and 0 < len(raw) <= MAX_DOCUMENT_BYTES
+            and len(raw) == expected["size"] and hashlib.sha256(raw).hexdigest() == expected["sha256"])
+    statement = decode(raw)
+    exact(statement, {"_type", "subject", "predicateType", "predicate"})
+    require(statement["_type"] == "https://in-toto.io/Statement/v1"
+            and statement["predicateType"] == "https://slsa.dev/provenance/v1")
+    subjects = {name: item["sha256"] for name, item in manifest["artifacts"].items() if name != "provenance.json"}
+    subjects.update({"oci/" + role: image["reference"].split("@sha256:")[1]
+                     for role, image in manifest["images"].items()})
+    require(isinstance(statement["subject"], list) and len(statement["subject"]) == len(subjects))
+    actual = {}
+    for subject in statement["subject"]:
+        exact(subject, {"name", "digest"})
+        exact(subject["digest"], {"sha256"})
+        name = subject["name"]
+        require(isinstance(name, str) and name in subjects and name not in actual)
+        digest(subject["digest"]["sha256"])
+        actual[name] = subject["digest"]["sha256"]
+    require(actual == subjects)
+    predicate = statement["predicate"]
+    exact(predicate, {"buildDefinition", "runDetails"})
+    definition = predicate["buildDefinition"]
+    exact(definition, {"buildType", "externalParameters", "resolvedDependencies"})
+    require(definition["buildType"] == "https://github.com/RandomDevelopment/asic-testbench/release/v1")
+    require(definition["externalParameters"] == {key: manifest[key] for key in ("source_sha", "version", "channel")})
+    dependencies = definition["resolvedDependencies"]
+    require(isinstance(dependencies, list) and 1 <= len(dependencies) <= 256)
+    source_uri = "git+https://github.com/RandomDevelopment/asic-testbench"
+    materials = set()
+    for dependency in dependencies:
+        exact(dependency, {"uri", "digest"})
+        uri = dependency["uri"]
+        require(isinstance(uri, str) and uri.isascii() and 0 < len(uri) <= 1024
+                and all(33 <= ord(character) <= 126 for character in uri) and uri not in materials)
+        materials.add(uri)
+        if uri == source_uri:
+            require(dependency["digest"] == {"gitCommit": manifest["source_sha"]})
+        else:
+            exact(dependency["digest"], {"sha256"})
+            digest(dependency["digest"]["sha256"])
+    require(source_uri in materials)
+    details = predicate["runDetails"]
+    exact(details, {"builder", "metadata"})
+    exact(details["builder"], {"id"})
+    https_identifier(expected_builder)
+    require(details["builder"]["id"] == expected_builder)
+    metadata = details["metadata"]
+    exact(metadata, {"invocationId", "startedOn", "finishedOn"})
+    https_identifier(metadata["invocationId"])
+    started = provenance_time(metadata["startedOn"])
+    finished = provenance_time(metadata["finishedOn"])
+    require(0 <= started <= finished <= manifest["created_at"])
+    return True
+
+
+def https_identifier(value):
+    require(isinstance(value, str) and value.isascii() and 0 < len(value) <= 1024
+            and "\\" not in value and all(33 <= ord(character) <= 126 for character in value))
+    try:
+        parsed = urlsplit(value)
+        require(parsed.scheme == "https" and bool(parsed.hostname) and parsed.username is None
+                and parsed.password is None and not parsed.query and not parsed.fragment
+                and (parsed.port is None or 1 <= parsed.port <= 65535))
+    except ValueError:
+        raise ValueError("invalid_release_candidate") from None
+
+
+def provenance_time(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value) is not None)
+    try:
+        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        raise ValueError("invalid_release_candidate") from None
+
+
 GATES = {
     "current_head_ci", "independent_review", "image_reproducibility", "image_signatures", "runtime_sboms",
     "provenance", "lifecycle", "security_review", "threat_model", "sanitization", "notices", "documentation",
@@ -173,6 +255,7 @@ def main(argv=None):
     verify.add_argument("--policy", type=Path, required=True)
     verify.add_argument("--artifacts", type=Path, required=True)
     verify.add_argument("--now", type=int, required=True)
+    verify.add_argument("--builder-id", required=True, help="expected public builder ID from trusted operator policy")
     gate = commands.add_parser("readiness", help="fail closed on incomplete evidence statements")
     gate.add_argument("--manifest", type=Path, required=True)
     gate.add_argument("--evidence", type=Path, required=True)
@@ -189,8 +272,10 @@ def main(argv=None):
                                      args.now, decode(args.policy.read_bytes()))
             hashes = verify_artifacts(manifest, args.artifacts)
             require(decode((args.artifacts / "compose.json").read_bytes()) == compose(manifest))
+            with (args.artifacts / "provenance.json").open("rb") as stream:
+                verify_provenance(manifest, stream.read(MAX_DOCUMENT_BYTES + 1), args.builder_id)
             result = {"source_sha": manifest["source_sha"], "verified_artifacts": hashes,
-                      "publication_authorized": False}
+                      "provenance_consistent": True, "builder_authenticated": False, "publication_authorized": False}
         else:
             result = readiness(decode(args.manifest.read_bytes()), decode(args.evidence.read_bytes()))
         print(canonical(result).decode())

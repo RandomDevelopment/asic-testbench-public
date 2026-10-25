@@ -33,6 +33,22 @@ Verification rejects unknown, expired, revoked or mismatched keys; future or exp
 
 The future updater must atomically preserve verified manifests and advance installed sequence state under its maintenance lease. That persistence, key rotation workflow and last-known-good recovery consumer are not implemented here. Preserve old trusted public keys while still-needed rollback manifests depend on them; revocation takes precedence over retention. Live key provisioning and publication remain operator actions.
 
+## Provenance consistency profile
+
+Verification also checks `provenance.json` against the signed manifest. The file must match its declared size and SHA-256 and fit within the 1 MiB document limit. It uses in-toto Statement v1 with SLSA provenance v1 and the build type `https://github.com/RandomDevelopment/asic-testbench/release/v1`. This is a narrow input profile, not a general SLSA validator or a claim of a SLSA assurance level.
+
+The statement has exactly `_type`, `subject`, `predicateType` and `predicate`. Every subject has `name` and `digest`, whose only field is `sha256`. Subjects must include each manifest artifact except `provenance.json` itself, plus one `oci/ROLE` subject for every image role. Every digest must match the manifest. Missing, extra, duplicate or mismatched subjects fail. The provenance file's own hash is bound by the signed manifest; excluding that file from its own subject list avoids a circular hash dependency.
+
+The predicate has `buildDefinition` and `runDetails`. Build definition fields are:
+
+- `buildType` is the exact profile URI above.
+- `externalParameters` contains exactly the manifest's `source_sha`, `version` and `channel`.
+- `resolvedDependencies` contains 1 through 256 unique material records, each with `uri` and `digest`. The exact source URI `git+https://github.com/RandomDevelopment/asic-testbench` is required with `digest.gitCommit` equal to `source_sha`. Other materials require a SHA-256 digest. Material identifiers must be printable ASCII and at most 1024 characters. This check verifies declared immutable references; it does not fetch materials or prove their actual use in a build.
+
+Run details contain `builder` with only `id`, and `metadata` with `invocationId`, `startedOn` and `finishedOn`. Builder ID must equal the expected identifier supplied separately through `--builder-id`. Builder and invocation IDs must be absolute HTTPS identifiers without credentials, queries or fragments. They are not contacted. Build times use whole UTC seconds in `YYYY-MM-DDTHH:MM:SSZ` form and must be ordered, nonnegative and no later than manifest creation.
+
+Supply the expected builder ID from trusted operator policy, not from the candidate's own statement. Matching an expected name and a release-signature-bound statement does not authenticate the actual builder or workflow. Successful verification explicitly reports `builder_authenticated: false`. Independent CI/builder identity authentication, build-input verification against the reviewed checkout, artifact-specific SBOMs, reproducibility and image signatures remain separate required release gates.
+
 ## Commands
 
 Run focused offline regressions:
@@ -70,10 +86,10 @@ Build metadata contains every manifest field except `artifacts`. The command req
 Verify a signed candidate and all local artifact hashes:
 
 ```sh
-python3 scripts/release/candidate.py verify --envelope /private/candidate/envelope.json --trusted-keys /private/operator/trusted-keys.json --policy /private/operator/installed-policy.json --artifacts /private/candidate --now TRUSTED_UNIX_SECONDS
+python3 scripts/release/candidate.py verify --envelope /private/candidate/envelope.json --trusted-keys /private/operator/trusted-keys.json --policy /private/operator/installed-policy.json --artifacts /private/candidate --now TRUSTED_UNIX_SECONDS --builder-id EXPECTED_BUILDER_HTTPS_ID
 ```
 
-Replace `TRUSTED_UNIX_SECONDS` with an externally supplied trusted time. Do not use the candidate's creation time as the verification clock. The command checks the signature before reading artifacts, verifies their hashes and checks Compose equivalence. The success result identifies verified artifact hashes and always says `publication_authorized: false`. Separate image signature, provenance, runtime SBOM, vulnerability and sanitization checks remain required. A signed manifest digest pin is not an image signature verification.
+Replace `TRUSTED_UNIX_SECONDS` with an externally supplied trusted time and `EXPECTED_BUILDER_HTTPS_ID` with the approved expected builder identifier. Do not use candidate-supplied time or builder policy. The command checks the signature before reading artifacts, verifies their hashes, checks Compose equivalence and enforces the provenance consistency profile. The success result identifies verified artifact hashes and reports `provenance_consistent: true`, `builder_authenticated: false` and `publication_authorized: false`. Separate builder/provenance authentication, image signatures, runtime SBOM, vulnerability and sanitization checks remain required. A signed manifest digest pin is not an image signature verification.
 
 Check completeness of supplied readiness statements:
 
