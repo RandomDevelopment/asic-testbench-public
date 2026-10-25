@@ -36,7 +36,7 @@ class FirmwareLockedReadinessTest extends TestCase
     {
         $cases = [];
         foreach ([['braiins', [], 'restore_stock'], ['braiins', ['restore_stock'], 'install_destination'], ['stock', ['install_destination'], 'pool_replace'], ['stock', ['install_destination', 'pool_replace'], 'settings_apply']] as [$source, $prior, $stage]) {
-            foreach (['boot' => ['firmware_boot_complete' => null], 'capabilities' => ['firmware_capabilities' => null]] as $flag => $change) {
+            foreach (['boot' => ['firmware_boot_complete' => null], 'capabilities' => ['firmware_capabilities' => null], 'unexpected capability' => ['firmware_capabilities' => ['pools' => true, 'settings' => true, 'other' => null]]] as $flag => $change) {
                 $cases[$stage.' '.$flag] = [$source, $prior, $stage, $change];
             }
         }
@@ -82,6 +82,8 @@ class FirmwareLockedReadinessTest extends TestCase
             [[], true, ['pools' => true, 'settings' => true]],
             [['firmware_boot_complete' => null, 'firmware_capabilities' => null], null, ['pools' => null, 'settings' => null]],
             [['firmware_boot_complete' => false, 'firmware_capabilities' => ['pools' => false, 'settings' => true]], false, ['pools' => false, 'settings' => true]],
+            [['firmware_capabilities' => ['pools' => true, 'settings' => true, 'other' => null]], true, ['pools' => null, 'settings' => null]],
+            [['firmware_capabilities' => ['pools' => true, 'settings' => true, 'other' => 'do-not-retain-text']], true, ['pools' => null, 'settings' => null]],
             [['firmware_boot_complete' => 'do-not-retain-text', 'firmware_capabilities' => ['pools' => 'do-not-retain-text', 'extra' => 'do-not-retain-text']], null, ['pools' => null, 'settings' => null]],
         ] as [$change, $boot, $capabilities]) {
             DB::table('replay_target_states')->where('workflow_id', $run)->update(['state' => CanonicalJson::encode(array_replace($original, $change))]);

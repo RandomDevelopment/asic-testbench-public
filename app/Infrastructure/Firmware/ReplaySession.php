@@ -86,7 +86,7 @@ class ReplaySession implements AuditSession
     {
         $boot = array_key_exists('firmware_boot_complete', $state) ? $state['firmware_boot_complete'] : true;
         $capabilities = array_key_exists('firmware_capabilities', $state) ? $state['firmware_capabilities'] : ['pools' => true, 'settings' => true];
-        $capabilities = is_array($capabilities) ? $capabilities : [];
+        $capabilities = is_array($capabilities) && ! array_diff(array_keys($capabilities), ['pools', 'settings']) ? $capabilities : [];
 
         return ['boot_complete' => is_bool($boot) ? $boot : null, 'capabilities' => ['pools' => is_bool($capabilities['pools'] ?? null) ? $capabilities['pools'] : null, 'settings' => is_bool($capabilities['settings'] ?? null) ? $capabilities['settings'] : null]];
     }
