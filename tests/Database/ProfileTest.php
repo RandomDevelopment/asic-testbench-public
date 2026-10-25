@@ -97,6 +97,43 @@ class ProfileTest extends TestCase
         $migration->down();
     }
 
+    public function test_historical_duplicate_catalog_entries_remain_readable_and_correctable(): void
+    {
+        $admin = User::create(['name' => 'Synthetic', 'email' => 'legacy-catalog@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);
+        $profiles = app(Profiles::class);
+        foreach ([1, 2] as $schema) {
+            $profile = (string) Str::ulid();
+            DB::table('profiles')->insert(['id' => $profile, 'name' => 'Legacy catalog '.$schema, 'created_by' => $admin->getKey()]);
+            $data = config('profiles.defaults');
+            $data['firmware_catalog'] = ['approved-v1', 'approved-v1'];
+            if ($schema === 1) {
+                $data['test_policy'] = ['duration_seconds' => 1800];
+            }
+            $document = json_encode($data, JSON_THROW_ON_ERROR);
+            $version = (string) Str::ulid();
+            DB::table('profile_versions')->insert(['id' => $version, 'profile_id' => $profile, 'version' => 1, 'schema_version' => $schema, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $admin->getKey()]);
+            $stored = DB::table('profile_versions')->where('id', $version)->first();
+
+            $this->assertSame($data, $profiles->configuration($version));
+            $editor = Livewire::actingAs($admin)->test(ProfileEditor::class)
+                ->set('version', $version)->call('loadVersion')->assertHasNoErrors()->assertSet('loadedVersion', $version);
+            $this->assertSame($data, json_decode($editor->get('configuration'), true, flags: JSON_THROW_ON_ERROR));
+            $corrected = array_replace($data, ['firmware_catalog' => []]);
+            $editor->set('configuration', json_encode($corrected, JSON_THROW_ON_ERROR))->call('save')->assertHasNoErrors();
+            $this->assertNotSame($version, $editor->get('version'));
+            $this->assertSame($corrected, $profiles->configuration($editor->get('version')));
+            $this->assertSame($schema, DB::table('profile_versions')->where('id', $editor->get('version'))->value('schema_version'));
+
+            $editor->set('version', $version)->call('loadVersion')->assertHasNoErrors()
+                ->set('configuration', json_encode($corrected, JSON_THROW_ON_ERROR))->set('name', 'Corrected clone '.$schema)
+                ->call('cloneProfile')->assertHasNoErrors();
+            $this->assertSame($corrected, $profiles->configuration($editor->get('version')));
+            $this->assertSame($schema, DB::table('profile_versions')->where('id', $editor->get('version'))->value('schema_version'));
+            $this->assertEquals($stored, DB::table('profile_versions')->where('id', $version)->first());
+            $this->assertSame($data, $profiles->configuration($version));
+        }
+    }
+
     public function test_contract_migration_preserves_legacy_documents_and_immutability(): void
     {
         $admin = User::create(['name' => 'Synthetic', 'email' => 'legacy-contract@example.invalid', 'password' => 'synthetic-password-42', 'administrator' => true]);

@@ -49,3 +49,5 @@ Golden tests cover all named families, MegaMiner and other distributors, partial
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse
 ```
+
+The [firmware replay inventory](firmware-replay.md) adds hash-pinned golden classification inputs and documents the remaining reviewed-capture gaps. The Phase 4 pipeline retains this parser's existing confidence and evidence rules; catalog selection never turns a classifier result into hardware compatibility or execution authorization.

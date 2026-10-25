@@ -16,9 +16,8 @@ class ContainerEnvironment(unittest.TestCase):
             root = Path(directory)
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
-            (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
-            (scripts / 'identity.sh').write_text((ROOT / 'scripts/testing/identity.sh').read_text())
-            (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
+            for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh'):
+                (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
             (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
             runner.write_text('#!/bin/sh\n[ "$*" = "unit tests/Unit/TestDatabaseGuardTest.php" ] || exit 19\n')
@@ -143,9 +142,8 @@ exit 0
                 root = Path(directory)
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
-                (scripts / 'containers.sh').write_text((ROOT / 'scripts/testing/containers.sh').read_text())
-                (scripts / 'identity.sh').write_text((ROOT / 'scripts/testing/identity.sh').read_text())
-                (scripts / 'remove-images.sh').write_text((ROOT / 'scripts/testing/remove-images.sh').read_text())
+                for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh'):
+                    (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
                 (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'
                 runner.write_text('#!/bin/sh\n[ "$*" = "unit tests/Unit/TestDatabaseGuardTest.php" ] || exit 19\n')
@@ -178,6 +176,11 @@ esac
                 calls = (root / 'docker.log').read_text()
                 self.assertEqual('queue-timeout.php work' in calls, mode == 'runtime')
                 self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
+                cleanup_calls = calls.splitlines()
+                down = next(i for i, call in enumerate(cleanup_calls) if 'down --remove-orphans' in call)
+                for marker in ('cleanup-start ', 'cleanup-finish '):
+                    self.assertEqual(sum(line.startswith(marker) for line in result.stderr.splitlines()),
+                                     len(cleanup_calls[down:]), result.stderr)
 
 
 if __name__ == '__main__':

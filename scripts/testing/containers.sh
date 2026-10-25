@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 source ./scripts/testing/identity.sh
+source ./scripts/testing/cleanup-timing.sh
 mode=${1:-all}
 case "$mode" in all|runtime|persistence|proxy-recovery|--fail-after-start) ;; *) echo 'usage: containers.sh [all|runtime|persistence|proxy-recovery|--fail-after-start]' >&2; exit 64;; esac
 run_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
@@ -28,14 +29,14 @@ cleanup() {
   if [[ -n "$guard_pid" ]]; then
     wait "$guard_pid" || status=1
   fi
-  if [[ -n "$reservation" ]]; then docker rm -f "$reservation" >/dev/null || cleanup_status=1; fi
-  "${compose[@]}" down --remove-orphans --volumes --timeout 10 || cleanup_status=1
+  if [[ -n "$reservation" ]]; then cleanup_step reservation-remove "$reservation" docker rm -f "$reservation" >/dev/null || cleanup_status=1; fi
+  cleanup_step compose-down "$COMPOSE_PROJECT_NAME" "${compose[@]}" down --remove-orphans --volumes --timeout 10 || cleanup_status=1
   local remaining
   ./scripts/testing/remove-images.sh "$COMPOSE_PROJECT_NAME" || cleanup_status=1
   for kind in container network volume; do
     list_options=(-q)
     if [[ "$kind" == container ]]; then list_options=(-a -q); fi
-    remaining=$(docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
+    remaining=$(cleanup_step resource-list "$COMPOSE_PROJECT_NAME/$kind" docker "$kind" ls "${list_options[@]}" --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME") || cleanup_status=1
     if [[ -n "$remaining" ]]; then echo "Container cleanup retained $kind resources" >&2; cleanup_status=1; fi
   done
   if [[ "$status" -eq 0 && "$cleanup_status" -ne 0 ]]; then status=1; fi

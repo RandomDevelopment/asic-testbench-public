@@ -10,6 +10,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ImageInputsTest(unittest.TestCase):
+    def test_private_storage_is_excluded_even_through_parent_directory_rules(self):
+        rules = (ROOT / ".dockerignore").read_text().splitlines()
+        allowed = [rule[1:].rstrip("/") for rule in rules if rule.startswith("!")]
+        for name in ("storage/firmware-private/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                     "storage/firmware-private/tmp/livewire-tmp/private-upload",
+                     "storage/firmware-private/tmp/livewire-tmp/private-upload.json",
+                     "storage/app/private/private-upload"):
+            with self.subTest(path=name):
+                path = Path(name)
+                # Allowing a directory also allows its descendants in Docker's context.
+                candidates = [path.as_posix(), *(parent.as_posix() for parent in path.parents)]
+                self.assertFalse(any(fnmatch.fnmatchcase(candidate, rule)
+                                     for candidate in candidates for rule in allowed))
+
     def test_validator_inputs_are_packaged(self):
         rules = (ROOT / ".dockerignore").read_text().splitlines()
         self.assertEqual(rules[0], "*")

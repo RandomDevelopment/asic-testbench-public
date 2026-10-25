@@ -107,7 +107,7 @@ class ApplicationPlan(unittest.TestCase):
 echo "$*" >> "$MOCK_LOG"
 case $1-$2 in
   container-ls|network-ls|volume-ls)
-    if [ ! -f "$MOCK_STATE-$1" ]; then echo owned-$1; fi;;
+    if [ ! -f "$MOCK_STATE-$1" ]; then printf 'owned-%s-one\\nowned-%s-two\\n' "$1" "$1"; fi;;
   image-inspect)
     for tag; do :; done
     if [ "$tag" = test-timeout-012345abcdef-test:latest ] && [ ! -f "$MOCK_STATE-image" ]; then
@@ -130,6 +130,14 @@ esac
             for kind in ('container', 'network', 'volume', 'image'):
                 self.assertIn(kind + ' rm', calls)
             self.assertIn('label=com.docker.compose.project=test-timeout-012345abcdef', calls)
+            artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
+            cleanup = (artifact.parent / 'cleanup.log').read_text()
+            for marker in ('cleanup-start ', 'cleanup-finish '):
+                self.assertEqual(sum(line.startswith(marker) for line in cleanup.splitlines()),
+                                 len(calls.splitlines()), cleanup)
+            for line in cleanup.splitlines():
+                if line.startswith('cleanup-'):
+                    self.assertRegex(line, r'^cleanup-(?:start|finish) time=\S+ operation=[a-z-]+ resource=[A-Za-z0-9_.:/,@-]+(?: elapsed_seconds=\d+ exit_code=\d+)?$')
 
     def test_failed_git_status_records_unknown_cleanliness(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -227,6 +235,33 @@ exit "$MOCK_PAYLOAD_STATUS"
                 self.assertEqual(recorded['exit_code'], payload_status or 1)
                 self.assertEqual(recorded['cleanup_exit_code'], 1)
                 self.assertIn('synthetic-repository-cleanup-error', (artifact.parent / 'cleanup.log').read_text())
+
+    def test_repository_cleanup_times_each_docker_call_even_after_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            docker = directory / 'docker'
+            docker.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$MOCK_LOG"
+case "$*" in
+  *"down --remove"*) echo synthetic-docker-cleanup-error >&2; exit 17;;
+  "image inspect "*)
+    for tag; do :; done
+    echo "Error response from daemon: No such image: $tag" >&2
+    exit 1;;
+esac
+''')
+            docker.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       COMPOSE_PROJECT_NAME='ci-cleanup-012345abcdef', MOCK_LOG=str(directory / 'docker.log'))
+            result = subprocess.run(['bash', 'scripts/ci/cleanup-repository.sh'],
+                                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('synthetic-docker-cleanup-error', result.stderr)
+            self.assertIn('exit_code=17', result.stderr)
+            calls = (directory / 'docker.log').read_text().splitlines()
+            self.assertEqual(len(calls), 9)
+            for marker in ('cleanup-start ', 'cleanup-finish '):
+                self.assertEqual(sum(line.startswith(marker) for line in result.stderr.splitlines()), len(calls), result.stderr)
 
     def test_both_termination_graces_and_job_overheads_fit_five_minutes(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()

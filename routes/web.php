@@ -1,7 +1,9 @@
 <?php
 
+use App\Application\FirmwareTransitions;
 use App\Http\Controllers\SessionController;
 use App\Livewire\Bench;
+use App\Livewire\FirmwareCatalogView;
 use App\Livewire\Inventory;
 use App\Livewire\ProfileEditor;
 use App\Livewire\WorkflowIndex;
@@ -18,8 +20,14 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/bench');
     Route::get('/bench', Bench::class)->name('bench');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
+    Route::get('/firmware-catalog', FirmwareCatalogView::class)->middleware('can:administrative-configuration')->name('firmware-catalog');
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
+    Route::get('/workflows/{workflow}/firmware/diagnostics', function (string $workflow) {
+        $bundle = app(FirmwareTransitions::class)->diagnosticBundle(auth()->user(), $workflow);
+
+        return response()->json($bundle)->header('Content-Disposition', 'attachment; filename="firmware-'.$workflow.'.json"')->header('X-Content-Type-Options', 'nosniff');
+    })->whereUlid('workflow')->name('workflow.firmware.diagnostics');
     Route::get('/workflows/{workflow}/samples/{sample}/raw', function (string $workflow, string $sample) {
         $row = DB::table('telemetry_samples')->where('workflow_id', $workflow)->where('id', $sample)->first();
         abort_unless($row !== null && $row->id === $sample && $row->workflow_id === $workflow, 404);

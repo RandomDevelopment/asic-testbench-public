@@ -4,6 +4,7 @@ namespace Tests\Database;
 
 use App\Application\ChassisFacts;
 use App\Application\DuplicateDetection;
+use App\Application\FirmwareCatalog;
 use App\Application\MinerIdentity;
 use App\Application\Profiles;
 use App\Application\WorkflowLeases;
@@ -12,9 +13,11 @@ use App\Livewire\Inventory;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Tests\Support\CatalogArtifacts;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\WorkflowFixtures;
 use Tests\TestCase;
@@ -28,6 +31,12 @@ class DuplicateDetectionTest extends TestCase
     {
         parent::setUp();
         Queue::fake();
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(storage_path('firmware-private'));
+        parent::tearDown();
     }
 
     public function test_authorized_retest_creates_a_new_run_and_preserves_previous_firmware_and_result(): void
@@ -131,8 +140,15 @@ class DuplicateDetectionTest extends TestCase
     public function test_intake_reviews_the_selected_immutable_profile_before_start(): void
     {
         $target = $this->workflowTarget();
+        $file = tempnam(sys_get_temp_dir(), 'firmware-text-');
+        file_put_contents($file, CatalogArtifacts::BYTES);
+        try {
+            $artifact = app(FirmwareCatalog::class)->intake($target['actor'], CatalogArtifacts::manifest(), $file, true);
+        } finally {
+            unlink($file);
+        }
         $profile = DB::table('profile_versions')->where('id', $target['profile'])->value('profile_id');
-        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => ['synthetic-vnish'], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => array_replace(config('profiles.defaults.test_policy'), ['duration_seconds' => 3600]), 'print_default' => true, 'final_state' => 'leave-running']);
+        $plan = array_replace(config('profiles.defaults'), ['firmware_catalog' => [$artifact], 'pools' => [['url' => 'stratum+tcp://pool.example.invalid:3333', 'worker_template' => '{{slot}}']], 'worker_template' => '{{site}}.{{miner}}', 'test_policy' => array_replace(config('profiles.defaults.test_policy'), ['duration_seconds' => 3600]), 'print_default' => true, 'final_state' => 'leave-running']);
         $version = app(Profiles::class)->publish($target['actor'], $profile, $plan);
         $component = Livewire::actingAs($target['actor'])->test(Inventory::class)
             ->set('candidate', $target['candidate'])->call('review')
@@ -140,7 +156,7 @@ class DuplicateDetectionTest extends TestCase
             ->set('workflowProfile', $target['profile'])->assertViewHas('profilePlan', config('profiles.defaults'))
             ->assertSee('Automatically print report: No')->assertSee('Test duration: 1800 seconds')
             ->set('workflowProfile', $version)->assertViewHas('profilePlan', $plan)
-            ->assertSee('synthetic-vnish')->assertSee('stratum+tcp://pool.example.invalid:3333')->assertSee('{{site}}.{{miner}}')
+            ->assertSee($artifact)->assertSee('stratum+tcp://pool.example.invalid:3333')->assertSee('{{site}}.{{miner}}')
             ->assertSee('No firmware setting changes configured')->assertSee('Test duration: 3600 seconds')
             ->assertSee('Automatically print report: Yes')->assertSee('Final state: leave-running')
             ->set('workflowSlot', $target['slot'])->call('startAttempt')->assertHasNoErrors();

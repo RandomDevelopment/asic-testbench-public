@@ -9,6 +9,7 @@ WORKDIR /workspace
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --no-progress --no-scripts
 COPY . .
+COPY docker/uploads.ini /usr/local/etc/php/conf.d/zz-testbench-uploads.ini
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chmod -R a+rwX storage bootstrap/cache \
     && mkdir /artifacts && chmod 0777 /artifacts

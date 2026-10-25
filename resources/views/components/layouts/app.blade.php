@@ -19,13 +19,13 @@
 <a href="#main">Skip to content</a>
 <header><h1>ASIC Testbench</h1>
 <nav aria-label="Application">
-@foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
+@foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
 </nav>
 @auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
 </header>
-@unless(request()->routeIs('bench', 'profiles', 'inventory'))<x-feedback />@endunless
+@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
 </body>

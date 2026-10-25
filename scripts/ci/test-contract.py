@@ -152,7 +152,7 @@ missing_context_files = [
 assert not missing_context_files, f".dockerignore omits image contract files: {missing_context_files}"
 
 readme = (ROOT / "README.md").read_text()
-assert "git revert <merge-commit-for-this-pr>" in readme
+assert "git revert -m 1 <integration-merge-commit>" in readme
 assert "git rm .dockerignore" not in readme
 ci_guidance = readme.split("### Local execution", 1)[1].split("### Rollback", 1)[0]
 for required_ci_guidance in (

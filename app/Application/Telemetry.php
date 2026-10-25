@@ -7,6 +7,7 @@ use App\Domain\TargetManifest;
 use App\Domain\TelemetrySample;
 use App\Domain\TestTiming;
 use App\Domain\WorkflowFailure;
+use App\Infrastructure\Firmware\ReplayFirmware;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Models\User;
 use Closure;
@@ -244,7 +245,13 @@ class Telemetry
         $document['target_identity'] = $identity;
         if ($identity !== null) {
             $snapshot = json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR);
-            if ($identity['firmware_family'] !== $snapshot['firmware_family'] || $identity['firmware_version'] !== $snapshot['firmware_version']) {
+            try {
+                $approved = app(ReplayFirmware::class)->currentExpected($run, $snapshot['identity'] + ['ip_address' => $identity['ip_address'], 'firmware_family' => $snapshot['firmware_family'], 'firmware_version' => $snapshot['firmware_version']]);
+                $firmwareMatches = $identity['firmware_family'] === $approved['firmware_family'] && $identity['firmware_version'] === $approved['firmware_version'];
+            } catch (WorkflowFailure) {
+                $firmwareMatches = false;
+            }
+            if (! $firmwareMatches) {
                 $document['complete'] = false;
                 $document['warnings'][] = 'firmware_conflict';
             }
