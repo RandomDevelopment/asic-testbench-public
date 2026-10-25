@@ -7,8 +7,8 @@ if (getenv('APP_ENV') !== 'testing') {
     throw new RuntimeException('Container lifecycle probes require the disposable testing environment.');
 }
 try {
-    require dirname(__DIR__, 2).'/vendor/autoload.php';
-    $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
+    require '/workspace/vendor/autoload.php';
+    $app = require '/workspace/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     if (($argv[1] ?? '') === 'seed') {
         DB::statement('CREATE TABLE container_probe (id INT PRIMARY KEY)');

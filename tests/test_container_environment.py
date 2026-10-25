@@ -16,7 +16,8 @@ class ContainerEnvironment(unittest.TestCase):
             root = Path(directory)
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
-            for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh'):
+            for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
+                         'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                 (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
             (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
@@ -118,6 +119,16 @@ exit 0
         self.assertIn('composer install', dockerfile)
         self.assertIn('--no-dev', dockerfile)
 
+    def test_runtime_payload_excludes_project_development_and_build_tools(self):
+        dockerfile = (ROOT / 'Dockerfile').read_text()
+        runtime = dockerfile.split(' AS runtime\n', 1)[1]
+        for forbidden in ('COPY . .', 'apk add', 'composer install', 'COPY scripts', 'COPY docs',
+                          'COPY tests/Unit', 'COPY tests/Database', '/usr/local/bin/composer'):
+            self.assertNotIn(forbidden, runtime)
+        self.assertIn('COPY --from=build /workspace/vendor', runtime)
+        self.assertIn('COPY tests/fixtures/s21/healthy-pass.json', runtime)
+        self.assertNotIn('scripts/testing', (ROOT / 'Dockerfile.agent').read_text())
+
     def test_php_security_baseline_covers_every_runtime_and_composer_metadata(self):
         composer = json.loads((ROOT / 'composer.json').read_text())
         lock = json.loads((ROOT / 'composer.lock').read_text())
@@ -151,7 +162,8 @@ exit 0
         self.assertNotIn('vendor', dockerfile)
         for path in ['!Dockerfile.agent', '!miner-agent/**']:
             self.assertIn(path, (ROOT / '.dockerignore').read_text())
-        self.assertIn('php scripts/testing/agent-probe.php', (ROOT / 'scripts/testing/containers.sh').read_text())
+        self.assertIn('miner-agent php /dev/stdin < scripts/testing/agent-probe.php',
+                      (ROOT / 'scripts/testing/containers.sh').read_text())
 
     def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
         for mode, image_status in [('runtime', 0), ('persistence', 0), ('persistence', 7)]:
@@ -159,7 +171,8 @@ exit 0
                 root = Path(directory)
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
-                for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh'):
+                for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
+                             'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                     (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
                 (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'
@@ -175,7 +188,7 @@ case "$*" in
     fi
     for tag; do :; done
     echo "Error response from daemon: No such image: $tag" >&2; exit 1;;
-  *"queue-timeout.php work"*) exit 137;;
+  *"exec -T web php /dev/stdin work"*) exit 137;;
   *"ps -q database"*)
     if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;
 esac
@@ -191,7 +204,7 @@ esac
                 metadata = json.loads(artifacts[0].read_text())
                 self.assertEqual(metadata['cleanup_exit_code'], 1 if image_status else 0)
                 calls = (root / 'docker.log').read_text()
-                self.assertEqual('queue-timeout.php work' in calls, mode == 'runtime')
+                self.assertEqual('exec -T web php /dev/stdin work' in calls, mode == 'runtime')
                 self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
                 cleanup_calls = calls.splitlines()
                 down = next(i for i, call in enumerate(cleanup_calls) if 'down --remove-orphans' in call)

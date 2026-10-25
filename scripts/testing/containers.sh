@@ -63,7 +63,7 @@ guard_pid=''
 [[ $guard_status -eq 0 ]] || exit "$guard_status"
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" exec -T web php artisan migrate --force --no-ansi
-"${compose[@]}" exec -T web php scripts/testing/container-probe.php seed
+"${compose[@]}" exec -T web php /dev/stdin seed < scripts/testing/container-probe.php
 verify_fpm_boundary() {
   "${compose[@]}" exec -T web php -r '
   $socket = "/run/testbench-fpm/php-fpm.sock";
@@ -117,15 +117,26 @@ verify_fpm_boundary
 
 fi
 if [[ "$mode" == all || "$mode" == runtime ]]; then
+"${compose[@]}" exec -T web php -r '
+foreach (["tests/Unit", "tests/Database", "tests/Feature", "scripts", "docs", ".github", ".env", "vendor/bin/phpunit"] as $path) {
+    if (file_exists("/workspace/".$path)) { throw new RuntimeException("Forbidden runtime path: ".$path); }
+}
+foreach (["/usr/local/bin/composer", "/usr/bin/composer", "/usr/bin/gcc", "/usr/bin/make"] as $path) {
+    if (file_exists($path)) { throw new RuntimeException("Forbidden build tool: ".$path); }
+}
+if (file_exists("/usr/bin/unzip") && realpath("/usr/bin/unzip") !== "/bin/busybox") { throw new RuntimeException("A standalone unzip package entered the runtime image."); }
+if (! extension_loaded("pdo_mysql") || ! extension_loaded("pcntl")) { throw new RuntimeException("A required runtime extension is missing."); }
+echo "Runtime payload excludes project development files and build tools.\n";
+'
 "${compose[@]}" --profile replay-agent build miner-agent
-"${compose[@]}" --profile replay-agent run --rm --no-deps -T miner-agent php scripts/testing/agent-probe.php
-"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php dispatch
+"${compose[@]}" --profile replay-agent run --rm --no-deps -T miner-agent php /dev/stdin < scripts/testing/agent-probe.php
+"${compose[@]}" exec -T web php /dev/stdin dispatch < scripts/testing/queue-timeout.php
 set +e
-"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php work
+"${compose[@]}" exec -T web php /dev/stdin work < scripts/testing/queue-timeout.php
 queue_status=$?
 set -e
 [[ $queue_status -eq 1 || $queue_status -eq 137 ]] || { echo "Expected Laravel worker timeout exit 1 or SIGKILL exit 137, received $queue_status" >&2; exit 1; }
-"${compose[@]}" exec -T web php scripts/testing/queue-timeout.php check
+"${compose[@]}" exec -T web php /dev/stdin check < scripts/testing/queue-timeout.php
 "${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
@@ -138,5 +149,5 @@ old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler
 [[ "$("${compose[@]}" ps -q database)" != "$old_database" ]] || { echo 'Database container was not recreated' >&2; exit 1; }
-"${compose[@]}" exec -T web php scripts/testing/container-probe.php check
+"${compose[@]}" exec -T web php /dev/stdin check < scripts/testing/container-probe.php
 fi
