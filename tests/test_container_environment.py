@@ -77,6 +77,9 @@ exit 0
         for service in ('web', 'worker', 'scheduler', 'database', 'proxy', 'miner-agent', 'firmware-worker'):
             self.assertIn('  '+service+':', compose)
         self.assertIn('profiles: [disabled-adapters]', compose)
+        disabled = compose.split('  firmware-worker:\n', 1)[1].split('\nvolumes:', 1)[0]
+        for private in ('*application', 'environment:', 'volumes:', 'DB_PASSWORD', 'APP_KEY'):
+            self.assertNotIn(private, disabled)
         self.assertIn('internal: true', compose)
         for unsafe in ('container_name:', 'network_mode: host', 'privileged:', 'devices:', 'ports:', 'external:', '/var/run/docker.sock'):
             self.assertNotIn(unsafe, compose)
@@ -90,9 +93,23 @@ exit 0
         self.assertIn('COPY public /workspace/public', proxy)
         nginx = (ROOT / 'docker/nginx.conf').read_text()
         self.assertIn('try_files $uri /index.php?$query_string;', nginx)
-        self.assertIn('resolver 127.0.0.11 valid=5s ipv6=off;', nginx)
-        self.assertIn('fastcgi_pass $web_upstream;', nginx)
+        self.assertIn('fastcgi_pass unix:/run/testbench-fpm/php-fpm.sock;', nginx)
         self.assertIn('access_log /dev/stdout combined if=$loggable;', nginx)
+
+    def test_fastcgi_socket_is_shared_only_by_web_and_read_only_proxy(self):
+        fpm = (ROOT / 'docker/php-fpm.conf').read_text()
+        self.assertIn('listen = /run/testbench-fpm/php-fpm.sock', fpm)
+        self.assertIn('listen.mode = 0660', fpm)
+        self.assertNotRegex(fpm, r'listen\s*=\s*(?:\d|\[|[a-zA-Z])')
+        compose = (ROOT / 'compose.yaml').read_text()
+        web = compose.split('  web:\n', 1)[1].split('  worker:\n', 1)[0]
+        proxy = compose.split('  proxy:\n', 1)[1].split('  miner-agent:\n', 1)[0]
+        self.assertIn('fpm-socket:/run/testbench-fpm', web)
+        self.assertIn('fpm-socket:/run/testbench-fpm:ro', proxy)
+        self.assertIn('group_add: ["65534"]', proxy)
+        self.assertNotIn('fpm-socket', compose.split('services:\n', 1)[0])
+        for name in ('Dockerfile', 'Dockerfile.proxy'):
+            self.assertIn('/run/testbench-fpm', (ROOT / name).read_text())
 
     def test_runtime_is_pinned_and_non_root(self):
         dockerfile = (ROOT / 'Dockerfile').read_text()

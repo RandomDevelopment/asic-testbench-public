@@ -46,6 +46,9 @@ services:
   web:
     <<: *application
     restart: unless-stopped
+    volumes:
+      - application-storage:/workspace/storage
+      - fpm-socket:/run/testbench-fpm
     healthcheck:
       test: [CMD, php-fpm, -t]
       interval: 5s
@@ -89,6 +92,9 @@ services:
       context: .
       dockerfile: Dockerfile.proxy
     user: "101:101"
+    group_add: ["65534"]
+    volumes:
+      - fpm-socket:/run/testbench-fpm:ro
     command: [nginx, -g, "daemon off;"]
     read_only: true
     tmpfs: [/tmp]
@@ -122,13 +128,21 @@ services:
     networks: [application]
     restart: unless-stopped
   firmware-worker:
-    <<: *application
+    labels: *ci-labels
+    image: "${COMPOSE_PROJECT_NAME}-web"
     profiles: [disabled-adapters]
     command: [php, -r, "fwrite(STDERR, 'Firmware worker is disabled.'); exit(78);"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [application]
 volumes:
   database-data:
     labels: *ci-labels
   application-storage:
+    labels: *ci-labels
+  fpm-socket:
     labels: *ci-labels
 networks:
   application:

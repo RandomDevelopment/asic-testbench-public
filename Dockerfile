@@ -11,7 +11,10 @@ COPY . .
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-testbench.conf
 COPY docker/uploads.ini /usr/local/etc/php/conf.d/zz-testbench-uploads.ini
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && chown -R 65534:65534 storage bootstrap/cache
+    && chown -R 65534:65534 storage bootstrap/cache \
+    && mkdir -p /run/testbench-fpm \
+    && chown 65534:65534 /run/testbench-fpm \
+    && chmod 0770 /run/testbench-fpm
 RUN php artisan package:discover --no-ansi
 USER 65534:65534
 CMD ["php-fpm", "--nodaemonize"]

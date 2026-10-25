@@ -91,7 +91,7 @@ class ReleaseContractTest(unittest.TestCase):
 
     def test_compose_contains_only_complete_immutable_replay_services(self):
         result = candidate.compose(manifest())
-        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES)
+        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES | {"firmware-worker"})
         for service in result["services"].values():
             self.assertIn("@sha256:", service["image"])
             for key in ("build", "privileged", "devices", "ports", "network_mode"):
@@ -99,6 +99,11 @@ class ReleaseContractTest(unittest.TestCase):
         self.assertEqual(result["networks"], {"application": {"internal": True}})
         self.assertEqual(result["services"]["miner-agent"]["profiles"], ["replay-agent"])
         self.assertIn("${DB_PASSWORD:?", result["services"]["web"]["environment"]["DB_PASSWORD"])
+        self.assertIn("fpm-socket:/run/testbench-fpm", result["services"]["web"]["volumes"])
+        self.assertIn("fpm-socket:/run/testbench-fpm:ro", result["services"]["proxy"]["volumes"])
+        for name in ("worker", "scheduler", "database", "miner-agent", "firmware-worker"):
+            self.assertFalse(any("fpm-socket" in volume for volume in result["services"][name].get("volumes", [])))
+        self.assertEqual(result["services"]["firmware-worker"]["profiles"], ["disabled-adapters"])
 
     def test_readiness_fails_closed_and_does_not_grant_publication(self):
         data = manifest()

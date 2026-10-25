@@ -31,6 +31,7 @@ def compose(manifest):
                             "volumes": ["application-storage:/workspace/storage"],
                             "depends_on": {"database": {"condition": "service_healthy"}}})
         if role == "web":
+            service["volumes"].append("fpm-socket:/run/testbench-fpm")
             service["healthcheck"] = {"test": ["CMD", "php-fpm", "-t"], "interval": "5s", "timeout": "3s", "retries": 12}
         elif role == "worker":
             service["command"] = ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--timeout=30"]
@@ -38,6 +39,7 @@ def compose(manifest):
             service["command"] = ["php", "artisan", "schedule:work"]
         elif role == "proxy":
             service.update({"user": "101:101", "read_only": True, "tmpfs": ["/tmp"],
+                            "group_add": ["65534"], "volumes": ["fpm-socket:/run/testbench-fpm:ro"],
                             "depends_on": {"web": {"condition": "service_healthy"}},
                             "healthcheck": {"test": ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"],
                                             "interval": "5s", "timeout": "3s", "retries": 12}})
@@ -55,8 +57,14 @@ def compose(manifest):
             service.update({"profiles": ["replay-agent"], "user": "65534:65534", "read_only": True,
                             "environment": {"MINER_AGENT_TOKEN": environment["MINER_AGENT_TOKEN"]}})
         services[role] = service
+    services["firmware-worker"] = {
+        "image": manifest["images"]["web"]["reference"], "platform": manifest["images"]["web"]["platform"],
+        "profiles": ["disabled-adapters"], "user": "65534:65534", "read_only": True,
+        "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "networks": ["application"],
+        "command": ["php", "-r", "fwrite(STDERR, 'Firmware worker is disabled.'); exit(78);"],
+    }
     return {"name": "${COMPOSE_PROJECT_NAME:?choose an instance name}", "services": services,
-            "volumes": {"database-data": {}, "application-storage": {}},
+            "volumes": {"database-data": {}, "application-storage": {}, "fpm-socket": {}},
             "networks": {"application": {"internal": True}}}
 
 

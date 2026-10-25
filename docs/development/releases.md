@@ -55,7 +55,9 @@ Render an unsigned candidate Compose document:
 python3 scripts/release/candidate.py compose --manifest /private/candidate/manifest.json > /private/candidate/compose.json
 ```
 
-The output is JSON, which Docker Compose accepts as YAML. It has no build instructions, host ports, privileged mode or live adapter. Images are pinned, durable storage uses named volumes, the network is internal and instance secrets remain required environment substitutions. The optional agent remains replay-only. The firmware worker and print service are absent because they have no enabled release runtime. This renderer preserves the current shared-network FPM layout; network/listener isolation and complete production lifecycle validation remain #50/#59 requirements. It is a packaging input, not a deployed or verified bundle.
+The output is JSON, which Docker Compose accepts as YAML. It has no build instructions, host ports, privileged mode or live adapter. Images are pinned, durable storage uses named volumes, the network is internal and instance secrets remain required environment substitutions. The optional agent remains replay-only. The firmware worker reuses the pinned web image under `disabled-adapters` and exits with code 78; it receives no application secrets or socket volume. A print service remains absent because there is no implemented print runtime.
+
+Web and proxy share a dedicated FastCGI socket volume. Proxy mounts it read-only with supplementary group `65534`; all other services lack the mount. The runtime FPM configuration has no TCP listener. See [container isolation and recovery](containers.md). Complete pinned-bundle lifecycle, backup/update integration and release security validation remain #50/#59 requirements. This renderer produces a packaging input; it does not activate a bundle.
 
 Hash existing local artifacts into an unsigned candidate manifest:
 
