@@ -4,7 +4,7 @@ ASIC Testbench is a self-contained Linux appliance for preparing, testing, docum
 
 The primary deployment is MegaMiner's physical test bench, but the same application supports Random Development, customer, and generic/custom configuration profiles.
 
-> Status: Planning. This repository does not yet contain production-safe miner control software.
+> Status: Replay-only development. The Laravel application and miner/firmware replay workflows are implemented. No production-safe live miner-control release exists.
 
 ## Goals
 
@@ -65,6 +65,9 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Firmware replay coverage](docs/development/firmware-replay.md)
 - [Vendor replay adapters](docs/development/firmware-vendor-adapters.md)
 - [Transition evidence and readback](docs/development/firmware-transition-evidence.md)
+- [Offline release candidate verification](docs/development/releases.md)
+- [Development appliance release status](docs/development/release-program.md)
+- [Synthetic network-readiness snapshots](docs/development/network-readiness.md)
 - [Project Specification](PROJECT_SPEC.md)
 - [Current Physical Workflow](docs/operations/current-workflow.md)
 - [Hardware-in-the-Loop Procedure](docs/operations/hardware-in-the-loop.md)

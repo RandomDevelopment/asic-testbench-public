@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Inspect a supplied release candidate offline. Never publish or activate it."""
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from contract import REQUIRED_ARTIFACTS, canonical, decode, exact, require, validate_manifest, verify_artifacts, verify_signed
+
+
+def compose(manifest):
+    validate_manifest(manifest)
+    environment = {
+        "APP_ENV": "production", "APP_DEBUG": "false", "APP_KEY": "${APP_KEY:?supply an instance key}",
+        "APP_URL": "${APP_URL:?supply an instance URL}", "DB_CONNECTION": "mariadb", "DB_HOST": "database",
+        "DB_PORT": "3306", "DB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "DB_USERNAME": "${DB_USERNAME:?supply a database user}", "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "DB_URL": "", "QUEUE_CONNECTION": "database", "CACHE_STORE": "database", "SESSION_DRIVER": "database",
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+    }
+    services = {}
+    for role in sorted(manifest["images"]):
+        image = manifest["images"][role]
+        service = {
+            "image": image["reference"], "platform": image["platform"], "restart": "unless-stopped",
+            "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "networks": ["application"],
+        }
+        if role in ("web", "worker", "scheduler"):
+            service.update({"user": "65534:65534", "environment": dict(environment),
+                            "volumes": ["application-storage:/workspace/storage"],
+                            "depends_on": {"database": {"condition": "service_healthy"}}})
+        if role == "web":
+            service["healthcheck"] = {"test": ["CMD", "php-fpm", "-t"], "interval": "5s", "timeout": "3s", "retries": 12}
+        elif role == "worker":
+            service["command"] = ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--timeout=30"]
+        elif role == "scheduler":
+            service["command"] = ["php", "artisan", "schedule:work"]
+        elif role == "proxy":
+            service.update({"user": "101:101", "read_only": True, "tmpfs": ["/tmp"],
+                            "depends_on": {"web": {"condition": "service_healthy"}},
+                            "healthcheck": {"test": ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"],
+                                            "interval": "5s", "timeout": "3s", "retries": 12}})
+        elif role == "database":
+            # The official entrypoint needs its normal initialization capabilities.
+            service.pop("cap_drop")
+            service.update({"environment": {"MARIADB_DATABASE": environment["DB_DATABASE"],
+                                           "MARIADB_USER": environment["DB_USERNAME"],
+                                           "MARIADB_PASSWORD": environment["DB_PASSWORD"],
+                                           "MARIADB_ROOT_PASSWORD": "${MARIADB_ROOT_PASSWORD:?supply a database root password}"},
+                            "volumes": ["database-data:/var/lib/mysql"],
+                            "healthcheck": {"test": ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"],
+                                            "interval": "2s", "timeout": "2s", "retries": 30}})
+        elif role == "miner-agent":
+            service.update({"profiles": ["replay-agent"], "user": "65534:65534", "read_only": True,
+                            "environment": {"MINER_AGENT_TOKEN": environment["MINER_AGENT_TOKEN"]}})
+        services[role] = service
+    return {"name": "${COMPOSE_PROJECT_NAME:?choose an instance name}", "services": services,
+            "volumes": {"database-data": {}, "application-storage": {}},
+            "networks": {"application": {"internal": True}}}
+
+
+def generate_manifest(metadata, directory):
+    """Bind supplied build metadata to existing local artifacts, without signing."""
+    require(isinstance(metadata, dict) and "artifacts" not in metadata)
+    directory = Path(directory)
+    require(directory.is_dir() and not directory.is_symlink())
+    artifacts = {}
+    for name in sorted(REQUIRED_ARTIFACTS):
+        path = directory / name
+        require(path.is_file() and not path.is_symlink())
+        result = hashlib.sha256()
+        size = 0
+        with path.open("rb") as stream:
+            while block := stream.read(1024 * 1024):
+                result.update(block)
+                size += len(block)
+                require(size <= 64 * 1024**3)
+        artifacts[name] = {"sha256": result.hexdigest(), "size": size}
+    manifest = validate_manifest({**metadata, "artifacts": artifacts})
+    require(decode((directory / "compose.json").read_bytes()) == compose(manifest))
+    return manifest
+
+
+def source_sbom(root, source_sha):
+    """Source dependency inventory only. Runtime OS inventories remain required."""
+    root = Path(root)
+    require(isinstance(source_sha, str) and len(source_sha) == 40 and all(c in "0123456789abcdef" for c in source_sha))
+    lock = decode((root / "composer.lock").read_bytes())
+    npm = decode((root / "package-lock.json").read_bytes())
+    packages = []
+    for package in lock["packages"] + lock["packages-dev"]:
+        name = package["name"]
+        licenses = package.get("license", [])
+        expression = " OR ".join(licenses) if licenses else "NOASSERTION"
+        item = {"name": name, "versionInfo": package["version"],
+                "downloadLocation": "NOASSERTION", "licenseConcluded": "NOASSERTION",
+                "licenseDeclared": expression, "copyrightText": "NOASSERTION", "filesAnalyzed": False,
+                "sourceInfo": "composer.lock; " + package.get("source", package.get("dist", {})).get("reference", "NOASSERTION")}
+        packages.append(item)
+    for path, package in npm["packages"].items():
+        if not path:
+            continue
+        name = path.split("node_modules/")[-1]
+        packages.append({"name": name, "versionInfo": package["version"], "downloadLocation": "NOASSERTION",
+                         "licenseDeclared": package.get("license", "NOASSERTION"), "licenseConcluded": "NOASSERTION",
+                         "copyrightText": "NOASSERTION", "filesAnalyzed": False, "sourceInfo": "package-lock.json"})
+    packages.sort(key=lambda item: (item["name"], item["versionInfo"]))
+    for index, package in enumerate(packages):
+        package["SPDXID"] = "SPDXRef-Package-" + str(index + 1)
+    identity = hashlib.sha256(canonical(packages)).hexdigest()
+    return {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
+            "name": "asic-testbench-source-dependencies",
+            "documentNamespace": "https://spdx.org/spdxdocs/asic-testbench-" + source_sha + "-" + identity,
+            "creationInfo": {"created": "1970-01-01T00:00:00Z", "creators": ["Tool: asic-testbench-candidate-v1"]},
+            "documentComment": "Locked source dependencies only. Not an OCI, OS, bootstrap or OVA SBOM. No vendor tools are bundled.",
+            "packages": packages,
+            "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
+                               "relatedSpdxElement": item["SPDXID"]} for item in packages]}
+
+
+GATES = {
+    "current_head_ci", "independent_review", "image_reproducibility", "image_signatures", "runtime_sboms",
+    "provenance", "lifecycle", "security_review", "threat_model", "sanitization", "notices", "documentation",
+    "native_merge_enforcement", "owner_approval",
+}
+
+
+def readiness(manifest, evidence):
+    validate_manifest(manifest)
+    exact(evidence, {"schema_version", "source_sha", "manifest_sha256", "gates"})
+    require(type(evidence["schema_version"]) is int and evidence["schema_version"] == 1)
+    require(evidence["source_sha"] == manifest["source_sha"]
+            and evidence["manifest_sha256"] == hashlib.sha256(canonical(manifest)).hexdigest())
+    exact(evidence["gates"], GATES)
+    failed = []
+    for name, gate in sorted(evidence["gates"].items()):
+        exact(gate, {"result", "evidence_sha256"})
+        require(gate["result"] in ("passed", "failed", "not_run"))
+        reference = gate["evidence_sha256"]
+        if gate["result"] == "passed":
+            require(isinstance(reference, str) and len(reference) == 64 and all(c in "0123456789abcdef" for c in reference))
+        else:
+            require(reference is None)
+            failed.append(name)
+    # This is a completeness check on supplied statements. It cannot authenticate reviewers or owner approval.
+    return {"source_sha": manifest["source_sha"], "statements_complete": not failed, "blocked_gates": failed,
+            "publication_authorized": False}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    sbom = commands.add_parser("source-sbom", help="inventory locked source dependencies, not runtime packages")
+    sbom.add_argument("--root", type=Path, required=True)
+    sbom.add_argument("--source-sha", required=True)
+    render = commands.add_parser("compose", help="render candidate input, without claiming signature verification")
+    render.add_argument("--manifest", type=Path, required=True)
+    generate = commands.add_parser("manifest", help="hash existing local artifacts into an unsigned candidate manifest")
+    generate.add_argument("--metadata", type=Path, required=True)
+    generate.add_argument("--artifacts", type=Path, required=True)
+    verify = commands.add_parser("verify", help="verify a supplied signed envelope and all local artifacts")
+    verify.add_argument("--envelope", type=Path, required=True)
+    verify.add_argument("--trusted-keys", type=Path, required=True)
+    verify.add_argument("--policy", type=Path, required=True)
+    verify.add_argument("--artifacts", type=Path, required=True)
+    verify.add_argument("--now", type=int, required=True)
+    gate = commands.add_parser("readiness", help="fail closed on incomplete evidence statements")
+    gate.add_argument("--manifest", type=Path, required=True)
+    gate.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "source-sbom":
+            result = source_sbom(args.root, args.source_sha)
+        elif args.command == "compose":
+            result = compose(decode(args.manifest.read_bytes()))
+        elif args.command == "manifest":
+            result = generate_manifest(decode(args.metadata.read_bytes()), args.artifacts)
+        elif args.command == "verify":
+            manifest = verify_signed(decode(args.envelope.read_bytes()), decode(args.trusted_keys.read_bytes()),
+                                     args.now, decode(args.policy.read_bytes()))
+            hashes = verify_artifacts(manifest, args.artifacts)
+            require(decode((args.artifacts / "compose.json").read_bytes()) == compose(manifest))
+            result = {"source_sha": manifest["source_sha"], "verified_artifacts": hashes,
+                      "publication_authorized": False}
+        else:
+            result = readiness(decode(args.manifest.read_bytes()), decode(args.evidence.read_bytes()))
+        print(canonical(result).decode())
+        return 1 if result.get("blocked_gates") else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        print('{"error":"release_candidate_rejected"}', file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
