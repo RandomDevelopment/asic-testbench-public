@@ -11,7 +11,7 @@
         "fast",
         "full"
       ],
-      "shards": 4,
+      "shards": 8,
       "estimated_minutes_per_shard": 2
     },
     {

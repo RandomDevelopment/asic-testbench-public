@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ApplicationPlan(unittest.TestCase):
     def test_plan_contains_canonical_tasks_and_deterministic_counts(self):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
-        expected = {'repository-contract': 4, 'application': 1, 'database': 30,
+        expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
                     'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
@@ -189,7 +189,7 @@ esac
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='build-probe',
                            MOCK_BUILD_STATUS=str(status))
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '1/4'],
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '1/8'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                 artifact = next((directory / 'artifacts/ci').glob('*/result.json'))
@@ -225,7 +225,7 @@ exit "$MOCK_PAYLOAD_STATUS"
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='cleanup-probe',
                            MOCK_PAYLOAD_STATUS=str(payload_status), MOCK_CLEANUP_STATUS=str(cleanup_status))
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '4/4'],
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'repository-contract', '--shard', '4/8'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, payload_status or 1, result.stdout + result.stderr)
                 self.assertIn('synthetic-repository-cleanup-error', result.stderr)

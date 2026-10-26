@@ -181,7 +181,7 @@ class HelperReplayTests(unittest.TestCase):
 
     def test_long_helper_identity_is_bounded_and_keeps_exact_labels(self):
         result, _ = self.run_helper('python3', '-c', 'pass',
-                                    TASK='repository-contract', SHARD='4/4',
+                                    TASK='repository-contract', SHARD='4/8',
                                     GITHUB_RUN_ID='123456789012345678901234567890')
         self.assertEqual(result.returncode, 0, result.stderr)
         report, = (self.root / 'helper-results').iterdir()

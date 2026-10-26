@@ -28,7 +28,7 @@ case "$task" in
     for entry in "${entries[@]}"; do read -r name shard <<< "$entry"; "$0" "$name" --shard "$shard"; done
     exit 0
     ;;
-  repository-contract) expected=4;;
+  repository-contract) expected=8;;
   lifecycle) expected=3;;
   containers) expected=3;;
   database) expected=30;;

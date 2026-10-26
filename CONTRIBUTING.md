@@ -248,7 +248,7 @@ The Docker Compose CI launcher accepts task groups and explicit task partitions:
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/4
+./scripts/ci/run.sh repository-contract --shard 1/8
 ```
 
 The launcher builds and runs the same project-owned validation image for each command. It does not authorize hardware or network access.
