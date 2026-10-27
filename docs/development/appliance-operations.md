@@ -95,7 +95,8 @@ backup has passed an isolated restore and every linked update/rollback retention
 requirement has expired. This implementation does not automatically delete backups.
 External storage, externally managed secrets, printer hardware state and the
 signing-key store need separate operator backup procedures. This is a bounded
-logical snapshot, not point-in-time recovery. Archives are limited to 64 MiB;
+logical snapshot, not point-in-time recovery. Snapshots have a conservative 64 MiB buffering budget and a 100,000-row limit
+per table. Archives are also limited to 64 MiB;
 a larger installation needs a reviewed streaming backup implementation.
 
 `Backups::restoreIsolated` only restores into a different, freshly migrated,

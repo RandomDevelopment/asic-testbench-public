@@ -35,7 +35,8 @@ source timestamp. The output directory must not exist. Each image is independent
 built twice without cache. The actual OCI manifest/config/layer digests must match.
 A runtime payload check rejects root users, project test tools, secrets files and
 archived implementation code. The MariaDB release image uses its existing `mysql`
-user. This requires the isolated lifecycle checks before release acceptance.
+user and removes the root-only `gosu` launcher. The entrypoint calls that launcher
+only when running as root; the release image does not use that path. This requires the isolated lifecycle checks before release acceptance.
 
 Pinned Syft produces an image SPDX inventory. Pinned Trivy scans vulnerabilities
 and secrets; high/critical findings or scanner failures reject the candidate.

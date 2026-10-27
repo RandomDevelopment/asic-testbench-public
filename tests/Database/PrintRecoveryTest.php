@@ -125,7 +125,11 @@ class PrintRecoveryTest extends TestCase
                 $inputs[] = $input;
             }
             foreach ($processes as $process) {
-                $this->assertTrue($process->waitUntil(fn () => str_contains($process->getOutput(), "ready\n")), $process->getErrorOutput());
+                while ($process->isRunning() && ! str_contains($process->getOutput(), "ready\n")) {
+                    $process->checkTimeout();
+                    usleep(1000);
+                }
+                $this->assertStringContainsString("ready\n", $process->getOutput(), $process->getErrorOutput());
             }
             foreach ($inputs as $input) {
                 $input->write("go\n");

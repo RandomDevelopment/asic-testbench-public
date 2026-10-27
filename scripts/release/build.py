@@ -139,12 +139,27 @@ def inspect_payload(oci):
 
 
 def scan(lock, oci, output):
-    source = str(oci.resolve())
-    common = ['docker', 'run', '--rm', '--cap-drop=ALL', '--security-opt=no-new-privileges:true',
-              '--mount', 'type=bind,src=' + source + ',dst=/candidate.oci,readonly']
-    sbom = run([*common, '--network=none', lock['tools']['syft'], 'scan', 'oci-archive:/candidate.oci', '-o', 'spdx-json'])
-    report = run([*common, lock['tools']['trivy'], 'image', '--input', '/candidate.oci', '--format', 'json',
-                  '--scanners', 'vuln,secret', '--severity', 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL', '--exit-code', '0'], timeout=900)
+    with tempfile.TemporaryDirectory(prefix='asic-scan-layout-') as temporary:
+        layout = Path(temporary)
+        with tarfile.open(oci) as archive:
+            members = archive.getmembers()
+            names = set()
+            require(len(members) <= 4096)
+            for member in members:
+                name = member.name.rstrip('/')
+                require(name not in names and (name in ('oci-layout', 'index.json', 'blobs', 'blobs/sha256')
+                        or re.fullmatch(r'blobs/sha256/[a-f0-9]{64}', name) is not None)
+                        and (member.isfile() or member.isdir()))
+                names.add(name)
+            archive.extractall(layout, filter='data')
+        common = ['docker', 'run', '--rm', '--user', str(os.getuid()) + ':' + str(os.getgid()),
+                  '--cap-drop=ALL', '--security-opt=no-new-privileges:true',
+                  '--mount', 'type=bind,src=' + str(layout) + ',dst=/candidate,readonly']
+        sbom = run([*common, '--network=none', '--env', 'SYFT_CHECK_FOR_APP_UPDATE=false', lock['tools']['syft'],
+                    'scan', 'oci-dir:/candidate', '-o', 'spdx-json'])
+        report = run([*common, '--env', 'TRIVY_CACHE_DIR=/tmp/trivy-cache', lock['tools']['trivy'],
+                      'image', '--input', '/candidate', '--format', 'json', '--no-progress',
+                      '--scanners', 'vuln,secret', '--severity', 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL', '--exit-code', '0'], timeout=900)
     findings = json.loads(report)
     require(findings.get('SchemaVersion') == 2 and findings.get('ArtifactType') == 'container_image'
             and isinstance(findings.get('Results'), list) and bool(findings['Results']))
@@ -224,7 +239,7 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
         started_at = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         if role == 'database':
             # Repackage the exact upstream filesystem as a non-root runtime image.
-            recipe = 'FROM ' + definition['base'] + '\nUSER mysql\n'
+            recipe = 'FROM ' + definition['base'] + '\nRUN rm /usr/local/bin/gosu\nUSER mysql\n'
         else:
             recipe = (context / ('Dockerfile.release' if role == 'web' else definition['dockerfile'])).read_text()
         recipe = re.sub(r'^(FROM .+)$', r'\1\nARG SOURCE_DATE_EPOCH\nENV SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH', recipe, flags=re.M)

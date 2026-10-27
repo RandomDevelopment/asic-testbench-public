@@ -122,3 +122,45 @@ class ImageSignatureTest(unittest.TestCase):
             keys[identity]['revoked'] = True
             with self.assertRaises(ValueError):
                 build.verify_image_evidence(envelope, keys, 200)
+
+class ScannerLayoutTest(unittest.TestCase):
+    def test_scanners_receive_a_checked_oci_directory_and_links_are_rejected(self):
+        import build
+        import io
+        import json
+        import tarfile
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / 'image.oci'
+            with tarfile.open(archive, 'w') as tar:
+                for name, raw in [('oci-layout', b'{"imageLayoutVersion":"1.0.0"}'), ('index.json', b'{"manifests":[]}')]:
+                    item = tarfile.TarInfo(name)
+                    item.size = len(raw)
+                    tar.addfile(item, io.BytesIO(raw))
+            output = root / 'scan'
+            output.mkdir()
+            lock = build.read_lock(ROOT / 'scripts/release/build-lock.json')
+
+            def scanner(arguments, **options):
+                mount = next(value for value in arguments if value.startswith('type=bind,src='))
+                directory = Path(mount.split('src=', 1)[1].split(',dst=', 1)[0])
+                self.assertTrue((directory / 'index.json').is_file())
+                self.assertNotIn('/candidate.oci', arguments)
+                if lock['tools']['syft'] in arguments:
+                    return json.dumps({'packages': [{'name': 'synthetic'}]}).encode()
+                return json.dumps({'SchemaVersion': 2, 'ArtifactType': 'container_image', 'Results': [{'Target': 'synthetic', 'Secrets': [], 'Vulnerabilities': []}]}).encode()
+
+            with patch.object(build, 'run', side_effect=scanner) as process:
+                result = build.scan(lock, archive, output)
+                self.assertEqual(process.call_count, 2)
+                self.assertIn('scan_sha256', result)
+            with tarfile.open(archive, 'w') as tar:
+                item = tarfile.TarInfo('index.json')
+                item.type = tarfile.SYMTYPE
+                item.linkname = '/etc/passwd'
+                tar.addfile(item)
+            with patch.object(build, 'run') as process, self.assertRaises(ValueError):
+                build.scan(lock, archive, output)
+            process.assert_not_called()

@@ -163,10 +163,9 @@ def build_definition(definition):
             'RUN find /rootfs -print0 | xargs -0 touch -h -d @' + str(definition['source_date_epoch']) + '\n'
             'RUN python3 /opt/testbench-release/bootstrap.py inventory --root /rootfs --output /output/bootstrap.spdx.json\n'
             'RUN truncate -s ' + str(definition['filesystem_size_mib']) + 'M /output/bootstrap.raw && '
-            'E2FSPROGS_FAKE_TIME=' + str(definition['source_date_epoch']) + ' mke2fs -q -t ext4 -F -N 65536 '
+            'E2FSPROGS_FAKE_TIME=' + str(definition['source_date_epoch']) + ' mke2fs -q -t ext4 -F '
             '-U 2be04d14-bb98-51e7-947b-454392a97b9f -E hash_seed=2be04d14-bb98-51e7-947b-454392a97b9f,lazy_itable_init=0,lazy_journal_init=0 '
             '-d /rootfs /output/bootstrap.raw\n'
-            'RUN python3 /opt/testbench-release/bootstrap.py normalize-ext4 --image /output/bootstrap.raw --epoch ' + str(definition['source_date_epoch']) + '\n'
             'FROM scratch\nCOPY --from=0 /output/bootstrap.raw /bootstrap.raw\nCOPY --from=0 /output/bootstrap.spdx.json /bootstrap.spdx.json\n')
 
 
@@ -252,22 +251,6 @@ def inventory(root):
             'relationships': [{'spdxElementId': 'SPDXRef-DOCUMENT', 'relationshipType': 'DESCRIBES', 'relatedSpdxElement': item['SPDXID']} for item in packages]}
 
 
-def normalize_ext4(path, epoch):
-    from build import run
-    require(path.is_file() and not path.is_symlink() and type(epoch) is int and epoch > 0)
-    environment = ['env', 'E2FSPROGS_FAKE_TIME=' + str(epoch)]
-    stats = run([*environment, 'debugfs', '-R', 'stats', str(path)]).decode()
-    match = re.search(r'^Inode count:\s+([0-9]+)$', stats, re.M)
-    require(match is not None and 1 <= int(match[1]) <= 65536)
-    with tempfile.TemporaryDirectory(prefix='asic-ext4-normalize-') as temporary:
-        commands = Path(temporary) / 'timestamps'
-        with commands.open('w') as stream:
-            for inode in range(1, int(match[1]) + 1):
-                for field in ['atime', 'mtime', 'ctime', 'crtime']:
-                    stream.write('set_inode_field <' + str(inode) + '> ' + field + ' @' + str(epoch) + '\n')
-        run([*environment, 'debugfs', '-w', '-f', str(commands), str(path)], timeout=300)
-
-
 def build_image(root, definition, output):
     from build import run
     require(not output.exists())
@@ -323,9 +306,6 @@ def main():
     inventory_command = commands.add_parser('inventory')
     inventory_command.add_argument('--root', type=Path, required=True)
     inventory_command.add_argument('--output', type=Path, required=True)
-    normalize = commands.add_parser('normalize-ext4')
-    normalize.add_argument('--image', type=Path, required=True)
-    normalize.add_argument('--epoch', type=int, required=True)
     args = parser.parse_args()
     try:
         if args.command == 'status':
@@ -334,8 +314,6 @@ def main():
             prepare_rootfs(args.root)
         elif args.command == 'inventory':
             args.output.write_bytes(canonical(inventory(args.root)))
-        elif args.command == 'normalize-ext4':
-            normalize_ext4(args.image, args.epoch)
         elif args.command == 'build':
             build_image(ROOT, load_definition(args.definition), args.output)
         elif args.command in ('plan', 'recover'):
