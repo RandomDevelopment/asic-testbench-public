@@ -109,6 +109,11 @@ class BootstrapLifecycleTest(unittest.TestCase):
             self.assertIn('DynamicUser=yes', service)
             self.assertIn('RestrictAddressFamilies=AF_UNIX', service)
             self.assertNotIn('docker.sock', service)
+            firewall = (root / 'etc/nftables.conf').read_text()
+            self.assertIn('policy drop', firewall)
+            self.assertIn('udp sport 67 udp dport 68 accept', firewall)
+            self.assertIn('udp sport 547 udp dport 546 accept', firewall)
+            self.assertTrue((root / 'etc/systemd/system/multi-user.target.wants/nftables.service').is_symlink())
 
 class ImageSignatureTest(unittest.TestCase):
     def test_real_image_evidence_signature_rejects_changed_digest_unsigned_and_revoked_inputs(self):

@@ -207,7 +207,7 @@ def prepare_rootfs(root):
     wants.mkdir(parents=True, exist_ok=True)
     (wants / service.name).symlink_to('../' + service.name)
     (root / 'etc/issue').write_text('ASIC Testbench\nSetup required. Miner and printer contact remain disabled.\n')
-    (root / 'etc/nftables.conf').write_text('table inet testbench {\n chain input { type filter hook input priority 0; policy drop; iifname "lo" accept; ct state established,related accept; tcp dport { 80, 443 } accept; }\n chain forward { type filter hook forward priority 0; policy drop; }\n}\n')
+    (root / 'etc/nftables.conf').write_text('table inet testbench {\n chain input { type filter hook input priority 0; policy drop; iifname "lo" accept; ct state established,related accept; udp sport 67 udp dport 68 accept; udp sport 547 udp dport 546 accept; meta l4proto { icmp, ipv6-icmp } accept; tcp dport { 80, 443 } accept; }\n chain forward { type filter hook forward priority 0; policy drop; }\n}\n')
     network = root / 'etc/systemd/network'
     network.mkdir(parents=True, exist_ok=True)
     (network / '20-wired.network').write_text('[Match]\nType=ether\n\n[Network]\nDHCP=yes\n')
@@ -217,7 +217,7 @@ def prepare_rootfs(root):
     if resolver.exists() or resolver.is_symlink():
         resolver.unlink()
     resolver.symlink_to('/run/systemd/resolve/stub-resolv.conf')
-    for name in ['systemd-networkd.service', 'systemd-resolved.service']:
+    for name in ['systemd-networkd.service', 'systemd-resolved.service', 'nftables.service']:
         (wants / name).symlink_to('/usr/lib/systemd/system/' + name)
     persistent = root / 'var/lib/testbench'
     persistent.mkdir(mode=0o755, parents=True, exist_ok=True)

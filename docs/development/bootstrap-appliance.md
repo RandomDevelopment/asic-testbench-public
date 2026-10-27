@@ -30,6 +30,11 @@ required. Snapshot package transport uses Debian's signed HTTP repository path,
 which also permits initial package installation before a CA store exists.
 No candidate or credential-bearing network source is contacted.
 
+The image enables nftables with default-drop input and forwarding. Input permits
+loopback, established traffic, DHCP replies, ICMP and HTTP/HTTPS. Docker manages
+its own forwarding rules; deployed ingress and container isolation still need the
+separate boot acceptance checks. No rules are applied to the build host.
+
 The root filesystem has locked password fields, empty machine-id files, no SSH
 host keys, no default administrator password, no fixed MAC/IP and no embedded
 application release. DHCP configuration contains no live miner range. Kernel,
