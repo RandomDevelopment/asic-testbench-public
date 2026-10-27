@@ -147,6 +147,7 @@ class DiscoveryTest extends TestCase
 
     public function test_evidence_is_immutable_and_migration_can_resume_and_roll_back(): void
     {
+        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_000002_add_discovery_failure_code.php')]);
         $this->test_discovery_persists_scope_progress_candidates_and_safe_evidence();
         $migration = require database_path('migrations/2026_10_11_000000_create_discovery.php');
         $migration->up();

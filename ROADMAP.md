@@ -2,15 +2,15 @@
 
 ## Current status
 
-Reconciled on 2026-10-22 against `main` at `8c845fd`, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
+Reconciled on 2026-10-27 against `main` at `ce2136b` and the report-schema implementation, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
 
 Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 is merged, including workflow, scheduling, timing, telemetry, component evidence, evaluation, and independent terminal pause in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112). These remain replay implementations; physical stopped-state verification is unproven.
 
-The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are under review together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Report schemas, text/PDF rendering, and corrections are under review in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113), [#115](https://github.com/RandomDevelopment/asic-testbench/pull/115), [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116), and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
+The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are merged together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Frozen report schemas are implemented in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113). Text/PDF rendering and corrections remain under review in [PR #115](https://github.com/RandomDevelopment/asic-testbench/pull/115), [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116), and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
 
 The stock Bitmain [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134). Issue #31 remains open for reviewed captures and compatibility evidence. Saved-evidence family/distributor classification and advisory intake/profile-plan review from [issue #32](https://github.com/RandomDevelopment/asic-testbench/issues/32) are merged in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137). The current implementation bundle extends the replay-only firmware pipeline in #30, #33, #34, #35, #37, #38, and #39. Its [24-case replay inventory](docs/development/firmware-replay.md) also covers the remaining evidence contracts in #31, #32, and #40, whose capture-dependent acceptance work remains open. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
 
-Replay bench setup and intake are tracked separately in [issue #107](https://github.com/RandomDevelopment/asic-testbench/issues/107) and [PR #109](https://github.com/RandomDevelopment/asic-testbench/pull/109). Destination admission before live adapters is tracked in [issue #108](https://github.com/RandomDevelopment/asic-testbench/issues/108).
+Replay bench setup and intake are merged through [issue #107](https://github.com/RandomDevelopment/asic-testbench/issues/107) and [PR #109](https://github.com/RandomDevelopment/asic-testbench/pull/109). The standalone destination-admission policy is implemented for [issue #108](https://github.com/RandomDevelopment/asic-testbench/issues/108). Live transport enforcement and threat-model linkage remain open.
 
 The PHP 8.5.12 runtime security update is merged in [PR #136](https://github.com/RandomDevelopment/asic-testbench/pull/136). The CI migration, database workload bounds, and duplicate-run reduction are merged through [PR #119](https://github.com/RandomDevelopment/asic-testbench/pull/119), [#125](https://github.com/RandomDevelopment/asic-testbench/pull/125), and [#130](https://github.com/RandomDevelopment/asic-testbench/pull/130). Bounded CI evidence refresh and cleanup failure reporting are merged in [PR #138](https://github.com/RandomDevelopment/asic-testbench/pull/138), with separate producer approval in [PR #139](https://github.com/RandomDevelopment/asic-testbench/pull/139). Their issues remain open. The threat-model draft is under review in [PR #110](https://github.com/RandomDevelopment/asic-testbench/pull/110); the Phase 7 review and appliance gates remain pending.
 
@@ -70,23 +70,23 @@ This phase is bounded by ADR-0008 and ADR-0010: evaluation is profile-versioned 
 
 ## Phase 4: Firmware Drivers
 
-- [ ] Define the firmware-driver interface. Issue #30, review in PR #111.
+- [x] Define the firmware-driver interface. Issue #30, merged in PR #111.
 - [ ] Implement stock Bitmain detection. Issue #31's read-only parser and synthetic tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134); reviewed captures and production compatibility remain unverified.
 - [ ] Detect MegaMiner VNish, other VNish distributions, Braiins OS, LuxOS, and unknown firmware without guessing. Issue #32's [saved-evidence classification](docs/development/firmware-classification.md) and intake/profile-plan review are merged in PR #137; reviewed captures and production compatibility remain unverified.
-- [ ] Implement a profile-selected firmware catalog with user-supplied firmware support. Issue #33, review in PR #111.
-- [ ] Implement the HashCore Toolkit Linux adapter. Issue #34, synthetic adapter review in PR #111.
-- [ ] Implement the Braiins Toolbox restore adapter. Issue #35, synthetic adapter review in PR #111.
+- [x] Implement a profile-selected firmware catalog with user-supplied firmware support. Issue #33, merged in PR #111.
+- [x] Implement the HashCore Toolkit Linux adapter. Issue #34, synthetic adapter merged in PR #111.
+- [x] Implement the Braiins Toolbox restore adapter. Issue #35, synthetic adapter merged in PR #111.
 - [x] Add exact target manifests. Issue #36, [PR #98](https://github.com/RandomDevelopment/asic-testbench/pull/98).
-- [ ] Add image version and hash verification. Issue #37, review in PR #111.
-- [ ] Add transition logs and result artifacts. Issue #38, review in PR #111.
-- [ ] Add post-transition identity and firmware verification. Issue #39, replay readback review in PR #111.
+- [x] Add image version and hash verification. Issue #37, merged in PR #111.
+- [x] Add transition logs and result artifacts. Issue #38, merged in PR #111.
+- [x] Add post-transition identity and firmware verification. Issue #39, replay readback merged in PR #111.
 - [ ] Add captured success and failure fixtures. Issue #40, typed synthetic replay coverage in PR #111; reviewed vendor captures remain unavailable.
 
 This phase is bounded by ADR-0003, ADR-0004, and ADR-0011: firmware operations are exact-target, typed, and supported by third-party provenance outside executable code.
 
 ## Phase 5: Reports and Printing
 
-- [ ] Define deterministic report schemas.
+- [x] Define deterministic report schemas. Issue #41, [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113). Frozen replay data and independent safety versions do not establish hardware compatibility.
 - [ ] Render text reports.
 - [ ] Render PDF reports.
 - [ ] Preserve immutable report history.

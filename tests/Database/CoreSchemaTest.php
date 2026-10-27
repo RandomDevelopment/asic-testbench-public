@@ -14,7 +14,7 @@ class CoreSchemaTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
+        Artisan::call('migrate:fresh', ['--force' => true, '--path' => 'database/migrations/2026_10_08_010000_create_core_records.php']);
     }
 
     public function test_sites_have_named_slots_and_miners_keep_unknown_facts(): void

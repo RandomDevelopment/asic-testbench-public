@@ -102,6 +102,7 @@ class MinerIdentityTest extends TestCase
 
     public function test_missing_values_do_not_erase_last_known_identity_and_evidence_cannot_be_rewritten(): void
     {
+        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_020001_version_history_interpretations.php')]);
         $actor = $this->actor();
         $service = app(MinerIdentity::class);
         $service->match($actor, $this->candidate($actor));

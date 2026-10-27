@@ -20,6 +20,7 @@ class CoordinationTest extends TestCase
 
     public function test_coordination_tables_migrate_and_rollback(): void
     {
+        Artisan::call('migrate:fresh', ['--force' => true, '--path' => 'database/migrations/2026_10_08_000002_create_coordination_tables.php']);
         foreach (['jobs', 'failed_jobs', 'cache', 'cache_locks', 'sessions'] as $table) {
             $this->assertTrue(Schema::hasTable($table), $table);
         }
