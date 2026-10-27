@@ -43,4 +43,6 @@ The initial application files come from the MIT-licensed `laravel/laravel` skele
 
 ## Source dependency inventory
 
+PDF reports use pinned Dompdf 3.1.6, its Composer dependencies and bundled DejaVu Sans 2.37. Their upstream licenses remain separate from The Unlicense. See [PDF dependency and font provenance](docs/licenses/report-pdf.md) and the retained [font notices](docs/licenses/dejavu-fonts.txt). Poppler is a test-image tool for offline PDF checks; its upstream notices remain in the installed Alpine packages. It is not required by the production renderer.
+
 The [offline release tool](docs/development/releases.md) can produce a deterministic SPDX 2.3 inventory from `composer.lock` and `package-lock.json`. It includes development dependencies and preserves declared license information. It does not supply complete upstream notice text, resolve redistribution rights, inventory installed OS packages or establish an image/appliance SBOM. `NOASSERTION` fields require review before release. OpenSSL is a tool dependency of the offline verifier and repository test image; it retains its upstream license. No vendor tool or firmware binary is added by these release tools.

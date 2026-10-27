@@ -16,6 +16,8 @@ class ReportDownloadController extends Controller
         abort_unless($artifact !== null, 404);
         $bytes = app(ReportArtifacts::class)->bytes($artifact);
 
-        return response($bytes, 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="report-'.$report.'-'.$audience.'.txt"', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'ETag' => '"'.$artifact->content_hash.'"']);
+        $pdf = $format === 'pdf';
+
+        return response($bytes, 200, ['Content-Type' => $pdf ? 'application/pdf' : 'text/plain; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="report-'.$report.'-'.$audience.($pdf ? '.pdf' : '.txt').'"', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'ETag' => '"'.$artifact->content_hash.'"']);
     }
 }

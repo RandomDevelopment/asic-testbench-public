@@ -61,8 +61,8 @@ versions, invalid references and inconsistent metadata fail closed.
 
 Schema and template changes require new version identifiers and compatibility
 tests. Existing versions retain their original contract. The initial renderer
-identifiers are `report-text-1.0` and `report-pdf-1.0`. The text renderer is
-implemented; PDF rendering follows separately. Unit fixtures are synthetic, not compatibility evidence
+identifiers are `report-text-1.0` and `report-pdf-1.0`. Both renderers use the
+same frozen data. Unit fixtures are synthetic, not compatibility evidence
 for a physical miner.
 
 The schema accepts retained evaluator versions `evaluator-1.0` through
@@ -109,3 +109,49 @@ data. Keep schema and template versions pinned when reproducing an export.
 The canonical report unit suite checks golden text for every terminal outcome,
 internal detail and corrections. The MariaDB suite verifies immutable bytes,
 authorized downloads, cache headers and independent recovery after rendering failure.
+
+## PDF artifacts
+
+`report-pdf-1.0` uses pinned `dompdf/dompdf` 3.1.6 with its CPDF backend. The
+production PHP image already supports DOM and mbstring, which Composer requires.
+It needs no browser, daemon, external executable or network service. The renderer
+escapes every data line and uses the exact text template's factual content. It
+does not accept caller-supplied HTML, CSS, fonts or URLs. Remote loading, JavaScript
+and embedded PHP are disabled. Only `file://` is allowed. The configured chroot
+contains bundled fonts; Dompdf also permits its package root through `rootDir`.
+The fixed template and escaped data provide no caller-controlled asset URLs.
+No external assets or private firmware paths are loaded. Preserve those template
+constraints when adding fields or assets.
+
+The template uses A4 portrait, margins of 48/36/44/36 points, DejaVu Sans at
+8 points, a repeated report/version header and page-number footer. The bundled
+font has broad Unicode coverage, but unavailable glyphs need an explicit future
+font/template update. Only local dependency fonts are allowlisted. See
+[PDF provenance and notices](../licenses/report-pdf.md).
+
+Metadata dates come from frozen issuance time in UTC. Title, creator, producer,
+snapshot SHA256 and PDF ID derive from the frozen version and audience. PDF/A
+and font subsetting are disabled. Page/font-stream compression is disabled;
+Dompdf still compresses CID-to-GID font maps. Byte stability therefore requires
+the same pinned PHP image and zlib runtime as well as the locked dependencies.
+No wall clock, random ID, current profile or current miner data enters
+the document. Keep the Composer lock, font files and template version together.
+Dependency or template updates must run byte, semantic and layout regressions
+before issuing a new template version. The artifact's own SHA256 and byte length
+remain separate from the snapshot hash printed in the document.
+
+Downloads use the same authorized route with format `pdf`. They serve saved,
+verified bytes. Rendering and storing a PDF never submits a print job.
+
+The canonical test image contains Poppler only for tests. `PdfRenderedPageTest`
+extracts all expected text from the correction/unknown/long-fault PDF, checks its
+ten-page A4 layout, renders independently generated copies and compares each page
+with the saved image hashes in `tests/Fixtures/reports/pdf-layout.json`.
+The synthetic baseline uses Poppler 25.12.0 from Alpine package 25.12.0-r1 at
+36 dpi, with the locked Dompdf dependencies and documented font hashes. A rasterizer,
+font, dependency or layout change requires review of the generated pages before
+updating the baseline. Font-provenance tests also verify the installed TTF and UFM hashes.
+It retains PDF, extracted text and PNG pages under `/artifacts/report-pages-*`.
+The ordinary pure tests also check repeatable PDF hashes, metadata, escaping and
+offline options. Hosts without Poppler explicitly skip the page test; that skip
+does not establish canonical rendering success.

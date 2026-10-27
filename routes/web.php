@@ -27,7 +27,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
     Route::get('/reports/{report}/artifacts/{audience}/{format}', ReportDownloadController::class)
-        ->whereUlid('report')->whereIn('audience', ['customer', 'internal'])->whereIn('format', ['text'])->name('reports.download');
+        ->whereUlid('report')->whereIn('audience', ['customer', 'internal'])->whereIn('format', ['text', 'pdf'])->name('reports.download');
     Route::get('/workflows/{workflow}/firmware/diagnostics', function (string $workflow) {
         $bundle = app(FirmwareTransitions::class)->diagnosticBundle(auth()->user(), $workflow);
 

@@ -231,11 +231,13 @@ class ReportTest extends TestCase
         $rows = DB::table('report_artifacts')->orderBy('id')->get();
         $artifacts->render($target['run']);
         $this->assertSame($rows->count(), DB::table('report_artifacts')->count());
-        $row = $rows->firstWhere('audience', 'customer');
+        $row = $rows->first(fn ($artifact) => $artifact->audience === 'customer' && $artifact->format === 'text');
         $url = route('reports.download', ['report' => $row->report_version_id, 'audience' => 'customer', 'format' => 'text']);
         $this->get($url)->assertRedirect('/login');
         $response = $this->actingAs($target['actor'])->get($url)->assertOk()->assertContent($artifacts->bytes($row));
         $response->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Cache-Control', 'no-store, private');
+        $pdfRow = $rows->first(fn ($artifact) => $artifact->audience === 'customer' && $artifact->format === 'pdf');
+        $this->actingAs($target['actor'])->get(str_replace('/text', '/pdf', $url))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertContent($artifacts->bytes($pdfRow));
         $this->actingAs($target['actor'])->get(str_replace('customer', 'unapproved', $url))->assertNotFound();
         $row->payload = base64_encode('tampered');
         $this->expectException(\InvalidArgumentException::class);
@@ -246,7 +248,7 @@ class ReportTest extends TestCase
     {
         $target = $this->abortedReport();
         app(GenerateReports::class, ['workflowId' => $target['run']])->handle(app(Reports::class));
-        $this->assertSame(4, DB::table('report_artifacts')->count());
+        $this->assertSame(8, DB::table('report_artifacts')->count());
         $this->assertFalse(app(ReportArtifacts::class)->pending($target['run']));
         foreach (['update', 'delete'] as $operation) {
             try {
@@ -264,7 +266,7 @@ class ReportTest extends TestCase
         } catch (\RuntimeException $failure) {
             $this->assertStringContainsString('forward recovery', $failure->getMessage());
         }
-        $this->assertSame(4, DB::table('report_artifacts')->count());
+        $this->assertSame(8, DB::table('report_artifacts')->count());
         $row = DB::table('report_artifacts')->first();
         Gate::define('report-export', fn () => false);
         $this->actingAs($target['actor'])->get(route('reports.download', ['report' => $row->report_version_id, 'audience' => $row->audience, 'format' => 'text']))->assertForbidden();

@@ -1,0 +1,20 @@
+{
+  "provenance": "synthetic",
+  "page_count": 10,
+  "page_pixels": [
+    298,
+    421
+  ],
+  "sha256": {
+    "first-01.png": "5faef273e715d765a19dc87e232e20367d6370a99574aaa1c503fea5be3ce7cb",
+    "first-02.png": "3977cbc74798cf9c68f1a067edfa387da1d1d599a1bd59ffd489e8834d7eae4a",
+    "first-03.png": "9347c47ff8e2bf9f9f02c0def900030f1864ea87881fadaaeb034e406251bba9",
+    "first-04.png": "af0b7fa87a0e40b7bb43541a57797ead390936713789b4fae2cc7b776d321e83",
+    "first-05.png": "58919783ac92c7fab4bedb2a24c9785b3c72227cda7232c189a4e325ba5c1f59",
+    "first-06.png": "cff3fb37c2858e0b1d2f59c532a0823a65ea6c4807f038879ee2cc64df0e83b3",
+    "first-07.png": "b45706124e58b8d567c7dcd14c2aba74c1f4ce10916ba1e4ed242497ae80de55",
+    "first-08.png": "09bcc3861b72e0aa6aac58186c6936ba110ef5b082aae746832afb10592844e1",
+    "first-09.png": "38e94f5d9cb46c677a54e94bda2a4a5ab0187d3b45ede80f9f643005c04f90af",
+    "first-10.png": "559c6bd0ac3524c36e035904d8a28391c3c65c01a873ef891a8df13f332d87ae"
+  }
+}

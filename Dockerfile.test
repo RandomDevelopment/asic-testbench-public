@@ -1,4 +1,5 @@
 FROM php:8.5.12-fpm-alpine@sha256:4c9541a4506014672d074652a1cc9754d3c5f97cad6c6027bae35be0e4a4dea9 AS runtime
+RUN apk add --no-cache poppler-utils
 RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
     && docker-php-ext-install -j4 pdo_mysql \
     && apk del .build-deps \
