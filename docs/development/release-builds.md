@@ -12,7 +12,8 @@ SHA256 hashes for their complete downloaded APK set. Downloaded APKs must match
 those hashes; the compiler stage installs them without package-network access.
 The PHP runtime uses a separately listed subset of the hashed APKs to replace
 vulnerable base-image packages offline. This Alpine 3.24 subset applies only to
-the matching PHP base; the Alpine 3.23 proxy uses its own pinned base.
+the matching PHP base; the Alpine 3.23 proxy uses its own pinned base. The runtime
+omits APK installation logs because their contents include wall-clock timestamps.
 The runtime keeps compiled extensions and production Composer dependencies while
 excluding the compiler, package manager additions and project development files.
 

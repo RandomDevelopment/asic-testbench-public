@@ -107,7 +107,7 @@ def patch_php_runtime(recipe, lock):
     require(lock['images']['miner-agent']['base'] == base)
     patch = ('\nCOPY ' + ' '.join('release-inputs/apk/' + name for name in lock['packages']['php_runtime'])
              + ' /tmp/release-runtime/\n'
-             'RUN apk add --no-network /tmp/release-runtime/*.apk && rm -rf /tmp/release-runtime\n')
+             'RUN apk add --no-network /tmp/release-runtime/*.apk && rm -rf /tmp/release-runtime /var/log/apk.log\n')
     return re.sub(r'^(FROM ' + re.escape(base) + r'(?: AS runtime)?)$',
                   lambda match: match[0] + patch, recipe, flags=re.M)
 

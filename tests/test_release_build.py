@@ -28,6 +28,7 @@ class ReleaseBuildTest(unittest.TestCase):
         for name in ('Dockerfile', 'Dockerfile.agent'):
             recipe = build.patch_php_runtime((ROOT / name).read_text(), lock)
             self.assertEqual(recipe.count('RUN apk add --no-network /tmp/release-runtime/*.apk'), 1)
+            self.assertIn('rm -rf /tmp/release-runtime /var/log/apk.log', recipe)
             for package in lock['packages']['php_runtime']:
                 self.assertIn('release-inputs/apk/' + package, recipe)
                 self.assertIn(package, lock['apk_files'])
