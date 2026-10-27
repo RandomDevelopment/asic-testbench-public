@@ -16,7 +16,7 @@
     <h3>Encrypted database backups</h3>
     <p>Backups include database-backed reports and artifacts. Reviewed private firmware files and instance application/printer configuration are encrypted in the backup. Backup keys and external storage require separate operator retention. Restore verification requires a fresh isolated database. A restored database stays in recovery-required state.</p>
     <form wire:submit="backup"><label for="backup-reason">Backup reason</label><textarea id="backup-reason" wire:model="reason" maxlength="1000" required></textarea><button type="submit">Create and verify database backup</button></form>
-    @forelse($backups as $backup)<article><h4>Backup {{ $backup->id }}</h4><p>{{ $backup->state }}. Created {{ $backup->created_at }}. SHA256 {{ $backup->archive_hash ?? 'unavailable' }}.</p>@if($backup->state === 'verified')<button wire:click="verifyBackup('{{ $backup->id }}')">Verify backup again</button>@endif</article>@empty<p>No backups recorded.</p>@endforelse
+    @forelse($backups as $backup)<article><h4>Backup {{ $backup->id }}</h4><p>{{ $backup->state }}. Created {{ $backup->created_at }}. SHA256 {{ $backup->archive_hash ?? 'unavailable' }}.</p>@if(in_array($backup->state, ['verified', 'needs_verification']))<button wire:click="verifyBackup('{{ $backup->id }}')">Verify backup again</button>@endif</article>@empty<p>No backups recorded.</p>@endforelse
     <h3>Replay update attempts</h3>
     @forelse($updates as $update)<p>Attempt {{ $update->id }}. {{ $update->state }}. Backup {{ $update->backup_id ?? 'not yet verified' }}.</p>@empty<p>No update attempts.</p>@endforelse
     <h3>Recent evidence</h3>

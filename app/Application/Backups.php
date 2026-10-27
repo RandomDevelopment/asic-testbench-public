@@ -16,7 +16,7 @@ use Throwable;
 
 class Backups
 {
-    private const array EXCLUDED = ['jobs', 'failed_jobs', 'cache', 'cache_locks', 'sessions', 'appliance_backups', 'appliance_updates', 'appliance_events'];
+    private const array EXCLUDED = ['jobs', 'failed_jobs', 'cache', 'cache_locks', 'sessions'];
 
     public function create(User $actor, string $reason, ?string $maintenanceOwner = null, ?int $maintenanceFence = null): string
     {
@@ -135,7 +135,7 @@ class Backups
     /** @return array<string, mixed> */
     public function verify(string $id): array
     {
-        $backup = DB::table('appliance_backups')->where('id', $id)->where('state', 'verified')->first();
+        $backup = DB::table('appliance_backups')->where('id', $id)->whereIn('state', ['verified', 'needs_verification'])->first();
         if ($backup === null || $backup->storage_path !== $id.'.bin') {
             throw new RuntimeException('backup_unavailable');
         }
@@ -148,6 +148,10 @@ class Backups
             throw new RuntimeException('backup_schema_or_metadata_mismatch');
         }
         $this->assertSafeSnapshot($document);
+        if ($backup->state === 'needs_verification') {
+            DB::table('appliance_backups')->where('id', $id)->update(['state' => 'verified', 'updated_at' => now()]);
+            app(ApplianceEvidence::class)->record($id, 'retained_backup_reverified', ['archive_hash' => $backup->archive_hash]);
+        }
 
         return $document;
     }
@@ -179,7 +183,7 @@ class Backups
         }
         $target->statement('SET FOREIGN_KEY_CHECKS=0');
         try {
-            $target->transaction(function () use ($target, $snapshot): void {
+            $target->transaction(function () use ($target, $snapshot, $id): void {
                 foreach ($snapshot['tables'] as $table => $rows) {
                     if (in_array($table, ['migrations', 'identity_registry', 'discovery_registry', 'appliance_control'], true)) {
                         continue;
@@ -188,8 +192,13 @@ class Backups
                         $target->table($table)->insert(array_map(fn ($v) => $v === null ? null : base64_decode($v, true), $row));
                     }
                 }
+                $target->table('appliance_backups')->where('state', 'verified')->update(['state' => 'needs_verification', 'updated_at' => now()]);
+                $target->table('appliance_backups')->where('state', 'creating')->update(['state' => 'interrupted', 'updated_at' => now()]);
+                $target->table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected'])->update(['state' => 'recovery_required', 'step_token' => null, 'step_deadline' => null, 'updated_at' => now()]);
                 $control = array_map(fn ($v) => $v === null ? null : base64_decode($v, true), $snapshot['tables']['appliance_control'][0]);
                 $target->table('appliance_control')->where('id', 1)->update(array_replace($control, ['state' => 'recovery_required', 'owner_id' => null, 'fence' => (int) $control['fence'] + 1, 'idle_since' => null]));
+                $event = CanonicalJson::encode(['at' => now()->format('Y-m-d H:i:s.v'), 'detail' => ['backup_id' => $id, 'reason' => 'isolated_restore', 'reactivation_authorized' => false, 'unfinished_operations' => 'interrupted_or_recovery_required']]);
+                $target->table('appliance_events')->insert(['id' => (string) Str::ulid(), 'operation_id' => $id, 'kind' => 'restored_control', 'document' => $event, 'content_hash' => hash('sha256', $event), 'recorded_at' => now()]);
                 foreach ($target->select('SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL') as $foreign) {
                     $missing = $target->table($foreign->TABLE_NAME.' as child')->leftJoin($foreign->REFERENCED_TABLE_NAME.' as parent', 'child.'.$foreign->COLUMN_NAME, '=', 'parent.'.$foreign->REFERENCED_COLUMN_NAME)->whereNotNull('child.'.$foreign->COLUMN_NAME)->whereNull('parent.'.$foreign->REFERENCED_COLUMN_NAME)->exists();
                     if ($missing) {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Application\ApplianceEvidence;
 use App\Application\Backups;
 use App\Infrastructure\TestDatabaseGuard;
 use App\Models\User;
@@ -21,6 +22,8 @@ try {
     config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
     DB::statement('ALTER TABLE container_probe ADD amount DOUBLE NULL');
     DB::statement('UPDATE container_probe SET amount = 0.12345678901234567 WHERE id = 1');
+    $auditId = (string) Str::ulid();
+    app(ApplianceEvidence::class)->record($auditId, 'synthetic_audit_seed', ['actor_id' => $actor->getKey()]);
     $backup = app(Backups::class)->create($actor, 'isolated_restore_probe');
     $source = app(Backups::class)->verify($backup);
     $connection = config('database.connections.mariadb');
@@ -44,6 +47,9 @@ try {
         }
         if (DB::connection('restore')->table('appliance_control')->value('state') !== 'recovery_required') {
             throw new RuntimeException('Restore silently reactivated the application.');
+        }
+        if (! DB::connection('restore')->table('appliance_events')->where('operation_id', $auditId)->exists() || DB::connection('restore')->table('appliance_backups')->where('id', $backup)->value('state') !== 'interrupted') {
+            throw new RuntimeException('Restore lost appliance audit history or resumed a backup.');
         }
         echo "Encrypted backup restored into a fresh disposable schema. Reactivation remains blocked.\n";
     } finally {

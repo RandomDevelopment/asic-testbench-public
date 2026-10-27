@@ -105,7 +105,10 @@ archive and migration set, refuses populated targets and unsafe workflow/lease/
 print snapshots, restores data transactionally, checks foreign-key references and
 writes private artifact/configuration files to a new temporary directory. The
 restored control row is fenced and set to `recovery_required`. No lease or workflow
-resumes automatically. A failed or interrupted restore target must be discarded;
+resumes automatically. Appliance audit records and prior attempts are retained.
+Interrupted backups and updates cannot resume; historical verified backup records
+require fresh storage/key verification before use. Previous archive files remain
+subject to their separate operator retention policy. A failed or interrupted restore target must be discarded;
 it must never replace a running database.
 
 The container persistence scenario creates its restore schema and user only inside
