@@ -36,7 +36,7 @@ def validate_lock(lock):
         require(isinstance(item['base'], str) and PIN.fullmatch(item['base']) is not None)
         require(item['dockerfile'] in ('Dockerfile', 'Dockerfile.proxy', 'Dockerfile.agent', None))
     require(PIN.fullmatch(lock['composer']) is not None)
-    exact(lock['packages'], {'build'})
+    exact(lock['packages'], {'build', 'php_runtime'})
     require(isinstance(lock['packages']['build'], list) and len(lock['packages']['build']) >= 10)
     for package in lock['packages']['build']:
         require(isinstance(package, str) and re.fullmatch(r'[a-z0-9+.-]+=[0-9][a-zA-Z0-9_.-]+-r[0-9]+', package))
@@ -46,6 +46,10 @@ def validate_lock(lock):
         exact(item, {'url', 'sha256'})
         require(item['url'].startswith('https://dl-cdn.alpinelinux.org/alpine/v3.24/') and item['url'].endswith('/' + name))
         digest(item['sha256'])
+    require(isinstance(lock['packages']['php_runtime'], list) and bool(lock['packages']['php_runtime']))
+    require(len(set(lock['packages']['php_runtime'])) == len(lock['packages']['php_runtime']))
+    for name in lock['packages']['php_runtime']:
+        require(name in lock['apk_files'])
     require(PIN.fullmatch(lock['buildkit']) is not None)
     exact(lock['tools'], {'syft', 'trivy'})
     for image in lock['tools'].values():
@@ -96,6 +100,16 @@ def dockerfile(root, lock):
     result = original[:start] + build + original[end:]
     require(original.count(lock['images']['web']['base']) == 2 and lock['composer'] in original)
     return result
+
+
+def patch_php_runtime(recipe, lock):
+    base = lock['images']['web']['base']
+    require(lock['images']['miner-agent']['base'] == base)
+    patch = ('\nCOPY ' + ' '.join('release-inputs/apk/' + name for name in lock['packages']['php_runtime'])
+             + ' /tmp/release-runtime/\n'
+             'RUN apk add --no-network /tmp/release-runtime/*.apk && rm -rf /tmp/release-runtime\n')
+    return re.sub(r'^(FROM ' + re.escape(base) + r'(?: AS runtime)?)$',
+                  lambda match: match[0] + patch, recipe, flags=re.M)
 
 
 def normalized_oci(path):
@@ -242,6 +256,7 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
             recipe = 'FROM ' + definition['base'] + '\nRUN rm /usr/local/bin/gosu\nUSER mysql\n'
         else:
             recipe = (context / ('Dockerfile.release' if role == 'web' else definition['dockerfile'])).read_text()
+        recipe = patch_php_runtime(recipe, lock)
         recipe = re.sub(r'^(FROM .+)$', r'\1\nARG SOURCE_DATE_EPOCH\nENV SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH', recipe, flags=re.M)
         (context / 'Dockerfile.release-role').write_text(recipe)
         with (context / '.dockerignore').open('a') as stream:

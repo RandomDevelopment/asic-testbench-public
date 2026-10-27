@@ -63,6 +63,6 @@ try {
 
 } catch (Throwable $failure) {
     $reason = preg_match('/^[a-z_]{1,80}$/D', $failure->getMessage()) ? $failure->getMessage() : 'database_or_runtime_error';
-    fwrite(STDERR, 'Isolated backup/restore verification failed: '.$reason.".\n");
+    fwrite(STDERR, 'Isolated backup/restore verification failed: '.$reason.' at '.basename($failure->getFile()).':'.$failure->getLine().".\n");
     exit(1);
 }

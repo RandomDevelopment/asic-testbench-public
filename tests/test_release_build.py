@@ -22,6 +22,22 @@ class ReleaseBuildTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.validate_lock(wrong)
 
+    def test_runtime_patch_is_offline_hashed_and_limited_to_the_matching_alpine_base(self):
+        import build
+        lock = build.read_lock(ROOT / 'scripts/release/build-lock.json')
+        for name in ('Dockerfile', 'Dockerfile.agent'):
+            recipe = build.patch_php_runtime((ROOT / name).read_text(), lock)
+            self.assertEqual(recipe.count('RUN apk add --no-network /tmp/release-runtime/*.apk'), 1)
+            for package in lock['packages']['php_runtime']:
+                self.assertIn('release-inputs/apk/' + package, recipe)
+                self.assertIn(package, lock['apk_files'])
+        proxy = (ROOT / 'Dockerfile.proxy').read_text()
+        self.assertEqual(build.patch_php_runtime(proxy, lock), proxy)
+        wrong = copy.deepcopy(lock)
+        wrong['packages']['php_runtime'].append('unhashed.apk')
+        with self.assertRaises(ValueError):
+            build.validate_lock(wrong)
+
     def test_application_compose_template_matches_the_canonical_release_renderer(self):
         import json
         import candidate

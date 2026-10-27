@@ -43,7 +43,8 @@ class Backups
                     $tables = [];
                     $estimatedBytes = 0;
                     foreach ($this->tables() as $table) {
-                        $columns = DB::connection()->getSchemaBuilder()->getColumnListing($table);
+                        $definitions = DB::connection()->getSchemaBuilder()->getColumns($table);
+                        $columns = array_column($definitions, 'name');
                         $rows = DB::table($table)->count();
                         if ($rows > 100000) {
                             throw new RuntimeException('backup_size_limit');
@@ -56,7 +57,16 @@ class Backups
                         if ($estimatedBytes > 67108864) {
                             throw new RuntimeException('backup_size_limit');
                         }
-                        $tables[$table] = DB::table($table)->get()->map(function ($row): array {
+                        $query = DB::table($table);
+                        foreach ($definitions as $definition) {
+                            $column = $definition['name'];
+                            if (in_array($definition['type_name'], ['float', 'double', 'real', 'decimal', 'numeric'], true)) {
+                                $query->selectRaw('CAST('.$grammar->wrap($column).' AS CHAR) AS '.$grammar->wrap($column));
+                            } else {
+                                $query->addSelect($column);
+                            }
+                        }
+                        $tables[$table] = $query->get()->map(function ($row): array {
                             $result = [];
                             foreach ((array) $row as $column => $value) {
                                 $result[$column] = $value === null ? null : base64_encode((string) $value);
