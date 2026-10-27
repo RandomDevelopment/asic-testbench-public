@@ -26,14 +26,21 @@ class ReleaseBuildTest(unittest.TestCase):
         import build
         lock = build.read_lock(ROOT / 'scripts/release/build-lock.json')
         for name in ('Dockerfile', 'Dockerfile.agent'):
-            recipe = build.patch_php_runtime((ROOT / name).read_text(), lock)
+            recipe = build.patch_runtime((ROOT / name).read_text(), lock)
             self.assertEqual(recipe.count('RUN apk add --no-network /tmp/release-runtime/*.apk'), 1)
             self.assertIn('rm -rf /tmp/release-runtime /var/log/apk.log', recipe)
             for package in lock['packages']['php_runtime']:
                 self.assertIn('release-inputs/apk/' + package, recipe)
                 self.assertIn(package, lock['apk_files'])
         proxy = (ROOT / 'Dockerfile.proxy').read_text()
-        self.assertEqual(build.patch_php_runtime(proxy, lock), proxy)
+        patched_proxy = build.patch_runtime(proxy, lock)
+        self.assertIn('release-inputs/proxy-apk/', patched_proxy)
+        self.assertNotIn('release-inputs/apk/', patched_proxy)
+        self.assertEqual(patched_proxy.count('RUN apk add --no-network /tmp/release-runtime/*.apk'), 1)
+        wrong = copy.deepcopy(lock)
+        wrong['proxy_apk_files'][next(iter(wrong['proxy_apk_files']))]['url'] = 'https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/other.apk'
+        with self.assertRaises(ValueError):
+            build.validate_lock(wrong)
         wrong = copy.deepcopy(lock)
         wrong['packages']['php_runtime'].append('unhashed.apk')
         with self.assertRaises(ValueError):

@@ -28,7 +28,7 @@ def read_lock(path):
 
 
 def validate_lock(lock):
-    exact(lock, {'schema_version', 'platform', 'images', 'composer', 'packages', 'apk_files', 'tools', 'buildkit'})
+    exact(lock, {'schema_version', 'platform', 'images', 'composer', 'packages', 'apk_files', 'proxy_apk_files', 'tools', 'buildkit'})
     require(lock['schema_version'] == 1 and lock['platform'] == 'linux/amd64')
     exact(lock['images'], {'web', 'proxy', 'miner-agent', 'database'})
     for role, item in lock['images'].items():
@@ -40,12 +40,14 @@ def validate_lock(lock):
     require(isinstance(lock['packages']['build'], list) and len(lock['packages']['build']) >= 10)
     for package in lock['packages']['build']:
         require(isinstance(package, str) and re.fullmatch(r'[a-z0-9+.-]+=[0-9][a-zA-Z0-9_.-]+-r[0-9]+', package))
-    require(isinstance(lock['apk_files'], dict) and len(lock['apk_files']) >= 10)
-    for name, item in lock['apk_files'].items():
-        require(re.fullmatch(r'[a-zA-Z0-9+_.-]+\.apk', name) is not None)
-        exact(item, {'url', 'sha256'})
-        require(item['url'].startswith('https://dl-cdn.alpinelinux.org/alpine/v3.24/') and item['url'].endswith('/' + name))
-        digest(item['sha256'])
+    for field, branch in [('apk_files', 'v3.24'), ('proxy_apk_files', 'v3.23')]:
+        require(isinstance(lock[field], dict) and len(lock[field]) >= 10)
+        for name, item in lock[field].items():
+            require(re.fullmatch(r'[a-zA-Z0-9+_.-]+\.apk', name) is not None)
+            exact(item, {'url', 'sha256'})
+            require(item['url'].startswith('https://dl-cdn.alpinelinux.org/alpine/' + branch + '/')
+                    and item['url'].endswith('/' + name))
+            digest(item['sha256'])
     require(isinstance(lock['packages']['php_runtime'], list) and bool(lock['packages']['php_runtime']))
     require(len(set(lock['packages']['php_runtime'])) == len(lock['packages']['php_runtime']))
     for name in lock['packages']['php_runtime']:
@@ -79,9 +81,9 @@ def source_archive(root, sha, output, paths=()):
     return hashlib.sha256(raw).hexdigest()
 
 
-def fetch_apks(lock, directory):
+def fetch_apks(files, directory):
     directory.mkdir(mode=0o700)
-    for name, item in lock['apk_files'].items():
+    for name, item in files.items():
         with urlopen(item['url'], timeout=60) as response:
             require(response.url == item['url'] and response.status == 200)
             content = response.read(100 * 1024 * 1024 + 1)
@@ -102,14 +104,17 @@ def dockerfile(root, lock):
     return result
 
 
-def patch_php_runtime(recipe, lock):
-    base = lock['images']['web']['base']
-    require(lock['images']['miner-agent']['base'] == base)
-    patch = ('\nCOPY ' + ' '.join('release-inputs/apk/' + name for name in lock['packages']['php_runtime'])
-             + ' /tmp/release-runtime/\n'
-             'RUN apk add --no-network /tmp/release-runtime/*.apk && rm -rf /tmp/release-runtime /var/log/apk.log\n')
-    return re.sub(r'^(FROM ' + re.escape(base) + r'(?: AS runtime)?)$',
-                  lambda match: match[0] + patch, recipe, flags=re.M)
+def patch_runtime(recipe, lock):
+    require(lock['images']['miner-agent']['base'] == lock['images']['web']['base'])
+    inputs = [(lock['images']['web']['base'], lock['packages']['php_runtime'], 'apk'),
+              (lock['images']['proxy']['base'], sorted(lock['proxy_apk_files']), 'proxy-apk')]
+    for base, files, directory in inputs:
+        patch = ('\nCOPY ' + ' '.join('release-inputs/' + directory + '/' + name for name in files)
+                 + ' /tmp/release-runtime/\n'
+                 'RUN apk add --no-network /tmp/release-runtime/*.apk && rm -rf /tmp/release-runtime /var/log/apk.log\n')
+        recipe = re.sub(r'^(FROM ' + re.escape(base) + r'(?: AS runtime)?)$',
+                        lambda match: match[0] + patch, recipe, flags=re.M)
+    return recipe
 
 
 def normalized_oci(path):
@@ -235,7 +240,8 @@ def build_images(root, sha, output, lock, epoch, builder_id):
         source_hash = source_archive(root, sha, context)
         inputs = context / 'release-inputs'
         inputs.mkdir()
-        fetch_apks(lock, inputs / 'apk')
+        fetch_apks(lock['apk_files'], inputs / 'apk')
+        fetch_apks(lock['proxy_apk_files'], inputs / 'proxy-apk')
         with (context / '.dockerignore').open('a') as stream:
             stream.write('\n!release-inputs/\n!release-inputs/**\n!Dockerfile.release\n')
         (context / 'Dockerfile.release').write_text(dockerfile(context, lock))
@@ -256,7 +262,7 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
             recipe = 'FROM ' + definition['base'] + '\nRUN rm /usr/local/bin/gosu\nUSER mysql\n'
         else:
             recipe = (context / ('Dockerfile.release' if role == 'web' else definition['dockerfile'])).read_text()
-        recipe = patch_php_runtime(recipe, lock)
+        recipe = patch_runtime(recipe, lock)
         recipe = re.sub(r'^(FROM .+)$', r'\1\nARG SOURCE_DATE_EPOCH\nENV SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH', recipe, flags=re.M)
         (context / 'Dockerfile.release-role').write_text(recipe)
         with (context / '.dockerignore').open('a') as stream:
