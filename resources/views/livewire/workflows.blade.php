@@ -18,6 +18,7 @@
             <p>Site {{ $targetSlot?->site_name ?? 'Unknown' }}. Bench slot {{ $targetSlot?->name ?? $run->slot_id }}.</p>
             <p>Miner {{ $run->miner_id }}. MAC {{ $target['identity']['mac_address'] }}. Serial {{ $target['identity']['serial_number'] ?? 'Unknown' }}. Model {{ $target['identity']['model'] ?? 'Unknown' }}. Recorded IP {{ $target['ip_address'] }}.</p>
             @if($run->safety_state === 'attention_required')<p role="alert">This miner's stopped state is unresolved. Check the identified miner and bench slot.</p>@endif
+            <p id="workflow-safety">Safety {{ $run->safety_state }}. A frozen test result does not prove the miner stopped.</p>
             <p role="status">Stage {{ $run->state }}. Result {{ $run->outcome ?? 'Not determined' }}. Safety {{ $run->safety_state }}.</p>
             <p>Profile version {{ $run->profile_version_id }}. Started {{ $run->created_at }}.</p>
             @if($safety)

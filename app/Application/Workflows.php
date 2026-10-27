@@ -55,7 +55,7 @@ class Workflows
             if ($observation === null) {
                 throw new WorkflowFailure('unreviewed_target');
             }
-            $snapshot = ['identity' => $facts, 'decision_id' => $link->decision_id, 'controller_id' => $link->controller_id, 'site_id' => $slot->site_id, 'observation_id' => $observation->id, 'ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version];
+            $snapshot = ['identity' => $facts, 'decision_id' => $link->decision_id, 'assignment_event_id' => DB::table('bench_assignment_events')->where('slot_id', $slotId)->orderByDesc('sequence')->value('id'), 'controller_id' => $link->controller_id, 'site_id' => $slot->site_id, 'observation_id' => $observation->id, 'ip_address' => $observation->ip_address, 'firmware_family' => $observation->firmware_family, 'firmware_version' => $observation->firmware_version];
             DB::table('workflow_runs')->insert(['id' => $id, 'miner_id' => $minerId, 'chassis_id' => $link->chassis_id, 'slot_id' => $slotId, 'profile_version_id' => $profileVersionId, 'actor_id' => $actor->getKey(), 'idempotency_key' => $idempotencyKey, 'schema_version' => WorkflowState::VERSION, 'target_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR), 'lease_claim_id' => $claim['id'], 'mac_fence' => $claim['mac_fence'], 'slot_fence' => $claim['slot_fence'], 'state' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
             $run = DB::table('workflow_runs')->where('id', $id)->first();
             if ($run === null) {
