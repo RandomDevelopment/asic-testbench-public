@@ -1,0 +1,54 @@
+ASIC Testbench report
+Audience: customer
+Text template: report-text-1.0
+Report: 01K00000000000000000000001
+Version: 1
+Snapshot SHA256: 3815d88b2d13c5e02f55783b571f226bc374d16372196932e947c21a5824ea2d
+
+issued_at: 2026-10-15T06:00:00.000Z
+
+supersedes_id: [unknown]
+
+change.at: 2026-10-15T06:00:00.000Z
+change.kind: initial
+
+run.outcome: BLOCKED
+run.reason: stage_verified
+run.result_at: 2026-10-15T06:00:00.000Z
+
+identity.mac_address: 02:00:00:00:00:01
+identity.model: S21
+identity.serial_number: SYNTHETIC
+
+physical_facts.sticker_hashrate_ths: [unknown]
+physical_facts.sticker_model: S21
+
+firmware.family: vnish
+firmware.version: synthetic-1.0
+
+profile.id: 01K00000000000000000000001
+profile.sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+profile.test_version: test-policy-1.0
+profile.version: 1
+
+configuration.reason: configuration_verified
+configuration.verified: true
+
+evaluation.evaluator_version: evaluator-1.0
+evaluation.faults: [none]
+evaluation.summaries.hashrate_ths.average: 190 TH/s
+evaluation.summaries.hashrate_ths.count: 2
+evaluation.summaries.hashrate_ths.final: 188 TH/s
+evaluation.summaries.hashrate_ths.maximum: 192 TH/s
+evaluation.summaries.hashrate_ths.minimum: 188 TH/s
+evaluation.summaries.hashrate_ths.standard_deviation: 2 TH/s
+evaluation.summaries.hashrate_ths.within_threshold_ms: 1800000 ms
+evaluation.timing.continuous_ms: 1800000 ms
+evaluation.timing.started_at_ms: 1792042200000 ms
+
+components: [none]
+
+print: [unavailable]
+
+safety.reason: terminal_outcome
+safety.state: pending

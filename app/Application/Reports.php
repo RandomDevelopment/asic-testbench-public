@@ -16,7 +16,7 @@ class Reports
     {
         foreach (DB::table('workflow_runs')->whereNotNull('result_at')->orderBy('id')->cursor() as $run) {
             $head = DB::table('report_heads')->where('workflow_id', $run->id)->first();
-            if ($head === null || DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('sequence', '>', $head->safety_sequence)->exists()) {
+            if ($head === null || DB::table('terminal_safety_events')->where('workflow_id', $run->id)->where('sequence', '>', $head->safety_sequence)->exists() || app(ReportArtifacts::class)->pending($run->id)) {
                 GenerateReports::dispatch($run->id);
             }
         }

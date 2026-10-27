@@ -1,6 +1,7 @@
 <?php
 
 use App\Application\FirmwareTransitions;
+use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\SessionController;
 use App\Livewire\Administration;
 use App\Livewire\Bench;
@@ -25,6 +26,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/firmware-catalog', FirmwareCatalogView::class)->middleware('can:administrative-configuration')->name('firmware-catalog');
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
+    Route::get('/reports/{report}/artifacts/{audience}/{format}', ReportDownloadController::class)
+        ->whereUlid('report')->whereIn('audience', ['customer', 'internal'])->whereIn('format', ['text'])->name('reports.download');
     Route::get('/workflows/{workflow}/firmware/diagnostics', function (string $workflow) {
         $bundle = app(FirmwareTransitions::class)->diagnosticBundle(auth()->user(), $workflow);
 

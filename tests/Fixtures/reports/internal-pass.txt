@@ -1,0 +1,76 @@
+ASIC Testbench report
+Audience: internal
+Text template: report-text-1.0
+Report: 01K00000000000000000000001
+Version: 1
+Snapshot SHA256: 20a15a32b3192987a779dfa033d48c1b9f9b36ac67227ac286ee230856430f87
+
+issued_at: 2026-10-15T06:00:00.000Z
+
+supersedes_id: [unknown]
+
+change.actor: [unknown]
+change.at: 2026-10-15T06:00:00.000Z
+change.fields: [none]
+change.kind: initial
+change.reason: workflow_finalized
+
+run.outcome: PASS
+run.reason: stage_verified
+run.result_at: 2026-10-15T06:00:00.000Z
+
+identity.chassis_id: 01K00000000000000000000001
+identity.controller_id: 01K00000000000000000000001
+identity.mac_address: 02:00:00:00:00:01
+identity.miner_id: 01K00000000000000000000001
+identity.model: S21
+identity.serial_number: SYNTHETIC
+
+physical_facts.owner: Synthetic owner
+physical_facts.sticker_hashrate_ths: [unknown]
+physical_facts.sticker_model: S21
+physical_facts.visual_condition: [unknown]
+
+firmware.family: vnish
+firmware.version: synthetic-1.0
+
+profile.id: 01K00000000000000000000001
+profile.schema_version: profiles-1.0
+profile.sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+profile.test_policy.duration_seconds: 1800 s
+profile.test_policy.version: test-policy-1.0
+profile.version: 1
+
+configuration.reason: configuration_verified
+configuration.verified: true
+
+evaluation.evaluator_version: evaluator-1.0
+evaluation.input_refs: [none]
+evaluation.inputs.timing.continuous_ms: 1800000 ms
+evaluation.inputs.timing.started_at_ms: 1792042200000 ms
+evaluation.policy.thresholds.min_hashrate_ths: 180 TH/s
+evaluation.result.faults: [none]
+evaluation.result.outcome: PASS
+evaluation.result.summaries.hashrate_ths.average: 190 TH/s
+evaluation.result.summaries.hashrate_ths.count: 2
+evaluation.result.summaries.hashrate_ths.final: 188 TH/s
+evaluation.result.summaries.hashrate_ths.maximum: 192 TH/s
+evaluation.result.summaries.hashrate_ths.minimum: 188 TH/s
+evaluation.result.summaries.hashrate_ths.standard_deviation: 2 TH/s
+evaluation.result.summaries.hashrate_ths.within_threshold_ms: 1800000 ms
+
+components: [none]
+
+print: [unavailable]
+
+safety.event: [unknown]
+safety.reason: terminal_outcome
+safety.state: pending
+
+physical_source: [unknown]
+
+evidence.0.ref: workflow-events/01K00000000000000000000001
+evidence.0.sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+internal.target.ip_address: 192.0.2.1
+internal.terminal_event.id: 01K00000000000000000000001

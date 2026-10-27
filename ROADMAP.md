@@ -6,7 +6,7 @@ Reconciled on 2026-10-27 against `main` at `ce2136b` and the report-schema imple
 
 Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 is merged, including workflow, scheduling, timing, telemetry, component evidence, evaluation, and independent terminal pause in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112). These remain replay implementations; physical stopped-state verification is unproven.
 
-The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are merged together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Frozen report schemas are implemented in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113). Text/PDF rendering and corrections remain under review in [PR #115](https://github.com/RandomDevelopment/asic-testbench/pull/115), [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116), and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
+The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are merged together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Frozen report schemas are merged in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113). Text exports are implemented in [PR #115](https://github.com/RandomDevelopment/asic-testbench/pull/115). PDF rendering and corrections remain under review in [PR #116](https://github.com/RandomDevelopment/asic-testbench/pull/116) and [#117](https://github.com/RandomDevelopment/asic-testbench/pull/117). These remain unchecked until merged.
 
 The stock Bitmain [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134). Issue #31 remains open for reviewed captures and compatibility evidence. Saved-evidence family/distributor classification and advisory intake/profile-plan review from [issue #32](https://github.com/RandomDevelopment/asic-testbench/issues/32) are merged in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137). The current implementation bundle extends the replay-only firmware pipeline in #30, #33, #34, #35, #37, #38, and #39. Its [24-case replay inventory](docs/development/firmware-replay.md) also covers the remaining evidence contracts in #31, #32, and #40, whose capture-dependent acceptance work remains open. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
 
@@ -87,7 +87,7 @@ This phase is bounded by ADR-0003, ADR-0004, and ADR-0011: firmware operations a
 ## Phase 5: Reports and Printing
 
 - [x] Define deterministic report schemas. Issue #41, [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113). Frozen replay data and independent safety versions do not establish hardware compatibility.
-- [ ] Render text reports.
+- [x] Render text reports. Issue #42, [PR #115](https://github.com/RandomDevelopment/asic-testbench/pull/115). Immutable customer/internal text artifacts use saved report data.
 - [ ] Render PDF reports.
 - [ ] Preserve immutable report history.
 - [ ] Integrate CUPS or direct IPP.

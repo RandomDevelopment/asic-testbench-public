@@ -72,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
             };
         });
         Gate::define('administrative-configuration', fn (User $user) => $user->getAttribute('administrator'));
-        foreach (['operator-facts', 'workflow-approval', 'report-correction', 'discovery'] as $ability) {
+        foreach (['operator-facts', 'workflow-approval', 'report-correction', 'report-export', 'discovery'] as $ability) {
             Gate::define($ability, fn (User $user) => $user->exists);
         }
         Gate::define('safety-mutation', fn (User $user) => false);

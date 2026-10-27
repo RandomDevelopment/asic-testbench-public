@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Application\ReportArtifacts;
 use App\Application\Reports;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,5 +30,6 @@ class GenerateReports implements ShouldBeUnique, ShouldQueue
     public function handle(Reports $reports): void
     {
         $reports->reconcile($this->workflowId);
+        app(ReportArtifacts::class)->render($this->workflowId);
     }
 }

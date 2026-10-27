@@ -61,8 +61,8 @@ versions, invalid references and inconsistent metadata fail closed.
 
 Schema and template changes require new version identifiers and compatibility
 tests. Existing versions retain their original contract. The initial renderer
-identifiers are `report-text-1.0` and `report-pdf-1.0`; their implementations follow
-in dependent changes. Unit fixtures are synthetic, not compatibility evidence
+identifiers are `report-text-1.0` and `report-pdf-1.0`. The text renderer is
+implemented; PDF rendering follows separately. Unit fixtures are synthetic, not compatibility evidence
 for a physical miner.
 
 The schema accepts retained evaluator versions `evaluator-1.0` through
@@ -80,3 +80,32 @@ Run the canonical checks through the disposable PHP 8.5/MariaDB lifecycle:
 ./scripts/testing/run.sh analyse
 python3 scripts/validate-adrs.py
 ```
+
+## Text artifacts
+
+`report-text-1.0` has customer and internal templates. Both use the frozen
+projection, fixed section order, sorted object keys, preserved evidence/fault
+order, UTF-8, LF line endings and a final LF. Literal control characters in keys and values
+are escaped so operator text cannot introduce report headings. Values use
+TH/s, W, C, ms and s. Explicit states print as `[unknown]`, `[unavailable]`,
+`[blocked]` and `[not_applicable]`. Empty lists print `[none]`. The renderer
+prints saved aggregates and never derives new measurements or outcomes.
+
+After committing snapshots, the report job renders missing text artifacts.
+`report_artifacts` stores exact bytes as base64, byte length, SHA256, snapshot
+hash, audience and template version. Its unique key prevents duplicate artifacts
+for a version/audience/format. Triggers reject updates and deletes. Retrying checks
+stored bytes; it does not overwrite them. The scheduler retries missing output.
+
+Authenticated operators with `report-export` permission can download an exact
+version at `/reports/{report}/artifacts/{audience}/text`. Available audiences are
+`customer` and `internal`. Downloads verify hashes and metadata before sending
+bytes, use private/no-store caching and never render against current state.
+This follows the application's current single-operator authorization model.
+Future role-based access must also restrict internal exports.
+
+Text rendering runs without a browser or printer. It reads only frozen report
+data. Keep schema and template versions pinned when reproducing an export.
+The canonical report unit suite checks golden text for every terminal outcome,
+internal detail and corrections. The MariaDB suite verifies immutable bytes,
+authorized downloads, cache headers and independent recovery after rendering failure.

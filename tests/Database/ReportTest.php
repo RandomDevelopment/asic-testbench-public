@@ -3,6 +3,7 @@
 namespace Tests\Database;
 
 use App\Application\ChassisFacts;
+use App\Application\ReportArtifacts;
 use App\Application\Reports;
 use App\Application\Telemetry;
 use App\Application\TerminalSafety;
@@ -14,6 +15,7 @@ use App\Jobs\GenerateReports;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\ReusesDatabaseSchema;
@@ -216,5 +218,82 @@ class ReportTest extends TestCase
         }
         $this->assertSame($rows->pluck('document')->all(), DB::table('report_versions')->orderBy('version')->pluck('document')->all());
         $this->assertSame($rows[1]->id, DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id'));
+    }
+
+    public function test_text_artifacts_are_stable_integrity_checked_and_authorized(): void
+    {
+        $target = $this->abortedReport();
+        app(Reports::class)->reconcile($target['run']);
+        $artifacts = app(ReportArtifacts::class);
+        $this->assertTrue($artifacts->pending($target['run']));
+        $artifacts->render($target['run']);
+        $this->assertFalse($artifacts->pending($target['run']));
+        $rows = DB::table('report_artifacts')->orderBy('id')->get();
+        $artifacts->render($target['run']);
+        $this->assertSame($rows->count(), DB::table('report_artifacts')->count());
+        $row = $rows->firstWhere('audience', 'customer');
+        $url = route('reports.download', ['report' => $row->report_version_id, 'audience' => 'customer', 'format' => 'text']);
+        $this->get($url)->assertRedirect('/login');
+        $response = $this->actingAs($target['actor'])->get($url)->assertOk()->assertContent($artifacts->bytes($row));
+        $response->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Cache-Control', 'no-store, private');
+        $this->actingAs($target['actor'])->get(str_replace('customer', 'unapproved', $url))->assertNotFound();
+        $row->payload = base64_encode('tampered');
+        $this->expectException(\InvalidArgumentException::class);
+        $artifacts->bytes($row);
+    }
+
+    public function test_saved_artifacts_reject_changes_deletion_and_destructive_rollback(): void
+    {
+        $target = $this->abortedReport();
+        app(GenerateReports::class, ['workflowId' => $target['run']])->handle(app(Reports::class));
+        $this->assertSame(4, DB::table('report_artifacts')->count());
+        $this->assertFalse(app(ReportArtifacts::class)->pending($target['run']));
+        foreach (['update', 'delete'] as $operation) {
+            try {
+                $query = DB::table('report_artifacts');
+                $operation === 'update' ? $query->update(['payload' => 'changed']) : $query->delete();
+                $this->fail('Report artifacts must be immutable.');
+            } catch (QueryException $failure) {
+                $this->assertStringContainsString('immutable', $failure->getMessage());
+            }
+        }
+        $migration = require database_path('migrations/2026_10_15_030000_create_report_artifacts.php');
+        try {
+            $migration->down();
+            $this->fail('Rollback must retain issued artifacts.');
+        } catch (\RuntimeException $failure) {
+            $this->assertStringContainsString('forward recovery', $failure->getMessage());
+        }
+        $this->assertSame(4, DB::table('report_artifacts')->count());
+        $row = DB::table('report_artifacts')->first();
+        Gate::define('report-export', fn () => false);
+        $this->actingAs($target['actor'])->get(route('reports.download', ['report' => $row->report_version_id, 'audience' => $row->audience, 'format' => 'text']))->assertForbidden();
+        Queue::fake();
+        app(Reports::class)->enqueue();
+        Queue::assertNotPushed(GenerateReports::class);
+    }
+
+    public function test_rendering_failure_leaves_saved_results_and_safety_independent(): void
+    {
+        $target = $this->abortedReport();
+        app(Reports::class)->reconcile($target['run']);
+        $this->app->instance(ReportArtifacts::class, new class extends ReportArtifacts
+        {
+            public function render(string $workflowId): void
+            {
+                throw new \RuntimeException('Synthetic render failure');
+            }
+        });
+        try {
+            app(GenerateReports::class, ['workflowId' => $target['run']])->handle(app(Reports::class));
+            $this->fail('Expected rendering failure.');
+        } catch (\RuntimeException) {
+            $this->assertSame('ABORTED', DB::table('workflow_runs')->where('id', $target['run'])->value('outcome'));
+            $this->assertGreaterThan(0, DB::table('report_versions')->count());
+        }
+        app(Reports::class)->enqueue();
+        Queue::assertPushed(GenerateReports::class);
+        app(TerminalSafety::class)->run($target['run']);
+        $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
     }
 }
