@@ -61,11 +61,11 @@ def run(arguments, *, data=None, timeout=600):
     return result.stdout
 
 
-def source_archive(root, sha, output):
+def source_archive(root, sha, output, paths=()):
     require(re.fullmatch(r'[0-9a-f]{40}', sha) is not None)
     require(run(['git', '-C', str(root), 'rev-parse', 'HEAD']).decode().strip() == sha)
     require(not run(['git', '-C', str(root), 'status', '--porcelain', '--untracked-files=normal']))
-    raw = run(['git', '-C', str(root), 'archive', '--format=tar', sha])
+    raw = run(['git', '-C', str(root), 'archive', '--format=tar', sha, *paths])
     # git archive is the only source of build inputs. Host .env/vendor/untracked files cannot enter it.
     with tarfile.open(fileobj=io.BytesIO(raw)) as source:
         for member in source:

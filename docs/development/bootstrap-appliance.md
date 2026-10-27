@@ -20,7 +20,9 @@ Debian archive snapshot.
 python3 scripts/release/bootstrap.py build --output /private/bootstrap-candidate
 ```
 
-The output directory must not exist. The builder runs in isolated Docker tooling,
+The output directory must not exist. Build from a clean reviewed commit.
+Only committed release-tool files enter the context; ignored/untracked files
+cannot enter it. Evidence records the source commit and scoped archive hash. The builder runs in isolated Docker tooling,
 creates filesystem artifacts without booting them, builds twice and rejects
 mismatched hashes. Debian APT authenticates signed archive metadata and package
 hashes. Historical snapshot expiry is disabled; signature verification remains

@@ -252,12 +252,13 @@ def inventory(root):
 
 
 def build_image(root, definition, output):
-    from build import run
+    from build import run, source_archive
     require(not output.exists())
     output.mkdir(mode=0o700, parents=True)
     with tempfile.TemporaryDirectory(prefix='asic-bootstrap-build-') as temporary:
         context = Path(temporary)
-        shutil.copytree(root / 'scripts/release', context / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
+        sha = run(['git', '-C', str(root), 'rev-parse', 'HEAD']).decode().strip()
+        source_hash = source_archive(root, sha, context, paths=('scripts/release',))
         (context / 'Dockerfile').write_text(build_definition(definition))
         hashes = []
         for repetition in (1, 2):
@@ -275,6 +276,7 @@ def build_image(root, definition, output):
                                                                    'reproducible': True, 'vm_booted': False,
                                                                    'sbom_sha256': hashlib.sha256((output / 'bootstrap.spdx.json').read_bytes()).hexdigest(),
                                                                    'definition_sha256': hashlib.sha256(canonical(definition)).hexdigest(),
+                                                                   'source_sha': sha, 'source_archive_sha256': source_hash,
                                                                    'format': definition['format'], 'publication_authorized': False}))
 
 
