@@ -1,0 +1,102 @@
+# Offline release candidate tools
+
+Related issues: #49, #50, #55, #63, #64, #65 and #66.
+
+`scripts/release/candidate.py` inspects supplied local candidate inputs. It never downloads an image, accesses a registry, signs with a live credential, activates an update, boots a VM or publishes a release. OpenSSL with Ed25519 support is required for signature verification. The repository test image installs this tool dependency. Tests generate and destroy temporary test-only signing keys.
+
+These tools are a partial release implementation. They do not produce reproducible OCI images, a Debian bootstrap disk or an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
+
+## Manifest and trust contract
+
+The manifest contains exactly `schema_version`, `version`, `channel`, `sequence`, `source_sha`, `created_at`, `expires_at`, `minimum_bootstrap`, `migrations`, `images`, `artifacts` and `rollout`. Version 1 accepts stable releases without a prerelease suffix and beta releases with a valid semantic version. Build metadata suffixes are not supported. Times are integer Unix seconds. Sequences are positive integers. Rollout is `candidate`, `available` or `revoked`; consumption verification accepts only `available`.
+
+`migrations` has integer `minimum` and `maximum` schema versions. `images` contains `web`, `worker`, `scheduler`, `proxy`, `database` and `miner-agent`. Each image has `reference` and `platform`. References require an explicit ASCII registry name, repository path and immutable SHA-256 digest; registry ports must be within 1 through 65535. IPv6 registry literals are not supported. Platform identifiers are `linux/amd64` and `linux/arm64`; every image in a bundle must use the same platform. Worker and scheduler must use the exact web image. Accepting a platform identifier does not establish tested platform compatibility.
+
+`artifacts` has exactly these names, each with a positive `size` in bytes and lowercase `sha256`:
+
+- `compose.json`
+- `release-notes.md`
+- `sbom.spdx.json`
+- `provenance.json`
+- `notices.txt`
+- `source.tar`
+- `bootstrap.raw`
+- `appliance.ova`
+
+Artifact files must be regular local files, not symlinks. Hash verification checks every byte and the exact size. It does not extract, execute or establish the semantic correctness of an archive or disk image. Keep the candidate directory private and unchanged during verification and later use. There is no activation consumer in this change.
+
+JSON documents reject duplicate object members, floating-point values, nonstandard constants and inputs larger than 1 MiB. Signed bytes use ASCII JSON with sorted keys, no insignificant spaces and no trailing newline. The envelope has exactly `manifest`, `key_id` and `signature`. The signature is a canonical Base64 encoding of a 64-byte Ed25519 signature over those manifest bytes. The key ID is the SHA-256 of the Ed25519 SubjectPublicKeyInfo DER encoding.
+
+Trusted keys must be supplied separately from the candidate. A keyring maps key IDs to `public_key`, `not_before`, `expires_at` and boolean `revoked`. Public keys are PEM-encoded Ed25519 keys. A trusted current clock and installed policy must also come from outside the candidate. Policy contains `channel`, `minimum_sequence`, `minimum_version`, `bootstrap_version`, `schema_version` and `revoked_digests`.
+
+Verification rejects unknown, expired, revoked or mismatched keys; future or expired manifests; changed signatures; sequences or semantic versions below the installed floors; different channels; incompatible bootstrap/schema versions; and revoked artifact, image or manifest hashes. Prerelease bootstrap versions are rejected. A recovery or channel-change workflow must separately authorize and persist a policy change. This tool never lowers either floor, edits the keyring or grants that authorization.
+
+The future updater must atomically preserve verified manifests and advance installed sequence state under its maintenance lease. That persistence, key rotation workflow and last-known-good recovery consumer are not implemented here. Preserve old trusted public keys while still-needed rollback manifests depend on them; revocation takes precedence over retention. Live key provisioning and publication remain operator actions.
+
+## Provenance consistency profile
+
+Verification also checks `provenance.json` against the signed manifest. The file must match its declared size and SHA-256 and fit within the 1 MiB document limit. It uses in-toto Statement v1 with SLSA provenance v1 and the build type `https://github.com/RandomDevelopment/asic-testbench/release/v1`. This is a narrow input profile, not a general SLSA validator or a claim of a SLSA assurance level.
+
+The statement has exactly `_type`, `subject`, `predicateType` and `predicate`. Every subject has `name` and `digest`, whose only field is `sha256`. Subjects must include each manifest artifact except `provenance.json` itself, plus one `oci/ROLE` subject for every image role. Every digest must match the manifest. Missing, extra, duplicate or mismatched subjects fail. The provenance file's own hash is bound by the signed manifest; excluding that file from its own subject list avoids a circular hash dependency.
+
+The predicate has `buildDefinition` and `runDetails`. Build definition fields are:
+
+- `buildType` is the exact profile URI above.
+- `externalParameters` contains exactly the manifest's `source_sha`, `version` and `channel`.
+- `resolvedDependencies` contains 1 through 256 unique material records, each with `uri` and `digest`. The exact source URI `git+https://github.com/RandomDevelopment/asic-testbench` is required with `digest.gitCommit` equal to `source_sha`. Other materials require a SHA-256 digest. Material identifiers must be printable ASCII and at most 1024 characters. This check verifies declared immutable references; it does not fetch materials or prove their actual use in a build.
+
+Run details contain `builder` with only `id`, and `metadata` with `invocationId`, `startedOn` and `finishedOn`. Builder ID must equal the expected identifier supplied separately through `--builder-id`. Builder and invocation IDs must be absolute HTTPS identifiers without credentials, queries or fragments. They are not contacted. Build times use whole UTC seconds in `YYYY-MM-DDTHH:MM:SSZ` form and must be ordered, nonnegative and no later than manifest creation.
+
+Supply the expected builder ID from trusted operator policy, not from the candidate's own statement. Matching an expected name and a release-signature-bound statement does not authenticate the actual builder or workflow. Successful verification explicitly reports `builder_authenticated: false`. Independent CI/builder identity authentication, build-input verification against the reviewed checkout, artifact-specific SBOMs, reproducibility and image signatures remain separate required release gates.
+
+## Commands
+
+Run focused offline regressions:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_release_contract.py -v
+```
+
+Generate a deterministic source dependency inventory for an exact source revision:
+
+```sh
+python3 scripts/release/candidate.py source-sbom --root . --source-sha SOURCE_SHA > /private/candidate/source-dependencies.spdx.json
+```
+
+Replace `SOURCE_SHA` with a full 40-character commit SHA and `/private/candidate` with an existing private output directory. This command inventories the supplied checkout's lockfiles; it does not prove the checkout matches the supplied SHA. Collect exact-commit evidence only from a clean matching checkout. It inventories Composer production/development dependencies and npm dependencies, using SPDX 2.3. The deterministic epoch creation time is a normalization value, not a build timestamp. Missing copyright/source information remains `NOASSERTION`. It is not an OCI, OS, bootstrap or OVA SBOM and is not complete redistribution notice text.
+
+Render an unsigned candidate Compose document:
+
+```sh
+python3 scripts/release/candidate.py compose --manifest /private/candidate/manifest.json > /private/candidate/compose.json
+```
+
+The output is JSON, which Docker Compose accepts as YAML. It has no build instructions, host ports, privileged mode or live adapter. Images are pinned, durable storage uses named volumes, the network is internal and instance secrets remain required environment substitutions. The optional agent remains replay-only. The firmware worker reuses the pinned web image under `disabled-adapters` and exits with code 78; it receives no application secrets or socket volume. A print service remains absent because there is no implemented print runtime.
+
+Web and proxy share a dedicated FastCGI socket volume. Proxy mounts it read-only with supplementary group `65534`; all other services lack the mount. The runtime FPM configuration has no TCP listener. See [container isolation and recovery](containers.md). Complete pinned-bundle lifecycle, backup/update integration and release security validation remain #50/#59 requirements. This renderer produces a packaging input; it does not activate a bundle.
+
+Hash existing local artifacts into an unsigned candidate manifest:
+
+```sh
+python3 scripts/release/candidate.py manifest --metadata /private/candidate/build-metadata.json --artifacts /private/candidate > /private/candidate/manifest.json
+```
+
+Build metadata contains every manifest field except `artifacts`. The command requires every listed artifact to exist and requires the supplied `compose.json` to match the rendered service layout. It does not build or sign missing artifacts. Candidate Compose construction needs a structurally valid manifest; a build process may first use temporary artifact hash/size records, render Compose and then replace them by hashing the actual files. Temporary records never satisfy signature or release acceptance.
+
+Verify a signed candidate and all local artifact hashes:
+
+```sh
+python3 scripts/release/candidate.py verify --envelope /private/candidate/envelope.json --trusted-keys /private/operator/trusted-keys.json --policy /private/operator/installed-policy.json --artifacts /private/candidate --now TRUSTED_UNIX_SECONDS --builder-id EXPECTED_BUILDER_HTTPS_ID
+```
+
+Replace `TRUSTED_UNIX_SECONDS` with an externally supplied trusted time and `EXPECTED_BUILDER_HTTPS_ID` with the approved expected builder identifier. Do not use candidate-supplied time or builder policy. The command checks the signature before reading artifacts, verifies their hashes, checks Compose equivalence and enforces the provenance consistency profile. The success result identifies verified artifact hashes and reports `provenance_consistent: true`, `builder_authenticated: false` and `publication_authorized: false`. Separate builder/provenance authentication, image signatures, runtime SBOM, vulnerability and sanitization checks remain required. A signed manifest digest pin is not an image signature verification.
+
+Check completeness of supplied readiness statements:
+
+```sh
+python3 scripts/release/candidate.py readiness --manifest /private/candidate/manifest.json --evidence /private/candidate/evidence.json
+```
+
+The evidence document binds `source_sha` and `manifest_sha256` to the manifest and lists every gate in `candidate.GATES`. Each gate has a `result` of `passed`, `failed` or `not_run`; passed statements require an evidence SHA-256, while other states require null. Missing, extra, failed or unexecuted gates cannot pass the completeness check. It does not authenticate statements, read referenced evidence, verify CI or reviews, or prove owner approval. Even a complete statement set returns `publication_authorized: false`. Use the existing [trusted CI verifier](ci-gate.md) for CI proof.
+
+All commands return exit 1 for rejected inputs. Readiness also returns 1 for incomplete statements. Errors do not print candidate contents or underlying crypto diagnostics. Keep generated artifacts, keys, raw scans and private operational data outside Git. No public release, registry publication, visibility change, deployment or live credential operation is authorized by a successful command.

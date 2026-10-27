@@ -16,4 +16,4 @@ The maintainer will use the reply to agree on scope, communication, evidence han
 
 Reports may cover the repository, published releases, release artifacts, authentication and authorization, secret handling, firmware provenance, exact-target checks, unsafe device mutation, final-pause behavior, and update or recovery paths.
 
-The repository is currently in planning and does not contain production-safe miner-control software. That status does not make exposed secrets or unsafe executable artifacts suitable for public reporting.
+The repository contains replay-only miner and firmware adapters and does not contain production-safe live miner-control software. That status does not make exposed secrets or unsafe executable artifacts suitable for public reporting. Candidate signature checks and dependency inventories are described in [the release-tool documentation](docs/development/releases.md); they do not replace the release security review.

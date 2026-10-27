@@ -56,7 +56,7 @@ plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
 assert plan["target_wall_clock_minutes"] == 5
 assert plan["max_job_minutes"] == 5
 assert plan["shard_target_minutes"] <= 4
-assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 4, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 8, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
 
 schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
 assert schema["additionalProperties"] is False
@@ -299,7 +299,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake.write_text('''#!/bin/sh
 printf '%s\\n' "$COMPOSE_PROJECT_NAME" >> "$CI_FAKE_DOCKER_LOG"
 case "$*" in
-  *"--entrypoint python3"*) printf 'repository-contract 1/4\\nrepository-contract 2/4\\n';;
+  *"--entrypoint python3"*) printf 'repository-contract 1/8\\nrepository-contract 2/8\\n';;
   "image inspect "*)
     for tag; do :; done
     echo "Error response from daemon: No such image: $tag" >&2
@@ -324,7 +324,7 @@ exit 0
     for args in (
         ["fast"],
         ["full"],
-        ["repository-contract", "--shard", "1/4"],
+        ["repository-contract", "--shard", "1/8"],
     ):
         subprocess.run(
             [str(ROOT / "scripts/ci/run.sh"), *args],
@@ -337,7 +337,7 @@ exit 0
         )
     previous_results = set((tmpdir / 'artifacts/ci').glob('*/result.json'))
     env['CI_FAKE_IGNORED'] = '1'
-    subprocess.run([str(ROOT / 'scripts/ci/run.sh'), 'repository-contract', '--shard', '1/4'], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
+    subprocess.run([str(ROOT / 'scripts/ci/run.sh'), 'repository-contract', '--shard', '1/8'], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
     ignored_results = set((tmpdir / 'artifacts/ci').glob('*/result.json')) - previous_results
     assert len(ignored_results) == 1
     assert json.loads(ignored_results.pop().read_text())['source_dirty'] is True, 'ignored Docker documentation input must not produce clean evidence'

@@ -1,12 +1,12 @@
 # Support
 
-ASIC Testbench is still in planning. There is no production-safe release, supported firmware-control installation, or supported hardware recovery procedure yet.
+ASIC Testbench has a Laravel and Livewire application with replay-only miner and firmware adapters. There is no production-safe release, supported live firmware-control installation, or supported hardware recovery procedure yet.
 
 ## Supported modes
 
-The current repository supports a source checkout for reading the design documents and running the offline repository-contract and replay-fixture checks. These checks do not run the planned application or contact miners.
+The current repository supports a source checkout, offline repository and replay-fixture checks, and disposable Docker Compose application tests. See [application setup and checks](docs/development/application.md), [container lifecycle](docs/development/containers.md), and [offline candidate verification](docs/development/releases.md). Ordinary tests do not contact miners.
 
-Docker Compose and Podman deployments, signed stable and beta OCI releases, and the OVA appliance are planned modes, not current support claims. When releases exist, the project will document supported versions, installation modes, upgrades, rollback, and compatibility in the release notes. Do not use an archived script or an untagged source checkout as a supported hardware-control installation.
+The repository has a Compose service layout; signed stable and beta distributions and the OVA appliance remain release-gated. Podman lifecycle parity is unverified. Source-only SBOMs and signed-manifest verification do not establish appliance, update, restore or hardware compatibility. Do not use an archived script or an untagged source checkout as a supported hardware-control installation.
 
 ## Ask for help
 

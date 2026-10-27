@@ -4,7 +4,7 @@ This document defines the contribution workflow, commit conventions, versioning 
 
 ## Developer setup
 
-The repository is in the planning stage. It currently needs Python 3 and Bash for direct checks. Docker with the Compose plugin is optional and is needed only for the project-owned CI launcher. The checks use the Python standard library and do not require a package install.
+The repository contains a Laravel and Livewire application with replay-only miner and firmware adapters. Use Bash, Docker Engine and the Docker Compose plugin for the [canonical application checks](docs/development/application.md). Direct repository checks use Python 3 and its standard library. The offline [release tools](docs/development/releases.md) also require OpenSSL with Ed25519 support. No live miner, vendor tool, printer or deployed appliance is needed for ordinary checks.
 
 Work from a source checkout on a feature branch based on `main`. Read `PROJECT_SPEC.md`, `FEATURES.md`, `docs/architecture/migration-decisions.md`, and `docs/architecture/configuration-profiles.md` before changing behavior. Read `docs/operations/current-workflow.md` for the approved Phase 0 workflow and `tests/fixtures/docs.md` before changing fixtures.
 
@@ -89,8 +89,8 @@ BREAKING CHANGE: catalog schema v2 is not compatible with v1"
 # With body and footers
 git commit -m "fix(ci): resolve workflow timeout
 
-Increased job timeout from 5 to 10 minutes to accommodate
-large fixture downloads.
+Split fixture validation into bounded jobs while preserving
+the five-minute job limit.
 
 Closes: #42
 Refs: #38"
@@ -191,13 +191,13 @@ The following surfaces constitute the public API and are subject to SemVer guara
 
 ### 4. CI Fleet Task-Plan Contract
 
-- `scripts/ci/plan.json` is consumed by `RandomDevelopment/ci-fleet/.github/actions/plan@d0398a831126594bd305a2cce39f1ce99841a84d` in `.github/workflows/ci-fleet-experimental.yml`
+- `scripts/ci/plan.json` is consumed by `RandomDevelopment/ci-fleet/.github/actions/plan@02b7f53cf2197c6162aa29cc2eed13677d12b459` in `.github/workflows/ci-fleet-experimental.yml`
 - The resulting matrix separately invokes `scripts/ci/run.sh` through `.github/workflows/ci-fleet-experimental.yml`
 - `scripts/ci/plan.schema.json` is the validation schema
 - Task groups: `fast`, `full`
 - Sharding contract: `shards`, `estimated_minutes_per_shard`
 
-This checked-in planning-stage contract is present. Integration with the later application and its test suite remains unfinished.
+The task plan includes repository, application, database, quality, static analysis, security, browser, container and lifecycle checks. Read [the consuming-project contract](docs/development/ci-fleet.md) and [merge-enforcement limits](docs/development/ci-gate.md). Changes to protected producers require a separately reviewed metadata-only approval PR before their current-head CI can pass. Do not approve your own producer revision.
 
 ### 5. Validator Tooling
 
@@ -234,20 +234,21 @@ Run these checks from the repository root before opening a pull request:
 ```bash
 git diff --check
 python3 scripts/ci/test-contract.py
-python3 tests/scripts/validate-fixtures.py
-python3 -m unittest discover -s tests -v
 python3 scripts/ci/check-repository.py
 bash -n scripts/ci/run.sh
+./scripts/testing/run.sh quality
+./scripts/testing/run.sh analyse
+./scripts/testing/run.sh application
 ```
 
-`scripts/ci/check-repository.py` also runs the contract test, fixture validator, and discovered unittest suite. Run the commands separately anyway so the pull request can identify the failing layer.
+`scripts/ci/check-repository.py` runs the contract test, fixture validator and complete discovered Python suite. Run a focused failing layer separately when investigating it. Database checks use disposable MariaDB and verify cleanup. The standalone `application` command covers unit and feature tests; use `./scripts/testing/run.sh database` for the database suite or the canonical thirty-shard CI plan.
 
-The Docker Compose CI launcher accepts the checked-in task groups and the one planning-stage shard:
+The Docker Compose CI launcher accepts task groups and explicit task partitions:
 
 ```bash
 ./scripts/ci/run.sh fast
 ./scripts/ci/run.sh full
-./scripts/ci/run.sh repository-contract --shard 1/1
+./scripts/ci/run.sh repository-contract --shard 1/8
 ```
 
 The launcher builds and runs the same project-owned validation image for each command. It does not authorize hardware or network access.
@@ -284,7 +285,7 @@ Reuse repository vocabulary and exact commands. Keep planning, implemented behav
 
 Ordinary local and hosted CI is offline. It uses synthetic or approved sanitized replay fixtures and must never discover or mutate miners.
 
-Hardware-in-the-loop work follows the [separate procedure](docs/operations/hardware-in-the-loop.md). Each run needs separate human authorization with a fixed scope, exact target, time window, evidence rules, recovery owner, and stop conditions. A pull request approval, green CI run, workflow dispatch, or this document does not authorize hardware, host, account, firmware, or network access.
+Hardware-in-the-loop work follows the [separate procedure](docs/operations/hardware-in-the-loop.md). Each run needs separate human authorization with a fixed scope, exact target, time window, evidence rules, recovery owner, and stop conditions. A pull request approval, passing CI run, workflow dispatch, or this document does not authorize hardware, host, account, firmware, or network access.
 
 ## Code style
 

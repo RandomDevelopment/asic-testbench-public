@@ -20,7 +20,7 @@ class ShardTests(unittest.TestCase):
     def test_all_discovered_tests_belong_to_exactly_one_shard(self):
         tests = runner.discover_tests()
         all_ids = [test.id() for test in tests]
-        for total in (2, 4):
+        for total in (2, 4, 8):
             partitions = [[test.id() for test in runner.select_tests(tests, (i, total))]
                           for i in range(1, total + 1)]
             combined = [identifier for part in partitions for identifier in part]
@@ -31,7 +31,8 @@ class ShardTests(unittest.TestCase):
             self.assertLessEqual(max(sizes) - min(sizes), 1)
 
     def test_cli_inventory_matches_discovery(self):
-        for shard in ('1/1', '1/2', '2/2', '1/4', '2/4', '3/4', '4/4'):
+        for shard in ('1/1', '1/2', '2/2', '1/4', '2/4', '3/4', '4/4',
+                      *(f'{index}/8' for index in range(1, 9))):
             completed = subprocess.run(
                 [sys.executable, str(RUNNER), '--shard', shard, '--list'],
                 cwd=ROOT, capture_output=True, text=True, check=True)
@@ -119,7 +120,7 @@ class ShardTests(unittest.TestCase):
                  if line.startswith('test-inventory: ')]
         self.assertEqual(json.loads(line.removeprefix('test-inventory: ')), inventory)
 
-    def test_shared_checks_execute_once_while_all_four_regression_partitions_execute(self):
+    def test_shared_checks_execute_once_while_all_eight_regression_partitions_execute(self):
         import runpy
         from unittest.mock import patch
         commands = []
@@ -128,21 +129,21 @@ class ShardTests(unittest.TestCase):
             commands.append(command)
             return subprocess.CompletedProcess(command, 0, '', '')
 
-        for index in range(1, 5):
+        for index in range(1, 9):
             with patch.object(subprocess, 'run', side_effect=completed), \
-                    patch.object(sys, 'argv', ['check-repository.py', '--shard', f'{index}/4']), \
+                    patch.object(sys, 'argv', ['check-repository.py', '--shard', f'{index}/8']), \
                     contextlib.redirect_stdout(io.StringIO()):
                 runpy.run_path(str(ROOT / 'scripts/ci/check-repository.py'), run_name='__main__')
         self.assertEqual(sum(str(ROOT / 'scripts/ci/test-contract.py') in command for command in commands), 1)
         self.assertEqual(sum(str(ROOT / 'tests/scripts/validate-fixtures.py') in command for command in commands), 1)
         self.assertEqual([command[-1] for command in commands if str(RUNNER) in command],
-                         ['1/4', '2/4', '3/4', '4/4'])
+                         [f'{index}/8' for index in range(1, 9)])
 
     def test_five_minute_limit_and_container_shard_forwarding(self):
         plan = json.loads((ROOT / 'scripts/ci/plan.json').read_text())
         self.assertEqual(plan['max_job_minutes'], 5)
         self.assertEqual(plan['target_wall_clock_minutes'], 5)
-        self.assertEqual(plan['tasks'][0]['shards'], 4)
+        self.assertEqual(plan['tasks'][0]['shards'], 8)
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         self.assertEqual(workflow.count('timeout-minutes: 5'), 4)
         self.assertIn('run --rm -T test --shard "$index/$total"',

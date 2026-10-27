@@ -3,12 +3,14 @@ FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a
 WORKDIR /workspace
 ENV PYTHONUNBUFFERED=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends git \
+RUN apt-get update && apt-get install -y --no-install-recommends git openssl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY .dockerignore /workspace/.dockerignore
 COPY Dockerfile.ci Dockerfile.proxy Dockerfile.agent Dockerfile.test Dockerfile composer.json composer.lock compose.test.yaml compose.yaml compose.dev.yaml compose.ci.yaml CONTRIBUTING.md SECURITY.md SUPPORT.md README.md REPORT.md MANIFESTO.md FEATURES.md ROADMAP.md PROJECT_SPEC.md THIRD_PARTY.md /workspace/
 COPY scripts/ci /workspace/scripts/ci
+COPY scripts/release /workspace/scripts/release
+COPY package.json package-lock.json /workspace/
 COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py
 COPY scripts/testing /workspace/scripts/testing
 COPY .github /workspace/.github

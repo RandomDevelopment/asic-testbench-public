@@ -40,3 +40,7 @@ Updating a third-party tool or firmware package is an explicit reviewed change. 
 ## Laravel application skeleton
 
 The initial application files come from the MIT-licensed `laravel/laravel` skeleton v13.11.0, revision `06d016a364a37430eec9cbc52209adce3d7667ce`. Its [license notice](docs/licenses/laravel-skeleton-MIT.txt) remains in the repository. Composer dependencies retain their upstream licenses and immutable references in `composer.lock`. The project Unlicense does not replace those licenses.
+
+## Source dependency inventory
+
+The [offline release tool](docs/development/releases.md) can produce a deterministic SPDX 2.3 inventory from `composer.lock` and `package-lock.json`. It includes development dependencies and preserves declared license information. It does not supply complete upstream notice text, resolve redistribution rights, inventory installed OS packages or establish an image/appliance SBOM. `NOASSERTION` fields require review before release. OpenSSL is a tool dependency of the offline verifier and repository test image; it retains its upstream license. No vendor tool or firmware binary is added by these release tools.

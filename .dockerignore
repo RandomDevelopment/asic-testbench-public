@@ -18,6 +18,8 @@
 !scripts/validate-adrs.py
 !scripts/ci/
 !scripts/ci/**
+!scripts/release/
+!scripts/release/**
 !tests/
 !tests/**
 !.github/

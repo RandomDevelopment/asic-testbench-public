@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 if (getenv('APP_ENV') !== 'testing') {
     throw new RuntimeException('Queue timeout probes require a disposable testing environment.');
 }
-require dirname(__DIR__, 2).'/vendor/autoload.php';
-$app = require dirname(__DIR__, 2).'/bootstrap/app.php';
+require '/workspace/vendor/autoload.php';
+$app = require '/workspace/bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 

@@ -4,7 +4,10 @@ use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Contract;
 use App\Infrastructure\MinerAgent\ReplayAgent;
 
-$root = dirname(__DIR__, 2);
+$root = '/workspace';
+if (file_exists($root.'/scripts/testing')) {
+    throw new RuntimeException('The replay image must not contain executable test probes.');
+}
 require $root.'/app/Domain/CanonicalJson.php';
 foreach (['Failure', 'Contract', 'ReplayAgent', 'Client'] as $class) {
     require $root.'/app/Infrastructure/MinerAgent/'.$class.'.php';

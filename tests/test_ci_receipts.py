@@ -263,7 +263,7 @@ class ReceiptTests(unittest.TestCase):
                 gate.signal.SIG_DFL = signal.SIG_IGN
             class Trickle(io.BytesIO):
                 def read(self, size):
-                    for _ in range(20):
+                    for _ in range(1200):
                         time.sleep(0.025)
                     return super().read(size)
             def urlopen(request, timeout):
@@ -280,8 +280,9 @@ class ReceiptTests(unittest.TestCase):
         ''')
         for mode in ('child', 'pid1'):
             with self.subTest(mode=mode):
+                # Allow slow interpreter startup; the evidence deadline stays at 0.1 seconds.
                 result = subprocess.run([sys.executable, '-c', source, str(ROOT / 'scripts/ci/gate.py'), mode],
-                                        capture_output=True, text=True, timeout=3)
+                                        capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn('GitHub evidence observation deadline exceeded', result.stderr)
 

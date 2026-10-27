@@ -14,8 +14,8 @@ def parse_shard(value):
         index, total = map(int, value.split('/'))
     except ValueError:
         raise argparse.ArgumentTypeError('shard must be INDEX/TOTAL') from None
-    if total not in (1, 2, 4) or not 1 <= index <= total:
-        raise argparse.ArgumentTypeError('shard total must be 1, 2 or 4')
+    if total not in (1, 2, 4, 8) or not 1 <= index <= total:
+        raise argparse.ArgumentTypeError('shard total must be 1, 2, 4 or 8')
     return index, total
 
 
