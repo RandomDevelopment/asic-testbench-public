@@ -20,6 +20,6 @@
         <button type="submit" wire:loading.attr="disabled">Create slot</button>
     </form>
     <h3>Configured slots</h3>
-    @forelse($slots as $slot)<p>{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Assigned' }}.</p>@empty<p>No slots configured.</p>@endforelse
+    @forelse($benchSlots as $slot)<p>{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Assigned' }}.</p>@empty<p>No slots configured.</p>@endforelse
     <p><a href="/bench">View bench</a>. Review and assign miners in <a href="/inventory">Inventory</a>.</p>
 </div>

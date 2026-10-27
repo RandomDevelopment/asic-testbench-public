@@ -2,12 +2,12 @@
     <x-feedback />
     <h2>Bench</h2>
     <section wire:poll.5s aria-label="Physical bench slots">
-        @if(count($slots) === 0)
+        @if(count($benchSlots) === 0)
             <p>No slots configured</p>
             <p>Add physical bench slots in Administration.</p>
         @else
             <div class="slots">
-                @foreach($slots as $slot)
+                @foreach($benchSlots as $slot)
                     <article wire:key="slot-{{ $slot->id }}">
                         <h3>{{ $slot->site_name }}. {{ $slot->name }}</h3>
                         @if($slot->active_miner_id === null)

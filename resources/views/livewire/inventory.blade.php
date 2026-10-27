@@ -59,7 +59,7 @@
             <label for="assignment-slot">Slot to assign or remove</label>
             <select id="assignment-slot" wire:model="assignmentSlot" required>
                 <option value="">Select a slot</option>
-                @foreach($slots as $slot)<option value="{{ $slot->id }}">{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Occupied' }}</option>@endforeach
+                @foreach($benchSlots as $slot)<option value="{{ $slot->id }}">{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Occupied' }}</option>@endforeach
             </select>
             <button type="submit">Load slot assignment</button>
         </form>
@@ -134,7 +134,7 @@
                         <label for="intake-slot">Assigned bench slot</label>
                         <select id="intake-slot" wire:model="workflowSlot" required>
                             <option value="">Select the assigned slot</option>
-                            @foreach($slots as $slot)
+                            @foreach($benchSlots as $slot)
                                 @if($slot->active_miner_id === $intake['miner_id'])<option value="{{ $slot->id }}">{{ $slot->site_name }}. {{ $slot->name }}</option>@endif
                             @endforeach
                         </select>

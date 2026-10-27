@@ -8,6 +8,7 @@ use App\Application\Profiles;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\WorkflowFixtures;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -20,6 +21,7 @@ $actor = $app->make(Accounts::class)->bootstrap('browser@example.invalid', 'Synt
 $app->make(Discovery::class)->start($actor, '192.0.2.0/30', 30000);
 
 // Retained synthetic history lets the browser exercise a retest without inventing a live stop.
+Queue::fake();
 $fixtures = new class
 {
     use WorkflowFixtures;

@@ -91,10 +91,10 @@ class Bench extends Component
         $history = $available ? (clone $runs)->whereIn('state', ['pending', 'running'])->get()->merge((clone $runs)->whereNotIn('state', ['pending', 'running'])->limit(20)->get())->sortByDesc('id') : collect();
 
         $links = $available ? app(MinerIdentity::class)->currentLinks()->keyBy('miner_id') : collect();
-        $slots = $available ? DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->leftJoin('miners', 'miners.id', '=', 'bench_slots.active_miner_id')->select('bench_slots.*', 'sites.name as site_name', 'miners.model')->orderBy('sites.name')->orderBy('bench_slots.name')->get() : collect();
-        $slotWorkflows = $available ? DB::table('workflow_runs')->whereIn('slot_id', $slots->pluck('id')->all())->orderByRaw('completed_at IS NULL DESC')->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('slot_id') : collect();
+        $benchSlots = $available ? DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->leftJoin('miners', 'miners.id', '=', 'bench_slots.active_miner_id')->select('bench_slots.*', 'sites.name as site_name', 'miners.model')->orderBy('sites.name')->orderBy('bench_slots.name')->get() : collect();
+        $slotWorkflows = $available ? DB::table('workflow_runs')->whereIn('slot_id', $benchSlots->pluck('id')->all())->orderByRaw('completed_at IS NULL DESC')->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('slot_id') : collect();
         $slotRuns = collect();
-        foreach ($slots as $slot) {
+        foreach ($benchSlots as $slot) {
             $link = $links->get($slot->active_miner_id);
             $facts = $link === null ? [] : json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR);
             $observation = $link === null ? null : DB::table('discovery_candidates')->join('identity_decisions', 'identity_decisions.candidate_id', '=', 'discovery_candidates.id')->where('identity_decisions.id', $link->decision_id)->select('discovery_candidates.*')->first();
@@ -112,6 +112,6 @@ class Bench extends Component
             $slotRuns->put($slot->id, $workflows->firstWhere('current_target', true) ?? $workflows->first());
         }
 
-        return view('livewire.bench', ['slots' => $slots, 'slotRuns' => $slotRuns, 'history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
+        return view('livewire.bench', ['benchSlots' => $benchSlots, 'slotRuns' => $slotRuns, 'history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
     }
 }
