@@ -168,6 +168,19 @@ class BenchAssignmentTest extends TestCase
         $this->assertSame('ABORTED', DB::table('workflow_runs')->where('id', $previous)->value('outcome'));
     }
 
+    public function test_browser_fixture_retains_completed_replay_history_with_the_sync_queue(): void
+    {
+        $process = new Process([PHP_BINARY, base_path('tests/Fixtures/browser-seed.php')]);
+        $process->mustRun();
+        $run = DB::table('workflow_runs')->sole();
+        $this->assertSame('complete', $run->state, $process->getOutput());
+        $this->assertSame('ABORTED', $run->outcome);
+        $this->assertSame('verified_stopped', $run->safety_state);
+        $this->assertNotNull($run->completed_at);
+        $this->assertSame(1, DB::table('bench_assignment_events')->count());
+        $this->assertSame(0, DB::table('discovery_runs')->whereIn('state', ['pending', 'running'])->count());
+    }
+
     public function test_concurrent_assignments_to_one_slot_commit_one_owner_and_one_event(): void
     {
         $target = $this->workflowTarget();
