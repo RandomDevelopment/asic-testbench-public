@@ -207,7 +207,7 @@ test('operator configures slots, assigns a reviewed miner, retests and aborts ac
   await assignment.getByRole('button', { name: 'Load slot assignment', exact: true }).click();
   await assignment.getByLabel('Physical placement or removal reason').fill('Synthetic forbidden removal during unresolved safety.');
   await assignment.getByRole('button', { name: 'Unassign miner', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Incomplete workflows must finish safety verification');
+  await expect(page.getByRole('alert').filter({ hasText: 'Incomplete workflows must finish safety verification' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: '/artifacts/browser/bench-intake-mobile.png', fullPage: true });
   expect(errors).toEqual([]);
