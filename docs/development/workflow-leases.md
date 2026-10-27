@@ -33,3 +33,5 @@ The lease tests were committed before implementation. The standalone target test
 ```
 
 Concurrency uses disposable MariaDB and child PHP processes in the private test network. No miner, printer, firmware tool, infrastructure service, or existing database is contacted.
+
+Lease acquisition also checks retained incomplete workflows through the existing lease service's shared query. Miner, chassis and slot ownership are joined with the saved canonical controller and all retained lease-claim MACs, without an expiry or claim-state exemption for unfinished runs. Bench assignment/removal and duplicate intake use the same query. An expired lease on a controller transferred to another miner cannot authorize a new run there. Reacquisition for the same run and unchanged target remains valid for scheduler recovery; retargeting that run ID fails. Completed historical runs do not block ordinary retests.

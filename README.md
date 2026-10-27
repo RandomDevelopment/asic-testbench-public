@@ -59,6 +59,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Manifesto](MANIFESTO.md)
 - [Feature Plan](FEATURES.md)
 - [Roadmap](ROADMAP.md)
+- [Replay bench setup and assignment](docs/development/bench-setup.md)
 - [Stock firmware detection](docs/development/stock-firmware-detection.md)
 - [Firmware-family classification](docs/development/firmware-classification.md)
 - [Firmware catalogs and artifact verification](docs/development/firmware-catalog.md)

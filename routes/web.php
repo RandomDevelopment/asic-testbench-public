@@ -2,6 +2,7 @@
 
 use App\Application\FirmwareTransitions;
 use App\Http\Controllers\SessionController;
+use App\Livewire\Administration;
 use App\Livewire\Bench;
 use App\Livewire\FirmwareCatalogView;
 use App\Livewire\Inventory;
@@ -18,6 +19,7 @@ Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware('auth')->group(function () {
     Route::redirect('/', '/bench');
+    Route::get('/administration', Administration::class)->middleware('can:administrative-configuration')->name('administration');
     Route::get('/bench', Bench::class)->name('bench');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');
     Route::get('/firmware-catalog', FirmwareCatalogView::class)->middleware('can:administrative-configuration')->name('firmware-catalog');
@@ -44,8 +46,8 @@ Route::middleware('auth')->group(function () {
 
         return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
     })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
-    foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $title) {
-        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path)->middleware($path === 'administration' ? 'can:administrative-configuration' : []);
+    foreach (['reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status'] as $path => $title) {
+        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path);
     }
 
 });
