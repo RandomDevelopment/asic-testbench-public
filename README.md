@@ -132,3 +132,7 @@ Before cutover, identify this integration's merge commit and revert it against i
 ```bash
 git revert -m 1 <integration-merge-commit>
 ```
+
+Printer setup, replay checks and explicit submission of saved PDF report versions
+are described in [the printing guide](docs/development/printing.md). Submission
+acceptance does not verify physical completion. Live IPP is disabled by default.

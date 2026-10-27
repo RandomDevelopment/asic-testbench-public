@@ -26,8 +26,9 @@ the scheduler does not bypass fencing or infer a hardware failure.
 An idempotent scheduling retry repairs a lost queue hint. Cancelling required
 intake or identity-review work aborts the safely owned workflow and leaves final
 safety pending, rather than silently stranding or restarting the cancelled stage.
-Report and print handlers remain separate issue work. They must not advance the
-main stage version for independent effects. [Terminal safety](terminal-safety.md)
+Reports and [explicit print submission](printing.md) use independent queue jobs.
+The registry's print submission/check operations remain unsupported. Independent
+effects must not advance the main stage version. [Terminal safety](terminal-safety.md)
 uses its own persisted request and bounded queue job. It runs independently of
 these action states, including failed or unknown print work, and cannot be
 cancelled through the generic action cancellation control. Keep abort and

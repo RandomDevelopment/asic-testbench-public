@@ -43,7 +43,7 @@ roll back a result or the separately persisted terminal-safety request.
 Every initial version records safety as pending. Each subsequent immutable
 terminal-safety event creates a successor report version. Previously issued
 snapshots never acquire live safety or print data. Print evidence is currently
-`unavailable`; printer tracking is a separate issue. Report creation never prints.
+`unavailable`; frozen snapshots do not acquire live submission state. [Printer submission](../development/printing.md) keeps its own persisted history. Completion tracking remains separate work. Report creation never prints.
 
 `report_versions` records canonical JSON, SHA256, schema, issuance time and the
 superseded version. Database triggers reject updates and deletes. A locked

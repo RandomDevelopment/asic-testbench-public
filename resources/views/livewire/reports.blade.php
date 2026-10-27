@@ -10,6 +10,9 @@
     {{ $runs->links() }}
     @if($workflow !== '')
         <h3>Version history</h3>
+        <label for="report-printer">Printer for PDF submission</label>
+        <select id="report-printer" wire:model="printer"><option value="">Choose a printer</option>@foreach($printers as $configuredPrinter)<option value="{{ $configuredPrinter->id }}">{{ $configuredPrinter->name }}{{ $configuredPrinter->backend === 'replay' ? ' (synthetic replay)' : '' }}</option>@endforeach</select>
+        <p><a href="{{ route('printers') }}">View printer setup and submission history</a>. Printing does not change this frozen report.</p>
         @foreach(['customer', 'internal'] as $audience)
             <p><a href="{{ route('reports.history', ['workflow' => $workflow, 'audience' => $audience]) }}">Export {{ $audience }} version history</a></p>
         @endforeach
@@ -28,6 +31,7 @@
                         @foreach(['text', 'pdf'] as $format)
                             <a href="{{ route('reports.download', ['report' => $data['report_id'], 'audience' => $audience, 'format' => $format]) }}">Download {{ $audience }} {{ $format }} version {{ $data['version'] }}</a>
                         @endforeach
+                        <button wire:click="printReport('{{ $data['report_id'] }}', '{{ $audience }}')" wire:confirm="Submit this exact {{ $audience }} PDF version to the selected printer?" wire:loading.attr="disabled">Submit {{ $audience }} PDF version {{ $data['version'] }}</button>
                     @endforeach
                 @else
                     <p>Exports are being prepared.</p>

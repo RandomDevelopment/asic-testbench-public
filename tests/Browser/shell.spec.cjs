@@ -30,6 +30,8 @@ for (const width of [1280, 375]) {
         await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
       } else if (label === 'Reports') {
         await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+      } else if (label === 'Printers') {
+        await expect(page.getByRole('heading', { name: 'Printers', exact: true })).toBeVisible();
       } else if (label === 'Administration') {
         await expect(page.getByRole('button', { name: 'Create site', exact: true })).toBeVisible();
       } else {

@@ -38,3 +38,8 @@ Issue #42 adds `report_artifacts`, keyed by report version, audience and format.
 Issue #43 reuses this table for `report-pdf-1.0` without rewriting existing text artifacts. Reconciliation fills missing customer/internal PDF artifacts for historical snapshots as well as new versions. A complete version has one text and one PDF artifact for each audience. Both formats retain their own byte hashes and lengths; [PDF rendering](../architecture/reporting.md#pdf-artifacts) uses the same frozen facts and download authorization.
 
 Issue #44 adds immutable `report_corrections` with unique predecessor/successor report references, workflow, acting user, canonical correction document, hash and timestamp. A correction atomically appends its new snapshot, advances the locked report head and retains attribution. User foreign keys prevent deletion of an attributed account; the frozen actor name remains unchanged after a rename. Rollback refuses to destroy correction history. Corrections amend report physical facts only. They never rewrite inventory facts, evaluation, prior snapshots or artifacts. See [corrections and history](../architecture/reporting.md#attributed-corrections-and-history).
+
+Printer submission adds immutable `printers`, `printer_checks`, and `print_events`
+plus retained `print_jobs` with protected request identity and state transitions.
+See [printing](printing.md) for migration recovery, capability checks, submission
+deadlines and exact-artifact references.

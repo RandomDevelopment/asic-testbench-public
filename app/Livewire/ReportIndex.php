@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Application\Printing;
 use App\Application\Reports;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -24,6 +25,8 @@ class ReportIndex extends Component
 
     #[Locked]
     public string $expectedCurrent = '';
+
+    public string $printer = '';
 
     public string $stickerModel = '';
 
@@ -73,10 +76,24 @@ class ReportIndex extends Component
         session()->flash('status', 'A corrected report version was recorded. No print was requested.');
     }
 
+    public function printReport(string $report, string $audience): void
+    {
+        $actor = auth()->guard()->user();
+        if (! $actor instanceof User) {
+            abort(403);
+        }
+        abort_unless(in_array($audience, ['customer', 'internal'], true) && DB::table('report_versions')->where('id', $report)->where('workflow_id', $this->workflow)->exists(), 404);
+        $artifact = DB::table('report_artifacts')->where('report_version_id', $report)->where('audience', $audience)->where('format', 'pdf')->value('id');
+        abort_unless(is_string($artifact), 404);
+        $this->validate(['printer' => 'required|ulid|exists:printers,id']);
+        $id = app(Printing::class)->request($actor, $this->printer, $artifact);
+        session()->flash('status', 'Print request '.$id.' recorded. View Printers for submission status.');
+    }
+
     public function render(): View
     {
         Gate::authorize('report-export');
 
-        return view('livewire.reports', ['runs' => DB::table('report_heads')->whereNotNull('current_id')->orderByDesc('current_id')->simplePaginate(50), 'history' => $this->workflow === '' ? [] : app(Reports::class)->history($this->workflow, 'internal')]);
+        return view('livewire.reports', ['printers' => DB::table('printers')->orderBy('name')->get(['id', 'name', 'backend']), 'runs' => DB::table('report_heads')->whereNotNull('current_id')->orderByDesc('current_id')->simplePaginate(50), 'history' => $this->workflow === '' ? [] : app(Reports::class)->history($this->workflow, 'internal')]);
     }
 }

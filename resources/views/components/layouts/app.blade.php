@@ -25,7 +25,7 @@
 </nav>
 @auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
 </header>
-@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports'))<x-feedback />@endunless
+@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
 </body>

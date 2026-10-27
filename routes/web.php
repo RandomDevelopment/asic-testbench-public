@@ -8,6 +8,7 @@ use App\Livewire\Administration;
 use App\Livewire\Bench;
 use App\Livewire\FirmwareCatalogView;
 use App\Livewire\Inventory;
+use App\Livewire\Printers;
 use App\Livewire\ProfileEditor;
 use App\Livewire\ReportIndex;
 use App\Livewire\WorkflowIndex;
@@ -54,7 +55,8 @@ Route::middleware('auth')->group(function () {
 
         return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
     })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
-    foreach (['printers' => 'Printers', 'appliance' => 'Appliance status'] as $path => $title) {
+    Route::get('/printers', Printers::class)->name('printers');
+    foreach (['appliance' => 'Appliance status'] as $path => $title) {
         Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path);
     }
 
