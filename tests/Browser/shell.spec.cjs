@@ -28,6 +28,8 @@ for (const width of [1280, 375]) {
         await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible();
       } else if (label === 'Workflows') {
         await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+      } else if (label === 'Reports') {
+        await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
       } else if (label === 'Administration') {
         await expect(page.getByRole('button', { name: 'Create site', exact: true })).toBeVisible();
       } else {
@@ -79,6 +81,62 @@ test('administrator can publish and clone an independent profile version', async
   await page.getByRole('button', { name: 'View version', exact: true }).click();
   await expect(page.getByLabel('Non-secret configuration JSON')).toHaveValue(/synthetic-\{\{miner\}\}/);
   await expect(page.getByLabel('Non-secret configuration JSON')).not.toHaveValue(/clone-only/);
+});
+
+test('operator corrects a report while original downloads and customer history remain frozen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.goto('/reports');
+  await expect(page.getByRole('button', { name: 'View versions', exact: true })).toHaveCount(50);
+  await page.getByRole('button', { name: /Next/ }).click();
+  await expect(page.getByRole('button', { name: 'View versions', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'View versions', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Download customer text version 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Correct current report physical facts', exact: true }).click();
+  await expect(page.getByLabel('Correction evidence and reason', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: /Previous/ }).click();
+  await expect(page.getByRole('button', { name: 'View versions', exact: true })).toHaveCount(50);
+  await page.getByRole('button', { name: 'View versions', exact: true }).first().click();
+  const original = page.getByRole('link', { name: 'Download customer text version 1', exact: true });
+  const download = await original.getAttribute('href');
+  const before = await page.request.get(download);
+  expect(before.status()).toBe(200);
+  const originalBytes = await before.text();
+  const heading = await page.getByRole('heading', { name: /^Version \d+\. Current/ }).textContent();
+  const version = Number(heading.match(/Version (\d+)/)[1]);
+  await page.getByRole('button', { name: 'Correct current report physical facts', exact: true }).click();
+  await page.getByLabel('Sticker rating in TH/s', { exact: true }).fill('188');
+  await page.getByLabel('Owner or customer', { exact: true }).fill('Synthetic report owner');
+  await page.getByLabel('Correction evidence and reason', { exact: true }).fill('Synthetic report correction after checking the unit.');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Issue corrected report version', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveCount(1);
+  await expect(page.getByRole('status')).toContainText('A corrected report version was recorded.');
+  const current = page.getByRole('article').filter({ has: page.getByRole('heading', { name: `Version ${version + 1}. Current`, exact: true }) });
+  await expect(current).toContainText('Sticker rating: 188 TH/s');
+  await expect(current).toContainText('Owner or customer: Synthetic report owner');
+  await expect(current).toContainText('Exports are being prepared.');
+  await expect(current.getByRole('link', { name: /Download/ })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'View versions', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: `Version ${version + 1}. Current`, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Version 1. Superseded, original', exact: true })).toBeVisible();
+  const historyUrl = await page.getByRole('link', { name: 'Export customer version history', exact: true }).getAttribute('href');
+  const historyResponse = await page.request.get(historyUrl);
+  expect(historyResponse.status()).toBe(200);
+  const history = await historyResponse.json();
+  expect(history.versions.at(-1).snapshot.run.outcome).toBe('ABORTED');
+  expect(history.versions.at(-1).snapshot.physical_facts.sticker_hashrate_ths.value).toBe(188);
+  expect(JSON.stringify(history)).not.toContain('Synthetic report owner');
+  const after = await page.request.get(download);
+  expect(after.status()).toBe(200);
+  expect(await after.text()).toBe(originalBytes);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: '/artifacts/browser/report-correction-mobile.png', fullPage: true });
 });
 
 test('operator can validate, cancel, and reopen a persisted replay discovery', async ({ page }) => {
@@ -167,7 +225,7 @@ test('operator configures slots, assigns a reviewed miner, retests and aborts ac
   const candidate = await page.locator('#identity-candidate option').filter({ hasText: '192.0.2.3' }).getAttribute('value');
   await page.getByLabel('Discovery candidate').selectOption(candidate);
   await page.getByRole('button', { name: 'Review identity', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Previous tests and intake warnings' })).toContainText('Previous test attempts: 1');
+  await expect(page.getByRole('region', { name: 'Previous tests and intake warnings' })).toContainText('Previous test attempts: 51. Recorded results: 51.');
   const assignment = page.getByRole('region', { name: 'Bench assignment', exact: true });
   await assignment.getByLabel('Slot to assign or remove').selectOption({ label: 'Replay history. Historical position. Occupied' });
   await assignment.getByRole('button', { name: 'Load slot assignment', exact: true }).click();
@@ -202,7 +260,7 @@ test('operator configures slots, assigns a reviewed miner, retests and aborts ac
   await occupied.getByRole('link', { name: 'View safety state and evidence', exact: true }).click();
   await expect(page.locator('#workflow-safety')).toContainText('Safety pending');
   await page.goto('/inventory?candidate=' + candidate);
-  await expect(page.getByRole('region', { name: 'Previous tests and intake warnings' })).toContainText('Previous test attempts: 2');
+  await expect(page.getByRole('region', { name: 'Previous tests and intake warnings' })).toContainText('Previous test attempts: 52. Recorded results: 52.');
   await assignment.getByLabel('Slot to assign or remove').selectOption({ label: 'Replay intake. Position 107. Occupied' });
   await assignment.getByRole('button', { name: 'Load slot assignment', exact: true }).click();
   await assignment.getByLabel('Physical placement or removal reason').fill('Synthetic forbidden removal during unresolved safety.');

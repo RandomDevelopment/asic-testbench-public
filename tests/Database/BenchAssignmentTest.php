@@ -172,11 +172,15 @@ class BenchAssignmentTest extends TestCase
     {
         $process = new Process([PHP_BINARY, base_path('tests/Fixtures/browser-seed.php')]);
         $process->mustRun();
-        $run = DB::table('workflow_runs')->sole();
-        $this->assertSame('complete', $run->state, $process->getOutput());
-        $this->assertSame('ABORTED', $run->outcome);
-        $this->assertSame('verified_stopped', $run->safety_state);
-        $this->assertNotNull($run->completed_at);
+        $runs = DB::table('workflow_runs')->get();
+        $this->assertCount(51, $runs, $process->getOutput());
+        foreach ($runs as $run) {
+            $this->assertSame('complete', $run->state);
+            $this->assertSame('ABORTED', $run->outcome);
+            $this->assertSame('verified_stopped', $run->safety_state);
+            $this->assertNotNull($run->completed_at);
+        }
+        $this->assertSame(51, DB::table('report_heads')->whereNotNull('current_id')->count());
         $this->assertSame(1, DB::table('bench_assignment_events')->count());
         $this->assertSame(0, DB::table('discovery_runs')->whereIn('state', ['pending', 'running'])->count());
     }

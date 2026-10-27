@@ -12,12 +12,17 @@ use App\Application\WorkflowScheduler;
 use App\Domain\CanonicalJson;
 use App\Infrastructure\MinerAgent\ReplayTelemetry;
 use App\Jobs\GenerateReports;
+use App\Livewire\ReportIndex;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Symfony\Component\Process\Process;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
@@ -297,5 +302,214 @@ class ReportTest extends TestCase
         Queue::assertPushed(GenerateReports::class);
         app(TerminalSafety::class)->run($target['run']);
         $this->assertSame('verified_stopped', DB::table('terminal_safety_requests')->where('workflow_id', $target['run'])->value('state'));
+    }
+
+    public function test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction(): void
+    {
+        $target = $this->workflowTarget();
+        $runs = [];
+        for ($i = 0; $i < 51; $i++) {
+            $run = $this->completedWorkflow($target);
+            app(Reports::class)->reconcile($run);
+            $runs[] = $run;
+        }
+        $oldest = $runs[0];
+        $current = DB::table('report_heads')->where('workflow_id', $oldest)->value('current_id');
+
+        Livewire::actingAs($target['actor'])->test(ReportIndex::class)
+            ->assertSee($runs[50])->assertDontSee($oldest)->assertSee('Next')
+            ->call('nextPage')->assertSee($oldest)->assertDontSee($runs[50])
+            ->call('inspect', $oldest)->assertSee('Superseded, original')->assertSee('Current')
+            ->assertSee(route('reports.history', ['workflow' => $oldest, 'audience' => 'customer']), false)
+            ->call('edit')->assertSet('expectedCurrent', $current)
+            ->call('previousPage')->assertSee($runs[50]);
+    }
+
+    public function test_multiple_corrections_keep_prior_versions_artifacts_and_export_lineage(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        app(ReportArtifacts::class)->render($target['run']);
+        $before = DB::table('report_versions')->orderBy('version')->get();
+        $artifacts = DB::table('report_artifacts')->orderBy('id')->get();
+        $current = $before->last();
+        $a = $reports->correct($target['actor'], $target['run'], $current->id, ['sticker_hashrate_ths' => 200], 'Read physical label.');
+        $b = $reports->correct($target['actor'], $target['run'], $a, ['owner' => 'Synthetic corrected owner'], 'Checked owner record.');
+        $history = $reports->history($target['run'], 'internal');
+        $this->assertTrue($history[0]['original']);
+        $this->assertTrue($history[0]['superseded']);
+        $this->assertTrue($history[array_key_last($history)]['current']);
+        $this->assertSame($b, $history[array_key_last($history)]['snapshot']['report_id']);
+        foreach ($before as $row) {
+            $this->assertSame($row->document, DB::table('report_versions')->where('id', $row->id)->value('document'));
+        }
+        $this->assertEquals($artifacts, DB::table('report_artifacts')->orderBy('id')->get());
+        $latest = $reports->document(DB::table('report_versions')->where('id', $b)->first());
+        $this->assertSame($reports->document($current)['evaluation'], $latest['evaluation']);
+        $this->assertSame($reports->document($current)['profile'], $latest['profile']);
+        $this->assertSame(2, DB::table('report_corrections')->count());
+        $this->assertSame(0, DB::table('workflow_actions')->whereIn('operation', ['print', 'resume'])->count());
+        $url = route('reports.history', ['workflow' => $target['run'], 'audience' => 'customer']);
+        $this->get($url)->assertRedirect('/login');
+        $this->actingAs($target['actor'])->get($url)->assertOk()->assertJsonPath('versions.0.original', true)->assertDontSee('Synthetic corrected owner');
+        Livewire::actingAs($target['actor'])->test(ReportIndex::class)->call('inspect', $target['run'])->assertSee('Superseded, original')->assertSee('Current')->assertSee('Checked owner record.');
+    }
+
+    public function test_stale_correction_is_rejected_after_another_writer_advances_the_head(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $reports->correct($target['actor'], $target['run'], $current, ['sticker_hashrate_ths' => 188], 'First operator entry.');
+        try {
+            $reports->correct($target['actor'], $target['run'], $current, ['sticker_hashrate_ths' => 200], 'Concurrent stale entry.');
+            $this->fail('A stale concurrent correction must not fork history.');
+        } catch (ValidationException) {
+            $this->assertSame(1, DB::table('report_corrections')->count());
+            $this->assertSame(3, DB::table('report_versions')->count());
+        }
+    }
+
+    public function test_concurrent_correction_processes_commit_one_successor(): void
+    {
+        $target = $this->abortedReport();
+        app(Reports::class)->reconcile($target['run']);
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $processes = [];
+        foreach (['Synthetic owner A', 'Synthetic owner B'] as $owner) {
+            $process = new Process([PHP_BINARY, base_path('tests/Fixtures/correct-report.php'), (string) $target['actor']->getKey(), $target['run'], $current, $owner]);
+            $process->start();
+            $processes[] = $process;
+        }
+        $codes = [];
+        foreach ($processes as $process) {
+            $codes[] = $process->wait();
+            $this->assertContains($process->getExitCode(), [0, 3], $process->getErrorOutput());
+        }
+        sort($codes);
+        $this->assertSame([0, 3], $codes);
+        $this->assertSame(1, DB::table('report_corrections')->count());
+        $this->assertSame(3, DB::table('report_versions')->count());
+        $this->assertSame($current, DB::table('report_versions')->where('version', 3)->value('supersedes_id'));
+    }
+
+    public function test_failed_correction_rolls_back_the_new_snapshot_and_head(): void
+    {
+        $target = $this->abortedReport();
+        app(Reports::class)->reconcile($target['run']);
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $reports = new class extends Reports
+        {
+            protected function append(array $data, string $sourceKey, ?int $safetySequence = null): void
+            {
+                parent::append($data, $sourceKey, $safetySequence);
+                throw new \RuntimeException('Synthetic correction transaction failure');
+            }
+        };
+        try {
+            $reports->correct($target['actor'], $target['run'], $current, ['owner' => 'Synthetic owner'], 'Confirmed owner.');
+            $this->fail('Expected correction transaction failure.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('Synthetic correction transaction failure', $failure->getMessage());
+        }
+        $this->assertSame($current, DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id'));
+        $this->assertSame(2, DB::table('report_versions')->count());
+        $this->assertSame(0, DB::table('report_corrections')->count());
+    }
+
+    public function test_unrendered_correction_shows_pending_exports_without_broken_download_links(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        app(ReportArtifacts::class)->render($target['run']);
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $next = $reports->correct($target['actor'], $target['run'], $current, ['owner' => 'Synthetic owner'], 'Confirmed owner.');
+        $component = Livewire::actingAs($target['actor'])->test(ReportIndex::class)->call('inspect', $target['run']);
+        $component->assertSee('Exports are being prepared.')->assertDontSee(route('reports.download', ['report' => $next, 'audience' => 'customer', 'format' => 'pdf']), false);
+        app(ReportArtifacts::class)->render($target['run']);
+        $component->call('$refresh')->assertDontSee('Exports are being prepared.')->assertSee(route('reports.download', ['report' => $next, 'audience' => 'customer', 'format' => 'pdf']), false);
+    }
+
+    public function test_history_uses_a_captured_head_when_a_writer_commits_between_reads(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        $before = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $interleaved = false;
+        DB::listen(function ($query) use (&$interleaved, $reports, $target, $before): void {
+            if (! $interleaved && str_contains($query->sql, 'from `report_versions`') && str_contains($query->sql, 'order by `version`')) {
+                $interleaved = true;
+                $reports->correct($target['actor'], $target['run'], $before, ['owner' => 'Synthetic interleaved writer'], 'Committed after history rows were selected.');
+            }
+        });
+        $history = $reports->history($target['run'], 'internal');
+        $this->assertTrue($interleaved);
+        $this->assertCount(1, array_filter($history, fn ($version) => $version['current']));
+        $this->assertTrue($history[array_key_last($history)]['current']);
+        $this->assertSame($before, $history[array_key_last($history)]['snapshot']['report_id']);
+        $this->assertNotSame($before, DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id'));
+    }
+
+    public function test_unchanged_numeric_rating_in_the_livewire_form_does_not_issue_a_version(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        $before = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $reports->correct($target['actor'], $target['run'], $before, ['sticker_hashrate_ths' => 200], 'Initial rating.');
+        $count = DB::table('report_versions')->count();
+        Livewire::actingAs($target['actor'])->test(ReportIndex::class)->call('inspect', $target['run'])->call('edit')->set('confirmed', true)->set('reason', 'No values changed.')->call('correct')->assertHasErrors('correction');
+        $this->assertSame($count, DB::table('report_versions')->count());
+    }
+
+    public function test_correction_authorization_and_retained_attribution_do_not_depend_on_a_live_user_name(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $actor = $this->operator();
+        $name = $actor->name;
+        $new = $reports->correct($actor, $target['run'], $current, ['owner' => 'Synthetic'], 'Confirmed owner.');
+        $actor->update(['name' => 'Changed display name']);
+        $this->assertSame($name, $reports->document(DB::table('report_versions')->where('id', $new)->first())['change']['actor']['name']);
+        try {
+            $actor->delete();
+            $this->fail('Attributed report history must retain the actor.');
+        } catch (QueryException) {
+            $this->assertTrue(DB::table('users')->where('id', $actor->getKey())->exists());
+        }
+        Gate::define('report-correction', fn () => false);
+        $this->expectException(AuthorizationException::class);
+        $reports->correct($actor, $target['run'], $new, ['owner' => 'Unauthorized'], 'Should be rejected.');
+    }
+
+    public function test_history_heads_corrections_and_artifacts_reject_rollback_or_mutation(): void
+    {
+        $target = $this->abortedReport();
+        $reports = app(Reports::class);
+        $reports->reconcile($target['run']);
+        $original = DB::table('report_versions')->where('version', 1)->value('id');
+        $current = DB::table('report_heads')->where('workflow_id', $target['run'])->value('current_id');
+        $reports->correct($target['actor'], $target['run'], $current, ['owner' => 'Synthetic'], 'Confirmed owner.');
+        app(ReportArtifacts::class)->render($target['run']);
+        foreach (['report_heads', 'report_corrections', 'report_artifacts'] as $table) {
+            try {
+                $table === 'report_heads' ? DB::table($table)->update(['current_id' => $original]) : DB::table($table)->delete();
+                $this->fail('Issued history cannot be rolled back or deleted.');
+            } catch (QueryException $failure) {
+                $this->assertStringContainsString('45000', $failure->getMessage());
+            }
+        }
+        try {
+            DB::table('report_artifacts')->update(['byte_count' => 0]);
+            $this->fail('Issued artifacts cannot be rewritten.');
+        } catch (QueryException $failure) {
+            $this->assertStringContainsString('immutable', $failure->getMessage());
+        }
     }
 }

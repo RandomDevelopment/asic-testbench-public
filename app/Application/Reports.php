@@ -3,15 +3,70 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\ReportCorrection;
 use App\Domain\ReportData;
 use App\Jobs\GenerateReports;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class Reports
 {
+    /** @param array<string, mixed> $changes */
+    public function correct(User $actor, string $workflowId, string $expectedCurrent, array $changes, string $reason): string
+    {
+        Gate::forUser($actor)->authorize('report-correction');
+
+        return DB::transaction(function () use ($actor, $workflowId, $expectedCurrent, $changes, $reason): string {
+            $head = DB::table('report_heads')->where('workflow_id', $workflowId)->lockForUpdate()->first();
+            abort_unless($head !== null, 404);
+            if ($head->current_id !== $expectedCurrent) {
+                throw ValidationException::withMessages(['correction' => 'The current report changed. Reload it before correcting.']);
+            }
+            $original = $this->document(DB::table('report_versions')->where('id', $head->current_id)->first());
+            $id = (string) Str::ulid();
+            $newId = (string) Str::ulid();
+            $at = $this->at(now());
+            $record = ['schema_version' => 'report-correction-1.0', 'workflow_id' => $workflowId, 'prior_report_id' => $expectedCurrent, 'new_report_id' => $newId, 'actor' => ['id' => $actor->getKey(), 'name' => $actor->getAttribute('name')], 'reason' => trim($reason), 'at' => $at, 'changes' => $changes];
+            $document = CanonicalJson::encode($record);
+            $hash = hash('sha256', $document);
+            try {
+                $data = ReportCorrection::apply($original, $changes, ['report_id' => $newId, 'issued_at' => $at, 'actor' => $record['actor'], 'reason' => $reason, 'source' => ['ref' => 'report-corrections/'.$id, 'sha256' => $hash]]);
+            } catch (InvalidArgumentException $failure) {
+                throw ValidationException::withMessages(['correction' => $failure->getMessage()]);
+            }
+            $this->append($data, 'correction:'.$id);
+            DB::table('report_corrections')->insert(['id' => $id, 'workflow_id' => $workflowId, 'prior_report_id' => $expectedCurrent, 'new_report_id' => $newId, 'actor_id' => $actor->getKey(), 'document' => $document, 'content_hash' => $hash, 'recorded_at' => Carbon::parse($at)->format('Y-m-d H:i:s.v')]);
+            DB::afterCommit(fn () => GenerateReports::dispatch($workflowId));
+
+            return $newId;
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function history(string $workflowId, string $audience): array
+    {
+        $head = DB::table('report_heads')->where('workflow_id', $workflowId)->value('current_id');
+        if ($head === null) {
+            return [];
+        }
+        $frontier = DB::table('report_versions')->where('workflow_id', $workflowId)->where('id', $head)->first();
+        if ($frontier === null) {
+            throw new InvalidArgumentException('Report head references a missing version.');
+        }
+        $rows = DB::table('report_versions')->where('workflow_id', $workflowId)->where('version', '<=', $frontier->version)->orderBy('version')->get();
+        $history = [];
+        foreach ($rows as $index => $row) {
+            $history[] = ['original' => $row->version === 1, 'current' => $row->id === $head, 'superseded' => $row->id !== $head, 'superseded_by_id' => $rows[$index + 1]->id ?? null, 'snapshot_sha256' => $row->content_hash, 'snapshot' => ReportData::project($this->document($row), $audience), 'artifacts' => DB::table('report_artifacts')->where('report_version_id', $row->id)->where('audience', $audience)->orderBy('format')->get(['id', 'format', 'template_version', 'content_hash', 'byte_count'])->map(fn ($artifact) => (array) $artifact)->all()];
+        }
+
+        return $history;
+    }
+
     public function enqueue(): void
     {
         foreach (DB::table('workflow_runs')->whereNotNull('result_at')->orderBy('id')->cursor() as $run) {
@@ -182,6 +237,7 @@ class Reports
     {
         ReportData::validate($data);
         $document = CanonicalJson::encode($data);
+        ReportData::validate(CanonicalJson::decode($document));
         DB::table('report_versions')->insert(['id' => $data['report_id'], 'workflow_id' => $data['workflow_id'], 'version' => $data['version'], 'source_key' => $sourceKey, 'supersedes_id' => $data['supersedes_id'], 'schema_version' => ReportData::VERSION, 'document' => $document, 'content_hash' => hash('sha256', $document), 'issued_at' => Carbon::parse($data['issued_at'])->format('Y-m-d H:i:s.v')]);
         $update = ['current_id' => $data['report_id']];
         if ($safetySequence !== null) {

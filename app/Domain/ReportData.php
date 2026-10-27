@@ -228,7 +228,7 @@ final class ReportData
         }
         if (array_key_exists('ref', $value)) {
             self::keys($value, ['ref', 'sha256']);
-            if (! is_string($value['ref']) || ! preg_match('#^(workflow-events|workflow-action-results|workflow-action-expirations|workflow-action-rejections|profile-versions|chassis-facts|test-evaluations|test-timing-events|telemetry-samples|component-evidence|telemetry-artifacts|target-read-artifacts|terminal-safety-events)/[0-7][0-9A-HJKMNP-TV-Z]{25}$#D', $value['ref'])) {
+            if (! is_string($value['ref']) || ! preg_match('#^(workflow-events|workflow-action-results|workflow-action-expirations|workflow-action-rejections|profile-versions|chassis-facts|test-evaluations|test-timing-events|telemetry-samples|component-evidence|telemetry-artifacts|target-read-artifacts|terminal-safety-events|report-corrections|report-versions)/[0-7][0-9A-HJKMNP-TV-Z]{25}$#D', $value['ref'])) {
                 throw new InvalidArgumentException('Invalid report source reference.');
             }
             self::hash($value['sha256']);
