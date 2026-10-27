@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\ExactTargets;
 use App\Application\Profiles;
 use App\Application\Telemetry;
+use App\Application\TerminalSafety;
 use App\Application\TimedTests;
 use App\Application\WorkflowLeases;
 use App\Application\Workflows;
@@ -534,7 +535,8 @@ class TimedTestTest extends TestCase
         $target = $this->timedWorkflow(false);
         $run = (array) DB::table('workflow_runs')->where('id', $target['run'])->first();
         app(Workflows::class)->abort($target['actor'], $target['run'], $run['version'], (string) Str::uuid());
-        app(WorkflowLeases::class)->release($run['lease_claim_id'], $run['mac_fence'], $run['slot_fence']);
+        app(TerminalSafety::class)->run($target['run']);
+        $this->assertNotNull(DB::table('workflow_runs')->where('id', $target['run'])->value('completed_at'));
         $data = config('profiles.defaults');
         $data['test_policy'] = ['duration_seconds' => 1800];
         $profile = app(Profiles::class)->create($target['actor'], 'Synthetic imported legacy run', $data);
