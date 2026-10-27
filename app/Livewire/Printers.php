@@ -7,7 +7,9 @@ use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -17,6 +19,18 @@ use Livewire\WithPagination;
 class Printers extends Component
 {
     use WithPagination;
+
+    public string $reason = '';
+
+    public string $alternatePrinter = '';
+
+    #[Locked]
+    public string $reprintIntent = '';
+
+    public function mount(): void
+    {
+        $this->reprintIntent = (string) Str::uuid();
+    }
 
     public string $name = '';
 
@@ -45,6 +59,31 @@ class Printers extends Component
     {
         $id = app(Printing::class)->request($this->actor(), $printer, null);
         session()->flash('status', 'Test-page request '.$id.' recorded. Acceptance does not prove printing.');
+    }
+
+    public function retryStatus(string $id): void
+    {
+        app(Printing::class)->retryStatus($this->actor(), $id);
+        session()->flash('status', 'Status check requested. No document was resubmitted.');
+    }
+
+    public function cancel(string $id): void
+    {
+        app(Printing::class)->cancel($this->actor(), $id, $this->reason);
+        session()->flash('status', 'Cancellation requested. Check the exact job status.');
+    }
+
+    public function confirm(string $id): void
+    {
+        app(Printing::class)->confirm($this->actor(), $id, $this->reason);
+        session()->flash('status', 'Physical printing was manually confirmed. Automated history is retained.');
+    }
+
+    public function reprint(string $id): void
+    {
+        $printer = $this->alternatePrinter ?: DB::table('print_jobs')->where('id', $id)->value('printer_id');
+        $copy = app(Printing::class)->reprint($this->actor(), $id, $printer, $this->reason, $this->reprintIntent);
+        session()->flash('status', 'Explicit linked reprint '.$copy.' recorded.');
     }
 
     private function actor(): User

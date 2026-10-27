@@ -17,7 +17,7 @@ class ContainerEnvironment(unittest.TestCase):
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
             for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
-                         'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
+                         'container-probe.php', 'backup-restore-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                 (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
             (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
@@ -172,7 +172,7 @@ exit 0
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
                 for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
-                             'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
+                             'container-probe.php', 'backup-restore-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                     (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
                 (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'

@@ -21,13 +21,15 @@ def compose(manifest):
         "DB_USERNAME": "${DB_USERNAME:?supply a database user}", "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
         "DB_URL": "", "QUEUE_CONNECTION": "database", "CACHE_STORE": "database", "SESSION_DRIVER": "database",
         "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
+        "PRINT_LIVE_ENABLED": "false", "PRINT_TOPOLOGY_REVIEWED": "false",
     }
     services = {}
     for role in sorted(manifest["images"]):
         image = manifest["images"][role]
         service = {
             "image": image["reference"], "platform": image["platform"], "restart": "unless-stopped",
-            "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "networks": ["application"],
+            "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "networks": ["application"], "mem_limit": "512m", "cpus": "1.0",
         }
         if role in ("web", "worker", "scheduler"):
             service.update({"user": "65534:65534", "environment": dict(environment),
@@ -37,9 +39,11 @@ def compose(manifest):
             service["volumes"].append("fpm-socket:/run/testbench-fpm")
             service["healthcheck"] = {"test": ["CMD", "php-fpm", "-t"], "interval": "5s", "timeout": "3s", "retries": 12}
         elif role == "worker":
-            service["command"] = ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--timeout=30"]
+            service["command"] = ["php", "artisan", "queue:work", "--queue=default,printing", "--sleep=1", "--tries=3", "--timeout=30"]
+            service["healthcheck"] = {"test": ["CMD", "php", "artisan", "about", "--only=environment"], "interval": "30s", "timeout": "5s", "retries": 3}
         elif role == "scheduler":
             service["command"] = ["php", "artisan", "schedule:work"]
+            service["healthcheck"] = {"test": ["CMD", "php", "artisan", "about", "--only=environment"], "interval": "30s", "timeout": "5s", "retries": 3}
         elif role == "proxy":
             service.update({"user": "101:101", "read_only": True, "tmpfs": ["/tmp"],
                             "group_add": ["65534"], "volumes": ["fpm-socket:/run/testbench-fpm:ro"],
@@ -49,6 +53,8 @@ def compose(manifest):
         elif role == "database":
             # The official entrypoint needs its normal initialization capabilities.
             service.pop("cap_drop")
+            service["mem_limit"] = "1g"
+            service["cpus"] = "2.0"
             service.update({"environment": {"MARIADB_DATABASE": environment["DB_DATABASE"],
                                            "MARIADB_USER": environment["DB_USERNAME"],
                                            "MARIADB_PASSWORD": environment["DB_PASSWORD"],
@@ -60,6 +66,7 @@ def compose(manifest):
             service.update({"profiles": ["replay-agent"], "user": "65534:65534", "read_only": True,
                             "environment": {"MINER_AGENT_TOKEN": environment["MINER_AGENT_TOKEN"]}})
         services[role] = service
+    services["print-worker"] = {**services["worker"], "profiles": ["printing"], "command": ["php", "artisan", "queue:work", "--queue=printing", "--sleep=1", "--tries=1", "--timeout=25"]}
     services["firmware-worker"] = {
         "image": manifest["images"]["web"]["reference"], "platform": manifest["images"]["web"]["platform"],
         "profiles": ["disabled-adapters"], "user": "65534:65534", "read_only": True,

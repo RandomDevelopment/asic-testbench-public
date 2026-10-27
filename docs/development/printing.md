@@ -1,4 +1,4 @@
-# Printer setup and exact PDF submission
+# Printer setup, completion and recovery
 
 Issue [#45](https://github.com/RandomDevelopment/asic-testbench/issues/45) adds
 explicit operator submission of a saved PDF through direct IPP or a synthetic
@@ -40,39 +40,100 @@ response claims a completed state. `failed` records a capability failure or an
 explicit job rejection. A lost, interrupted or malformed submission reply becomes
 `unknown`. Accepted, failed and unknown requests do not submit again.
 
-Each printer/artifact/hash/one-copy/policy combination has one request key.
-Repeated requests reuse that record, including a test-page request. New report
-versions have separate keys. Reprinting the same version or repeating a test page
-on the same configuration is intentionally unavailable until the separately
-authorized reprint workflow in #47. Adding a printer configuration is not a
-recovery procedure for an ambiguous job. Reconcile it at the printer first.
+Each printer/artifact/hash/copy-count/policy combination has one database request
+key. Repeated requests reuse that record, including accepted, failed, unknown and
+completed attempts. Copies are validated from 1 through 20 in the application
+contract. The current browser submission form requests one copy. New report
+versions have separate keys.
 
-There is no automatic print submission. Profile `print_default` remains saved
-policy data. Completion polling, cancellation, manual confirmation, authorized
-reprints and recovery procedures belong to #46 through #48.
+Completion uses a fresh Get-Job-Attributes query for the exact external job ID.
+The returned job ID, opaque application job name and printer URI must match.
+Queued/held jobs remain `accepted`; processing/stopped jobs are `processing`.
+Only a validated job-state 9 observation becomes `completed`. Job-state 7 becomes
+`canceled` and 8 becomes `failed`. Missing/reused IDs, malformed replies and
+unavailable status become `unknown`. A 30-minute completion deadline records
+`timed_out`. A submission acknowledgement is never completion evidence.
+
+Use **Retry status** to grant a bounded five-minute reconciliation window without
+resubmission. Cancellation first verifies the exact job identity. A successful
+Cancel-Job response records a cancellation request; a later status query must
+confirm the actual result. Without an external ID, status retry/cancel is unavailable.
+Inspect the physical printer and its queue before deciding what happened.
+
+For an additional copy, enter a recovery reason, optionally choose another printer,
+and use **Request explicit reprint**. The linked attempt has its own request key
+and attribution. Repeating that browser action reuses the linked request; refresh
+the page to start a separate explicit intent. Changing the request under the same
+intent is rejected. Automatic, manual, reprint and alternate-printer recovery kinds
+remain distinct. No unknown outcome causes an automatic reprint.
+
+**Confirm physical printing** requires an attributed reason and records
+`manually_confirmed`. It preserves previous automated observations and is not
+reported as automated completion. The original PDF can be downloaded without
+rerendering. Redacted diagnostic exports contain exact job/artifact identities,
+hashes, state, timestamps and attributed action IDs. They omit destinations,
+credentials, operator names, freeform recovery text and raw printer replies.
+
+There is no automatic profile-triggered print submission. Profile `print_default`
+remains saved policy data. The application API distinguishes an automatic-policy
+request when one is explicitly supplied by a future orchestrator.
+
+## Printer recovery
+
+- For an offline printer or paper/toner fault, inspect the device, resolve the
+  physical fault, check capabilities and retry status for the existing job.
+- For a rejected or canceled job, preserve its history and request an attributed
+  reprint only after checking the original queue.
+- For a stalled queue, missing job or backend restart, use the exact job ID and
+  opaque application name. A reused ID is unknown, not completed. Do not purge a
+  CUPS queue as a substitute for reconciliation.
+- For unknown completion, inspect the output tray and queue. Record manual
+  confirmation if the exact document is present, or authorize a separate reprint
+  with the duplicate-copy risk understood.
+- For corrupted artifacts, download/verification fails. Preserve evidence and
+  restore verified storage; do not overwrite an issued report or rerender its ID.
+- An alternate printer creates a linked recovery attempt. Downloading and printing
+  outside the application requires a separate attributed manual confirmation.
+
+CUPS endpoints must expose the same IPP job attributes. Check the CUPS interface
+for the exact job and printer; do not infer completion from an empty queue. Live
+CUPS administration, service restarts and physical troubleshooting are installation
+operations outside replay tests. Printing recovery never reruns the miner or blocks
+its independent terminal pause.
 
 ## Persistence and restart behavior
 
 `printers` retains configuration and creator attribution. `printer_checks` and
 `print_events` retain append-only canonical JSON plus SHA256. Database triggers
 reject configuration/history edits, deletion and invalid job state transitions.
-`print_jobs` retains immutable request identity, document hash, actor, kind,
+`print_observations` retains immutable normalized status, source, printer/job
+identity, raw-response reference and timestamp. Validated raw IPP replies are
+encrypted with the application key in `print_raw_responses`; their original
+SHA256 and length remain available for integrity checks. Raw replies are not
+exposed by general diagnostic exports. `print_jobs` retains immutable request
+identity, linked parent, copies, policy, document hash, actor, kind,
 external job ID and submission deadline. Foreign keys retain artifacts and users.
 Do not roll back these migrations or delete issued history. Use forward recovery
 and retain database backups.
 
-Run the existing Laravel scheduler and database queue worker.
+Run the existing Laravel scheduler and database queue worker with
+`--queue=default,printing`. The generated release bundle can also run a dedicated
+print worker through its `printing` profile.
 `printing:reconcile` dispatches at most 100 requested jobs per scheduler cycle.
 `SubmitPrint` has one attempt, a 20-second job timeout and a 60-second uniqueness
 window. Each backend exchange has one five-second monotonic budget, so capability
 check and submission together have at most ten seconds of network time. No database
 transaction holds a lock during I/O. Only one worker can claim a request.
+`CheckPrint` also has one attempt and a bounded 20-second timeout. Its claim and
+15-second next-poll time prevent overlapping scheduler polls. Raw/normalized
+evidence is appended after I/O only if the worker still owns the claim.
 The scheduler changes expired 30-second submissions to unknown after interruption.
 It never blindly repeats a write. Queue dispatch loss leaves the request available
 for the next scheduler cycle.
 
 The worker reads and verifies the immutable report artifact without rerendering.
-Only PDF artifacts up to 16 MiB and exactly one copy are supported.
+Only PDF artifacts up to 16 MiB are supported. The browser requests one copy;
+the application contract validates up to 20 copies.
 `ipp-attribute-fidelity=true` rejects unsupported requested attributes.
 Request names contain only the opaque application job ID. Pool values, owner
 names, printer credentials and report titles do not enter protocol job names.
@@ -117,14 +178,15 @@ queue payload. Credentials require IPPS, a valid CA certificate and certificate
 identity for the literal printer IP. The adapter verifies TLS before retrieving
 or sending Basic credentials. It refuses URI credential embedding, hostname
 endpoints and plaintext credentials. Do not disable certificate verification.
-Printer messages, response bodies and transport exception chains never enter
-application print records. Stored failures use fixed codes.
+Printer messages and transport exception chains never enter general print
+records or exports. Validated status reply bytes are retained only as encrypted
+raw evidence. Stored failures use fixed codes.
 
 ## Verification
 
 ```sh
 ./scripts/testing/run.sh unit --filter IppTest
-./scripts/testing/run.sh database --filter PrintingTest
+./scripts/testing/run.sh database --filter 'PrintingTest|PrintRecoveryTest'
 ./scripts/testing/run.sh browser printing.spec.cjs
 ./scripts/testing/run.sh quality
 ./scripts/testing/run.sh analyse
@@ -137,5 +199,7 @@ bytes. Socket-pair transport tests check peer and TLS rejection before credentia
 response limits and cleanup without contacting a printer. Browser tests cover
 setup, status, test pages, historical PDF submission, repeated requests and narrow
 screens. These checks do not establish physical printer, live TLS, CUPS or
-completion compatibility. [Hardware validation](../operations/hardware-in-the-loop.md)
+completion compatibility. Synthetic replay also covers exact-job completion,
+accepted-never-completes, cancellation, backend restart, missing/reused job IDs,
+timeouts, explicit reprints and attributed manual confirmation. [Hardware validation](../operations/hardware-in-the-loop.md)
 requires its own authorized environment.

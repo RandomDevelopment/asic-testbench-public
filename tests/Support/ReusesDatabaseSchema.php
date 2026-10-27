@@ -27,7 +27,7 @@ trait ReusesDatabaseSchema
     protected function afterTruncatingDatabase(): void
     {
         // These lock rows are seeded by migrations, so truncation must restore them.
-        foreach (['discovery_registry', 'identity_registry'] as $table) {
+        foreach (['discovery_registry', 'identity_registry', 'appliance_control'] as $table) {
             DB::table($table)->insert(['id' => 1]);
         }
     }

@@ -1,0 +1,124 @@
+import copy
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts/release'))
+
+
+class ReleaseBuildTest(unittest.TestCase):
+    def test_build_requires_complete_pinned_inputs_and_rejects_mutable_packages(self):
+        import build
+        lock = build.read_lock(ROOT / 'scripts/release/build-lock.json')
+        self.assertEqual(set(lock['images']), {'web', 'proxy', 'miner-agent', 'database'})
+        wrong = copy.deepcopy(lock)
+        wrong['images']['web']['base'] = 'php:latest'
+        with self.assertRaises(ValueError):
+            build.validate_lock(wrong)
+        wrong = copy.deepcopy(lock)
+        wrong['packages']['build'] = ['autoconf']
+        with self.assertRaises(ValueError):
+            build.validate_lock(wrong)
+
+    def test_application_compose_template_matches_the_canonical_release_renderer(self):
+        import json
+        import candidate
+        import test_release_contract
+        manifest = test_release_contract.manifest()
+        template = json.loads((ROOT / 'resources/release/compose-v1.json').read_text())
+        for service in template['services'].values():
+            role = service['image'].removeprefix('@image.')
+            service['image'] = manifest['images'][role]['reference']
+            service['platform'] = manifest['images'][role]['platform']
+        self.assertEqual(template, candidate.compose(manifest))
+
+    def test_unsigned_mismatched_and_revoked_image_evidence_is_rejected(self):
+        import build
+        with self.assertRaises(ValueError):
+            build.verify_image_evidence({}, {}, 200)
+
+    def test_bootstrap_definition_uses_pinned_debian_and_has_no_embedded_identity(self):
+        import bootstrap
+        definition = bootstrap.load_definition(ROOT / 'scripts/release/bootstrap.json')
+        self.assertEqual(definition['suite'], 'trixie')
+        wrong = copy.deepcopy(definition)
+        wrong['snapshot'] = 'latest'
+        with self.assertRaises(ValueError):
+            bootstrap.validate_definition(wrong)
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+class BootstrapLifecycleTest(unittest.TestCase):
+    def test_partial_health_and_restart_preserve_pending_plan_and_recovery_history(self):
+        import bootstrap
+        import tempfile
+        plan = {'schema_version': 1, 'manifest_sha256': 'a' * 64, 'version': '1.0.0', 'sequence': 1,
+                'channel': 'stable', 'images': [], 'compose_sha256': 'b' * 64,
+                'activation_authorized': False, 'mode': 'replay', 'state': 'verified_plan'}
+        health = {'schema_version': 1, 'mode': 'replay', 'image_source_available': True,
+                  'services': {role: True for role in ['web', 'worker', 'scheduler', 'proxy', 'database']}}
+        with tempfile.TemporaryDirectory() as directory:
+            state = bootstrap.BootstrapState(directory)
+            self.assertEqual(state.status()['state'], 'setup_required')
+            state.stage(plan)
+            partial = copy.deepcopy(health)
+            partial['services']['database'] = False
+            state.reconcile(plan['manifest_sha256'], partial)
+            restarted = bootstrap.BootstrapState(directory)
+            self.assertEqual(restarted.status()['state'], 'reconciliation_required')
+            self.assertEqual(restarted.status()['pending_manifest'], plan['manifest_sha256'])
+            restarted.reconcile(plan['manifest_sha256'], health)
+            self.assertEqual(restarted.status()['state'], 'ready_replay')
+            self.assertFalse(restarted.status()['activation_authorized'])
+            wrong = {**plan, 'sequence': 0, 'manifest_sha256': 'c' * 64}
+            with self.assertRaises(ValueError):
+                restarted.stage(wrong)
+
+    def test_rootfs_preparation_locks_accounts_removes_machine_identity_and_installs_unprivileged_status_service(self):
+        import bootstrap
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'etc').mkdir()
+            (root / 'etc/shadow').write_text('root:synthetic-only:1:0:99999:7:::\n')
+            (root / 'etc/machine-id').write_text('synthetic-machine-id')
+            bootstrap.prepare_rootfs(root)
+            self.assertEqual((root / 'etc/machine-id').read_text(), '')
+            self.assertTrue((root / 'etc/shadow').read_text().startswith('root:!:'))
+            service = (root / 'etc/systemd/system/testbench-bootstrap.service').read_text()
+            self.assertIn('DynamicUser=yes', service)
+            self.assertIn('RestrictAddressFamilies=AF_UNIX', service)
+            self.assertNotIn('docker.sock', service)
+
+class ImageSignatureTest(unittest.TestCase):
+    def test_real_image_evidence_signature_rejects_changed_digest_unsigned_and_revoked_inputs(self):
+        import build
+        import base64
+        import hashlib
+        import subprocess
+        import tempfile
+        import contract
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            private = root / 'test-only.pem'
+            subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', str(private)], check=True, capture_output=True)
+            public = subprocess.run(['openssl', 'pkey', '-in', str(private), '-pubout'], check=True, capture_output=True).stdout.decode()
+            identity = contract.public_key_id(public)
+            item = {'digest': 'a' * 64, 'sbom_sha256': 'b' * 64, 'scan_sha256': 'c' * 64, 'provenance_sha256': 'f' * 64, 'reproducible': True}
+            evidence = {'schema_version': 1, 'source_sha': 'd' * 40, 'images': {name: dict(item) for name in ['web', 'proxy', 'database', 'miner-agent']}, 'created_at': 100, 'expires_at': 300, 'lock_sha256': 'e' * 64}
+            (root / 'evidence.json').write_bytes(contract.canonical(evidence))
+            signature = subprocess.run(['openssl', 'pkeyutl', '-sign', '-rawin', '-inkey', str(private), '-in', str(root / 'evidence.json')], check=True, capture_output=True).stdout
+            envelope = {'evidence': evidence, 'key_id': identity, 'signature': base64.b64encode(signature).decode()}
+            keys = {identity: {'public_key': public, 'not_before': 50, 'expires_at': 400, 'revoked': False}}
+            self.assertEqual(build.verify_image_evidence(envelope, keys, 200), evidence)
+            wrong = copy.deepcopy(envelope)
+            wrong['evidence']['images']['web']['digest'] = 'f' * 64
+            with self.assertRaises(ValueError):
+                build.verify_image_evidence(wrong, keys, 200)
+            keys[identity]['revoked'] = True
+            with self.assertRaises(ValueError):
+                build.verify_image_evidence(envelope, keys, 200)

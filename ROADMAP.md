@@ -99,6 +99,12 @@ This phase is bounded by ADR-0009: report snapshots and print jobs have independ
 
 ## Phase 6: Appliance Distribution
 
+The current branch adds pinned local image/build inputs, detached image verification,
+versioned bundle resource/backup integration, persisted release/maintenance/backup/
+replay-update contracts and a Debian root-filesystem build definition. Unchecked
+items below still require merge and exact-candidate acceptance evidence. No
+publication, deployed activation, VM boot or hardware compatibility is claimed.
+
 - [ ] Publish signed OCI images.
 - [ ] Publish a versioned Compose bundle.
 - [ ] Build the Debian bootstrap appliance.

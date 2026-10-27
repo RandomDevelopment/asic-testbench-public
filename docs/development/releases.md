@@ -4,7 +4,7 @@ Related issues: #49, #50, #55, #63, #64, #65 and #66.
 
 `scripts/release/candidate.py` inspects supplied local candidate inputs. It never downloads an image, accesses a registry, signs with a live credential, activates an update, boots a VM or publishes a release. OpenSSL with Ed25519 support is required for signature verification. The repository test image installs this tool dependency. Tests generate and destroy temporary test-only signing keys.
 
-These tools are a partial release implementation. They do not produce reproducible OCI images, a Debian bootstrap disk or an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
+These tools are a partial release implementation. The [image builder](release-builds.md) and [Debian bootstrap definition](bootstrap-appliance.md) provide separate build commands. This candidate-inspection CLI does not build them or produce an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
 
 ## Manifest and trust contract
 
@@ -23,7 +23,7 @@ The manifest contains exactly `schema_version`, `version`, `channel`, `sequence`
 - `bootstrap.raw`
 - `appliance.ova`
 
-Artifact files must be regular local files, not symlinks. Hash verification checks every byte and the exact size. It does not extract, execute or establish the semantic correctness of an archive or disk image. Keep the candidate directory private and unchanged during verification and later use. There is no activation consumer in this change.
+Artifact files must be regular local files, not symlinks. Hash verification checks every byte and the exact size. It does not extract, execute or establish the semantic correctness of an archive or disk image. Keep the candidate directory private and unchanged during verification and later use. The [persisted replay consumer](appliance-operations.md) and [bootstrap planner](bootstrap-appliance.md) reverify supplied candidates. They do not activate deployed releases.
 
 JSON documents reject duplicate object members, floating-point values, nonstandard constants and inputs larger than 1 MiB. Signed bytes use ASCII JSON with sorted keys, no insignificant spaces and no trailing newline. The envelope has exactly `manifest`, `key_id` and `signature`. The signature is a canonical Base64 encoding of a 64-byte Ed25519 signature over those manifest bytes. The key ID is the SHA-256 of the Ed25519 SubjectPublicKeyInfo DER encoding.
 
@@ -31,7 +31,7 @@ Trusted keys must be supplied separately from the candidate. A keyring maps key 
 
 Verification rejects unknown, expired, revoked or mismatched keys; future or expired manifests; changed signatures; sequences or semantic versions below the installed floors; different channels; incompatible bootstrap/schema versions; and revoked artifact, image or manifest hashes. Prerelease bootstrap versions are rejected. A recovery or channel-change workflow must separately authorize and persist a policy change. This tool never lowers either floor, edits the keyring or grants that authorization.
 
-The future updater must atomically preserve verified manifests and advance installed sequence state under its maintenance lease. That persistence, key rotation workflow and last-known-good recovery consumer are not implemented here. Preserve old trusted public keys while still-needed rollback manifests depend on them; revocation takes precedence over retention. Live key provisioning and publication remain operator actions.
+The future updater must atomically preserve verified manifests and advance installed sequence state under its maintenance lease. The application persists installed floors, retained candidates and exact authorized replay recovery. The bootstrap planner retains pending and last-known-good plans. See [operations](appliance-operations.md). Key administration remains an installation procedure. Preserve old trusted public keys while still-needed rollback manifests depend on them; revocation takes precedence over retention. Live key provisioning and publication remain operator actions.
 
 ## Provenance consistency profile
 
@@ -71,9 +71,9 @@ Render an unsigned candidate Compose document:
 python3 scripts/release/candidate.py compose --manifest /private/candidate/manifest.json > /private/candidate/compose.json
 ```
 
-The output is JSON, which Docker Compose accepts as YAML. It has no build instructions, host ports, privileged mode or live adapter. Images are pinned, durable storage uses named volumes, the network is internal and instance secrets remain required environment substitutions. The optional agent remains replay-only. The firmware worker reuses the pinned web image under `disabled-adapters` and exits with code 78; it receives no application secrets or socket volume. A print service remains absent because there is no implemented print runtime.
+The output is JSON, which Docker Compose accepts as YAML. It has no build instructions, host ports, privileged mode or live adapter. Images are pinned, durable storage uses named volumes, the network is internal and instance secrets remain required environment substitutions. The optional agent remains replay-only. The firmware worker reuses the pinned web image under `disabled-adapters` and exits with code 78; it receives no application secrets or socket volume. The optional `printing` profile adds a print queue worker using the same pinned application image. The normal worker also consumes `default,printing`. Live printer egress remains disabled.
 
-Web and proxy share a dedicated FastCGI socket volume. Proxy mounts it read-only with supplementary group `65534`; all other services lack the mount. The runtime FPM configuration has no TCP listener. See [container isolation and recovery](containers.md). Complete pinned-bundle lifecycle, backup/update integration and release security validation remain #50/#59 requirements. This renderer produces a packaging input; it does not activate a bundle.
+Web and proxy share a dedicated FastCGI socket volume. Proxy mounts it read-only with supplementary group `65534`; all other services lack the mount. The runtime FPM configuration has no TCP listener. See [container isolation and recovery](containers.md). The persisted backup/update contracts and isolated restore scenario are described in [operations](appliance-operations.md). Exact selected-image lifecycle and release security validation remain required before publication. This renderer produces a packaging input; it does not activate a bundle.
 
 Hash existing local artifacts into an unsigned candidate manifest:
 

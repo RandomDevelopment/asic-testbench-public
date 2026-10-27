@@ -94,6 +94,6 @@ class ReportIndex extends Component
     {
         Gate::authorize('report-export');
 
-        return view('livewire.reports', ['printers' => DB::table('printers')->orderBy('name')->get(['id', 'name', 'backend']), 'runs' => DB::table('report_heads')->whereNotNull('current_id')->orderByDesc('current_id')->simplePaginate(50), 'history' => $this->workflow === '' ? [] : app(Reports::class)->history($this->workflow, 'internal')]);
+        return view('livewire.reports', ['printers' => DB::table('printers')->orderBy('name')->get(['id', 'name', 'backend']), 'runs' => DB::table('report_heads')->whereNotNull('current_id')->orderByDesc('current_id')->simplePaginate(50), 'printJobs' => $this->workflow === '' ? [] : DB::table('print_jobs')->join('report_artifacts', 'report_artifacts.id', '=', 'print_jobs.artifact_id')->join('report_versions', 'report_versions.id', '=', 'report_artifacts.report_version_id')->where('report_versions.workflow_id', $this->workflow)->select('print_jobs.*', 'report_versions.version as report_version', 'report_artifacts.audience')->orderBy('print_jobs.id')->get(), 'history' => $this->workflow === '' ? [] : app(Reports::class)->history($this->workflow, 'internal')]);
     }
 }

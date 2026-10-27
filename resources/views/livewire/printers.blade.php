@@ -10,7 +10,7 @@
             <label for="printer-backend">Backend</label><select id="printer-backend" wire:model="backend"><option value="replay">Replay, synthetic</option><option value="direct_ipp">Direct IPP</option></select>
             <label for="printer-uri">Printer URI with explicit IP address and port</label><input id="printer-uri" wire:model="uri" maxlength="1024" required>
             <label for="printer-credential">Credential reference</label><select id="printer-credential" wire:model="credentialRef"><option value="">None</option><option value="primary">Primary IPPS credential</option></select>
-            <label for="printer-scenario">Replay response</label><select id="printer-scenario" wire:model="replayScenario">@foreach(['ready', 'unavailable', 'rejected', 'malformed', 'timeout'] as $scenario)<option value="{{ $scenario }}">{{ $scenario }}</option>@endforeach</select>
+            <label for="printer-scenario">Replay response</label><select id="printer-scenario" wire:model="replayScenario">@foreach(['ready', 'unavailable', 'rejected', 'malformed', 'timeout', 'stalled', 'processing', 'canceled', 'aborted', 'missing', 'restarted'] as $scenario)<option value="{{ $scenario }}">{{ $scenario }}</option>@endforeach</select>
             <p>Live printing requires installation configuration. Enter no password in this form. Direct IPP uses the ready scenario.</p>
             <button type="submit">Save printer</button>
         </form>
@@ -36,13 +36,34 @@
         <p>No printers configured. An administrator can add one.</p>
     @endforelse
     <h3>Submission history</h3>
-    <p>Refresh this page to see queued submissions. Failed and unknown requests do not resubmit automatically. Completion tracking and authorized reprints are not available yet.</p>
+    <p>Refresh this page to see queued submissions. Unknown requests do not resubmit automatically. Inspect the physical printer before requesting a reprint.</p>
+    <label for="print-reason">Recovery reason or physical confirmation evidence</label><textarea id="print-reason" wire:model="reason" maxlength="1000"></textarea>
+    <label for="alternate-printer">Printer for an explicit reprint</label><select id="alternate-printer" wire:model="alternatePrinter"><option value="">Original printer</option>@foreach($printers as $printer)<option value="{{ $printer->id }}">{{ $printer->name }}</option>@endforeach</select>
     @forelse($jobs as $job)
         <article>
             <h4>Request {{ $job->id }}</h4>
             <p>{{ $job->printer_name }}, {{ $job->backend === 'replay' ? 'synthetic replay' : 'direct IPP' }}. {{ $job->kind }}. State {{ $job->state }}. Reason {{ $job->reason }}.</p>
+            @if(in_array($job->state, ['unknown', 'timed_out']))<p>Inspect the output tray and the exact printer queue before requesting another copy. Retry status when an external job ID is available. An empty queue does not prove completion.</p>@endif
+            @if($job->reason === 'document_integrity_failed')<p>The saved document failed integrity verification. Preserve the history and restore verified storage before printing.</p>@elseif($job->state === 'failed')<p>Check printer power, paper, toner and queue status. Resolve the fault before authorizing a linked reprint.</p>@endif
+            @if($job->state === 'manually_confirmed')<p>An operator confirmed physical printing. Prior automated observations are retained.</p>@endif
             <p>Artifact {{ $job->artifact_id ?? 'fixed test page' }}. SHA256 {{ $job->document_hash }}. {{ $job->byte_count }} bytes.</p>
-            @if($job->external_job_id !== null)<p>External job {{ $job->external_job_id }}. Physical completion remains unverified.</p>@endif
+            @if($job->external_job_id !== null)<p>External job {{ $job->external_job_id }}. {{ $job->state === 'completed' ? 'Completion was reported by this exact printer job.' : 'See the recorded state and physical printer.' }}</p>@endif
+            @if($job->parent_id)<p>Linked prior attempt {{ $job->parent_id }}.</p>@endif
+            <p>{{ $job->copies }} copies. Policy {{ $job->policy }}.</p>
+            <a href="{{ route('printing.diagnostics', ['job' => $job->id]) }}">Download redacted print diagnostics</a>
+            @if($job->artifact_id)
+                <a href="{{ route('printing.artifact', ['job' => $job->id]) }}">Download the exact PDF</a>
+            @endif
+            @if(in_array($job->state, ['accepted','processing','unknown','timed_out']))
+                @if($job->external_job_id)
+                    <button wire:click="retryStatus('{{ $job->id }}')">Retry status</button>
+                    <button wire:click="cancel('{{ $job->id }}')" wire:confirm="Request cancellation of this exact external job?">Request cancellation</button>
+                @endif
+            @endif
+            @if(in_array($job->state, ['accepted','processing','unknown','timed_out','failed','canceled']))
+                <button wire:click="confirm('{{ $job->id }}')" wire:confirm="Have you physically verified this exact document printed?">Confirm physical printing</button>
+            @endif
+            <button wire:click="reprint('{{ $job->id }}')" wire:confirm="This can print an additional copy. Have you checked the original printer and entered a reason?" wire:loading.attr="disabled">Request explicit reprint</button>
         </article>
     @empty
         <p>No print requests recorded.</p>

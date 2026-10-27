@@ -116,7 +116,7 @@ class ReleaseContractTest(unittest.TestCase):
 
     def test_compose_contains_only_complete_immutable_replay_services(self):
         result = candidate.compose(manifest())
-        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES | {"firmware-worker"})
+        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES | {"firmware-worker", "print-worker"})
         for service in result["services"].values():
             self.assertIn("@sha256:", service["image"])
             for key in ("build", "privileged", "devices", "ports", "network_mode"):

@@ -175,4 +175,16 @@ class IppTest extends TestCase
             Container::setInstance($previous);
         }
     }
+
+    public function test_exact_job_queries_and_cancellation_carry_only_the_required_operation_attributes(): void
+    {
+        $query = Ipp::request(9, 1, 'ipp://192.0.2.10:631/ipp/print', 'opaque-job', '', 42);
+        $cancel = Ipp::request(8, 2, 'ipp://192.0.2.10:631/ipp/print', 'opaque-job', '', 42);
+        $this->assertStringContainsString('job-id', $query);
+        $this->assertStringContainsString('requested-attributes', $query);
+        $this->assertStringContainsString('job-id', $cancel);
+        $this->assertStringContainsString('requesting-user-name', $cancel);
+        $this->assertStringNotContainsString('requested-attributes', $cancel);
+        $this->assertStringNotContainsString('document-format', $cancel);
+    }
 }

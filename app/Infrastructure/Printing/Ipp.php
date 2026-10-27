@@ -25,17 +25,22 @@ final class Ipp
         return $bytes;
     }
 
-    public static function request(int $operation, int $requestId, string $uri, string $name, string $document = ''): string
+    public static function request(int $operation, int $requestId, string $uri, string $name, string $document = '', ?int $jobId = null, int $copies = 1): string
     {
         $attributes = self::LANGUAGE_ATTRIBUTES + ['printer-uri' => [0x45, [$uri]]];
         if ($operation === 2) {
             $attributes += ['requesting-user-name' => [0x42, ['asic-testbench']], 'job-name' => [0x42, [$name]], 'ipp-attribute-fidelity' => [0x22, [true]], 'document-format' => [0x49, ['application/pdf']]];
+        } elseif ($jobId !== null) {
+            $attributes += ['job-id' => [0x21, [$jobId]], 'requesting-user-name' => [0x42, ['asic-testbench']]];
+            if ($operation === 9) {
+                $attributes['requested-attributes'] = [0x44, ['job-id', 'job-state', 'job-name', 'job-printer-uri', 'job-state-reasons']];
+            }
         } else {
             $attributes['requested-attributes'] = [0x44, ['printer-state', 'printer-is-accepting-jobs', 'document-format-supported', 'operations-supported', 'printer-uuid']];
         }
         $body = pack('CCnN', 1, 1, $operation, $requestId).self::group(1, $attributes);
         if ($operation === 2) {
-            $body .= self::group(2, ['copies' => [0x21, [1]]]);
+            $body .= self::group(2, ['copies' => [0x21, [$copies]]]);
         }
 
         return $body.chr(3).$document;

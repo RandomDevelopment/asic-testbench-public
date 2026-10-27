@@ -31,6 +31,7 @@ class Discovery
         }
         $id = (string) Str::ulid();
         DB::transaction(function () use ($actor, $scope, $timeoutMs, $validated, $id): void {
+            app(Maintenance::class)->assertAvailable();
             if (DB::table('discovery_registry')->where('id', 1)->lockForUpdate()->first() === null) {
                 throw new \RuntimeException('Discovery registry is unavailable.');
             }

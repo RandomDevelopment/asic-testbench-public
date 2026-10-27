@@ -142,6 +142,11 @@ set -e
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 fi
 if [[ "$mode" == all || "$mode" == persistence ]]; then
+restore_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+# Root access is confined to this freshly created disposable MariaDB container.
+"${compose[@]}" exec -T database sh -c 'name="tbtest$1"; mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "CREATE DATABASE ${name}; CREATE USER ${name} IDENTIFIED BY '\''${MARIADB_PASSWORD}'\''; GRANT ALL PRIVILEGES ON ${name}.* TO ${name};"' sh "$restore_token"
+"${compose[@]}" exec -T web php /dev/stdin "$restore_token" < scripts/testing/backup-restore-probe.php
+
 "${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
 "${compose[@]}" --profile coordination stop --timeout 2
