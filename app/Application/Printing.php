@@ -177,7 +177,7 @@ class Printing
         }
         DB::transaction(function () use ($id, $token, $result, $state, $reason): void {
             $job = DB::table('print_jobs')->where('id', $id)->lockForUpdate()->first();
-            if ($job->poll_token !== $token || ! in_array($job->state, ['accepted', 'processing', 'unknown'], true)) {
+            if ($job->poll_token !== $token) {
                 return;
             }
             $rawId = null;
@@ -188,6 +188,9 @@ class Printing
             }
             $document = CanonicalJson::encode(['printer_id' => $job->printer_id, 'external_job_id' => $job->external_job_id, 'raw_response_id' => $rawId, 'at' => $this->timestamp(), 'result' => $result, 'reason' => $reason]);
             DB::table('print_observations')->insert(['id' => (string) Str::ulid(), 'print_job_id' => $id, 'raw_response_id' => $rawId, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => $this->timestamp()]);
+            if (! in_array($job->state, ['accepted', 'processing', 'unknown'], true)) {
+                return;
+            }
             if ($job->completion_deadline !== null && now()->greaterThanOrEqualTo($job->completion_deadline) && ! in_array($state, ['completed', 'failed', 'canceled'], true)) {
                 $state = 'timed_out';
             }

@@ -3,7 +3,9 @@
 namespace Tests\Database;
 
 use App\Application\Printing;
+use App\Infrastructure\Printing\PrinterBackend;
 use App\Jobs\CheckPrint;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +61,27 @@ class PrintRecoveryTest extends TestCase
         $before = DB::table('print_events')->count();
         app(Printing::class)->poll($id);
         $this->assertSame($before, DB::table('print_events')->count());
+    }
+
+    public function test_manual_confirmation_during_status_io_retains_the_observation_without_overwriting_manual_state(): void
+    {
+        [$actor, $printer, $id] = $this->accepted();
+        $this->app->instance(PrinterBackend::class, new class($actor, $id) extends PrinterBackend
+        {
+            public function __construct(private User $actor, private string $id) {}
+
+            public function status(array $printer, int $jobId, string $name): array
+            {
+                $result = parent::status($printer, $jobId, $name);
+                app(Printing::class)->confirm($this->actor, $this->id, 'Physically inspected during the status request.');
+
+                return $result;
+            }
+        });
+        app(Printing::class)->poll($id);
+        $this->assertSame('manually_confirmed', DB::table('print_jobs')->where('id', $id)->value('state'));
+        $this->assertSame(1, DB::table('print_observations')->where('print_job_id', $id)->count());
+        $this->assertSame(1, DB::table('print_raw_responses')->count());
     }
 
     public function test_accepted_never_completes_times_out_without_resubmitting_and_manual_confirmation_is_attributed(): void

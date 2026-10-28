@@ -69,7 +69,8 @@ remain distinct. No unknown outcome causes an automatic reprint.
 
 **Confirm physical printing** requires an attributed reason and records
 `manually_confirmed`. It preserves previous automated observations and is not
-reported as automated completion. The original PDF can be downloaded without
+reported as automated completion. A status reply received during manual confirmation
+still appends its evidence without replacing the manual state. The original PDF can be downloaded without
 rerendering. Redacted diagnostic exports contain exact job/artifact identities,
 hashes, state, timestamps and attributed action IDs. They omit destinations,
 credentials, operator names, freeform recovery text and raw printer replies.
