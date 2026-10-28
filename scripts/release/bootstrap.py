@@ -177,12 +177,19 @@ def prepare_rootfs(root):
         if path.is_symlink():
             path.unlink()
         path.write_text('')
+    for relative, entry in [('etc/passwd', 'testbench-bootstrap:x:900:900:ASIC Testbench status:/nonexistent:/usr/sbin/nologin'),
+                            ('etc/group', 'testbench-bootstrap:x:900:')]:
+        path = root / relative
+        existing = path.read_text().splitlines()
+        require(not any(line.split(':')[0] == 'testbench-bootstrap' or line.split(':')[2] == '900' for line in existing))
+        path.write_text('\n'.join([*existing, entry]) + '\n')
     shadow = root / 'etc/shadow'
     rows = []
     for line in shadow.read_text().splitlines():
         fields = line.split(':')
         fields[1] = '!'
         rows.append(':'.join(fields))
+    rows.append('testbench-bootstrap:!:1:0:99999:7:::')
     shadow.write_text('\n'.join(rows) + '\n')
     os.chmod(shadow, 0o600)
     for relative in ['etc/ssh', 'var/log', 'var/cache/apt/archives', 'var/lib/apt/lists', 'var/lib/systemd/random-seed']:
@@ -198,7 +205,7 @@ def prepare_rootfs(root):
     service = root / 'etc/systemd/system/testbench-bootstrap.service'
     service.parent.mkdir(parents=True, exist_ok=True)
     service.write_text('[Unit]\nDescription=ASIC Testbench local release status\nAfter=local-fs.target\nRequiresMountsFor=/var/lib/testbench\n\n'
-                       '[Service]\nType=oneshot\nDynamicUser=yes\nStateDirectory=testbench/bootstrap\nStateDirectoryMode=0700\n'
+                       '[Service]\nType=oneshot\nUser=testbench-bootstrap\nGroup=testbench-bootstrap\nStateDirectory=testbench/bootstrap\nStateDirectoryMode=0700\n'
                        'ProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nPrivateDevices=yes\n'
                        'NoNewPrivileges=yes\nRestrictAddressFamilies=AF_UNIX\n'
                        'ExecStart=/usr/bin/python3 /usr/lib/testbench-release/bootstrap.py status --state /var/lib/testbench/bootstrap\n'

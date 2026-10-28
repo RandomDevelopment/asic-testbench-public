@@ -51,8 +51,12 @@ Compose volumes remain independent from application images.
 
 ## First boot and local release planning
 
-The bootstrap status service uses a dynamic unprivileged user, a private state
-directory, read-only system paths, no new privileges, private devices and only
+The bootstrap status service uses the dedicated `testbench-bootstrap` system
+account with UID/GID 900, a locked password and login disabled. The image builder
+rejects a conflicting account or UID/GID. Its state directory stays below the
+persistent mount at `/var/lib/testbench/bootstrap`. A static service account avoids
+systemd redirecting dynamic-user state into `/var/lib/private` on the disposable
+system filesystem. The service uses read-only system paths, no new privileges, private devices and only
 UNIX address-family access. It has no Docker socket or miner/printer transport.
 It reports `setup_required` before a candidate is supplied. Root and service
 credentials are not created while building the image. A future authorized boot
