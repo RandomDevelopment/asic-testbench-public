@@ -40,6 +40,13 @@ The project owner confirmed that there are no deployments for issue #135. Replac
 
 The first command runs only `tests/Unit/TestDatabaseGuardTest.php` without MariaDB. That focused guard must pass before the production project's database starts; it does not run the full unit suite. Full unit and feature coverage runs in the application task against disposable MariaDB. The container command builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tags. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
 
+The separate `runtime` mode uses `compose.runtime-test.yaml` to replace only its
+disposable MariaDB data mount with tmpfs. This reduces startup and migration I/O
+within the existing CI budget. It retains the production images, migrations,
+queue-timeout and scheduler checks. The `all`, `persistence`, `proxy-recovery` and
+failure modes retain volume-backed storage. Persistence and isolated restore
+must pass using that storage; runtime-mode success does not establish durability.
+
 The lifecycle probe verifies the socket's type, owner, group and permissions. A disposable application peer must resolve the owned web service while failing to connect to FastCGI TCP port 9000 and must not see the socket. The `proxy-recovery` mode recreates web while retaining proxy, verifies HTTP recovery over the replacement socket and repeats the peer-isolation check. It no longer depends on a changed container IP or DNS-cache expiry. The socket volume is disposable in these tests and must be removed with the rest of the owned project. No probe contacts a miner or other external address.
 
 Lifecycle and agent probes are streamed over standard input to `php /dev/stdin` in the owned container at `/workspace`. They are not copied into production images and need no host bind mount. Database probes still require `APP_ENV=testing` and the existing disposable-database guard. The runtime shard checks the actual filesystem for forbidden project development files, Composer, compiler tools and standalone unzip. BusyBox utilities from the pinned PHP base remain available. It verifies PDO MySQL/PCNTL availability and runs all six replay-agent reads without a network transport.

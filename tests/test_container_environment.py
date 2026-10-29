@@ -204,6 +204,7 @@ esac
                 metadata = json.loads(artifacts[0].read_text())
                 self.assertEqual(metadata['cleanup_exit_code'], 1 if image_status else 0)
                 calls = (root / 'docker.log').read_text()
+                self.assertEqual('-f compose.runtime-test.yaml' in calls, mode == 'runtime')
                 self.assertEqual('exec -T web php /dev/stdin work' in calls, mode == 'runtime')
                 self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
                 cleanup_calls = calls.splitlines()

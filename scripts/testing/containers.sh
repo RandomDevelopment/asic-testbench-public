@@ -15,7 +15,11 @@ export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
-compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
+compose=(docker compose --env-file /dev/null -f compose.yaml)
+if [[ "$mode" == runtime ]]; then
+  compose+=(-f compose.runtime-test.yaml)
+fi
+compose+=(--profile coordination)
 guard_pid=''
 tested_revision=$(git rev-parse HEAD 2>/dev/null || true)
 container_artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/containers/$COMPOSE_PROJECT_NAME"
