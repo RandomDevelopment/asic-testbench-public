@@ -28,6 +28,15 @@ that candidate to cross a version or channel floor. Current signature, key,
 revocation, artifact and compatibility checks still apply. Recovery does not
 lower the general acceptance floors or authorize publication or deployment.
 
+After a failed rollback, authorize the exact retained recovery candidate and then
+request its replay update. Authorization leaves maintenance held. The request
+requires the failed attempt to own the current fence and all activity blockers to
+be clear. It records the failed attempt as `rejected` with a `recovery_superseded`
+event linking the replacement, increments the fence and transfers maintenance
+directly to the replacement attempt. It repeats prefetch, backup and health checks.
+No ordinary bench request can run between these attempts. Active updates, stale
+owners and isolated restored databases cannot use this recovery path.
+
 Key rotation is an installation procedure. Add a reviewed public key while retaining
 keys needed by saved rollback candidates, verify candidates signed by the new key,
 and then retire the old signing authority. Revocation overrides retention. Never
@@ -98,6 +107,8 @@ signing-key store need separate operator backup procedures. This is a bounded
 logical snapshot, not point-in-time recovery. Snapshots have a conservative 64 MiB buffering budget and a 100,000-row limit
 per table. Archives are also limited to 64 MiB;
 a larger installation needs a reviewed streaming backup implementation.
+Firmware payloads count toward the cumulative snapshot budget, including Base64
+encoding and entry overhead, before each file is read into memory.
 
 `Backups::restoreIsolated` only restores into a different, freshly migrated,
 guarded disposable MariaDB database under `APP_ENV=testing`. It authenticates the

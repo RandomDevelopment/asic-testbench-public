@@ -100,7 +100,7 @@ class Printing
         foreach (DB::table('print_jobs')->where('state', 'requested')->orderBy('id')->limit(100)->get() as $job) {
             SubmitPrint::dispatch($job->id);
         }
-        foreach (DB::table('print_jobs')->whereIn('state', ['accepted', 'processing', 'unknown'])->whereNotNull('external_job_id')->where(fn ($q) => $q->whereNull('poll_after')->orWhere('poll_after', '<=', now()))->orderBy('id')->limit(100)->get() as $job) {
+        foreach (DB::table('print_jobs')->whereIn('state', ['accepted', 'processing', 'unknown'])->whereNotNull('external_job_id')->where(fn ($q) => $q->whereNull('poll_after')->orWhere('poll_after', '<=', now()))->where(fn ($q) => $q->whereNull('poll_deadline')->orWhere('poll_deadline', '<=', now()))->orderBy('id')->limit(100)->get() as $job) {
             if ($job->completion_deadline !== null && now()->greaterThanOrEqualTo($job->completion_deadline)) {
                 $this->recordState($job->id, 'timed_out', 'completion_deadline');
             } else {
@@ -261,6 +261,12 @@ class Printing
         DB::transaction(function () use ($id, $state, $reason, $detail, $updates): void {
             $job = DB::table('print_jobs')->where('id', $id)->lockForUpdate()->first();
             if ($job === null || in_array($job->state, ['completed', 'manually_confirmed'], true)) {
+                return;
+            }
+            if (in_array($job->state, ['failed', 'canceled'], true) && $state !== 'manually_confirmed') {
+                return;
+            }
+            if ($state === 'timed_out' && $reason === 'completion_deadline' && ($job->completion_deadline === null || now()->lessThan($job->completion_deadline) || ($job->poll_deadline !== null && now()->lessThan($job->poll_deadline)))) {
                 return;
             }
             if ($job->state === $state && $job->reason === $reason && $updates === []) {

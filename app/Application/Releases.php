@@ -34,12 +34,20 @@ class Releases
     /** @return array<string, mixed> */
     public function verify(string $id, bool $installedRollback = false): array
     {
+        return $this->verified($id, $this->policy($id, $installedRollback));
+    }
+
+    /** @param array<string, mixed> $policy
+     * @return array<string, mixed>
+     */
+    private function verified(string $id, array $policy): array
+    {
         $row = DB::table('release_candidates')->where('id', $id)->first();
         if ($row === null || ! hash_equals($row->content_hash, hash('sha256', $row->document))) {
             throw new RuntimeException('release_candidate_unavailable');
         }
         $document = CanonicalJson::decode($row->document);
-        $manifest = SignedRelease::verify($row->envelope, config('appliance.trusted_keys'), $this->policy($id, $installedRollback), now()->getTimestamp());
+        $manifest = SignedRelease::verify($row->envelope, config('appliance.trusted_keys'), $policy, now()->getTimestamp());
         if (CanonicalJson::encode($manifest) !== CanonicalJson::encode($document['manifest']) || hash('sha256', CanonicalJson::encode($manifest)) !== $row->manifest_hash) {
             throw new RuntimeException('release_candidate_changed');
         }
@@ -52,25 +60,28 @@ class Releases
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make(['reason' => $reason], ['reason' => 'required|string|max:1000'])->validate();
+        $this->verified($candidateId, $this->policy($candidateId, recovery: true));
         DB::transaction(function () use ($actor, $candidateId, $reason): void {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $control = DB::table('appliance_control')->where('id', 1)->lockForUpdate()->first();
-            if ($control->state !== 'idle' || DB::table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected'])->exists() || ! DB::table('release_candidates')->where('id', $candidateId)->exists()) {
+            $unfinished = DB::table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected'])->lockForUpdate()->get();
+            $failed = $unfinished->count() === 1 ? $unfinished->first() : null;
+            $recovering = $control->state === 'maintenance' && $failed !== null && $failed->state === 'recovery_required' && $failed->id === $control->owner_id && $failed->fence === $control->fence && $failed->step_token === null;
+            if (! $recovering && ($control->state !== 'idle' || $unfinished->isNotEmpty())) {
                 throw new RuntimeException('recovery_candidate_unavailable');
             }
             DB::table('appliance_control')->where('id', 1)->update(['recovery_candidate_id' => $candidateId]);
-            $this->verify($candidateId);
             app(ApplianceEvidence::class)->record($candidateId, 'recovery_authorized', ['actor_id' => $actor->getKey(), 'reason' => $reason, 'mode' => 'replay']);
         });
     }
 
     /** @return array<string, mixed> */
-    private function policy(?string $candidateId = null, bool $installedRollback = false): array
+    private function policy(?string $candidateId = null, bool $installedRollback = false, bool $recovery = false): array
     {
         $control = DB::table('appliance_control')->where('id', 1)->first();
 
         $savedCandidate = $candidateId === null ? null : DB::table('release_candidates')->where('id', $candidateId)->first();
-        if ($candidateId !== null && ($control->recovery_candidate_id === $candidateId || ($installedRollback && $savedCandidate !== null && $savedCandidate->manifest_hash === $control->installed_manifest))) {
+        if ($savedCandidate !== null && ($recovery || $control->recovery_candidate_id === $candidateId || ($installedRollback && $savedCandidate->manifest_hash === $control->installed_manifest))) {
             $saved = DB::table('release_candidates')->where('id', $candidateId)->first();
             $manifest = CanonicalJson::decode($saved->document)['manifest'];
 

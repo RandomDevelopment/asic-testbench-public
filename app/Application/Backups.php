@@ -84,8 +84,13 @@ class Backups
                         if (! preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D', $id) || ! is_file($path) || is_link($path) || filesize($path) > 33554432 || ! hash_equals($hash, hash_file('sha256', $path))) {
                             throw new RuntimeException('backup_artifact_unavailable');
                         }
-                        $bytes = file_get_contents($path);
-                        if ($bytes === false || hash('sha256', $bytes) !== $hash) {
+                        $size = filesize($path);
+                        $estimatedBytes += intdiv($size + 2, 3) * 4 + 256;
+                        if ($estimatedBytes > 67108864) {
+                            throw new RuntimeException('backup_size_limit');
+                        }
+                        $bytes = file_get_contents($path, length: $size + 1);
+                        if ($bytes === false || strlen($bytes) !== $size || hash('sha256', $bytes) !== $hash) {
                             throw new RuntimeException('backup_artifact_changed');
                         }
                         $files[$id] = ['sha256' => $hash, 'payload' => base64_encode($bytes)];

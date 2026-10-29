@@ -117,7 +117,8 @@ class BootstrapState:
         def update(state):
             require(state['pending'] is not None and state['pending']['manifest_sha256'] == manifest_hash)
             if health['image_source_available'] and all(health['services'].values()):
-                state['last_known_good'] = state['current']
+                if state['current'] is None or state['current']['manifest_sha256'] != manifest_hash:
+                    state['last_known_good'] = state['current']
                 state['current'] = state['pending']
                 state['pending'] = None
                 state['state'] = 'ready_replay'

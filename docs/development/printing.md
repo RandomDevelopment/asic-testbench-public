@@ -128,6 +128,10 @@ transaction holds a lock during I/O. Only one worker can claim a request.
 `CheckPrint` also has one attempt and a bounded 20-second timeout. Its claim and
 15-second next-poll time prevent overlapping scheduler polls. Raw/normalized
 evidence is appended after I/O only if the worker still owns the claim.
+Completion timeout waits for an active status claim to finish or expire. Fresh
+terminal printer evidence takes precedence over a deadline crossed during that
+request. Reconciliation and cancellation recheck the locked state and preserve
+failed or canceled outcomes. Explicit manual confirmation remains available.
 The scheduler changes expired 30-second submissions to unknown after interruption.
 It never blindly repeats a write. Queue dispatch loss leaves the request available
 for the next scheduler cycle.

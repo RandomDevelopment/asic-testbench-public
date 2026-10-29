@@ -82,6 +82,8 @@ State writes use a local file lock, exclusive temporary file, fsync, atomic repl
 and directory fsync. Pending plans survive process restart. A different plan cannot
 silently replace an interrupted one. State records retain current, pending and
 last-known-good identities and the action history.
+Planning and successfully reconciling the current manifest again preserves the
+previous last-known-good recovery target.
 
 A supplied synthetic service-health snapshot can exercise reconciliation:
 

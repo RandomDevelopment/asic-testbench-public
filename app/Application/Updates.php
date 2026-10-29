@@ -23,12 +23,21 @@ class Updates
         return DB::transaction(function () use ($actor, $candidateId): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $control = DB::table('appliance_control')->where('id', 1)->lockForUpdate()->first();
-            if ($control->state !== 'idle' || DB::table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected'])->exists()) {
+            $unfinished = DB::table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected'])->lockForUpdate()->get();
+            $failed = $unfinished->count() === 1 ? $unfinished->first() : null;
+            $recovering = $control->state === 'maintenance' && $control->recovery_candidate_id === $candidateId && $failed !== null && $failed->state === 'recovery_required' && $failed->id === $control->owner_id && $failed->fence === $control->fence && $failed->step_token === null;
+            if ((! $recovering && ($control->state !== 'idle' || $unfinished->isNotEmpty())) || ($recovering && app(Maintenance::class)->blockers() !== [])) {
                 throw new RuntimeException('update_already_pending');
             }
             $id = (string) Str::ulid();
             $document = CanonicalJson::encode(['mode' => 'replay', 'previous_manifest' => $control->installed_manifest, 'candidate_id' => $candidateId, 'requested_by' => $actor->getKey()]);
-            DB::table('appliance_updates')->insert(['id' => $id, 'state' => 'waiting_idle', 'candidate_id' => $candidateId, 'document' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+            $fence = $recovering ? $control->fence + 1 : null;
+            DB::table('appliance_updates')->insert(['id' => $id, 'state' => $recovering ? 'prefetch' : 'waiting_idle', 'fence' => $fence, 'candidate_id' => $candidateId, 'document' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+            if ($recovering) {
+                DB::table('appliance_updates')->where('id', $failed->id)->update(['state' => 'rejected', 'updated_at' => now()]);
+                DB::table('appliance_control')->where('id', 1)->update(['owner_id' => $id, 'fence' => $fence, 'idle_since' => null]);
+                app(ApplianceEvidence::class)->record($failed->id, 'recovery_superseded', ['actor_id' => $actor->getKey(), 'replacement_id' => $id, 'candidate_id' => $candidateId, 'fence' => $fence]);
+            }
             app(ApplianceEvidence::class)->record($id, 'update_requested', ['actor_id' => $actor->getKey(), 'mode' => 'replay']);
 
             return $id;
@@ -93,6 +102,7 @@ class Updates
             return;
         }
         $result = [];
+        $manifest = null;
         $backupId = $claimed->backup_id;
         try {
             if ($claimed->state === 'rollback') {
@@ -133,7 +143,7 @@ class Updates
             $next = $claimed->state === 'rollback' ? 'recovery_required' : 'rollback';
             $result = ['reason' => 'step_failed', 'state' => $claimed->state, 'mode' => 'replay'];
         }
-        DB::transaction(function () use ($id, $token, $claimed, $backupId, $next, $result): void {
+        DB::transaction(function () use ($id, $token, $claimed, $backupId, $next, $result, $manifest): void {
             $control = DB::table('appliance_control')->where('id', 1)->lockForUpdate()->first();
             $current = DB::table('appliance_updates')->where('id', $id)->lockForUpdate()->first();
             if ($current->step_token !== $token || $control->owner_id !== $id || $control->fence !== $claimed->fence) {
@@ -142,7 +152,6 @@ class Updates
             DB::table('appliance_updates')->where('id', $id)->update(['state' => $next, 'backup_id' => $backupId, 'step_token' => null, 'step_deadline' => null, 'updated_at' => now()]);
             app(ApplianceEvidence::class)->record($id, 'update_step', ['from' => $claimed->state, 'to' => $next, 'evidence' => $result]);
             if ($next === 'complete_replay') {
-                $manifest = app(Releases::class)->verify($claimed->candidate_id);
                 DB::table('appliance_control')->where('id', 1)->update(['installed_manifest' => hash('sha256', CanonicalJson::encode($manifest)), 'installed_version' => $manifest['version'], 'recovery_candidate_id' => null, 'minimum_sequence' => max($control->minimum_sequence, $manifest['sequence']), 'minimum_version' => SignedRelease::compareVersions($manifest['version'], $control->minimum_version) > 0 ? $manifest['version'] : $control->minimum_version]);
             }
             if (in_array($next, ['complete_replay', 'rolled_back_replay'], true)) {

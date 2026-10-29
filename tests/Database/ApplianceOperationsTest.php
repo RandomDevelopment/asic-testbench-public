@@ -2,6 +2,7 @@
 
 namespace Tests\Database;
 
+use App\Application\ApplianceEvidence;
 use App\Application\Backups;
 use App\Application\Maintenance;
 use App\Application\Printing;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Tests\Support\CatalogArtifacts;
+use Tests\Support\FirmwareFixtures;
 use Tests\Support\ReleaseFixtures;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\WorkflowFixtures;
@@ -23,6 +26,7 @@ use Tests\TestCase;
 
 class ApplianceOperationsTest extends TestCase
 {
+    use FirmwareFixtures;
     use ReleaseFixtures;
     use ReusesDatabaseSchema;
     use WorkflowFixtures;
@@ -68,11 +72,52 @@ class ApplianceOperationsTest extends TestCase
         app(Backups::class)->create($actor, 'operator_requested');
     }
 
+    public function test_backup_counts_encoded_artifacts_in_the_cumulative_budget_and_releases_maintenance(): void
+    {
+        $actor = $this->operator(true);
+        config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
+        for ($index = 0; $index < 4; $index++) {
+            app(ApplianceEvidence::class)->record((string) Str::ulid(), 'synthetic_large_evidence', ['payload' => str_repeat('x', 6 * 1048576)]);
+        }
+        $artifacts = [];
+        foreach (['y', 'z'] as $payload) {
+            $bytes = str_repeat($payload, 8 * 1048576);
+            $metadata = array_replace(CatalogArtifacts::manifest(), ['version' => 'synthetic-2.0-'.$payload, 'sha256' => hash('sha256', $bytes), 'size_bytes' => strlen($bytes)]);
+            $artifacts[] = $this->intakeFirmware($actor, $metadata, $bytes);
+        }
+        unset($bytes);
+        try {
+            app(Backups::class)->create($actor, 'Synthetic aggregate budget check.');
+            $this->fail('The cumulative backup budget was not enforced.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('backup_failed', $failure->getMessage());
+        } finally {
+            foreach ($artifacts as $artifact) {
+                unlink(storage_path('firmware-private/'.$artifact));
+            }
+        }
+        $this->assertSame('failed', DB::table('appliance_backups')->value('state'));
+        $this->assertNull(DB::table('appliance_backups')->value('storage_path'));
+        $this->assertSame('idle', DB::table('appliance_control')->value('state'));
+        $this->assertNull(DB::table('appliance_control')->value('owner_id'));
+    }
+
     public function test_update_requires_sustained_idle_and_verified_backup_then_commits_only_replay_state(): void
     {
         $actor = $this->operator(true);
         $candidate = app(Releases::class)->admit($actor, $this->localCandidate());
         $id = app(Updates::class)->request($actor, $candidate);
+        $this->app->instance(Releases::class, new class extends Releases
+        {
+            public function verify(string $id, bool $installedRollback = false): array
+            {
+                if (DB::transactionLevel() !== 0) {
+                    throw new \RuntimeException('Artifact verification held database locks.');
+                }
+
+                return parent::verify($id, $installedRollback);
+            }
+        });
         app(Updates::class)->advance($id);
         $this->assertSame('waiting_idle', DB::table('appliance_updates')->where('id', $id)->value('state'));
         Carbon::setTestNow(now()->addSeconds(2));
@@ -157,6 +202,62 @@ class ApplianceOperationsTest extends TestCase
         $this->assertSame('recovery_required', DB::table('appliance_updates')->where('id', $id)->value('state'));
         $this->assertSame('maintenance', DB::table('appliance_control')->value('state'));
         $this->assertSame(0, app(Maintenance::class)->acquire((string) Str::ulid(), 0));
+        $fence = DB::table('appliance_control')->value('fence');
+        try {
+            app(Updates::class)->request($actor, $candidate);
+            $this->fail('Recovery started without explicit authorization.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('update_already_pending', $failure->getMessage());
+        }
+        DB::table('appliance_control')->where('id', 1)->update(['minimum_sequence' => 3, 'minimum_version' => '2.0.0']);
+        config(['appliance.revoked_digests' => [str_repeat('a', 64)]]);
+        try {
+            app(Releases::class)->authorizeRecovery($actor, $candidate, 'A revoked candidate must remain blocked.');
+            $this->fail('A revoked recovery candidate was authorized.');
+        } catch (\RuntimeException) {
+            $this->assertNull(DB::table('appliance_control')->value('recovery_candidate_id'));
+            $this->assertSame('maintenance', DB::table('appliance_control')->value('state'));
+        }
+        config(['appliance.revoked_digests' => []]);
+        app(Releases::class)->authorizeRecovery($actor, $candidate, 'Retry the verified candidate after repairing replay health.');
+        $this->assertSame('maintenance', DB::table('appliance_control')->value('state'));
+        $this->assertSame($id, DB::table('appliance_control')->value('owner_id'));
+        $this->app->instance(ReplayRuntime::class, new ReplayRuntime);
+        $recovery = app(Updates::class)->request($actor, $candidate);
+        $this->assertNotSame($id, $recovery);
+        $this->assertSame('rejected', DB::table('appliance_updates')->where('id', $id)->value('state'));
+        $this->assertSame('prefetch', DB::table('appliance_updates')->where('id', $recovery)->value('state'));
+        $this->assertSame('maintenance', DB::table('appliance_control')->value('state'));
+        $this->assertSame($fence + 1, DB::table('appliance_control')->value('fence'));
+        $this->assertSame($recovery, DB::table('appliance_control')->value('owner_id'));
+        for ($step = 0; $step < 8; $step++) {
+            app(Updates::class)->advance($recovery);
+        }
+        $this->assertSame('complete_replay', DB::table('appliance_updates')->where('id', $recovery)->value('state'));
+        $this->assertSame('idle', DB::table('appliance_control')->value('state'));
+        $this->assertNull(DB::table('appliance_control')->value('recovery_candidate_id'));
+        $this->assertSame(3, DB::table('appliance_control')->value('minimum_sequence'));
+        $this->assertSame('2.0.0', DB::table('appliance_control')->value('minimum_version'));
+        $this->assertSame(1, DB::table('appliance_events')->where('operation_id', $id)->where('kind', 'recovery_superseded')->count());
+    }
+
+    public function test_recovery_authorization_cannot_replace_an_active_update_or_an_isolated_restore_fence(): void
+    {
+        $actor = $this->operator(true);
+        $candidate = app(Releases::class)->admit($actor, $this->localCandidate());
+        config(['appliance.idle_seconds' => 0]);
+        $id = app(Updates::class)->request($actor, $candidate);
+        app(Updates::class)->advance($id);
+        foreach (['maintenance', 'recovery_required'] as $state) {
+            DB::table('appliance_control')->where('id', 1)->update(['state' => $state]);
+            try {
+                app(Releases::class)->authorizeRecovery($actor, $candidate, 'Must not bypass an unfinished operation.');
+                $this->fail('An unsafe recovery was authorized.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('recovery_candidate_unavailable', $failure->getMessage());
+            }
+            $this->assertNull(DB::table('appliance_control')->value('recovery_candidate_id'));
+        }
     }
 
     public function test_valid_signatures_do_not_hide_wrong_provenance_material_or_version(): void

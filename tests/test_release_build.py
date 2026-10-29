@@ -77,6 +77,25 @@ if __name__ == '__main__':
     unittest.main()
 
 class BootstrapLifecycleTest(unittest.TestCase):
+    def test_repeating_the_current_release_preserves_the_previous_recovery_target(self):
+        import bootstrap
+        import tempfile
+        plan = {'manifest_sha256': 'a' * 64, 'version': '1.0.0', 'sequence': 1,
+                'channel': 'stable', 'activation_authorized': False,
+                'image_signatures_verified': True, 'mode': 'replay', 'state': 'verified_plan'}
+        newer = {**plan, 'manifest_sha256': 'b' * 64, 'version': '1.1.0', 'sequence': 2}
+        health = {'schema_version': 1, 'mode': 'replay', 'image_source_available': True,
+                  'services': {role: True for role in ['web', 'worker', 'scheduler', 'proxy', 'database']}}
+        with tempfile.TemporaryDirectory() as directory:
+            state = bootstrap.BootstrapState(directory)
+            for candidate in [plan, newer, newer]:
+                state.stage(candidate)
+                state.reconcile(candidate['manifest_sha256'], health)
+            restarted = bootstrap.BootstrapState(directory)
+            recovered = restarted.recover(plan, 'Restore the previous verified release.')
+            self.assertEqual(recovered['current'], plan)
+            self.assertEqual(recovered['last_known_good'], newer)
+
     def test_partial_health_and_restart_preserve_pending_plan_and_recovery_history(self):
         import bootstrap
         import tempfile

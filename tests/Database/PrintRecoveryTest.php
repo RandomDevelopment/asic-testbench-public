@@ -99,6 +99,69 @@ class PrintRecoveryTest extends TestCase
         $this->assertStringNotContainsString('Inspected the printed test page.', json_encode(app(Printing::class)->diagnostics($actor, $id)));
     }
 
+    public function test_timeout_waits_for_inflight_status_and_expired_claims_still_time_out(): void
+    {
+        foreach (['ready' => 'completed', 'aborted' => 'failed', 'canceled' => 'canceled'] as $scenario => $expected) {
+            [$actor, $printer, $id] = $this->accepted($scenario);
+            DB::table('print_jobs')->where('id', $id)->update(['completion_deadline' => now()->addSecond()]);
+            $this->app->instance(PrinterBackend::class, new class extends PrinterBackend
+            {
+                public function status(array $printer, int $jobId, string $name): array
+                {
+                    Carbon::setTestNow(now()->addSeconds(2));
+                    app(Printing::class)->enqueue();
+
+                    return parent::status($printer, $jobId, $name);
+                }
+            });
+            app(Printing::class)->poll($id);
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+            $this->assertSame(1, DB::table('print_observations')->where('print_job_id', $id)->count());
+        }
+        [$actor, $printer, $id] = $this->accepted('stalled');
+        DB::table('print_jobs')->where('id', $id)->update(['completion_deadline' => now()->subMinute(), 'poll_token' => (string) Str::uuid(), 'poll_deadline' => now()->subSecond()]);
+        app(Printing::class)->enqueue();
+        $this->assertSame('timed_out', DB::table('print_jobs')->where('id', $id)->value('state'));
+    }
+
+    public function test_cancellation_preserves_a_terminal_status_recorded_during_io_and_allows_manual_confirmation(): void
+    {
+        foreach (['aborted' => 'failed', 'canceled' => 'canceled'] as $scenario => $expected) {
+            [$actor, $printer, $id] = $this->accepted($scenario);
+            $this->app->instance(PrinterBackend::class, new class($id) extends PrinterBackend
+            {
+                public function __construct(private string $id) {}
+
+                public function cancel(array $printer, int $jobId, string $name): void
+                {
+                    app(Printing::class)->poll($this->id);
+                }
+            });
+            app(Printing::class)->cancel($actor, $id, 'Cancel the outstanding page.');
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+            app(Printing::class)->confirm($actor, $id, 'Inspected the physical page.');
+            $this->assertSame('manually_confirmed', DB::table('print_jobs')->where('id', $id)->value('state'));
+        }
+    }
+
+    public function test_scheduler_rechecks_terminal_states_after_loading_an_overdue_job(): void
+    {
+        foreach (['aborted' => 'failed', 'canceled' => 'canceled'] as $scenario => $expected) {
+            [$actor, $printer, $id] = $this->accepted($scenario);
+            Carbon::setTestNow(now()->addHours(2));
+            $race = (object) ['armed' => true];
+            DB::listen(function ($query) use ($race, $id): void {
+                if ($race->armed && str_contains($query->sql, 'from `print_jobs`') && str_contains($query->sql, '`external_job_id` is not null')) {
+                    $race->armed = false;
+                    app(Printing::class)->poll($id);
+                }
+            });
+            app(Printing::class)->enqueue();
+            $this->assertFalse($race->armed);
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+        }
+    }
+
     public function test_missing_or_reused_job_identity_remains_unknown_and_cancel_requires_status_evidence(): void
     {
         foreach (['missing', 'restarted'] as $scenario) {
