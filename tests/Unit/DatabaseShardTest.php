@@ -90,6 +90,39 @@ class DatabaseShardTest extends TestCase
         $this->assertSame('Tests\\Database\\Probe::test_case_000#0', $partitions[0][0][0]);
     }
 
+    public function test_history_pagination_has_its_own_shard_and_other_cases_still_execute_once(): void
+    {
+        $history = 'Tests\\Database\\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction';
+        $ids = [$history];
+        foreach (range(0, 59) as $index) {
+            $ids[] = 'Tests\\Database\\Probe::test_case_'.sprintf('%03d', $index);
+        }
+        $partitions = [];
+        foreach ([$ids, array_reverse($ids)] as $order) {
+            $xml = '<testSuite>';
+            foreach ($order as $id) {
+                $xml .= '<testMethod id="'.$id.'"/>';
+            }
+            $xml .= '</testSuite>';
+            $selections = [];
+            foreach (range(1, 30) as $index) {
+                [$status, , $selection] = $this->select($xml, $index, 30);
+                $this->assertSame(0, $status);
+                $this->assertSame(count($ids), $selection['discovered']);
+                $selections[] = $selection['selected'];
+            }
+            $this->assertSame([$history], $selections[0]);
+            $combined = array_merge(...$selections);
+            sort($combined);
+            $expected = $ids;
+            sort($expected);
+            $this->assertSame($expected, $combined);
+            $this->assertLessThanOrEqual(3, max(array_map('count', array_slice($selections, 1))));
+            $partitions[] = $selections;
+        }
+        $this->assertSame($partitions[0], $partitions[1]);
+    }
+
     public function test_invalid_inventory_and_shards_fail_closed(): void
     {
         $valid = '<testSuite><testMethod id="Tests\\Database\\Alpha::test_first"/></testSuite>';

@@ -25,14 +25,18 @@ try {
         $ids[$id] = $base;
     }
     $counts = array_count_values($ids);
+    // This fixture completes 51 workflows; keep its real safety commits on a dedicated shard.
+    $history = 'Tests\\Database\\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction';
+    $reserved = isset($counts[$history]) ? 1 : 0;
+    unset($counts[$history]);
     $methods = array_keys($counts);
     usort($methods, fn ($left, $right) => ($counts[$right] <=> $counts[$left]) ?: strcmp($left, $right));
-    $loads = array_fill(0, $total, 0);
-    $selectedMethods = [];
+    $loads = array_fill(0, $total - $reserved, 0);
+    $selectedMethods = $reserved === 1 && $index === 1 ? [$history] : [];
     foreach ($methods as $method) {
         $shard = array_search(min($loads), $loads, true);
         $loads[$shard] += $counts[$method];
-        if ($shard === $index - 1) {
+        if ($shard === $index - 1 - $reserved) {
             $selectedMethods[] = $method;
         }
     }

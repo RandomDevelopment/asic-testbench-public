@@ -47,7 +47,19 @@ The parent reaper reuses canonical cleanup metadata only when its revision match
 
 Database coverage uses thirty deterministic shards. Reproduce them with `./scripts/ci/run.sh database --shard 1/30` through `30/30`. The full plan contains 50 task shards, including 20 non-database shards after combining formatting, syntax and policy. The canonical standalone `./scripts/testing/run.sh database` still runs the entire database suite. Each fleet shard inventories PHPUnit methods inside its pinned application container, keeps a method's datasets together, and records its selection under the owned artifact volume.
 
-The selector sorts methods by descending expanded case count, then by method ID. It assigns each method to the shard with the fewest assigned cases, breaking ties by shard index. The trusted verifier independently repeats this calculation. Discovery order cannot change the selection. All thirty selections must be disjoint and cover the complete content-hashed inventory, with matching JUnit execution. The selection metadata format is unchanged.
+When the inventory includes ReportTest's 51-workflow history pagination test,
+database shard 1/30 runs that method alone. It retains all 51 completed workflows,
+real safety callbacks, report history and pagination/correction assertions. The
+remaining methods use shards 2/30 through 30/30. If that method is absent, all
+thirty shards use the ordinary partition.
+
+The selector sorts ordinary methods by descending expanded case count, then by
+method ID. It assigns each method to the shard with the fewest assigned cases,
+breaking ties by shard index. The trusted verifier independently repeats both
+the dedicated-history selection and this balancing calculation. Discovery order
+cannot change the selection. All thirty selections must be disjoint and cover
+the complete content-hashed inventory, with matching JUnit execution. The
+selection metadata format, task counts and deadlines are unchanged.
 
 Database PHPUnit commands use `--debug` alongside JUnit output. Test preparation, setup, execution and errors appear in `output.log` as they occur, with timestamps in hosted job logs. An error remains visible when a later test exhausts the budget before PHPUnit can print its final summary. The original test exit code and cleanup requirements still apply.
 

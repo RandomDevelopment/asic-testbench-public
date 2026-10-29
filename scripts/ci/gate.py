@@ -52,12 +52,18 @@ def verify_database(container, shard):
     for item in ids:
         method = item.split('#', 1)[0]
         counts[method] = counts.get(method, 0) + 1
-    loads = [0] * total
-    chosen = set()
+    # The 51-workflow pagination fixture retains real safety commits on its own shard.
+    history = (r'Tests\Database\ReportTest::'
+               'test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction')
+    reserved = int(history in counts)
+    counts.pop(history, None)
+    require(total > reserved, 'database shard count cannot cover the inventory')
+    loads = [0] * (total - reserved)
+    chosen = {history} if reserved and index == 1 else set()
     for method in sorted(counts, key=lambda item: (-counts[item], item)):
-        position = min(range(total), key=lambda value: loads[value])
+        position = min(range(len(loads)), key=lambda value: loads[value])
         loads[position] += counts[method]
-        if position == index - 1:
+        if position == index - 1 - reserved:
             chosen.add(method)
     expected = sorted(item for item in ids if item.split('#', 1)[0] in chosen)
     require(bool(expected) and selection.get('selected') == expected,
