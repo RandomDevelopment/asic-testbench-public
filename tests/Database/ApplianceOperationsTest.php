@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\CatalogArtifacts;
 use Tests\Support\FirmwareFixtures;
 use Tests\Support\ReleaseFixtures;
@@ -105,7 +106,7 @@ class ApplianceOperationsTest extends TestCase
             try {
                 $conflict();
                 $this->fail('A changed print retry was accepted.');
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $failure) {
+            } catch (HttpException $failure) {
                 $this->assertSame(409, $failure->getStatusCode());
             }
         }
