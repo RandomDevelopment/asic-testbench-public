@@ -34,6 +34,10 @@ Every invocation creates a random run token and a unique Compose project. Databa
 
 The PHP guard rejects a non-MariaDB driver, external hostname, socket, URL override, unexpected port, empty password, root user, or database/user name inconsistent with the token. Laravel tests check the resolved connection before a database operation. Tests verify literal grants and transaction rollback. Fixture migration tests migrate up, repeat, migrate down, and rebuild.
 
+The browser test web service uses a minimal init process to forward termination
+signals to the PHP server and reap its children. Cleanup retains the existing
+stop grace period and CI deadlines.
+
 The runner handles exit, interruption, and termination with Compose shutdown and volume removal. It then queries Docker's Compose project labels to verify no containers, networks, or volumes remain. A cleanup failure fails the command. An uncatchable kill or Docker daemon failure can bypass shell cleanup. Compose labels identify the abandoned project for targeted cleanup.
 
 Run the same commands twice or concurrently to check isolation. Never run unrestricted Docker pruning. Generated passwords and encryption keys stay in process memory and disposable container configuration; they are not written to source files.

@@ -37,6 +37,7 @@ services:
     networks: [test]
   web:
     <<: *application-test
+    init: true
     environment:
       <<: *test-environment
       CACHE_STORE: database
