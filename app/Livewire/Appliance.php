@@ -43,12 +43,12 @@ class Appliance extends Component
 
     public function backup(): void
     {
-        $this->perform(fn () => app(Backups::class)->create($this->actor(), $this->reason), 'Encrypted database backup verified.');
+        $this->perform(fn () => app(Backups::class)->create($this->actor(), $this->reason), 'Database backup verified.');
     }
 
     public function verifyBackup(string $id): void
     {
-        $this->perform(fn () => app(Backups::class)->verify($id), 'Backup authentication, metadata and schema verified.');
+        $this->perform(fn () => app(Backups::class)->verify($id), 'Backup integrity, metadata and schema verified.');
     }
 
     public function update(string $candidate): void

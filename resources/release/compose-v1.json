@@ -106,7 +106,6 @@
         }
       },
       "environment": {
-        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
         "APP_DEBUG": "false",
         "APP_ENV": "production",
         "APP_KEY": "${APP_KEY:?supply an instance key}",
@@ -216,7 +215,6 @@
         }
       },
       "environment": {
-        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
         "APP_DEBUG": "false",
         "APP_ENV": "production",
         "APP_KEY": "${APP_KEY:?supply an instance key}",
@@ -273,7 +271,6 @@
         }
       },
       "environment": {
-        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
         "APP_DEBUG": "false",
         "APP_ENV": "production",
         "APP_KEY": "${APP_KEY:?supply an instance key}",
@@ -338,7 +335,6 @@
         }
       },
       "environment": {
-        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
         "APP_DEBUG": "false",
         "APP_ENV": "production",
         "APP_KEY": "${APP_KEY:?supply an instance key}",

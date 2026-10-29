@@ -88,7 +88,7 @@ trait ReleaseFixtures
         foreach ($files as $name => $bytes) {
             file_put_contents($directory.'/'.$name, $bytes);
         }
-        config(['appliance.trusted_keys' => [$keyId => $key], 'appliance.expected_builder' => 'https://example.invalid/synthetic-builder', 'appliance.backup_key' => base64_encode(random_bytes(32)), 'appliance.idle_seconds' => 1]);
+        config(['appliance.trusted_keys' => [$keyId => $key], 'appliance.expected_builder' => 'https://example.invalid/synthetic-builder', 'appliance.idle_seconds' => 1]);
         $this->beforeApplicationDestroyed(function () use ($directory): void {
             foreach (glob($directory.'/*') as $file) {
                 unlink($file);

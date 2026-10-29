@@ -31,7 +31,6 @@ class Backups
         }
         $path = null;
         try {
-            $key = $this->key();
             $metadata = ['schema_version' => 'backup-metadata-1.0', 'reason' => $reason, 'actor_id' => $actor->getKey(), 'source_database' => hash('sha256', DB::connection()->getDatabaseName()), 'installed_manifest' => $control->installed_manifest, 'application_version' => $control->installed_version, 'schema_hash' => $this->schemaHash(), 'scope' => 'database_private_artifacts_and_instance_configuration', 'point_in_time_recovery' => false];
             $document = CanonicalJson::encode($metadata);
             DB::table('appliance_backups')->insert(['id' => $id, 'state' => 'creating', 'document' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now()]);
@@ -102,8 +101,8 @@ class Backups
                 $pdo->setAttribute(\PDO::ATTR_STRINGIFY_FETCHES, $stringify);
             }
             $this->assertSafeSnapshot($snapshot);
-            $archive = BackupArchive::seal($snapshot, $key);
-            if (CanonicalJson::encode(BackupArchive::open($archive, $key)) !== CanonicalJson::encode($snapshot)) {
+            $archive = BackupArchive::seal($snapshot);
+            if (CanonicalJson::encode(BackupArchive::open($archive)) !== CanonicalJson::encode($snapshot)) {
                 throw new RuntimeException('backup_verification_failed');
             }
             $root = (string) config('appliance.backup_root');
@@ -119,8 +118,7 @@ class Backups
                 throw new RuntimeException('backup_storage_unavailable');
             }
             try {
-                chmod($path, 0600);
-                if (fwrite($file, $archive) !== strlen($archive) || ! fflush($file) || ! fsync($file)) {
+                if (! chmod($path, 0600) || fwrite($file, $archive) !== strlen($archive) || ! fflush($file) || ! fsync($file)) {
                     throw new RuntimeException('backup_storage_incomplete');
                 }
             } finally {
@@ -158,7 +156,7 @@ class Backups
         if (! is_file($path) || is_link($path) || filesize($path) > 67108864 || ! hash_equals($backup->archive_hash, hash_file('sha256', $path))) {
             throw new RuntimeException('backup_integrity_failed');
         }
-        $document = BackupArchive::open(file_get_contents($path), $this->key());
+        $document = BackupArchive::open(file_get_contents($path));
         if (CanonicalJson::encode($document['metadata']) !== $backup->document || hash('sha256', $backup->document) !== $backup->content_hash || $document['metadata']['schema_hash'] !== $this->schemaHash()) {
             throw new RuntimeException('backup_schema_or_metadata_mismatch');
         }
@@ -311,15 +309,5 @@ class Backups
     private function schemaHash(): string
     {
         return hash('sha256', CanonicalJson::encode(DB::table('migrations')->orderBy('migration')->pluck('migration')->all()));
-    }
-
-    private function key(): string
-    {
-        $key = base64_decode((string) config('appliance.backup_key'), true);
-        if ($key === false || strlen($key) !== 32) {
-            throw new RuntimeException('backup_key_unavailable');
-        }
-
-        return $key;
     }
 }

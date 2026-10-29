@@ -62,14 +62,14 @@ Each scheduler invocation executes at most one step per attempt:
 1. Acquire the fenced maintenance lease after sustained idle.
 2. Verify the candidate and simulate image prefetch.
 3. Simulate quiescence.
-4. Create and authenticate a pre-update backup.
+4. Create and verify a pre-update backup.
 5. Simulate migration and candidate health.
 6. Commit replay installed state and release maintenance.
 
 Every attempt and step retains its evidence. Worker interruption leaves a step
 claim with a deadline. After that deadline, reconciliation enters rollback instead
 of repeating an ambiguous activation step. A failed prefetch, backup, migration or
-health check enters rollback. Rollback authenticates the backup when one exists.
+health check enters rollback. Rollback verifies the backup when one exists.
 Successful replay rollback retains the prior installed version. Failed rollback
 leaves maintenance held and records `recovery_required`; no timer clears it.
 
@@ -80,17 +80,17 @@ platform-specific reconciliation and security review before it can replace the
 replay runtime. The scheduler does not dispatch an update onto its own database
 queue, which would otherwise conflict with the empty-queue gate.
 
-## Encrypted backups and isolated restore
+## Local backups and isolated restore
 
-Set `APPLIANCE_BACKUP_KEY` to a separately protected Base64 encoding of 32 random
-bytes. Keep the key outside source control and outside its backups. The application
-does not generate or administer a live key. A missing or wrong key fails closed.
-Tests generate disposable keys only.
+Backups are compressed local archives with SHA256 integrity checks. They are not
+encrypted and require no separate backup key. Files include instance credentials
+and remain private to the appliance account. New directories use mode `0700` and
+archive files use `0600`; they are not exposed through a download endpoint.
 
 A backup requires exclusive idle maintenance. It captures a consistent MariaDB
 transaction, database-backed reports/artifacts, reviewed local firmware artifacts,
 the application encryption key and configured printer credentials. The archive
-uses XChaCha20-Poly1305 authenticated encryption with a fresh nonce. Its private
+uses the versioned `ASICBACKUP2` format with a checksum and gzip payload. Its private
 local file must be written, flushed, synchronized and hashed before the database
 records `verified`. A successful write alone is insufficient. Failed attempts keep
 a failure record; interrupted `creating` attempts continue to block maintenance.
@@ -99,7 +99,7 @@ Metadata binds the source database fingerprint, migration set, installed manifes
 application version, reason, actor and archive hash. The private archive directory
 is configured by `appliance.backup_root`; the default is
 `storage/app/private/backups`. Metadata and diagnostic pages never expose keys or
-configuration plaintext. Retain verified backups and their keys until a newer
+configuration values. Retain verified backups until a newer
 backup has passed an isolated restore and every linked update/rollback retention
 requirement has expired. This implementation does not automatically delete backups.
 External storage, externally managed secrets, printer hardware state and the
@@ -111,16 +111,20 @@ Firmware payloads count toward the cumulative snapshot budget, including Base64
 encoding and entry overhead, before each file is read into memory.
 
 `Backups::restoreIsolated` only restores into a different, freshly migrated,
-guarded disposable MariaDB database under `APP_ENV=testing`. It authenticates the
+guarded disposable MariaDB database under `APP_ENV=testing`. It verifies the
 archive and migration set, refuses populated targets and unsafe workflow/lease/
 print snapshots, restores data transactionally, checks foreign-key references and
 writes private artifact/configuration files to a new temporary directory. The
 restored control row is fenced and set to `recovery_required`. No lease or workflow
 resumes automatically. Appliance audit records and prior attempts are retained.
 Interrupted backups and updates cannot resume; historical verified backup records
-require fresh storage/key verification before use. Previous archive files remain
+require fresh storage/integrity verification before use. Previous archive files remain
 subject to their separate operator retention policy. A failed or interrupted restore target must be discarded;
 it must never replace a running database.
+
+Earlier pre-release encrypted `ASICBACKUP1` archives are not accepted by the
+keyless reader. Create a new verified backup before an update; existing archives
+are not rewritten or deleted.
 
 The container persistence scenario creates its restore schema and user only inside
 its own disposable MariaDB container. The probe explicitly returns a failure exit
@@ -138,7 +142,7 @@ No production connection or external backup service is used.
 ./scripts/testing/run.sh analyse
 ```
 
-The tests cover encrypted bytes, wrong keys, corruption, maintenance exclusion,
+The tests cover keyless round trips, checksums, corruption, maintenance exclusion,
 sustained idle, interrupted steps, health failure, successful replay rollback and
 failed rollback. Actual deployed updates, live backup destinations and production
 restore remain operator-controlled operations.

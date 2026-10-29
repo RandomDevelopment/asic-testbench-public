@@ -21,7 +21,6 @@ def compose(manifest):
         "DB_USERNAME": "${DB_USERNAME:?supply a database user}", "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
         "DB_URL": "", "QUEUE_CONNECTION": "database", "CACHE_STORE": "database", "SESSION_DRIVER": "database",
         "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
-        "APPLIANCE_BACKUP_KEY": "${APPLIANCE_BACKUP_KEY:?supply a separately stored backup key}",
         "PRINT_LIVE_ENABLED": "false", "PRINT_TOPOLOGY_REVIEWED": "false",
     }
     services = {}

@@ -1,6 +1,6 @@
 # Operator shell
 
-The authenticated bench route is the primary application landing area. Livewire 4.4.8 and Blade render the bench, inventory intake and history, workflow timelines, configuration profiles, administrator site/slot setup, firmware catalog, and report history/corrections. Setup and the firmware catalog require administrator access. Printers provide immutable destination setup, capability checks, test-page requests and exact saved-PDF submission history through [direct IPP or replay](printing.md). The administrator appliance page shows maintenance, signed candidates, encrypted backups and replay update attempts. Firmware execution uses synthetic replay. Authentication and local account recovery are described in [authentication](authentication.md).
+The authenticated bench route is the primary application landing area. Livewire 4.4.8 and Blade render the bench, inventory intake and history, workflow timelines, configuration profiles, administrator site/slot setup, firmware catalog, and report history/corrections. Setup and the firmware catalog require administrator access. Printers provide immutable destination setup, capability checks, test-page requests and exact saved-PDF submission history through [direct IPP or replay](printing.md). The administrator appliance page shows maintenance, signed candidates, local backups and replay update attempts. Firmware execution uses synthetic replay. Authentication and local account recovery are described in [authentication](authentication.md).
 
 The Reports page lists issued workflows in pages of 50, newest current report first. Use **Next** and **Previous** to reach older workflows, then **View versions** to open their original, current and superseded versions. Operators can download immutable customer/internal text and PDF artifacts, export version history, and issue attributed physical-fact corrections. A new version shows pending exports until the independent report job finishes. Choose **View versions** again to refresh those links. Corrections never rerun evaluation, change inventory, or request printing. See the [reporting contract](../architecture/reporting.md#attributed-corrections-and-history).
 
@@ -13,5 +13,5 @@ Run `./scripts/testing/run.sh test --filter 'BenchShellTest|BenchRenderingTest|B
 The browser uses Playwright 1.64.0 and its digest-pinned Node/browser image, with an npm lockfile. It accesses only the internal project web container. No host port is published. Browser failures retain traces and JUnit results in the run's artifact directory. Supplemental PHP checks are separate from canonical browser evidence.
 
 The administrator-only [appliance page](appliance-operations.md) shows maintenance
-blockers, signed local candidates, encrypted backups and replay update attempts.
+blockers, signed local candidates, local backups and replay update attempts.
 The appliance navigation link is hidden from non-administrators.

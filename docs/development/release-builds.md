@@ -91,8 +91,8 @@ volumes, restart policies, health checks, resource limits and required environme
 injection. The proxy alone shares the web FastCGI socket. It has no privileged
 mode, host network, device mount or default host port.
 
-The application receives `APPLIANCE_BACKUP_KEY` from protected installation
-configuration. Live printing remains disabled in the generated environment. The
+Local update backups require no separate encryption key. Live printing remains
+disabled in the generated environment. The
 standard worker consumes `default,printing`; the optional `printing` profile adds
 a dedicated print worker. Miner access remains synthetic. A separately authorized
 deployment supplies ingress, credentials and any reviewed hardware egress.
@@ -104,7 +104,7 @@ volume ownership and socket behavior against this same contract. No Podman
 compatibility claim follows from rendering valid Compose JSON alone.
 
 Before an upgrade, require the sustained maintenance gate, a compatible verified
-manifest and an authenticated, successfully restored backup. Keep named data
+manifest and an integrity-checked, successfully restored backup. Keep named data
 volumes during removal or rollback. Reverting an application image cannot undo an
 incompatible schema migration. The [backup/update contract](appliance-operations.md)
 records the allowed isolated rollback model.

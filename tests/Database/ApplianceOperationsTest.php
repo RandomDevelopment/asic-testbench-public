@@ -45,18 +45,21 @@ class ApplianceOperationsTest extends TestCase
         app(Printing::class)->request($actor, $printer, null);
     }
 
-    public function test_backup_round_trip_authenticates_bytes_key_schema_and_source_identity(): void
+    public function test_backup_round_trip_verifies_bytes_schema_and_source_identity_without_a_key(): void
     {
         $actor = $this->operator(true);
-        $key = random_bytes(32);
-        config(['appliance.backup_key' => base64_encode($key)]);
         $id = app(Backups::class)->create($actor, 'operator_requested');
         $document = app(Backups::class)->verify($id);
         $this->assertSame('database-snapshot-1.0', $document['schema_version']);
+        $this->assertSame(hash('sha256', DB::connection()->getDatabaseName()), $document['metadata']['source_database']);
+        $this->assertSame(config('app.key'), $document['configuration']['app_key']);
         $this->assertNotEmpty($document['tables']['users']);
         $this->assertSame('verified', DB::table('appliance_backups')->where('id', $id)->value('state'));
-        config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
+        $path = config('appliance.backup_root').'/'.$id.'.bin';
+        $this->assertSame(0600, fileperms($path) & 0777);
+        file_put_contents($path, 'corrupted', FILE_APPEND);
         $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('backup_integrity_failed');
         app(Backups::class)->verify($id);
     }
 
@@ -75,7 +78,6 @@ class ApplianceOperationsTest extends TestCase
     public function test_backup_counts_encoded_artifacts_in_the_cumulative_budget_and_releases_maintenance(): void
     {
         $actor = $this->operator(true);
-        config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
         for ($index = 0; $index < 4; $index++) {
             app(ApplianceEvidence::class)->record((string) Str::ulid(), 'synthetic_large_evidence', ['payload' => str_repeat('x', 6 * 1048576)]);
         }
@@ -290,7 +292,6 @@ class ApplianceOperationsTest extends TestCase
         $operator = $this->operator();
         $this->actingAs($operator)->get('/appliance')->assertForbidden();
         $actor = $this->operator(true);
-        config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
         Livewire::actingAs($actor)->test(Appliance::class)->assertSee('No backups recorded.')->set('reason', 'Synthetic operator backup.')->call('backup')->assertHasNoErrors()->assertSee('verified');
     }
 }

@@ -19,7 +19,6 @@ try {
         throw new RuntimeException('Invalid disposable restore identity.');
     }
     $actor = User::query()->create(['name' => 'Synthetic restore operator', 'email' => 'restore@example.invalid', 'password' => bin2hex(random_bytes(24)), 'administrator' => true]);
-    config(['appliance.backup_key' => base64_encode(random_bytes(32))]);
     DB::statement('ALTER TABLE container_probe ADD amount DOUBLE NULL');
     DB::statement('UPDATE container_probe SET amount = 0.12345678901234567 WHERE id = 1');
     $auditId = (string) Str::ulid();
@@ -51,7 +50,7 @@ try {
         if (! DB::connection('restore')->table('appliance_events')->where('operation_id', $auditId)->exists() || DB::connection('restore')->table('appliance_backups')->where('id', $backup)->value('state') !== 'interrupted') {
             throw new RuntimeException('Restore lost appliance audit history or resumed a backup.');
         }
-        echo "Encrypted backup restored into a fresh disposable schema. Reactivation remains blocked.\n";
+        echo "Backup restored into a fresh disposable schema. Reactivation remains blocked.\n";
     } finally {
         foreach (glob($directory.'/*') ?: [] as $file) {
             unlink($file);
