@@ -41,6 +41,7 @@ def compose(manifest):
             service["command"] = ["php", "artisan", "queue:work", "--queue=default,printing", "--sleep=1", "--tries=3", "--timeout=30"]
             service["healthcheck"] = {"test": ["CMD", "php", "artisan", "about", "--only=environment"], "interval": "30s", "timeout": "5s", "retries": 3}
         elif role == "scheduler":
+            service.update({"init": True, "stop_signal": "SIGTERM"})
             service["command"] = ["php", "artisan", "schedule:work"]
             service["healthcheck"] = {"test": ["CMD", "php", "artisan", "about", "--only=environment"], "interval": "30s", "timeout": "5s", "retries": 3}
         elif role == "proxy":

@@ -22,6 +22,8 @@ The initial release-build platform is `linux/amd64`. General manifest syntax als
 accepts ARM64, but this build lock and these checks do not establish ARM64 support.
 Worker, scheduler and optional print worker share the application image. The miner
 agent remains replay-only. The firmware worker remains explicitly disabled.
+The production and rendered release schedulers use a minimal init process and
+`SIGTERM` for shutdown, overriding the shared FPM image's stop signal.
 
 Build inputs come from `git archive` at a full commit SHA. The checkout must match
 that SHA and be clean. Untracked files, host `.env`, dependency directories and

@@ -123,6 +123,8 @@ class ReleaseContractTest(unittest.TestCase):
                 self.assertNotIn(key, service)
         self.assertEqual(result["networks"], {"application": {"internal": True}})
         self.assertEqual(result["services"]["miner-agent"]["profiles"], ["replay-agent"])
+        self.assertTrue(result["services"]["scheduler"]["init"])
+        self.assertEqual(result["services"]["scheduler"]["stop_signal"], "SIGTERM")
         self.assertIn("${DB_PASSWORD:?", result["services"]["web"]["environment"]["DB_PASSWORD"])
         self.assertIn("fpm-socket:/run/testbench-fpm", result["services"]["web"]["volumes"])
         self.assertIn("fpm-socket:/run/testbench-fpm:ro", result["services"]["proxy"]["volumes"])

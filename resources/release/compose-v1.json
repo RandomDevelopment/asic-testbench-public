@@ -246,6 +246,7 @@
         "timeout": "5s"
       },
       "image": "@image.scheduler",
+      "init": true,
       "mem_limit": "512m",
       "networks": [
         "application"
@@ -255,6 +256,7 @@
       "security_opt": [
         "no-new-privileges:true"
       ],
+      "stop_signal": "SIGTERM",
       "user": "65534:65534",
       "volumes": [
         "application-storage:/workspace/storage"

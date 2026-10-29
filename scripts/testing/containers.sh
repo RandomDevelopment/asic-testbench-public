@@ -153,7 +153,12 @@ restore_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 
 "${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
+scheduler_id=$("${compose[@]}" ps -q scheduler)
+[[ -n "$scheduler_id" && "$(docker inspect --format '{{.State.Running}}' "$scheduler_id")" == true ]] || { echo 'Scheduler was not running before shutdown' >&2; exit 1; }
 "${compose[@]}" --profile coordination stop --timeout 2
+scheduler_exit=$(docker inspect --format '{{.State.ExitCode}}' "$scheduler_id")
+[[ "$scheduler_exit" == 0 || "$scheduler_exit" == 143 ]] || { echo "Scheduler did not stop on SIGTERM: exit $scheduler_exit" >&2; exit 1; }
+echo 'Scheduler stopped on SIGTERM without a forced kill.'
 "${compose[@]}" rm -f -v database
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler
