@@ -54,8 +54,10 @@ Only a validated job-state 9 observation becomes `completed`. Job-state 7 become
 unavailable status become `unknown`. A 30-minute completion deadline records
 `timed_out`. A submission acknowledgement is never completion evidence.
 
-Use **Retry status** to grant a bounded five-minute reconciliation window without
-resubmission. Cancellation first verifies the exact job identity. A successful
+Use **Retry status** to request a fresh status check without resubmission.
+Accepted and processing jobs keep their current state and completion deadline.
+Unknown or timed-out jobs receive at least five more minutes for reconciliation;
+an existing later deadline is preserved. Cancellation first verifies the exact job identity. A successful
 Cancel-Job response records a cancellation request; a later status query must
 confirm the actual result. Without an external ID, status retry/cancel is unavailable.
 Inspect the physical printer and its queue before deciding what happened.
@@ -69,7 +71,9 @@ remain distinct. No unknown outcome causes an automatic reprint.
 
 **Confirm physical printing** requires an attributed reason and records
 `manually_confirmed`. It preserves previous automated observations and is not
-reported as automated completion. A status reply received during manual confirmation
+reported as automated completion. Missing jobs return HTTP 404; requested or
+submitting jobs return HTTP 422. Repeated confirmation preserves completed or
+already confirmed outcomes without adding another event. A status reply received during manual confirmation
 still appends its evidence without replacing the manual state. The original PDF can be downloaded without
 rerendering. Redacted diagnostic exports contain exact job/artifact identities,
 hashes, state, timestamps and attributed action IDs. They omit destinations,

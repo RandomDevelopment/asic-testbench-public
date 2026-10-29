@@ -204,7 +204,12 @@ class Printing
         DB::transaction(function () use ($actor, $id): void {
             $job = DB::table('print_jobs')->where('id', $id)->lockForUpdate()->first();
             abort_unless($job !== null && $job->external_job_id !== null && in_array($job->state, ['unknown', 'timed_out', 'accepted', 'processing'], true), 422);
-            $this->recordState($id, 'unknown', 'operator_status_retry', ['actor_id' => $actor->getKey()], ['completion_deadline' => now()->addMinutes(5), 'poll_after' => now()]);
+            $updates = ['poll_after' => now()];
+            if (in_array($job->state, ['unknown', 'timed_out'], true)) {
+                $deadline = now()->addMinutes(5);
+                $updates['completion_deadline'] = $job->completion_deadline !== null && $deadline->lessThan($job->completion_deadline) ? $job->completion_deadline : $deadline;
+            }
+            $this->recordState($id, $job->state === 'timed_out' ? 'unknown' : $job->state, 'operator_status_retry', ['actor_id' => $actor->getKey()], $updates);
             DB::afterCommit(fn () => CheckPrint::dispatch($id));
         });
     }
@@ -260,6 +265,10 @@ class Printing
     {
         DB::transaction(function () use ($id, $state, $reason, $detail, $updates): void {
             $job = DB::table('print_jobs')->where('id', $id)->lockForUpdate()->first();
+            if ($state === 'manually_confirmed') {
+                abort_unless($job !== null, 404);
+                abort_if(in_array($job->state, ['requested', 'submitting'], true), 422);
+            }
             if ($job === null || in_array($job->state, ['completed', 'manually_confirmed'], true)) {
                 return;
             }

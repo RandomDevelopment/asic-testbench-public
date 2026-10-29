@@ -5,12 +5,14 @@ namespace Tests\Database;
 use App\Application\Printing;
 use App\Infrastructure\Printing\PrinterBackend;
 use App\Jobs\CheckPrint;
+use App\Livewire\Printers;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\Support\ReusesDatabaseSchema;
@@ -97,6 +99,71 @@ class PrintRecoveryTest extends TestCase
         $this->assertSame('manually_confirmed', DB::table('print_jobs')->where('id', $id)->value('state'));
         $this->assertStringContainsString('Inspected the printed test page.', DB::table('print_events')->where('print_job_id', $id)->orderByDesc('id')->value('document'));
         $this->assertStringNotContainsString('Inspected the printed test page.', json_encode(app(Printing::class)->diagnostics($actor, $id)));
+    }
+
+    public function test_status_retry_preserves_live_state_and_remaining_completion_window(): void
+    {
+        foreach (['stalled' => 'accepted', 'processing' => 'processing'] as $scenario => $expected) {
+            [$actor, $printer, $id] = $this->accepted($scenario);
+            app(Printing::class)->poll($id);
+            $deadline = DB::table('print_jobs')->where('id', $id)->value('completion_deadline');
+            app(Printing::class)->retryStatus($actor, $id);
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+            $this->assertSame($deadline, DB::table('print_jobs')->where('id', $id)->value('completion_deadline'));
+            Queue::assertPushed(CheckPrint::class, fn ($job) => $job->jobId === $id);
+            Carbon::setTestNow(now()->addMinutes(6));
+            app(Printing::class)->enqueue();
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+        }
+    }
+
+    public function test_status_retry_extends_recovery_without_shortening_an_existing_deadline(): void
+    {
+        Carbon::setTestNow(now()->startOfSecond());
+        [$actor, $printer, $id] = $this->accepted('missing');
+        app(Printing::class)->poll($id);
+        $deadline = DB::table('print_jobs')->where('id', $id)->value('completion_deadline');
+        app(Printing::class)->retryStatus($actor, $id);
+        $this->assertSame($deadline, DB::table('print_jobs')->where('id', $id)->value('completion_deadline'));
+        Carbon::setTestNow(now()->addHour());
+        app(Printing::class)->enqueue();
+        $this->assertSame('timed_out', DB::table('print_jobs')->where('id', $id)->value('state'));
+        app(Printing::class)->retryStatus($actor, $id);
+        $this->assertSame('unknown', DB::table('print_jobs')->where('id', $id)->value('state'));
+        $this->assertSame(now()->addMinutes(5)->format('Y-m-d H:i:s.v'), DB::table('print_jobs')->where('id', $id)->value('completion_deadline'));
+        $this->assertSame(1, DB::table('print_events')->where('print_job_id', $id)->where('document->state', 'submitting')->count());
+    }
+
+    public function test_confirmation_rejects_missing_and_unsubmitted_jobs_without_changing_history(): void
+    {
+        $actor = $this->operator(true);
+        $printer = app(Printing::class)->configure($actor, ['name' => 'Synthetic', 'backend' => 'replay', 'uri' => 'ipp://192.0.2.10:631/ipp/print', 'replay_scenario' => 'ready']);
+        $id = app(Printing::class)->request($actor, $printer, null);
+        foreach (['requested', 'submitting', null] as $state) {
+            if ($state === 'submitting') {
+                DB::table('print_jobs')->where('id', $id)->update(['state' => $state]);
+            }
+            $events = DB::table('print_events')->count();
+            Livewire::actingAs($actor)->test(Printers::class)->set('reason', 'Inspected the physical page.')->call('confirm', $state === null ? (string) Str::ulid() : $id)->assertStatus($state === null ? 404 : 422);
+            $this->assertSame($events, DB::table('print_events')->count());
+            $this->assertSame($state ?? 'submitting', DB::table('print_jobs')->where('id', $id)->value('state'));
+        }
+    }
+
+    public function test_confirmation_preserves_completed_and_already_confirmed_outcomes(): void
+    {
+        foreach (['ready' => 'completed', 'stalled' => 'manually_confirmed'] as $scenario => $expected) {
+            [$actor, $printer, $id] = $this->accepted($scenario);
+            if ($expected === 'completed') {
+                app(Printing::class)->poll($id);
+            } else {
+                app(Printing::class)->confirm($actor, $id, 'Inspected the physical page.');
+            }
+            $events = DB::table('print_events')->where('print_job_id', $id)->count();
+            app(Printing::class)->confirm($actor, $id, 'Repeated physical confirmation.');
+            $this->assertSame($expected, DB::table('print_jobs')->where('id', $id)->value('state'));
+            $this->assertSame($events, DB::table('print_events')->where('print_job_id', $id)->count());
+        }
     }
 
     public function test_timeout_waits_for_inflight_status_and_expired_claims_still_time_out(): void
