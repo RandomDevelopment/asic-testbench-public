@@ -18,22 +18,28 @@ class Backups
 {
     private const array EXCLUDED = ['jobs', 'failed_jobs', 'cache', 'cache_locks', 'sessions'];
 
+    private const int CREATE_SECONDS = 30;
+
     public function create(User $actor, string $reason, ?string $maintenanceOwner = null, ?int $maintenanceFence = null): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make(['reason' => $reason], ['reason' => 'required|string|max:1000'])->validate();
         $id = (string) Str::ulid();
         $owner = $maintenanceOwner ?? $id;
-        $fence = $maintenanceFence ?? app(Maintenance::class)->acquire($owner, 0);
-        $control = DB::table('appliance_control')->where('id', 1)->first();
-        if ($fence < 1 || $control->owner_id !== $owner || $control->fence !== $fence || $control->state !== 'maintenance') {
-            throw new RuntimeException('backup_requires_exclusive_idle_state');
-        }
-        $path = null;
-        try {
+        [$fence, $metadata] = DB::transaction(function () use ($id, $owner, $maintenanceFence, $actor, $reason): array {
+            $fence = $maintenanceFence ?? app(Maintenance::class)->acquire($owner, 0);
+            if ($fence < 1) {
+                throw new RuntimeException('backup_requires_exclusive_idle_state');
+            }
+            $control = $this->lockedControl($owner, $fence);
             $metadata = ['schema_version' => 'backup-metadata-1.0', 'reason' => $reason, 'actor_id' => $actor->getKey(), 'source_database' => hash('sha256', DB::connection()->getDatabaseName()), 'installed_manifest' => $control->installed_manifest, 'application_version' => $control->installed_version, 'schema_hash' => $this->schemaHash(), 'scope' => 'database_private_artifacts_and_instance_configuration', 'point_in_time_recovery' => false];
             $document = CanonicalJson::encode($metadata);
             DB::table('appliance_backups')->insert(['id' => $id, 'state' => 'creating', 'document' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+
+            return [$fence, $metadata];
+        });
+        $path = null;
+        try {
             $pdo = DB::connection()->getPdo();
             $stringify = $pdo->getAttribute(\PDO::ATTR_STRINGIFY_FETCHES);
             $pdo->setAttribute(\PDO::ATTR_STRINGIFY_FETCHES, true);
@@ -127,12 +133,20 @@ class Backups
             if (! hash_equals(hash('sha256', $archive), hash_file('sha256', $path))) {
                 throw new RuntimeException('backup_storage_incomplete');
             }
-            DB::table('appliance_backups')->where('id', $id)->update(['state' => 'verified', 'archive_hash' => hash('sha256', $archive), 'storage_path' => $id.'.bin', 'updated_at' => now()]);
-            app(ApplianceEvidence::class)->record($id, 'backup_verified', $metadata + ['archive_hash' => hash('sha256', $archive)]);
+            $archiveHash = hash('sha256', $archive);
+            DB::transaction(function () use ($id, $owner, $fence, $archiveHash, $metadata): void {
+                $this->lockedControl($owner, $fence);
+                $backup = DB::table('appliance_backups')->where('id', $id)->where('state', 'creating')->where('created_at', '>', now()->subSeconds(self::CREATE_SECONDS))->lockForUpdate()->first();
+                if ($backup === null) {
+                    throw new RuntimeException('backup_creation_expired');
+                }
+                DB::table('appliance_backups')->where('id', $id)->update(['state' => 'verified', 'archive_hash' => $archiveHash, 'storage_path' => $id.'.bin', 'updated_at' => now()]);
+                app(ApplianceEvidence::class)->record($id, 'backup_verified', $metadata + ['archive_hash' => $archiveHash]);
+            });
 
             return $id;
         } catch (Throwable) {
-            DB::table('appliance_backups')->where('id', $id)->update(['state' => 'failed', 'updated_at' => now()]);
+            DB::table('appliance_backups')->where('id', $id)->where('state', 'creating')->update(['state' => 'failed', 'updated_at' => now()]);
             if ($path !== null && is_file($path)) {
                 unlink($path);
             }
@@ -143,6 +157,31 @@ class Backups
                 app(Maintenance::class)->release($owner, $fence);
             }
         }
+    }
+
+    public function reconcile(): void
+    {
+        DB::transaction(function (): void {
+            $control = DB::table('appliance_control')->where('id', 1)->lockForUpdate()->first();
+            $expired = DB::table('appliance_backups')->where('state', 'creating')->where('created_at', '<=', now()->subSeconds(self::CREATE_SECONDS))->orderBy('id')->limit(100)->lockForUpdate()->get();
+            foreach ($expired as $backup) {
+                DB::table('appliance_backups')->where('id', $backup->id)->update(['state' => 'interrupted', 'updated_at' => now()]);
+                app(ApplianceEvidence::class)->record($backup->id, 'backup_interrupted', ['reason' => 'creation_deadline_expired']);
+                if ($control->state === 'maintenance' && $control->owner_id === $backup->id) {
+                    app(Maintenance::class)->release($backup->id, $control->fence);
+                }
+            }
+        });
+    }
+
+    private function lockedControl(string $owner, int $fence): \stdClass
+    {
+        $control = DB::table('appliance_control')->where('id', 1)->lockForUpdate()->first();
+        if ($control->owner_id !== $owner || $control->fence !== $fence || $control->state !== 'maintenance') {
+            throw new RuntimeException('backup_requires_exclusive_idle_state');
+        }
+
+        return $control;
     }
 
     /** @return array<string, mixed> */

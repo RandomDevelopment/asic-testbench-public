@@ -93,7 +93,14 @@ the application encryption key and configured printer credentials. The archive
 uses the versioned `ASICBACKUP2` format with a checksum and gzip payload. Its private
 local file must be written, flushed, synchronized and hashed before the database
 records `verified`. A successful write alone is insufficient. Failed attempts keep
-a failure record; interrupted `creating` attempts continue to block maintenance.
+a failure record. Acquiring standalone maintenance and recording `creating` commit
+together. Creation has a 30-second deadline. The minute scheduler marks
+expired `creating` attempts `interrupted` and records the interruption. A standalone
+backup then releases only its own maintenance lease; an update retains its lease
+until rollback completes. A late writer must still own the original fence and an
+unexpired `creating` row before it can record `verified`. Reconciliation never
+accepts or restores a partial archive. Files left by a killed process remain
+subject to manual retention and cleanup.
 
 Metadata binds the source database fingerprint, migration set, installed manifest,
 application version, reason, actor and archive hash. The private archive directory
@@ -143,6 +150,6 @@ No production connection or external backup service is used.
 ```
 
 The tests cover keyless round trips, checksums, corruption, maintenance exclusion,
-sustained idle, interrupted steps, health failure, successful replay rollback and
-failed rollback. Actual deployed updates, live backup destinations and production
-restore remain operator-controlled operations.
+sustained idle, interrupted backups and steps, late writers, health failure,
+successful replay rollback and failed rollback. Actual deployed updates, live backup
+destinations and production restore remain operator-controlled operations.

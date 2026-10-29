@@ -1,5 +1,6 @@
 <?php
 
+use App\Application\Backups;
 use App\Application\Discovery;
 use App\Application\Printing;
 use App\Application\Reports;
@@ -20,7 +21,8 @@ Schedule::call(fn (Reports $reports) => $reports->enqueue())->name('reports:reco
 
 Schedule::call(fn (Printing $printing) => $printing->enqueue())->name('printing:reconcile')->everyMinute();
 
-Schedule::call(function (Updates $updates): void {
+Schedule::call(function (Updates $updates, Backups $backups): void {
+    $backups->reconcile();
     foreach (DB::table('appliance_updates')->whereNotIn('state', ['complete_replay', 'rolled_back_replay', 'rejected', 'recovery_required'])->orderBy('id')->limit(10)->get() as $attempt) {
         $updates->advance($attempt->id);
     }

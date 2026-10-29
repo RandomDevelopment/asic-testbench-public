@@ -166,6 +166,93 @@ class ApplianceOperationsTest extends TestCase
         $this->assertSame('rolled_back_replay', DB::table('appliance_updates')->where('id', $id)->value('state'));
     }
 
+    public function test_interrupted_backup_reconciles_before_update_rollback_releases_maintenance(): void
+    {
+        $actor = $this->operator(true);
+        $candidate = app(Releases::class)->admit($actor, $this->localCandidate());
+        config(['appliance.idle_seconds' => 0]);
+        $id = app(Updates::class)->request($actor, $candidate);
+        app(Updates::class)->advance($id);
+        $backup = (string) Str::ulid();
+        DB::table('appliance_backups')->insert(['id' => $backup, 'state' => 'creating', 'document' => '{}', 'content_hash' => hash('sha256', '{}'), 'created_by' => $actor->getKey(), 'created_at' => now()->subMinute(), 'updated_at' => now()->subMinute()]);
+        DB::table('appliance_updates')->where('id', $id)->update(['state' => 'backup', 'step_token' => (string) Str::uuid(), 'step_deadline' => now()->subMinute()]);
+        app(Updates::class)->advance($id);
+        $this->assertSame('interrupted', DB::table('appliance_backups')->where('id', $backup)->value('state'));
+        $this->assertSame('maintenance', DB::table('appliance_control')->value('state'));
+        $this->assertSame($id, DB::table('appliance_control')->value('owner_id'));
+        app(Updates::class)->advance($id);
+        $this->assertSame('rolled_back_replay', DB::table('appliance_updates')->where('id', $id)->value('state'));
+        $this->assertNotContains('backup_work', app(Maintenance::class)->blockers());
+        $replacement = app(Backups::class)->create($actor, 'Retry after interrupted update backup.');
+        $this->assertSame('verified', DB::table('appliance_backups')->where('id', $replacement)->value('state'));
+    }
+
+    public function test_interrupted_standalone_backup_releases_only_its_own_maintenance_after_its_deadline(): void
+    {
+        $actor = $this->operator(true);
+        $id = (string) Str::ulid();
+        $fence = app(Maintenance::class)->acquire($id, 0);
+        DB::table('appliance_backups')->insert(['id' => $id, 'state' => 'creating', 'document' => '{}', 'content_hash' => hash('sha256', '{}'), 'created_by' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+        app(Backups::class)->reconcile();
+        $this->assertSame('creating', DB::table('appliance_backups')->where('id', $id)->value('state'));
+        $this->assertSame(0, app(Maintenance::class)->acquire((string) Str::ulid(), 0));
+        Carbon::setTestNow(now()->addSeconds(31));
+        try {
+            app(Backups::class)->reconcile();
+            $this->assertSame('interrupted', DB::table('appliance_backups')->where('id', $id)->value('state'));
+            $this->assertSame('idle', DB::table('appliance_control')->value('state'));
+            $owner = (string) Str::ulid();
+            $this->assertSame($fence + 1, app(Maintenance::class)->acquire($owner, 0));
+            app(Backups::class)->reconcile();
+            $this->assertSame($owner, DB::table('appliance_control')->value('owner_id'));
+            $this->assertSame(1, DB::table('appliance_events')->where('operation_id', $id)->where('kind', 'backup_interrupted')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_expired_writers_cannot_publish_or_release_a_replacement_maintenance_owner(): void
+    {
+        $actor = $this->operator(true);
+        foreach ([false, true] as $reconcile) {
+            $owner = (string) Str::ulid();
+            $race = (object) ['armed' => true, 'backup' => null, 'fence' => null];
+            DB::listen(function ($query) use ($race, $reconcile, $owner): void {
+                if (! $race->armed || DB::transactionLevel() !== 0 || ! str_contains(strtolower($query->sql), 'information_schema.columns')) {
+                    return;
+                }
+                $race->armed = false;
+                $race->backup = DB::table('appliance_backups')->where('state', 'creating')->first();
+                Carbon::setTestNow(now()->addSeconds(31));
+                if ($reconcile) {
+                    app(Backups::class)->reconcile();
+                    $race->fence = app(Maintenance::class)->acquire($owner, 0);
+                }
+            });
+            try {
+                app(Backups::class)->create($actor, 'Synthetic late writer.');
+                $this->fail('An expired backup writer published its archive.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('backup_failed', $failure->getMessage());
+                $this->assertFalse($race->armed);
+                $this->assertNotNull($race->backup);
+                $backup = DB::table('appliance_backups')->where('id', $race->backup->id)->first();
+                $this->assertSame($reconcile ? 'interrupted' : 'failed', $backup->state);
+                $this->assertNull($backup->archive_hash);
+                $this->assertNull($backup->storage_path);
+                $this->assertFileDoesNotExist(config('appliance.backup_root').'/'.$backup->id.'.bin');
+                $this->assertSame(0, DB::table('appliance_events')->where('operation_id', $backup->id)->where('kind', 'backup_verified')->count());
+                $this->assertSame($reconcile ? $owner : null, DB::table('appliance_control')->value('owner_id'));
+                if ($reconcile) {
+                    $this->assertGreaterThan(0, $race->fence);
+                    app(Maintenance::class)->release($owner, $race->fence);
+                }
+            } finally {
+                Carbon::setTestNow();
+            }
+        }
+    }
+
     public function test_live_workflow_blocks_update_and_new_printing_resets_the_sustained_idle_window(): void
     {
         Queue::fake();

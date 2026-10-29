@@ -89,6 +89,9 @@ class Updates
             }
             if ($row->step_token !== null) {
                 // Reconcile ambiguous interrupted execution through rollback; never repeat activation.
+                if ($row->state === 'backup') {
+                    app(Backups::class)->reconcile();
+                }
                 DB::table('appliance_updates')->where('id', $id)->update(['state' => 'rollback', 'step_token' => null, 'step_deadline' => null]);
                 app(ApplianceEvidence::class)->record($id, 'step_interrupted', ['state' => $row->state]);
 
