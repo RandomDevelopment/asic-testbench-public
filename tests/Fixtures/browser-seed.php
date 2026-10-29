@@ -46,4 +46,4 @@ $fixtures = new class
         }
     }
 };
-$fixtures->seed($actor);
+DB::transaction(fn () => $fixtures->seed($actor));
