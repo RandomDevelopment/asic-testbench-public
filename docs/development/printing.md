@@ -45,6 +45,9 @@ key. Repeated requests reuse that record, including accepted, failed, unknown an
 completed attempts. Copies are validated from 1 through 20 in the application
 contract. The current browser submission form requests one copy. New report
 versions have separate keys.
+Matching retries also reuse the record during maintenance without queuing another
+submission. The scheduler recovers missing deliveries for requested jobs. New
+request keys and reprint intents remain subject to the maintenance gate.
 
 Completion uses a fresh Get-Job-Attributes query for the exact external job ID.
 The returned job ID, opaque application job name and printer URI must match.

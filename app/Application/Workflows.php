@@ -24,7 +24,6 @@ class Workflows
 
         return DB::transaction(function () use ($actor, $minerId, $slotId, $profileVersionId, $idempotencyKey, $configuration): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
-            app(Maintenance::class)->assertAvailable();
             $previous = DB::table('workflow_runs')->where('idempotency_key', $idempotencyKey)->first();
             if ($previous !== null) {
                 if ($previous->actor_id !== $actor->getKey() || $previous->miner_id !== $minerId || $previous->slot_id !== $slotId || $previous->profile_version_id !== $profileVersionId) {
@@ -33,6 +32,7 @@ class Workflows
 
                 return $previous->id;
             }
+            app(Maintenance::class)->assertAvailable();
             if (($configuration['test_policy']['version'] ?? null) !== TestTiming::VERSION) {
                 throw new WorkflowFailure('unsupported', noEffect: true);
             }

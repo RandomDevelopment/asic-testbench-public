@@ -7,6 +7,8 @@ use App\Application\Backups;
 use App\Application\Maintenance;
 use App\Application\Printing;
 use App\Application\Releases;
+use App\Application\ReportArtifacts;
+use App\Application\Reports;
 use App\Application\Updates;
 use App\Application\Workflows;
 use App\Domain\WorkflowFailure;
@@ -43,6 +45,82 @@ class ApplianceOperationsTest extends TestCase
         $printer = app(Printing::class)->configure($actor, ['name' => 'Synthetic', 'backend' => 'replay', 'uri' => 'ipp://192.0.2.10:631/ipp/print', 'replay_scenario' => 'ready']);
         $this->expectException(WorkflowFailure::class);
         app(Printing::class)->request($actor, $printer, null);
+    }
+
+    public function test_maintenance_reuses_a_completed_workflow_but_rejects_conflicts_and_new_work(): void
+    {
+        Queue::fake();
+        $target = $this->workflowTarget();
+        $id = $this->completedWorkflow($target);
+        app(Reports::class)->reconcile($id);
+        app(ReportArtifacts::class)->render($id);
+        $run = DB::table('workflow_runs')->where('id', $id)->first();
+        $this->assertSame('complete', $run->state);
+        $this->assertGreaterThan(0, app(Maintenance::class)->acquire((string) Str::ulid(), 0));
+        $control = DB::table('appliance_control')->first();
+        $events = DB::table('workflow_events')->count();
+        $leases = DB::table('workflow_lease_claims')->count();
+        Queue::fake();
+
+        $this->assertSame($id, app(Workflows::class)->create($target['actor'], $run->miner_id, $run->slot_id, $run->profile_version_id, $run->idempotency_key));
+        foreach ([[$run->idempotency_key, (string) Str::ulid(), 'idempotency_conflict'], [(string) Str::uuid(), $run->miner_id, 'maintenance_active']] as [$key, $miner, $expected]) {
+            try {
+                app(Workflows::class)->create($target['actor'], $miner, $run->slot_id, $run->profile_version_id, $key);
+                $this->fail('A conflicting or new workflow was accepted during maintenance.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame($expected, $failure->getMessage());
+            }
+        }
+        $this->assertSame(1, DB::table('workflow_runs')->count());
+        $this->assertEquals($run, DB::table('workflow_runs')->where('id', $id)->first());
+        $this->assertSame($events, DB::table('workflow_events')->count());
+        $this->assertSame($leases, DB::table('workflow_lease_claims')->count());
+        $this->assertEquals($control, DB::table('appliance_control')->first());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_maintenance_reuses_completed_prints_but_rejects_conflicts_and_new_work(): void
+    {
+        Queue::fake();
+        $actor = $this->operator(true);
+        $printing = app(Printing::class);
+        $printer = $printing->configure($actor, ['name' => 'Synthetic', 'backend' => 'replay', 'uri' => 'ipp://192.0.2.10:631/ipp/print', 'replay_scenario' => 'ready']);
+        $id = $printing->request($actor, $printer, null);
+        $printing->submit($id);
+        $printing->poll($id);
+        $intent = (string) Str::uuid();
+        $reprint = $printing->request($actor, $printer, null, parentId: $id, intent: $intent, reason: 'Synthetic linked reprint.');
+        $printing->submit($reprint);
+        $printing->poll($reprint);
+        $this->assertSame(2, DB::table('print_jobs')->where('state', 'completed')->count());
+        $this->assertGreaterThan(0, app(Maintenance::class)->acquire((string) Str::ulid(), 0));
+        $control = DB::table('appliance_control')->first();
+        $jobs = DB::table('print_jobs')->orderBy('id')->get();
+        $events = DB::table('print_events')->count();
+        Queue::fake();
+
+        $this->assertSame($id, $printing->request($actor, $printer, null));
+        $this->assertSame($reprint, $printing->request($actor, $printer, null, parentId: $id, intent: $intent, reason: 'Synthetic linked reprint.'));
+        foreach ([fn () => $printing->request($actor, $printer, null, copies: 2, parentId: $id, intent: $intent, reason: 'Synthetic linked reprint.'), fn () => $printing->request($actor, $printer, null, parentId: $id, intent: $intent, reason: 'Changed reason.')] as $conflict) {
+            try {
+                $conflict();
+                $this->fail('A changed print retry was accepted.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $failure) {
+                $this->assertSame(409, $failure->getStatusCode());
+            }
+        }
+        foreach ([fn () => $printing->request($actor, $printer, null, copies: 2), fn () => $printing->request($actor, $printer, null, parentId: $id, intent: (string) Str::uuid(), reason: 'New reprint.')] as $newRequest) {
+            try {
+                $newRequest();
+                $this->fail('New print work was accepted during maintenance.');
+            } catch (WorkflowFailure $failure) {
+                $this->assertSame('maintenance_active', $failure->getMessage());
+            }
+        }
+        $this->assertEquals($jobs, DB::table('print_jobs')->orderBy('id')->get());
+        $this->assertSame($events, DB::table('print_events')->count());
+        $this->assertEquals($control, DB::table('appliance_control')->first());
+        Queue::assertNothingPushed();
     }
 
     public function test_backup_round_trip_verifies_bytes_schema_and_source_identity_without_a_key(): void

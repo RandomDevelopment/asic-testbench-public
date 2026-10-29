@@ -76,11 +76,16 @@ class Printing
         }
 
         return DB::transaction(function () use ($actor, $printer, $artifactId, $bytes, $hash, $key, $parentId, $copies, $policy, $reason): string {
-            app(Maintenance::class)->assertAvailable();
-            $id = (string) Str::ulid();
-            $at = $this->timestamp();
-            $created = DB::table('print_jobs')->insertOrIgnore(['id' => $id, 'printer_id' => $printer->id, 'artifact_id' => $artifactId, 'document_hash' => $hash, 'byte_count' => strlen($bytes), 'request_key' => $key, 'parent_id' => $parentId, 'copies' => $copies, 'policy' => $policy, 'kind' => $parentId !== null ? ($printer->id !== DB::table('print_jobs')->where('id', $parentId)->value('printer_id') ? 'recovery_print' : 'reprint') : ($artifactId === null ? 'test_page' : ($policy === 'automatic-pdf-1.0' ? 'automatic_report' : 'manual_report')), 'state' => 'requested', 'reason' => $parentId === null ? 'operator_requested' : 'authorized_reprint', 'requested_by' => $actor->getKey(), 'requested_at' => $at, 'updated_at' => $at]);
+            DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $row = DB::table('print_jobs')->where('request_key', $key)->first();
+            $created = 0;
+            if ($row === null) {
+                app(Maintenance::class)->assertAvailable();
+                $id = (string) Str::ulid();
+                $at = $this->timestamp();
+                $created = DB::table('print_jobs')->insertOrIgnore(['id' => $id, 'printer_id' => $printer->id, 'artifact_id' => $artifactId, 'document_hash' => $hash, 'byte_count' => strlen($bytes), 'request_key' => $key, 'parent_id' => $parentId, 'copies' => $copies, 'policy' => $policy, 'kind' => $parentId !== null ? ($printer->id !== DB::table('print_jobs')->where('id', $parentId)->value('printer_id') ? 'recovery_print' : 'reprint') : ($artifactId === null ? 'test_page' : ($policy === 'automatic-pdf-1.0' ? 'automatic_report' : 'manual_report')), 'state' => 'requested', 'reason' => $parentId === null ? 'operator_requested' : 'authorized_reprint', 'requested_by' => $actor->getKey(), 'requested_at' => $at, 'updated_at' => $at]);
+                $row = DB::table('print_jobs')->where('request_key', $key)->first();
+            }
             abort_unless($row->printer_id === $printer->id && $row->artifact_id === $artifactId && $row->parent_id === $parentId && $row->copies === $copies && $row->policy === $policy && $row->document_hash === $hash, 409);
             if ($parentId !== null && $created !== 1) {
                 $initial = DB::table('print_events')->where('print_job_id', $row->id)->orderBy('id')->first();
@@ -88,8 +93,8 @@ class Printing
             }
             if ($created === 1) {
                 $this->event($row, ['actor' => ['id' => $actor->getKey(), 'name' => $actor->getAttribute('name')], 'backend' => $printer->backend, 'copies' => $copies, 'policy' => $policy, 'operator_reason' => $reason]);
+                DB::afterCommit(fn () => SubmitPrint::dispatch($row->id));
             }
-            DB::afterCommit(fn () => SubmitPrint::dispatch($row->id));
 
             return $row->id;
         });

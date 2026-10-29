@@ -50,6 +50,10 @@ start, channel, schedule, installed manifest and version/sequence floors. Workfl
 intake, lease acquisition, discovery, report correction and print requests take
 the identity-registry lock before checking this gate. A new request resets the
 sustained idle window. Terminal safety is never disabled by this gate.
+Matching workflow idempotency keys and print request keys return the existing ID
+during maintenance without changing its state, resetting the idle window or
+queuing work. Authorization and request-conflict checks still apply. New workflows,
+print requests and reprint intents remain blocked.
 
 An update waits for the configured idle window, default 60 seconds. Active or
 unsafe workflows, incomplete final pause, active or stale leases, queued work,
