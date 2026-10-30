@@ -34,6 +34,10 @@ Every invocation creates a random run token and a unique Compose project. Databa
 
 The PHP guard rejects a non-MariaDB driver, external hostname, socket, URL override, unexpected port, empty password, root user, or database/user name inconsistent with the token. Laravel tests check the resolved connection before a database operation. Tests verify literal grants and transaction rollback. Fixture migration tests migrate up, repeat, migrate down, and rebuild.
 
+The browser test web service uses a minimal init process to forward termination
+signals to the PHP server and reap its children. Cleanup retains the existing
+stop grace period and CI deadlines.
+
 The runner handles exit, interruption, and termination with Compose shutdown and volume removal. It then queries Docker's Compose project labels to verify no containers, networks, or volumes remain. A cleanup failure fails the command. An uncatchable kill or Docker daemon failure can bypass shell cleanup. Compose labels identify the abandoned project for targeted cleanup.
 
 Run the same commands twice or concurrently to check isolation. Never run unrestricted Docker pruning. Generated passwords and encryption keys stay in process memory and disposable container configuration; they are not written to source files.
@@ -46,7 +50,7 @@ Use `App\Domain` for domain rules, `App\Application` for application services, `
 
 The existing `tests/fixtures` corpus is replay evidence with its own manifest and redaction contract. Never copy executable archived implementations into the application. Synthetic fixtures prove software behavior only.
 
-Data-only workflow, duplicate-detection and exact-target tests use `Tests\Support\ReusesDatabaseSchema`. It runs the normal migrations once per test class, then uses Laravel's `DatabaseTruncation` before each later case. It restores both migration-seeded registry lock rows and clears the migration/table cache at class boundaries. Every case still starts with empty application tables and the original seed rows. The fixture opens no surrounding transaction, so real commits, independent connection reads and concurrency probes keep their existing meaning. Migration, schema-change and other database tests retain their fresh rebuilds. Use this fixture only for classes that do not change the schema.
+Data-only workflow, duplicate-detection and exact-target tests use `Tests\Support\ReusesDatabaseSchema`. It runs the normal migrations once per test class, then uses Laravel's `DatabaseTruncation` before each later case. It restores the migration-seeded discovery/identity registry lock rows and the appliance maintenance row and clears the migration/table cache at class boundaries. Every case still starts with empty application tables and the original seed rows. The fixture opens no surrounding transaction, so real commits, independent connection reads and concurrency probes keep their existing meaning. Migration, schema-change and other database tests retain their fresh rebuilds. Use this fixture only for classes that do not change the schema.
 
 The fixture regression compares fresh data with two subsequent resets, including altered registry rows, independent-connection visibility, unchanged trigger definitions and restored foreign-key enforcement. This test setup change is intended to reduce repeated DDL under the existing CI budget. Canonical PHP 8.5/MariaDB timings and complete cleanup/verification evidence are required before claiming a budget improvement. It does not approve the separate thirty-shard producer proposal or change any deadline.
 

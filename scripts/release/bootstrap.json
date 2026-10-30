@@ -1,0 +1,28 @@
+{
+  "architecture": "amd64",
+  "base_image": "debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad",
+  "boot_packaging_issue": 52,
+  "builder_packages": {
+    "ca-certificates": "20250419",
+    "e2fsprogs": "1.47.2-3+b12",
+    "mmdebstrap": "1.5.7-1+deb13u1",
+    "python3": "3.13.5-1"
+  },
+  "filesystem_size_mib": 4096,
+  "format": "ext4-root-filesystem",
+  "packages": {
+    "ca-certificates": "20250419",
+    "docker-compose": "2.26.1-4",
+    "docker.io": "26.1.5+dfsg1-9+deb13u1",
+    "linux-image-amd64": "6.12.107-1",
+    "nftables": "1.1.3-1",
+    "openssl": "3.5.7-1~deb13u2",
+    "python3": "3.13.5-1",
+    "systemd-resolved": "257.13-1~deb13u1",
+    "systemd-sysv": "257.13-1~deb13u1"
+  },
+  "schema_version": 1,
+  "snapshot": "20261001T000000Z",
+  "source_date_epoch": 1790812800,
+  "suite": "trixie"
+}

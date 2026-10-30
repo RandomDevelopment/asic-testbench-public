@@ -1,10 +1,13 @@
 <?php
 
 use App\Application\FirmwareTransitions;
+use App\Application\Printing;
+use App\Application\ReportArtifacts;
 use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\ReportHistoryController;
 use App\Http\Controllers\SessionController;
 use App\Livewire\Administration;
+use App\Livewire\Appliance;
 use App\Livewire\Bench;
 use App\Livewire\FirmwareCatalogView;
 use App\Livewire\Inventory;
@@ -13,6 +16,7 @@ use App\Livewire\ProfileEditor;
 use App\Livewire\ReportIndex;
 use App\Livewire\WorkflowIndex;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
@@ -30,6 +34,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventory', Inventory::class)->name('inventory');
     Route::get('/workflows', WorkflowIndex::class)->name('workflows');
     Route::get('/reports', ReportIndex::class)->name('reports');
+    Route::get('/printing/{job}/diagnostics', function (string $job) {
+        return response()->json(app(Printing::class)->diagnostics(auth()->user(), $job))->header('Content-Disposition', 'attachment; filename="print-'.$job.'.json"')->header('X-Content-Type-Options', 'nosniff');
+    })->whereUlid('job')->name('printing.diagnostics');
+    Route::get('/printing/{job}/artifact', function (string $job) {
+        Gate::authorize('report-export');
+        $row = DB::table('print_jobs')->where('id', $job)->first();
+        abort_unless($row !== null && $row->artifact_id !== null, 404);
+        $artifact = DB::table('report_artifacts')->where('id', $row->artifact_id)->first();
+
+        return response(app(ReportArtifacts::class)->bytes($artifact), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="print-'.$job.'.pdf"', 'X-Content-Type-Options' => 'nosniff']);
+    })->whereUlid('job')->name('printing.artifact');
     Route::get('/reports/{workflow}/history/{audience}', ReportHistoryController::class)
         ->whereUlid('workflow')->whereIn('audience', ['customer', 'internal'])->name('reports.history');
     Route::get('/reports/{report}/artifacts/{audience}/{format}', ReportDownloadController::class)
@@ -56,8 +71,6 @@ Route::middleware('auth')->group(function () {
         return response($artifact->raw, 200, ['Content-Type' => 'application/octet-stream', 'Content-Disposition' => 'attachment; filename="telemetry-'.$sample.'.bin"', 'X-Content-Type-Options' => 'nosniff']);
     })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
     Route::get('/printers', Printers::class)->name('printers');
-    foreach (['appliance' => 'Appliance status'] as $path => $title) {
-        Route::view('/'.$path, 'placeholder', ['title' => $title])->name($path);
-    }
+    Route::get('/appliance', Appliance::class)->middleware('can:administrative-configuration')->name('appliance');
 
 });

@@ -25,6 +25,13 @@ The application Dockerfile separates its build and runtime stages. Only compiled
 
 The `coordination` profile defines the bounded queue worker and scheduler commands. Enable it after running the database coordination migrations, with `docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler`. The `replay-agent` profile starts the [authenticated read-only miner-agent](miner-agent.md) against the approved synthetic corpus. The `disabled-adapters` profile still names the firmware-worker boundary, which reuses the built web image and exits with code 78 if started. It receives no application environment or storage/socket volumes. Neither service includes vendor tools or live miner access.
 
+The scheduler uses Docker's minimal init process and an explicit `SIGTERM` stop
+signal. This forwards shutdown to Artisan and reaps child processes instead of
+leaving PHP as PID 1 with the FPM image's `SIGQUIT` default. The persistence probe
+requires a running scheduler before shutdown and accepts exit 0 or 143 after its
+existing two-second stop grace. A forced kill fails the probe. Cleanup must still
+remove and verify all owned resources within its existing deadline.
+
 ## PHP security updates
 
 PHP 8.5.12 is the minimum patched baseline for [CVE-2026-109618 and CVE-2026-109619](https://www.php.net/archive/2026.php#2026-10-21-5). A dependency update alone does not replace the PHP engine. Rebuild application, agent, and test images after updating their base-image pins.
@@ -39,6 +46,13 @@ The project owner confirmed that there are no deployments for issue #135. Replac
 ```
 
 The first command runs only `tests/Unit/TestDatabaseGuardTest.php` without MariaDB. That focused guard must pass before the production project's database starts; it does not run the full unit suite. Full unit and feature coverage runs in the application task against disposable MariaDB. The container command builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tags. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
+
+The separate `runtime` mode uses `compose.runtime-test.yaml` to replace only its
+disposable MariaDB data mount with tmpfs. This reduces startup and migration I/O
+within the existing CI budget. It retains the production images, migrations,
+queue-timeout and scheduler checks. The `all`, `persistence`, `proxy-recovery` and
+failure modes retain volume-backed storage. Persistence and isolated restore
+must pass using that storage; runtime-mode success does not establish durability.
 
 The lifecycle probe verifies the socket's type, owner, group and permissions. A disposable application peer must resolve the owned web service while failing to connect to FastCGI TCP port 9000 and must not see the socket. The `proxy-recovery` mode recreates web while retaining proxy, verifies HTTP recovery over the replacement socket and repeats the peer-isolation check. It no longer depends on a changed container IP or DNS-cache expiry. The socket volume is disposable in these tests and must be removed with the rest of the owned project. No probe contacts a miner or other external address.
 

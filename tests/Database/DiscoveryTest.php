@@ -147,8 +147,16 @@ class DiscoveryTest extends TestCase
 
     public function test_evidence_is_immutable_and_migration_can_resume_and_roll_back(): void
     {
-        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_000002_add_discovery_failure_code.php')]);
         $this->test_discovery_persists_scope_progress_candidates_and_safe_evidence();
+        $saved = [];
+        foreach (['users', 'discovery_runs', 'discovery_candidates'] as $table) {
+            $saved[$table] = DB::table($table)->get()->map(fn ($row) => (array) $row)->all();
+        }
+        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_000002_add_discovery_failure_code.php')]);
+        // Replay the saved rows without calling newer application services on the historical schema.
+        foreach ($saved as $table => $rows) {
+            DB::table($table)->insert($rows);
+        }
         $migration = require database_path('migrations/2026_10_11_000000_create_discovery.php');
         $migration->up();
         foreach (['discovery_candidates', 'discovery_runs'] as $table) {

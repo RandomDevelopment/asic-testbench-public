@@ -1,0 +1,391 @@
+{
+  "name": "${COMPOSE_PROJECT_NAME:?choose an instance name}",
+  "networks": {
+    "application": {
+      "internal": true
+    }
+  },
+  "services": {
+    "database": {
+      "cpus": "2.0",
+      "environment": {
+        "MARIADB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "MARIADB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "MARIADB_ROOT_PASSWORD": "${MARIADB_ROOT_PASSWORD:?supply a database root password}",
+        "MARIADB_USER": "${DB_USERNAME:?supply a database user}"
+      },
+      "healthcheck": {
+        "interval": "2s",
+        "retries": 30,
+        "test": [
+          "CMD",
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ],
+        "timeout": "2s"
+      },
+      "image": "@image.database",
+      "mem_limit": "1g",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "database-data:/var/lib/mysql"
+      ]
+    },
+    "firmware-worker": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": [
+        "php",
+        "-r",
+        "fwrite(STDERR, 'Firmware worker is disabled.'); exit(78);"
+      ],
+      "image": "@image.web",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "profiles": [
+        "disabled-adapters"
+      ],
+      "read_only": true,
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "user": "65534:65534"
+    },
+    "miner-agent": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "cpus": "1.0",
+      "environment": {
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}"
+      },
+      "image": "@image.miner-agent",
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "profiles": [
+        "replay-agent"
+      ],
+      "read_only": true,
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "user": "65534:65534"
+    },
+    "print-worker": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": [
+        "php",
+        "artisan",
+        "queue:work",
+        "--queue=printing",
+        "--sleep=1",
+        "--tries=1",
+        "--timeout=25"
+      ],
+      "cpus": "1.0",
+      "depends_on": {
+        "database": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "APP_DEBUG": "false",
+        "APP_ENV": "production",
+        "APP_KEY": "${APP_KEY:?supply an instance key}",
+        "APP_URL": "${APP_URL:?supply an instance URL}",
+        "CACHE_STORE": "database",
+        "DB_CONNECTION": "mariadb",
+        "DB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "DB_HOST": "database",
+        "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "DB_PORT": "3306",
+        "DB_URL": "",
+        "DB_USERNAME": "${DB_USERNAME:?supply a database user}",
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+        "PRINT_LIVE_ENABLED": "false",
+        "PRINT_TOPOLOGY_REVIEWED": "false",
+        "QUEUE_CONNECTION": "database",
+        "SESSION_DRIVER": "database"
+      },
+      "healthcheck": {
+        "interval": "30s",
+        "retries": 3,
+        "test": [
+          "CMD",
+          "php",
+          "artisan",
+          "about",
+          "--only=environment"
+        ],
+        "timeout": "5s"
+      },
+      "image": "@image.web",
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "profiles": [
+        "printing"
+      ],
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "user": "65534:65534",
+      "volumes": [
+        "application-storage:/workspace/storage"
+      ]
+    },
+    "proxy": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "cpus": "1.0",
+      "depends_on": {
+        "web": {
+          "condition": "service_healthy"
+        }
+      },
+      "group_add": [
+        "65534"
+      ],
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 12,
+        "test": [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/health"
+        ],
+        "timeout": "3s"
+      },
+      "image": "@image.proxy",
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "read_only": true,
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "tmpfs": [
+        "/tmp"
+      ],
+      "user": "101:101",
+      "volumes": [
+        "fpm-socket:/run/testbench-fpm:ro"
+      ]
+    },
+    "scheduler": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": [
+        "php",
+        "artisan",
+        "schedule:work"
+      ],
+      "cpus": "1.0",
+      "depends_on": {
+        "database": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "APP_DEBUG": "false",
+        "APP_ENV": "production",
+        "APP_KEY": "${APP_KEY:?supply an instance key}",
+        "APP_URL": "${APP_URL:?supply an instance URL}",
+        "CACHE_STORE": "database",
+        "DB_CONNECTION": "mariadb",
+        "DB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "DB_HOST": "database",
+        "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "DB_PORT": "3306",
+        "DB_URL": "",
+        "DB_USERNAME": "${DB_USERNAME:?supply a database user}",
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+        "PRINT_LIVE_ENABLED": "false",
+        "PRINT_TOPOLOGY_REVIEWED": "false",
+        "QUEUE_CONNECTION": "database",
+        "SESSION_DRIVER": "database"
+      },
+      "healthcheck": {
+        "interval": "30s",
+        "retries": 3,
+        "test": [
+          "CMD",
+          "php",
+          "artisan",
+          "about",
+          "--only=environment"
+        ],
+        "timeout": "5s"
+      },
+      "image": "@image.scheduler",
+      "init": true,
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "stop_signal": "SIGTERM",
+      "user": "65534:65534",
+      "volumes": [
+        "application-storage:/workspace/storage"
+      ]
+    },
+    "web": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "cpus": "1.0",
+      "depends_on": {
+        "database": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "APP_DEBUG": "false",
+        "APP_ENV": "production",
+        "APP_KEY": "${APP_KEY:?supply an instance key}",
+        "APP_URL": "${APP_URL:?supply an instance URL}",
+        "CACHE_STORE": "database",
+        "DB_CONNECTION": "mariadb",
+        "DB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "DB_HOST": "database",
+        "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "DB_PORT": "3306",
+        "DB_URL": "",
+        "DB_USERNAME": "${DB_USERNAME:?supply a database user}",
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+        "PRINT_LIVE_ENABLED": "false",
+        "PRINT_TOPOLOGY_REVIEWED": "false",
+        "QUEUE_CONNECTION": "database",
+        "SESSION_DRIVER": "database"
+      },
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 12,
+        "test": [
+          "CMD",
+          "php-fpm",
+          "-t"
+        ],
+        "timeout": "3s"
+      },
+      "image": "@image.web",
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "user": "65534:65534",
+      "volumes": [
+        "application-storage:/workspace/storage",
+        "fpm-socket:/run/testbench-fpm"
+      ]
+    },
+    "worker": {
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": [
+        "php",
+        "artisan",
+        "queue:work",
+        "--queue=default,printing",
+        "--sleep=1",
+        "--tries=3",
+        "--timeout=30"
+      ],
+      "cpus": "1.0",
+      "depends_on": {
+        "database": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "APP_DEBUG": "false",
+        "APP_ENV": "production",
+        "APP_KEY": "${APP_KEY:?supply an instance key}",
+        "APP_URL": "${APP_URL:?supply an instance URL}",
+        "CACHE_STORE": "database",
+        "DB_CONNECTION": "mariadb",
+        "DB_DATABASE": "${DB_DATABASE:?supply a database name}",
+        "DB_HOST": "database",
+        "DB_PASSWORD": "${DB_PASSWORD:?supply a database password}",
+        "DB_PORT": "3306",
+        "DB_URL": "",
+        "DB_USERNAME": "${DB_USERNAME:?supply a database user}",
+        "MINER_AGENT_TOKEN": "${MINER_AGENT_TOKEN:?supply an agent token}",
+        "PRINT_LIVE_ENABLED": "false",
+        "PRINT_TOPOLOGY_REVIEWED": "false",
+        "QUEUE_CONNECTION": "database",
+        "SESSION_DRIVER": "database"
+      },
+      "healthcheck": {
+        "interval": "30s",
+        "retries": 3,
+        "test": [
+          "CMD",
+          "php",
+          "artisan",
+          "about",
+          "--only=environment"
+        ],
+        "timeout": "5s"
+      },
+      "image": "@image.worker",
+      "mem_limit": "512m",
+      "networks": [
+        "application"
+      ],
+      "platform": "@platform",
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "user": "65534:65534",
+      "volumes": [
+        "application-storage:/workspace/storage"
+      ]
+    }
+  },
+  "volumes": {
+    "application-storage": {},
+    "database-data": {},
+    "fpm-socket": {}
+  }
+}

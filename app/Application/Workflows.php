@@ -32,6 +32,7 @@ class Workflows
 
                 return $previous->id;
             }
+            app(Maintenance::class)->assertAvailable();
             if (($configuration['test_policy']['version'] ?? null) !== TestTiming::VERSION) {
                 throw new WorkflowFailure('unsupported', noEffect: true);
             }

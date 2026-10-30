@@ -102,13 +102,22 @@ class MinerIdentityTest extends TestCase
 
     public function test_missing_values_do_not_erase_last_known_identity_and_evidence_cannot_be_rewritten(): void
     {
-        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_020001_version_history_interpretations.php')]);
         $actor = $this->actor();
         $service = app(MinerIdentity::class);
         $service->match($actor, $this->candidate($actor));
         $service->match($actor, $this->candidate($actor, ['model' => null]));
         $link = DB::table('miner_identity_links')->orderByDesc('id')->first();
         $this->assertSame('S21', json_decode($link->facts, true)['model']);
+        $saved = [];
+        foreach (['users', 'discovery_runs', 'discovery_candidates', 'miners', 'chassis', 'controllers', 'identity_decisions', 'miner_identity_links', 'miner_observations'] as $table) {
+            $saved[$table] = DB::table($table)->get()->map(fn ($row) => (array) $row)->all();
+        }
+        Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_020001_version_history_interpretations.php')]);
+        foreach ($saved as $table => $rows) {
+            if ($rows !== []) {
+                DB::table($table)->insert($rows);
+            }
+        }
         $migration = require database_path('migrations/2026_10_11_010000_create_miner_identity.php');
         $migration->up();
         foreach (['identity_decisions', 'miner_identity_links'] as $table) {

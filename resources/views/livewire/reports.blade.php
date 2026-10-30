@@ -9,6 +9,8 @@
     @endforelse
     {{ $runs->links() }}
     @if($workflow !== '')
+        <h3>Current print history</h3>
+        @forelse($printJobs as $printJob)<p>Version {{ $printJob->report_version }}, {{ $printJob->audience }}. Print {{ $printJob->id }}. {{ $printJob->state }}. {{ $printJob->reason }}. <a href="{{ route('printing.diagnostics', ['job' => $printJob->id]) }}">Print evidence</a></p>@empty<p>No print requests for this workflow.</p>@endforelse
         <h3>Version history</h3>
         <label for="report-printer">Printer for PDF submission</label>
         <select id="report-printer" wire:model="printer"><option value="">Choose a printer</option>@foreach($printers as $configuredPrinter)<option value="{{ $configuredPrinter->id }}">{{ $configuredPrinter->name }}{{ $configuredPrinter->backend === 'replay' ? ' (synthetic replay)' : '' }}</option>@endforeach</select>

@@ -49,7 +49,7 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 49 task shards after combining formatting, syntax and policy into one quality task.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 50 task shards after combining formatting, syntax and policy into one quality task.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted
@@ -104,6 +104,10 @@ reports between workers. Only database task shards carry database inventory
 fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes locally
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
+Database selection reserves shard 1/30 for the 51-workflow report-history
+pagination method when it is present, then balances all other methods across
+the remaining 29 shards. The verifier repeats this rule and checks actual JUnit
+execution against the complete inventory. No test or dataset is omitted.
 Unknown task jobs and API errors also fail. A partial retry lacks complete current-
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.

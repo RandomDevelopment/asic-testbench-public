@@ -10,6 +10,7 @@
         nav { display: flex; flex-wrap: wrap; gap: 1rem; padding-block: 1rem; border-block: 1px solid #ccd2d8; }
         a { color: #174b7a; } a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #18212b; outline-offset: 3px; }
         main { padding-block: 1rem; } label { display: block; } input, button, select { font: inherit; padding: .5rem; max-width: 100%; box-sizing: border-box; }
+        pre { white-space: pre-wrap; overflow-wrap: anywhere; }
         .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
         .state { border: 1px solid #ccd2d8; padding: .25rem .5rem; display: inline-block; }
         [wire\:loading] { display: none; }
@@ -20,12 +21,14 @@
 <header><h1>ASIC Testbench</h1>
 <nav aria-label="Application">
 @foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
+    @if($path !== 'appliance' || auth()->user()?->administrator)
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
+    @endif
 @endforeach
 </nav>
 @auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
 </header>
-@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers'))<x-feedback />@endunless
+@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 @livewireScripts
 </body>

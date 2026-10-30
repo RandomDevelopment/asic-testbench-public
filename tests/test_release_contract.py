@@ -116,13 +116,15 @@ class ReleaseContractTest(unittest.TestCase):
 
     def test_compose_contains_only_complete_immutable_replay_services(self):
         result = candidate.compose(manifest())
-        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES | {"firmware-worker"})
+        self.assertEqual(set(result["services"]), contract.IMAGE_ROLES | {"firmware-worker", "print-worker"})
         for service in result["services"].values():
             self.assertIn("@sha256:", service["image"])
             for key in ("build", "privileged", "devices", "ports", "network_mode"):
                 self.assertNotIn(key, service)
         self.assertEqual(result["networks"], {"application": {"internal": True}})
         self.assertEqual(result["services"]["miner-agent"]["profiles"], ["replay-agent"])
+        self.assertTrue(result["services"]["scheduler"]["init"])
+        self.assertEqual(result["services"]["scheduler"]["stop_signal"], "SIGTERM")
         self.assertIn("${DB_PASSWORD:?", result["services"]["web"]["environment"]["DB_PASSWORD"])
         self.assertIn("fpm-socket:/run/testbench-fpm", result["services"]["web"]["volumes"])
         self.assertIn("fpm-socket:/run/testbench-fpm:ro", result["services"]["proxy"]["volumes"])

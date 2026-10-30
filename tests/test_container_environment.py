@@ -17,7 +17,7 @@ class ContainerEnvironment(unittest.TestCase):
             scripts = root / 'scripts/testing'
             scripts.mkdir(parents=True)
             for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
-                         'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
+                         'container-probe.php', 'backup-restore-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                 (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
             (scripts / 'remove-images.sh').chmod(0o755)
             runner = scripts / 'run.sh'
@@ -39,6 +39,9 @@ case "$*" in
     touch "$MOCK_REMOVED";;
   *"ps -q database"*)
     if [ -f "$MOCK_DATABASE" ]; then echo replacement; else touch "$MOCK_DATABASE"; echo original; fi;;
+  *"ps -q scheduler"*) echo scheduler-id;;
+  "inspect --format {{.State.Running}} scheduler-id") echo true;;
+  "inspect --format {{.State.ExitCode}} scheduler-id") echo 143;;
 esac
 exit 0
 ''')
@@ -166,13 +169,14 @@ exit 0
                       (ROOT / 'scripts/testing/containers.sh').read_text())
 
     def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
-        for mode, image_status in [('runtime', 0), ('persistence', 0), ('persistence', 7)]:
+        for mode, image_status, scheduler_exit in [('runtime', 0, 143), ('persistence', 0, 143),
+                                                    ('persistence', 7, 143), ('persistence', 0, 137)]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 scripts = root / 'scripts/testing'
                 scripts.mkdir(parents=True)
                 for name in ('containers.sh', 'identity.sh', 'remove-images.sh', 'cleanup-timing.sh',
-                             'container-probe.php', 'queue-timeout.php', 'agent-probe.php'):
+                             'container-probe.php', 'backup-restore-probe.php', 'queue-timeout.php', 'agent-probe.php'):
                     (scripts / name).write_text((ROOT / 'scripts/testing' / name).read_text())
                 (scripts / 'remove-images.sh').chmod(0o755)
                 runner = scripts / 'run.sh'
@@ -191,21 +195,28 @@ case "$*" in
   *"exec -T web php /dev/stdin work"*) exit 137;;
   *"ps -q database"*)
     if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;
+  *"ps -q scheduler"*) echo scheduler-id;;
+  "inspect --format {{.State.Running}} scheduler-id") echo true;;
+  "inspect --format {{.State.ExitCode}} scheduler-id") echo "$MOCK_SCHEDULER_EXIT";;
 esac
 ''')
                 docker.chmod(0o755)
                 env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
-                           MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'), MOCK_IMAGE_STATUS=str(image_status))
+                           MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'),
+                           MOCK_IMAGE_STATUS=str(image_status), MOCK_SCHEDULER_EXIT=str(scheduler_exit))
                 result = subprocess.run(['bash', str(scripts / 'containers.sh'), mode], cwd=root,
                                         env=env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 1 if image_status else 0, result.stdout + result.stderr)
+                self.assertEqual(result.returncode, 1 if image_status or scheduler_exit == 137 else 0,
+                                 result.stdout + result.stderr)
                 artifacts = list((root / 'artifacts/containers').glob('*/result.json'))
                 self.assertEqual(len(artifacts), 1)
                 metadata = json.loads(artifacts[0].read_text())
                 self.assertEqual(metadata['cleanup_exit_code'], 1 if image_status else 0)
                 calls = (root / 'docker.log').read_text()
+                self.assertEqual('-f compose.runtime-test.yaml' in calls, mode == 'runtime')
                 self.assertEqual('exec -T web php /dev/stdin work' in calls, mode == 'runtime')
-                self.assertEqual('rm -f -v database' in calls, mode == 'persistence')
+                self.assertEqual('rm -f -v database' in calls,
+                                 mode == 'persistence' and scheduler_exit != 137)
                 cleanup_calls = calls.splitlines()
                 down = next(i for i, call in enumerate(cleanup_calls) if 'down --remove-orphans' in call)
                 for marker in ('cleanup-start ', 'cleanup-finish '):

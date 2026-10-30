@@ -25,6 +25,7 @@ class WorkflowLeases
 
             return DB::transaction(function () use ($actor, $minerId, $slotId, $target): array {
                 $this->lockRegistry();
+                app(Maintenance::class)->assertAvailable();
                 $this->identity($minerId, $slotId, $target->mac);
                 $run = DB::table('workflow_runs')->where('id', $target->workflowId)->first();
                 if ($run !== null && ($run->miner_id !== $minerId || $run->slot_id !== $slotId || (json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR)['identity']['mac_address'] ?? null) !== $target->mac)) {

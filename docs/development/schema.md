@@ -43,3 +43,23 @@ Printer submission adds immutable `printers`, `printer_checks`, and `print_event
 plus retained `print_jobs` with protected request identity and state transitions.
 See [printing](printing.md) for migration recovery, capability checks, submission
 deadlines and exact-artifact references.
+
+## Print completion and appliance operations
+
+The forward print-lifecycle migration adds immutable parent/copy/policy request
+identity, completion deadlines and fenced polling claims. `print_observations`
+retains normalized exact-job status and references `print_raw_responses`, whose
+payloads use application-key encryption. Both tables reject update/delete. Print
+job transitions preserve the original document and external job identity. Reprints
+create linked rows; manual confirmation appends evidence.
+
+`appliance_control` is the single seeded maintenance row. `release_candidates`
+retains immutable signed envelopes, verified manifest identity and content hashes.
+`appliance_backups` and `appliance_updates` retain bounded operation state and
+attempt metadata. `appliance_events` is append-only attributed evidence. Update
+step tokens/deadlines and maintenance fences prevent stale workers from committing
+another attempt. Restore sets a new fence and `recovery_required` instead of
+reactivating the saved control state. See [operations](appliance-operations.md).
+
+These migrations retain history and require forward recovery. Disposable schema
+reuse restores `appliance_control` alongside the discovery and identity lock rows.

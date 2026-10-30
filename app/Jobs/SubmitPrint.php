@@ -19,7 +19,10 @@ class SubmitPrint implements ShouldBeUnique, ShouldQueue
 
     public bool $failOnTimeout = true;
 
-    public function __construct(public string $jobId) {}
+    public function __construct(public string $jobId)
+    {
+        $this->onQueue('printing');
+    }
 
     public function uniqueId(): string
     {

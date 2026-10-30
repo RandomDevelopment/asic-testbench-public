@@ -15,7 +15,11 @@ export DB_DATABASE="tbtest${run_token}" DB_USERNAME="tbtest${run_token}"
 export DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export APP_KEY="base64:$(head -c32 /dev/urandom | base64 -w0)"
-compose=(docker compose --env-file /dev/null -f compose.yaml --profile coordination)
+compose=(docker compose --env-file /dev/null -f compose.yaml)
+if [[ "$mode" == runtime ]]; then
+  compose+=(-f compose.runtime-test.yaml)
+fi
+compose+=(--profile coordination)
 guard_pid=''
 tested_revision=$(git rev-parse HEAD 2>/dev/null || true)
 container_artifact="${CI_ARTIFACT_ROOT:-$PWD/artifacts}/containers/$COMPOSE_PROJECT_NAME"
@@ -142,9 +146,19 @@ set -e
 "${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
 fi
 if [[ "$mode" == all || "$mode" == persistence ]]; then
+restore_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+# Root access is confined to this freshly created disposable MariaDB container.
+"${compose[@]}" exec -T database sh -c 'name="tbtest$1"; mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "CREATE DATABASE ${name}; CREATE USER ${name} IDENTIFIED BY '\''${MARIADB_PASSWORD}'\''; GRANT ALL PRIVILEGES ON ${name}.* TO ${name};"' sh "$restore_token"
+"${compose[@]}" exec -T web php /dev/stdin "$restore_token" < scripts/testing/backup-restore-probe.php
+
 "${compose[@]}" --profile coordination up -d worker scheduler
 old_database=$("${compose[@]}" ps -q database)
+scheduler_id=$("${compose[@]}" ps -q scheduler)
+[[ -n "$scheduler_id" && "$(docker inspect --format '{{.State.Running}}' "$scheduler_id")" == true ]] || { echo 'Scheduler was not running before shutdown' >&2; exit 1; }
 "${compose[@]}" --profile coordination stop --timeout 2
+scheduler_exit=$(docker inspect --format '{{.State.ExitCode}}' "$scheduler_id")
+[[ "$scheduler_exit" == 0 || "$scheduler_exit" == 143 ]] || { echo "Scheduler did not stop on SIGTERM: exit $scheduler_exit" >&2; exit 1; }
+echo 'Scheduler stopped on SIGTERM without a forced kill.'
 "${compose[@]}" rm -f -v database
 "${compose[@]}" --profile coordination up -d --wait --wait-timeout 90 database web proxy
 "${compose[@]}" --profile coordination up -d worker scheduler

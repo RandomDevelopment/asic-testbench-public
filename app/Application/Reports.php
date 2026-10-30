@@ -22,6 +22,7 @@ class Reports
         Gate::forUser($actor)->authorize('report-correction');
 
         return DB::transaction(function () use ($actor, $workflowId, $expectedCurrent, $changes, $reason): string {
+            app(Maintenance::class)->assertAvailable();
             $head = DB::table('report_heads')->where('workflow_id', $workflowId)->lockForUpdate()->first();
             abort_unless($head !== null, 404);
             if ($head->current_id !== $expectedCurrent) {

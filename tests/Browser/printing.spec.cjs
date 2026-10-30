@@ -34,6 +34,16 @@ for (const width of [1280, 375]) {
     const requests = page.getByRole('article').filter({ has: page.getByRole('heading', { name: /^Request / }) });
     await expect(requests.first()).toContainText('manual_report. State requested');
     await expect(requests.first()).toContainText('synthetic replay');
+    const originalId = (await requests.first().getByRole('heading').textContent()).replace('Request ', '').trim();
+    const original = page.getByRole('article').filter({ has: page.getByRole('heading', { name: `Request ${originalId}`, exact: true }) });
+    await page.getByLabel('Recovery reason or physical confirmation evidence', { exact: true }).fill('Inspected the original queue. Requesting an additional synthetic copy.');
+    await original.getByRole('button', { name: 'Request explicit reprint', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Explicit linked reprint');
+    const receipt = await page.getByRole('status').textContent();
+    await original.getByRole('button', { name: 'Request explicit reprint', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText(receipt);
+    await expect(requests.first()).toContainText(`Linked prior attempt ${originalId}`);
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (width === 375) await page.screenshot({ path: '/artifacts/browser/printing-mobile.png', fullPage: true });
     expect(errors).toEqual([]);

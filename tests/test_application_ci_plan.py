@@ -15,7 +15,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
-                    'security': 1, 'browser': 1, 'containers': 3, 'lifecycle': 3}
+                    'security': 1, 'browser': 2, 'containers': 3, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -43,6 +43,32 @@ class ApplicationPlan(unittest.TestCase):
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
             self.assertEqual(len((directory / 'payload').read_text().splitlines()), 30)
+
+    def test_browser_adapter_partitions_tests_and_rejects_obsolete_totals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            timeout = directory / 'timeout'
+            timeout.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_PAYLOAD"\n')
+            timeout.chmod(0o755)
+            git = directory / 'git'
+            git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo browser-adapter-probe; fi\n')
+            git.chmod(0o755)
+            env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                       CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'),
+                       SOURCE_REVISION='browser-adapter-probe')
+            for index in (1, 2):
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/2'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            calls = (directory / 'payload').read_text().splitlines()
+            self.assertEqual(len(calls), 2)
+            for index, call in enumerate(calls, 1):
+                self.assertIn(f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/2', call)
+            for shard in ('1/1', '1/3', '3/2', '0/2'):
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', shard],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
+            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 2)
 
     def test_payload_timeout_is_failing_and_retains_result(self):
         with tempfile.TemporaryDirectory() as directory:

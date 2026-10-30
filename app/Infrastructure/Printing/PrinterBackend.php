@@ -42,7 +42,7 @@ class PrinterBackend
      */
     public function submit(array $printer, string $name, string $bytes): array
     {
-        $result = $this->exchange($printer, 2, $name, $bytes);
+        $result = $this->exchange($printer, 2, $name, $bytes, null, $printer['copies'] ?? 1);
         if ($result['status'] >= 0x0400 && $result['status'] < 0x0500) {
             throw new PrintFailure('job_rejected');
         }
@@ -59,14 +59,49 @@ class PrinterBackend
     }
 
     /** @param array<string, mixed> $printer
-     * @return array{status: int, attributes: array<string, list<array{tag: int, value: string|int|bool, group: int}>>}
+     * @return array<string, mixed>
      */
-    private function exchange(array $printer, int $operation, string $name, string $document = ''): array
+    public function status(array $printer, int $jobId, string $name): array
+    {
+        $result = $this->exchange($printer + ['expected_job_name' => $name], 9, $name, '', $jobId);
+        if ($result['status'] === 0x0406) {
+            throw new PrintFailure('job_missing');
+        }
+        if (! in_array($result['status'], [0, 1], true)) {
+            throw new PrintFailure('status_unavailable');
+        }
+        $attributes = $result['attributes'];
+        if (Ipp::one($attributes, 'job-id', 0x21, 2) !== $jobId || Ipp::one($attributes, 'job-name', 0x42, 2) !== $name || Ipp::one($attributes, 'job-printer-uri', 0x45, 2) !== $printer['uri']) {
+            throw new PrintFailure('job_identity_changed');
+        }
+        $state = Ipp::one($attributes, 'job-state', 0x23, 2);
+        if (! in_array($state, [3, 4, 5, 6, 7, 8, 9], true)) {
+            throw new PrintFailure('malformed_response');
+        }
+
+        return ['external_job_id' => $jobId, 'job_state' => $state, 'raw_sha256' => $result['raw_sha256'], 'raw' => $result['raw'], 'source' => $printer['backend']];
+    }
+
+    /** @param array<string, mixed> $printer */
+    public function cancel(array $printer, int $jobId, string $name): void
+    {
+        // Validate identity immediately before canceling the external job.
+        $this->status($printer, $jobId, $name);
+        $result = $this->exchange($printer, 8, $name, '', $jobId);
+        if ($result['status'] !== 0) {
+            throw new PrintFailure('cancel_unconfirmed');
+        }
+    }
+
+    /** @param array<string, mixed> $printer
+     * @return array{status: int, raw_sha256: string, raw: string, attributes: array<string, list<array{tag: int, value: string|int|bool, group: int}>>}
+     */
+    private function exchange(array $printer, int $operation, string $name, string $document = '', ?int $jobId = null, int $copies = 1): array
     {
         $id = random_int(1, 2147483647);
-        $request = Ipp::request($operation, $id, $printer['uri'], $name, $document);
+        $request = Ipp::request($operation, $id, $printer['uri'], $name, $document, $jobId, $copies);
         $response = $printer['backend'] === 'replay' ? app(ReplayIpp::class)->exchange($printer, $request) : app(DirectIpp::class)->exchange($printer, $request);
 
-        return Ipp::response($response, $id);
+        return Ipp::response($response, $id) + ['raw_sha256' => hash('sha256', $response), 'raw' => $response];
     }
 }

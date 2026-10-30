@@ -58,9 +58,11 @@ services:
     <<: *application
     restart: unless-stopped
     profiles: [coordination]
-    command: [php, artisan, queue:work, --sleep=1, --tries=3, --timeout=30]
+    command: [php, artisan, queue:work, "--queue=default,printing", --sleep=1, --tries=3, --timeout=30]
   scheduler:
     <<: *application
+    init: true
+    stop_signal: SIGTERM
     restart: unless-stopped
     profiles: [coordination]
     command: [php, artisan, schedule:work]

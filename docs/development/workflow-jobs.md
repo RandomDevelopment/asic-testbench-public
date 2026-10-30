@@ -63,3 +63,9 @@ Repeated cancellation reuses the original immutable actor/token request under th
 Cancellation before a valid matching target manifest has any attempt is proven no-effect under the shared registry/action locks. It records a known cancellation with before-claim evidence and clears the action token, preventing the later target claim from dispatching. Existing attempts with unrecognized or missing proof remain uncertain; generic actions without a valid matching target manifest retain their existing cancellation behavior.
 
 Expired-attempt recovery uses the same locked pre-claim exclusion proof. A valid matching manifest with no attempt records a known no-effect timeout, clears the scheduler token and prevents a delayed worker from dispatching. It leaves generic mutations and existing uncertain attempts unknown, and never retries a write.
+
+Print submission and exact-job status reconciliation use the `printing` queue.
+The standard worker consumes `default,printing`; the release bundle can add a
+dedicated print worker. Status observations, linked recovery attempts and manual
+confirmation are independent from workflow outcome and terminal safety. See
+[printing](printing.md) and the [maintenance gate](appliance-operations.md).

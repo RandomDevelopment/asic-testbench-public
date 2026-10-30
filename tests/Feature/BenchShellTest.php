@@ -26,7 +26,7 @@ class BenchShellTest extends TestCase
         $this->get('/workflows')->assertOk()->assertSee('No workflows recorded.');
         $this->get('/reports')->assertOk()->assertSee('No reports have been issued.');
         $this->get('/printers')->assertOk()->assertSee('No printers configured.');
-        $this->get('/appliance')->assertOk()->assertSee('Not configured');
+        $this->get('/appliance')->assertForbidden();
         $response->assertDontSee('Start miner')->assertDontSee('Resume miner');
     }
 }
