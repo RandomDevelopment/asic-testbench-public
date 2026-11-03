@@ -309,3 +309,23 @@ The [public handoff](https://github.com/RandomDevelopment/asic-testbench/pull/15
 and local `worker01-asic-journal-7A-20261103` receipts preserve the amended scope
 SHA256 `9e21e00a899e31e29ae65484f964bf550e589008066bf8f44b4bf16d87ab2b64`.
 This coordinator read retained sanitized files only and performed no host action.
+
+## NEW3A source-only continuation
+
+The [source-only investigation](acceptance/source-only-2026-11.md) maps retained
+Database 14, 24 and 28 preparation time to repeated class migrations and measures
+fresh migration versus the existing truncation path with identical disposable
+data. The sole focused canonical probe passed 1 test and 27 assertions, with
+cleanup 0 and source_dirty true. Fresh resets took 2.70s and 2.57s; truncation
+took 0.127s and 0.108s. These are local control timings, not a demonstrated
+change to hosted shard duration or acceptance.
+
+An exact paired selector/verifier patch is prepared outside the worktree as an
+unapplied, unexecuted protected-input proposal. It would exchange equal-sized
+method groups only when doing so reduces class/shard combinations, preserving
+per-shard case counts and both dedicated proofs. Current-inventory benefit,
+selection cost and concentration of expensive bodies remain unmeasured. No
+application correction for the five failures was established. Database 1's
+build/startup delay and Containers 1's image-removal delay remain separate
+unresolved costs. Neither optional fleet evidence nor this source control
+proves a changed live condition or releases another acceptance attempt.

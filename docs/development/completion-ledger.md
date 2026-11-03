@@ -33,6 +33,15 @@ correction or evidenced changed condition under the admission/review rules.
 No unchanged retry, deadline change or host action is scheduled. The final
 failure documentation is prepared locally without another source push.
 
+NEW3A subsequently authorized source-only investigation. The
+[focused setup control and protected-input proposal](acceptance/source-only-2026-11.md)
+record repeated per-class migration work, a passing disposable comparison with
+cleanup 0 and explicit dirty-source metadata, and an unapplied selector/verifier
+proposal. No application correction or admitted producer resulted. The original
+five failed tasks, final acceptance failure and 19/28 count remain unchanged.
+The new proposal requires a separate source decision and the documented
+independent review/admission process; NEW3A grants no hosted attempt.
+
 The 19 closures use already merged bounded implementations. Independent review
 confirmed that reviewed main `dc9f6cb` and accepted PR #151 head
 `141ab9a74b87642a3762179722b238f70efe74d6` have the identical Git tree
