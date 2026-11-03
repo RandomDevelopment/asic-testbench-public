@@ -14,8 +14,24 @@ integration branch. Nick Foster merged metadata-only
 at 2026-11-03 07:33:11 UTC as `25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`.
 This adds immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677` to main.
 Its acceptance run `41588749524`, attempt 1, still failed. The operator merge
-does not supply passing acceptance or close any selected issue. Draft integration
-PR #158 remains published at `54e4d87d9a985cfe6e23abb0f01b62b7bdafd088`.
+does not supply passing acceptance or close any selected issue. Integration
+PR #158 is ready at `c256ce8d54853b0b9501d9b4c2e988cdd0ba6ef7`, against
+main `25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`. Independent review approved
+that exact source/base. Nick's NEW decision 1A permitted one automatic complete
+attempt despite the earlier approval-validation failure. Run `41612143895`,
+attempt 1, completed with 46 successful jobs and seven failures: five task
+budget failures, verification and the final gate. It is not accepted and PR #158
+remains unmerged. Both browser shards passed with helper cleanup 0, including
+the intake/retest/abort journey; this does not permit partial acceptance or
+issue closure. The repository still has 36 open issues after this attempt.
+
+The [final incident record](ci-budget-investigation.md#authorized-final-attempt-on-november-3)
+preserves exact job links, stage timings, successful comparisons and cleanup
+limits. No new source defect or corrected fleet condition was demonstrated.
+The remaining dependency is complete final-head/base acceptance after a concrete
+correction or evidenced changed condition under the admission/review rules.
+No unchanged retry, deadline change or host action is scheduled. The final
+failure documentation is prepared locally without another source push.
 
 The 19 closures use already merged bounded implementations. Independent review
 confirmed that reviewed main `dc9f6cb` and accepted PR #151 head
@@ -66,6 +82,11 @@ main attempts and historical PR #151 success without combining evidence.
 | [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) | [119](https://github.com/RandomDevelopment/asic-testbench/pull/119) | Self-hosted helpers and temporary receipts | Reconciled actual accepted final-head run; current failures retained. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/118#issuecomment-6597380697) |
 | [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards; dedicated unchanged interval proof after measurement. | Open; integration and required acceptance pending. |
 | [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129) | [130](https://github.com/RandomDevelopment/asic-testbench/pull/130) | CI reductions and cancellation | Reconciled cancelled final head with later accepted implementation. | Open; integration and required acceptance pending. |
+
+## Retained preparation history
+
+The following records describe preparation before NEW decision 1A and the final
+attempt above. Their original failures and source-cleanliness claims remain intact.
 
 The new focused regressions have real failing and passing canonical results.
 Their dirty-tree metadata is explicit in the maps. The 55-case database attempt

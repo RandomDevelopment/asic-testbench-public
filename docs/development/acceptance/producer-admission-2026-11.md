@@ -1,5 +1,18 @@
 # Final source preparation and producer admission
 
+This record first described the preparation hold before NEW decision 1A. The
+operator later expressly permitted independent final review and one automatic
+complete acceptance despite PR #157's unmet earlier validation condition.
+[Independent review](https://github.com/RandomDevelopment/asic-testbench/pull/158#issuecomment-6600113288)
+approved exact head `c256ce8d54853b0b9501d9b4c2e988cdd0ba6ef7` against base
+`25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`. The source was pushed once.
+Run `41612143895`, attempt 1, then failed five tasks and verification/final gate.
+See the [complete incident](../ci-budget-investigation.md#authorized-final-attempt-on-november-3).
+The exception is consumed; it did not waive final acceptance. PR #158 remains
+unmerged and the count remains 19/28. Earlier hold language below is historical.
+
+## Original preparation record
+
 The source preparation base is main
 `25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`. The local merge preserves application
 correction `1282eabbb380cc858a5053c6d6fa6e5425133527` and documentation commit

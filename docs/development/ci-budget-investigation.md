@@ -222,3 +222,90 @@ No ASIC retry is released by this assessment. Native fleet run `41568942095`,
 attempt 2, then the approved fresh worker02 read retain serial priority and
 exclusive custody; this coordinator opened no new producer or host operation.
 Passing individual test output does not turn either final 124 exit into success.
+
+## Authorized final attempt on November 3
+
+Nick's NEW decision 1A authorized independent review of candidate
+`c256ce8d54853b0b9501d9b4c2e988cdd0ba6ef7` against main
+`25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`, then one automatic complete
+acceptance attempt despite PR #157's failed earlier approval validation.
+The [operator decision](https://github.com/RandomDevelopment/asic-testbench/pull/158#issuecomment-6599840231)
+and [independent approval](https://github.com/RandomDevelopment/asic-testbench/pull/158#issuecomment-6600113288)
+identify exact diff SHA256
+`58d4958d31909c7df069857bb17d1b2cd7b21221617a406e589a3a25fdf5c38a`.
+All protected inputs still match reviewed producer `f8deb392`. The source was
+pushed once. No manual duplicate, old-run retry or full local duplicate ran.
+
+[Full CI 41612143895](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895),
+attempt 1, completed with failure at 10:11:29 UTC. All 53 jobs ran: 46 passed
+and seven failed. The 50-task matrix had 45 passes and five failures. Planning
+passed; verification and the final gate failed. No partial result supplies
+acceptance. All five failed task runners were on fleet-01; successful tasks
+also ran there. Placement remains correlation, not a diagnosis.
+
+| Failed task and job | Runner suffix | Measured result and cleanup |
+| --- | --- | --- |
+| [Database 14/30, 125836795208](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795208) | `0605b3b7` | All 25 cases passed. Build/provenance 22.30 s, database startup 26.01 s, healthy-to-suite 21.95 s, suite 114.42 s including 76.51 s preparation. Logged task cleanup 16.31 s, image removal 10.69 s. Shared window 09:36:48–09:40:33 UTC; receipt appeared at 09:40:33.223. Helper returned payload 124, cleanup 0. The receipt cannot override failure. |
+| [Database 28/30, 125836795469](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795469) | `93eab1c2` | All 25 cases passed. Build/provenance 8.78 s, database startup 23.51 s, suite 140.49 s including 74.06 s preparation. Logged cleanup 29.12 s, image removal 23.13 s. Shared window 09:49:16–09:53:01 expired during cleanup. Exit 124 at 09:53:09.687; no trusted receipt/helper result. The log does not distinguish outer task timeout from verification-start budget refusal. |
+| [Database 1/30, 125836795251](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795251) | `01f29c06` | Dedicated report-history test did not finish. Build/provenance 70.30 s included 40.2 s Dockerfile-definition progress and 16.5 s export. Database startup 48.51 s. Test execution began 177.61 s after shared-budget start. TERM at 09:56:40.345 and escalation 4.98 s later explain exit 137 without proving OOM. Child cleanup entered service-log collection; fallback aggregate metadata is unavailable and cleanup acceptance remains unproved. |
+| [Containers 1/3, 125836795413](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795413) | `50def86e` | Guard passed 14 tests; runtime probes completed, including six replay-agent reads and worker timeout. Runtime before cleanup 153.07 s. Agent build 41.78 s included 28.0 s export. Runtime cleanup 56.61 s included 44.64 s owned web-image removal. Shared window 09:55:09–09:58:54 expired before final resource checks at 09:58:58.782. Exit 124, no receipt/helper result. |
+| [Database 24/30, 125836795629](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795629) | `1374c1fb` | All 25 cases passed. Build/provenance 46.43 s, database startup 36.51 s, suite 99.01 s including 67.20 s preparation. Logged cleanup 18.31 s, image removal 7.10 s. Shared window 10:06:42–10:10:27 expired before last cleanup at 10:10:28.256. Exit 124 at 10:10:28.749, no receipt/helper result. |
+
+For DB28, Containers1 and DB24, the logged cleanup operations completed without
+an explicit cleanup-deadline failure. Their aggregate canonical result files
+are not exposed in the job logs and no trusted receipt accepted them. This is
+not a claim of independently verified cleanup. Normal child cleanup remains
+inside the task payload; the separate 35-second deadline bounds fallback
+reaping and helper cleanup. Neither deadline nor either grace period changed.
+
+Same-run [DB5, 125836795411](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795411)
+passed on fleet-01 with a 97.19-second suite, 60.02 seconds of preparation and
+29.02 seconds of cleanup, including 24.57-second image removal. Its helper
+returned payload 0, cleanup 0. [DB10, 125836795234](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125836795234)
+passed on fleet-02 with a 14.14-second suite, 8.70 seconds of preparation and
+2.55 seconds of cleanup. These are different test selections, not controlled
+host experiments. DB5's longer image removal and successful result rule out
+image-removal duration alone as an explanation for DB14.
+
+[Verifier 125852965178](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125852965178)
+passed its current-head/base helper with payload 0, cleanup 0. Its evidence
+helper then rejected `all prerequisite jobs must succeed`, with payload 1,
+cleanup 0. [Final gate 125853331451](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41612143895/job/125853331451)
+reported `Evidence verification did not succeed: failure` and exited 1.
+These were required rejections, not additional budget failures.
+
+Both browser shards passed five cases each, including the intake/retest/abort
+journey across refreshes. Their trusted receipts and helper payload/cleanup
+exits were 0/0. Application, quality, analysis, security, all eight repository
+shards, all three lifecycle shards and container shards 2/3 and 3/3 passed.
+Those results do not replace the failed complete attempt.
+
+Automatic conventional validation `41612144001` passed. The consolidated PR
+body update caused metadata-only Full CI `41612325501`, which skipped task
+validation, and conventional validation `41612325343`, which passed. It did
+not cancel the acceptance attempt. No skip-CI directive or coverage reduction
+was used. Subsequent result handoffs use comments and do not start task CI.
+
+The final acceptance is failed and the single NEW1A attempt is consumed. No
+remaining log establishes a new repository defect or a corrected live fleet
+condition. The next acceptance needs a concrete correction or evidenced changed
+condition under the existing admission and review requirements. Do not rerun
+unchanged work, extend limits, change routing or remove cleanup. Keep PR #158
+unmerged and all nine remaining selected issues open.
+
+### Later historical-journal result
+
+Nick separately approved NEW7A for the previously proposed worker01 journal
+window, removing only its elapsed collection limit. The sole fleet owner
+consumed the once-only grant at 09:21:28.863–09:21:30.281 UTC. The first
+`docker.service` query exited 1 and collection stopped before the kernel group.
+The sanitized result cannot distinguish no grep matches from another query
+failure. It proves neither absence nor full coverage, November 3 OOM/lifecycle
+correlation, current identity or recovery. No retry, fallback or mutation ran;
+`activeRemoteTransaction` is false. The original November 2 evidence remains
+limited to its own window. This journal result releases no ASIC retry.
+
+The [public handoff](https://github.com/RandomDevelopment/asic-testbench/pull/158#issuecomment-6599931131)
+and local `worker01-asic-journal-7A-20261103` receipts preserve the amended scope
+SHA256 `9e21e00a899e31e29ae65484f964bf550e589008066bf8f44b4bf16d87ab2b64`.
+This coordinator read retained sanitized files only and performed no host action.
