@@ -52,14 +52,17 @@ def verify_database(container, shard):
     for item in ids:
         method = item.split('#', 1)[0]
         counts[method] = counts.get(method, 0) + 1
-    # The 51-workflow pagination fixture retains real safety commits on its own shard.
-    history = (r'Tests\Database\ReportTest::'
-               'test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction')
-    reserved = int(history in counts)
-    counts.pop(history, None)
+    # Both proofs perform many real workflow commits despite each counting as one case.
+    dedicated = [method for method in (
+        r'Tests\Database\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction',
+        r'Tests\Database\EvaluationTest::test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending',
+    ) if method in counts]
+    reserved = len(dedicated)
+    for method in dedicated:
+        counts.pop(method)
     require(total > reserved, 'database shard count cannot cover the inventory')
     loads = [0] * (total - reserved)
-    chosen = {history} if reserved and index == 1 else set()
+    chosen = {dedicated[index - 1]} if index <= reserved else set()
     for method in sorted(counts, key=lambda item: (-counts[item], item)):
         position = min(range(len(loads)), key=lambda value: loads[value])
         loads[position] += counts[method]

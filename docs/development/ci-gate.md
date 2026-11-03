@@ -104,10 +104,12 @@ reports between workers. Only database task shards carry database inventory
 fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes locally
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
-Database selection reserves shard 1/30 for the 51-workflow report-history
-pagination method when it is present, then balances all other methods across
-the remaining 29 shards. The verifier repeats this rule and checks actual JUnit
-execution against the complete inventory. No test or dataset is omitted.
+Database selection reserves one shard each for the 51-workflow report-history
+pagination method and the 63-sample complete evaluation method when present,
+in that order. It balances ordinary methods across the remaining shards without
+changing the total of 30. The verifier independently repeats this rule and
+checks actual JUnit execution against the complete inventory. No test or
+dataset is omitted.
 Unknown task jobs and API errors also fail. A partial retry lacks complete current-
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.

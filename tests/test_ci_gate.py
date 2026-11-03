@@ -392,33 +392,39 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'deterministic shard'):
                 self.gate.verify_database(container, '1/2')
 
-    def test_database_isolates_history_pagination_and_rejects_mixed_or_missing_execution(self):
+    def test_database_isolates_expensive_workflows_and_rejects_mixed_or_missing_execution(self):
         container = self.nested.parent / 'container'
         history = (r'Tests\Database\ReportTest::'
                    'test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction')
+        evaluation = (r'Tests\Database\EvaluationTest::'
+                      'test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending')
         ordinary = [rf'Tests\Database\Probe::test_case_{index:03d}' for index in range(60)]
-        for order in ([history, *ordinary], [*reversed(ordinary), history]):
-            source = ('<testSuite>' + ''.join('<testMethod id="' + item + '"/>' for item in order)
-                      + '</testSuite>').encode()
-            (container / 'database-inventory.xml').write_bytes(source)
-            for index in range(1, 31):
-                selected = [history] if index == 1 else ordinary[index - 2::29]
-                selection = dict(shard=f'{index}/30', inventory_sha256=hashlib.sha256(source).hexdigest(),
-                                 discovered=len(order), selected=selected)
+        for dedicated in ([history], [evaluation], [history, evaluation]):
+            for order in ([*dedicated, *ordinary], [*reversed(ordinary), *reversed(dedicated)]):
+                source = ('<testSuite>' + ''.join('<testMethod id="' + item + '"/>' for item in order)
+                          + '</testSuite>').encode()
+                (container / 'database-inventory.xml').write_bytes(source)
+                reserved = len(dedicated)
+                for index in range(1, 31):
+                    selected = ([dedicated[index - 1]] if index <= reserved
+                                else ordinary[index - 1 - reserved::30 - reserved])
+                    selection = dict(shard=f'{index}/30', inventory_sha256=hashlib.sha256(source).hexdigest(),
+                                     discovered=len(order), selected=selected)
+                    (container / 'database-selection.json').write_text(json.dumps(selection))
+                    (container / 'junit.xml').write_text('<testsuite>' + ''.join(
+                        f'<testcase class="{item.split("::")[0]}" name="{item.split("::")[1]}"/>'
+                        for item in selected) + '</testsuite>')
+                    self.gate.verify_database(container, f'{index}/30')
+                shard = f'{reserved}/30'
+                selection.update(shard=shard, selected=sorted([dedicated[-1], ordinary[0]]))
                 (container / 'database-selection.json').write_text(json.dumps(selection))
-                (container / 'junit.xml').write_text('<testsuite>' + ''.join(
-                    f'<testcase class="{item.split("::")[0]}" name="{item.split("::")[1]}"/>'
-                    for item in selected) + '</testsuite>')
-                self.gate.verify_database(container, f'{index}/30')
-            selection.update(shard='1/30', selected=[history, ordinary[0]])
-            (container / 'database-selection.json').write_text(json.dumps(selection))
-            with self.assertRaisesRegex(ValueError, 'deterministic shard'):
-                self.gate.verify_database(container, '1/30')
-            selection['selected'] = [history]
-            (container / 'database-selection.json').write_text(json.dumps(selection))
-            (container / 'junit.xml').write_text('<testsuite/>')
-            with self.assertRaisesRegex(ValueError, 'execute exactly once'):
-                self.gate.verify_database(container, '1/30')
+                with self.assertRaisesRegex(ValueError, 'deterministic shard'):
+                    self.gate.verify_database(container, shard)
+                selection['selected'] = [dedicated[-1]]
+                (container / 'database-selection.json').write_text(json.dumps(selection))
+                (container / 'junit.xml').write_text('<testsuite/>')
+                with self.assertRaisesRegex(ValueError, 'execute exactly once'):
+                    self.gate.verify_database(container, shard)
 
     def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()

@@ -47,16 +47,20 @@ The parent reaper reuses canonical cleanup metadata only when its revision match
 
 Database coverage uses thirty deterministic shards. Reproduce them with `./scripts/ci/run.sh database --shard 1/30` through `30/30`. The full plan contains 50 task shards, including 20 non-database shards after combining formatting, syntax and policy. The canonical standalone `./scripts/testing/run.sh database` still runs the entire database suite. Each fleet shard inventories PHPUnit methods inside its pinned application container, keeps a method's datasets together, and records its selection under the owned artifact volume.
 
-When the inventory includes ReportTest's 51-workflow history pagination test,
-database shard 1/30 runs that method alone. It retains all 51 completed workflows,
-real safety callbacks, report history and pagination/correction assertions. The
-remaining methods use shards 2/30 through 30/30. If that method is absent, all
-thirty shards use the ordinary partition.
+Database shard 1/30 runs ReportTest's 51-workflow history pagination method
+alone, and shard 2/30 runs EvaluationTest's complete healthy interval method
+alone when both are present. These proofs retain all 51 workflows and all 63
+controlled-clock samples, including real commits, safety callbacks, provenance
+checks and assertions. Ordinary methods use the remaining 28 shards. If either
+expensive method is absent, only the present method reserves a shard; if both
+are absent, all 30 shards use ordinary balancing. The fixed order is history,
+then evaluation, independent of inventory discovery order. See the
+[main budget investigation](ci-budget-investigation.md) for the measured costs.
 
 The selector sorts ordinary methods by descending expanded case count, then by
 method ID. It assigns each method to the shard with the fewest assigned cases,
 breaking ties by shard index. The trusted verifier independently repeats both
-the dedicated-history selection and this balancing calculation. Discovery order
+the dedicated-workflow selection and this balancing calculation. Discovery order
 cannot change the selection. All thirty selections must be disjoint and cover
 the complete content-hashed inventory, with matching JUnit execution. The
 selection metadata format, task counts and deadlines are unchanged.
