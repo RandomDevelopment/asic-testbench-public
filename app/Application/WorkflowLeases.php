@@ -95,6 +95,10 @@ class WorkflowLeases
     public function incompleteRuns(array $minerIds, array $slotIds): Builder
     {
         $links = app(MinerIdentity::class)->currentLinks()->whereIn('miner_id', $minerIds);
+        $unreviewed = array_diff($minerIds, $links->pluck('miner_id')->all());
+        if ($unreviewed !== []) {
+            $links = $links->concat(DB::table('miner_identity_links')->whereIn('miner_id', $unreviewed)->get());
+        }
         $macs = DB::table('miner_identity_links')->whereIn('controller_id', $links->pluck('controller_id')->all())
             ->pluck('facts')->map(fn ($facts) => json_decode($facts, true, flags: JSON_THROW_ON_ERROR)['mac_address'] ?? null)->filter()->unique()->all();
 

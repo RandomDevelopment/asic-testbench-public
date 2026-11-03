@@ -271,6 +271,12 @@ class BenchAssignmentTest extends TestCase
         $benches->assign($source['actor'], $destination['id'], $slot, null, 'Placed the transferred controller in its new chassis.');
         $otherRun = app(Workflows::class)->create($source['actor'], $destination['miner_id'], $slot, $source['profile'], (string) Str::uuid());
         $this->rejected(fn () => $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'No replacement controller has been reviewed.'));
+        Carbon::setTestNow(now()->addSeconds(61));
+        try {
+            $this->rejected(fn () => $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'Expired lease still has unfinished transferred work.'));
+        } finally {
+            Carbon::setTestNow();
+        }
         $replacement = $identity->match($source['actor'], $this->observation($source['actor'], ['mac_address' => '020000000003', 'serial_number' => null, 'controller_id' => null]));
         $current = $identity->resolve($source['actor'], $replacement['id'], $source['miner'], 'Reviewed a replacement controller on the original chassis.', 'replacement');
 
