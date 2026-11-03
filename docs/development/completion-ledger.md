@@ -9,9 +9,13 @@ required evidence and approvals exist.
 Current status: 19 of the 28 selected issues are closed. The repository now has
 36 open issues. The nine remaining targets are #12, #13, #14, #15, #21, #22,
 #107, #124 and #129. Their fixes or documentation corrections remain on the
-integration branch. Metadata-only [approval PR #157](https://github.com/RandomDevelopment/asic-testbench/pull/157)
-adds immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677`, but its
-automatic acceptance attempt has failed tasks and cannot authorize merging.
+integration branch. Nick Foster merged metadata-only
+[approval PR #157](https://github.com/RandomDevelopment/asic-testbench/pull/157)
+at 2026-11-03 07:33:11 UTC as `25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`.
+This adds immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677` to main.
+Its acceptance run `41588749524`, attempt 1, still failed. The operator merge
+does not supply passing acceptance or close any selected issue. Draft integration
+PR #158 remains published at `54e4d87d9a985cfe6e23abb0f01b62b7bdafd088`.
 
 The 19 closures use already merged bounded implementations. Independent review
 confirmed that current main and accepted PR #151 head
@@ -68,7 +72,15 @@ Their dirty-tree metadata is explicit in the maps. The 55-case database attempt
 failed its existing 60-second browser-seed child limit, with cleanup 0; a diagnostic
 attempt reproduced it. All 51 real safety histories completed by 56.38 seconds,
 then export rendering exhausted the remaining time. Neither failed attempt is
-accepted. The corrected 3-case focused intake/profile run and 72-case application
+accepted. A later SQL diagnostic reproduced the timeout and isolated repeated
+fresh cancellation reads. The local application correction combines the token
+and workflow-version read, preserving every checkpoint and strict comparison,
+and rejects a deadline crossed during that read. Its five authority/deadline
+cases and the unchanged 51-history seed passed, 6 tests and 243 assertions,
+with cleanup 0. Exact provenance and retained failures are in the
+[bench continuation](acceptance/bench-2026-11.md#local-browser-seed-continuation).
+This correction is local and does not count as issue completion.
+The corrected 3-case focused intake/profile run and 72-case application
 run passed with cleanup 0. They do not replace complete hosted acceptance.
 
 No visual layout or styling changed. No screenshot approval is needed for these

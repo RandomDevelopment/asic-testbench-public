@@ -158,4 +158,36 @@ Database 17's image export took only 0.3 seconds. Its test preparation consumed
 100.8 seconds, so export latency alone cannot explain these failures. The
 repeated migration work and syntax process starts support the bounded repository
 corrections; setup variability still requires the fleet-owner evidence above.
+
+## Completed approval result and operator merge
+
+Approval run `41588749524`, attempt 1, finished with 41 passing and 12 failing
+jobs. The tenth failed task was database 9/30, job `125760399428`, runner
+`ci-fleet-rd-ci-fleet-01-a9acc21a`. Setup took 93.4 seconds; all 24 tests then
+completed in 127.7 seconds. About four seconds of payload budget remained.
+Compose teardown began at 06:54:34.890 UTC and database stopping reported an
+error at 06:54:35.942 UTC. Exit 124 and missing accepted cleanup evidence mean
+the job failed despite PHPUnit success.
+
+Verifier `125773733326` rejected the failed prerequisites with payload 1,
+cleanup 0. Final gate `125773878267` rejected failed evidence verification.
+The complete job accounting is retained in
+[PR #157 comment 6597543128](https://github.com/RandomDevelopment/asic-testbench/pull/157#issuecomment-6597543128).
+Integration run `41593268957`, attempt 1, at `54e4d87` correctly rejected the
+unapproved producer in planning and verification and ran no matrix. Its final
+gate also failed. Neither run was retried.
+
+Nick Foster subsequently merged metadata-only PR #157 at 2026-11-03 07:33:11
+UTC as main `25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`. The only main change
+adds independently reviewed producer `f8deb392` to the trust file. This is an
+operator merge, not passing acceptance. The failed approval attempt remains
+failed and no integration check has passed at the new base. The coordinator
+has not pushed, dispatched or retried CI in this continuation.
+
+The separate local seed investigation and cancellation-check correction are in
+the [bench acceptance map](acceptance/bench-2026-11.md#local-browser-seed-continuation).
+They concern application database round trips and a deadline crossed during a
+read. They do not explain fleet image-export/startup delays, prove a host fault,
+or authorize any fleet/VM action. No additional producer change is required by
+this local correction.
 Passing individual test output does not turn either final 124 exit into success.
