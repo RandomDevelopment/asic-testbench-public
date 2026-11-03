@@ -1,0 +1,88 @@
+# Final source preparation and producer admission
+
+The source preparation base is main
+`25f70b6b259b79dbdcfaa84c57dcb50be45f12ab`. The local merge preserves application
+correction `1282eabbb380cc858a5053c6d6fa6e5425133527` and documentation commit
+`d697ee520981fba241d9e4a3b0de0868973f4122` as ancestors. It inherits the exact
+trust metadata that Nick Foster merged through PR #157. It introduces no new
+producer entry or protected producer change.
+
+## Executable selection
+
+At the immutable base, [the planning selection](https://github.com/RandomDevelopment/asic-testbench/blob/25f70b6b259b79dbdcfaa84c57dcb50be45f12ab/.github/workflows/ci-fleet-experimental.yml#L119-L156)
+uses the base and its approved commit list, then finds the first exact match
+over the protected paths. The matching producer is
+`f8deb392f922e77f2942c7b19a3c63ee9999b677`. Every trust entry resolves to a full
+commit. The candidate's trust file equals main's file; candidate metadata is
+not used to authorize itself. Workers repeat the comparison. The
+[final verifier setup](https://github.com/RandomDevelopment/asic-testbench/blob/25f70b6b259b79dbdcfaa84c57dcb50be45f12ab/.github/workflows/ci-fleet-experimental.yml#L291-L336)
+extracts the selector, plan and verifier from the same matching producer.
+
+Application and protected-input differences from main select the complete plan:
+50 task shards, plus planning, verification and reporting. The verifier still
+requires all selected jobs and receipts from one exact source/run/attempt with
+successful cleanup, and checks current head/base and live refs before accepting.
+It does not query the earlier approval PR's run. Thus an automatic workflow
+could execute this changed candidate at this base; execution permission in the
+selector is separate from the documented approval process and acceptance.
+
+## Unmet documented condition
+
+Main's [producer-approval process](https://github.com/RandomDevelopment/asic-testbench/blob/25f70b6b259b79dbdcfaa84c57dcb50be45f12ab/docs/development/ci-gate.md#L207-L222)
+says:
+
+> After that approval PR passes review and complete validation and merges,
+> reconcile the producer PR with main. Its producer contents can then match
+> the preapproved revision. Obtain fresh complete validation on that head.
+
+Independent producer and metadata reviews exist, and the operator merged the
+metadata. Complete approval validation does not exist:
+[run 41588749524, attempt 1](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524)
+remains failed at head `8ed83b8cdd39bbe97009dec4ef3e56a9632815a7`, base
+`dc9f6cba4bc120e7d67e89ba755cee51978de199`. Ten task jobs, verification and the
+final gate failed. The merge is metadata authorization, not passing evidence.
+
+The local merge is source preparation only. No push or matrix has been started
+from it. To proceed under the quoted process, retain complete approval
+validation under a justified changed condition, or obtain an explicit operator
+decision permitting one changed final application-head/current-base acceptance
+despite this unmet earlier validation condition. Such a decision must name the
+candidate/base and preserve the historical failure, final review, full
+integration gate, cleanup and no-merge-before-acceptance requirements. The
+coordinator has not inferred that exception from file presence or the merge.
+
+No repository rule makes the unapproved worker01 journal proposal a source-code
+prerequisite. Fleet diagnosis and native attempt 2/worker02 custody remain with
+their existing owner. No host recovery, routing, capacity or deadline action is
+part of this preparation.
+
+## Review and retained evidence
+
+The coordinator re-read the cancellation correction, its actual callers in
+ExactTargets, ReplayMutations and Client, completion handling, and its five-case
+regression. The callback still queries on every checkpoint, rejects a missing
+joined row, compares token/version strictly in PHP, and checks the same deadline
+before and after the query. It leaves authorization, target checks, leases,
+independent commits and stopped evidence intact. The assertions execute outside
+the service's exception handler, so a swallowed assertion cannot make the new
+regression pass. No actionable source finding was identified in this self-review.
+This is not the required final independent review.
+
+Previous independent application review covered `90f25a9`; its ownership finding
+was corrected in `362ea38`. The final independent review still needs to cover
+the completed source/base diff, especially the later ownership regression and
+`1282eab` cancellation correction. No new reviewer/delegate was started under
+the current instruction. The exact checkpoint, diff and retained review reports
+are prepared for an existing authorized reviewer; no reviewer verdict is claimed.
+
+The [bench continuation](bench-2026-11.md#local-browser-seed-continuation) retains
+the actual failing/passing tests and cleanup results. Focused seed, safety and
+browser receipts remain `source_dirty: true`. The later quality and analysis
+receipts remain clean at `1282eab`. Application/test bytes are unchanged by this
+base reconciliation. No unchanged test rerun was used to replace dirty evidence.
+No acceptance result exists for the new source/base checkpoint.
+
+The [completion ledger](../completion-ledger.md) remains at 19 of 28 closed,
+with nine selected issues open. No local merge, review packet or admission
+decision closes an issue before its complete scope reaches main with required
+acceptance.

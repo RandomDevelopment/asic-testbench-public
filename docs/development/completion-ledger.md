@@ -113,3 +113,11 @@ or unchanged retry was started by this continuation. The next source step is to
 review the local correction and inherit main's operator-merged metadata when
 acceptance can proceed, then publish one consolidated final source/base for its
 required complete acceptance. No issue closes before that source reaches main.
+
+The subsequent local source checkpoint inherits main `25f70b6` without changing
+the protected producer or application/test bytes. The [producer admission
+record](acceptance/producer-admission-2026-11.md) distinguishes executable trust
+selection from the documented requirement for complete approval-PR validation.
+It quotes the exact unmet rule and prepares the final independent-review scope
+and operator decision. No new acceptance is claimed and the 19/28 count is
+unchanged.
