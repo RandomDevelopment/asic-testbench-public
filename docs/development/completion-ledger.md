@@ -18,7 +18,7 @@ does not supply passing acceptance or close any selected issue. Draft integratio
 PR #158 remains published at `54e4d87d9a985cfe6e23abb0f01b62b7bdafd088`.
 
 The 19 closures use already merged bounded implementations. Independent review
-confirmed that current main and accepted PR #151 head
+confirmed that reviewed main `dc9f6cb` and accepted PR #151 head
 `141ab9a74b87642a3762179722b238f70efe74d6` have the identical Git tree
 `ba5372f6b7cb62d01c1ab97ddbf2f5d414cd3be5`. Run
 [41001405242](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41001405242),
@@ -45,7 +45,7 @@ main attempts and historical PR #151 success without combining evidence.
 | [#11](https://github.com/RandomDevelopment/asic-testbench/issues/11) | [83](https://github.com/RandomDevelopment/asic-testbench/pull/83) | Livewire bench shell and navigation | Existing shell and 375px journey; no layout change. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/11#issuecomment-6597368272) |
 | [#12](https://github.com/RandomDevelopment/asic-testbench/issues/12) | [84](https://github.com/RandomDevelopment/asic-testbench/pull/84) | Authentication, recovery, authorization and audit | Fixed silent recovery confirmation mismatch. | Open; integration and required acceptance pending. |
 | [#13](https://github.com/RandomDevelopment/asic-testbench/issues/13) | [85](https://github.com/RandomDevelopment/asic-testbench/pull/85) | Versioned selectable profiles | Added strict replay settings schema 3; preserved schemas 1 and 2 and false. | Open; integration and required acceptance pending. |
-| [#14](https://github.com/RandomDevelopment/asic-testbench/issues/14) | [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | ci-fleet consuming contract | Measured failures; producer approval and final acceptance pending. | Open; integration and required acceptance pending. |
+| [#14](https://github.com/RandomDevelopment/asic-testbench/issues/14) | [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | ci-fleet consuming contract | Measured failures; operator merged producer metadata, failed acceptance retained. | Open; integration and required acceptance pending. |
 | [#15](https://github.com/RandomDevelopment/asic-testbench/issues/15) | [82](https://github.com/RandomDevelopment/asic-testbench/pull/82) | Repository quality gates | Batched linting with complete diagnostics and preserved failure. | Open; integration and required acceptance pending. |
 | [#16](https://github.com/RandomDevelopment/asic-testbench/issues/16) | [87](https://github.com/RandomDevelopment/asic-testbench/pull/87) | Read-only typed replay agent | Existing shared client/handler coverage; no live compatibility claim. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/16#issuecomment-6597369177) |
 | [#17](https://github.com/RandomDevelopment/asic-testbench/issues/17) | [88](https://github.com/RandomDevelopment/asic-testbench/pull/88) | Bounded read-only discovery | Existing restart/partial/cancelled evidence; no assignment authority. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/17#issuecomment-6597370042) |
@@ -80,6 +80,13 @@ cases and the unchanged 51-history seed passed, 6 tests and 243 assertions,
 with cleanup 0. Exact provenance and retained failures are in the
 [bench continuation](acceptance/bench-2026-11.md#local-browser-seed-continuation).
 This correction is local and does not count as issue completion.
+Local source commit `1282eabbb380cc858a5053c6d6fa6e5425133527` also passed the
+46-case terminal-safety suite and focused 375-pixel browser journey, with cleanup
+0. Their receipts retain source_dirty true because of an ignored Python cache
+present at startup. Quality and static analysis passed after cache removal with
+clean source metadata and cleanup 0. The browser command took 225 seconds locally;
+it does not prove hosted budget headroom. The published integration head remains
+`54e4d87`; the correction has not been pushed or independently accepted.
 The corrected 3-case focused intake/profile run and 72-case application
 run passed with cleanup 0. They do not replace complete hosted acceptance.
 
@@ -97,3 +104,12 @@ Documentation changes accompany their implementation. Historical ADRs and
 release records are preserved. Each closed row links its criterion-by-criterion issue comment. The remaining
 rows require the integration to reach main with its own current-head/base
 acceptance and producer approval.
+
+The retained fleet assessment found no demonstrated Nov3 host cause or corrected
+live condition and released no retry. The proposed bounded worker01 journal read
+is unapproved. Native attempt 2 and the separately authorized worker02 read keep
+their existing custody and ordering. No host action, new delegate, hosted CI run
+or unchanged retry was started by this continuation. The next source step is to
+review the local correction and inherit main's operator-merged metadata when
+acceptance can proceed, then publish one consolidated final source/base for its
+required complete acceptance. No issue closes before that source reaches main.

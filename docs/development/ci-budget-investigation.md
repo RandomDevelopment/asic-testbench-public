@@ -190,4 +190,35 @@ They concern application database round trips and a deadline crossed during a
 read. They do not explain fleet image-export/startup delays, prove a host fault,
 or authorize any fleet/VM action. No additional producer change is required by
 this local correction.
+
+## Fleet owner's retained assessment
+
+The fleet owner completed a retained-evidence assessment at
+2026-11-03 07:47:42 UTC without a new host/VM connection or validation. It found
+no Nov3 recurrence/lifecycle record or corrected live condition for these
+failures. The Nov2 kernel evidence establishes memory-cgroup kills of exact
+proxy `9ffa2bfa` in that earlier window; it does not establish Nov3 OOM.
+Fleet PR #163 changes bounded upload-cache handling but has not been adopted
+live. Its native memory proof is not a MariaDB, BuildKit or cleanup performance
+benchmark. Database 17's 0.3-second export and 100.8-second test preparation
+remain evidence against an export-only explanation.
+
+The owner prepared, but did not authorize or execute, one worker01-only read
+for 2026-11-03 06:16:30 through 06:22:15 UTC. It would collect two bounded
+journal groups for the exact known proxy/daemon lifecycle and kernel OOM, once,
+within 30 seconds and 65,536 projected bytes, with no retry or fallback. It
+excludes container inspection and current resource inventory. It tests the
+selected setup windows, not every later failure. Missing, capped or empty
+coverage remains unknown. Existing grants do not cover this proposal.
+
+Retained local records are under
+`/root/pr157-timeout-qqj9iufv/retained-dependency-handoffs-20261103/`.
+The assessment file `asic-retained-assessment.json` has SHA256
+`000de43bec81aae369e7f4777b1161a9785b7b1e31267518d05817d193e1438c`.
+The unapproved `worker01-asic-minimum-read-NOT-AUTHORIZED.json` has SHA256
+`d9a6bb89b3fe78443172cdaa609d93e05b59960406ae47400352b7408707fb17`.
+The source owner retains the application and producer admission boundaries.
+No ASIC retry is released by this assessment. Native fleet run `41568942095`,
+attempt 2, then the approved fresh worker02 read retain serial priority and
+exclusive custody; this coordinator opened no new producer or host operation.
 Passing individual test output does not turn either final 124 exit into success.
