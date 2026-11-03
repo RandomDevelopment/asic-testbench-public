@@ -22,23 +22,23 @@ use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 
 class EvaluationTest extends TestCase
 {
+    use ReusesDatabaseSchema;
     use TimedWorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 
@@ -949,6 +949,41 @@ class EvaluationTest extends TestCase
         $this->assertSame(35 * 65000, $saved['inputs']['raw_input_bytes']);
         $this->assertTrue($saved['inputs']['evidence_limit_exceeded']);
         $this->assertSame([], app(Evaluations::class)->inputs($saved)['samples']);
+    }
+
+    public function test_saved_evaluation_inputs_load_dependencies_once_and_preserve_references(): void
+    {
+        $target = $this->timedWorkflow();
+        $start = now()->getTimestampMs();
+        foreach (range(0, 3) as $index) {
+            $this->timingClock($target['run'], $start + $index * 30000);
+            $id = app(WorkflowScheduler::class)->schedule($target['run'], 'sample', ['sample_at_ms' => now()->getTimestampMs()], (string) Str::uuid(), Carbon::now());
+            DB::table('workflow_actions')->where('id', $id)->update(['state' => 'running', 'attempts' => 1, 'attempt_token' => (string) Str::uuid(), 'attempt_deadline_at' => now()->addSeconds(10)]);
+            $action = DB::table('workflow_actions')->where('id', $id)->first();
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $capture = app(ReplayTelemetry::class)->collect($run->id, 10000, fn () => false);
+            app(Components::class)->extract(app(Telemetry::class)->store($action, $run, $capture));
+            if ($index < 3) {
+                DB::table('workflow_actions')->where('id', $id)->update(['state' => 'completed']);
+            }
+        }
+        $result = app(Evaluations::class)->assess($action, $run, 'recovery', false);
+        $saved = app(Evaluations::class)->document(DB::table('test_evaluations')->where('id', $result['evaluation_id'])->first());
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+        $inputs = app(Evaluations::class)->inputs($saved);
+        $this->assertLessThanOrEqual(8, count($queries));
+        $this->assertCount(4, $inputs['samples']);
+        $this->assertCount(4, $inputs['components']);
+        $again = TestEvaluator::evaluate($saved['policy'], $inputs['timing'], $inputs['samples'], $inputs['components'], $inputs['identity_verified'], $inputs['configuration_proof']['verified'], false, $inputs['evidence_limit_exceeded'], $inputs['evidence_missing']);
+        $this->assertSame($saved['result'], json_decode(CanonicalJson::encode($again), true));
+
+        $saved['input_refs'][7]['sha256'] = str_repeat('0', 64);
+        $this->expectException(WorkflowFailure::class);
+        $this->expectExceptionMessage('malformed_result');
+        app(Evaluations::class)->inputs($saved);
     }
 
     public function test_expired_evaluation_does_not_commit_a_decision(): void

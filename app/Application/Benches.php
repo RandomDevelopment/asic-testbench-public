@@ -84,7 +84,14 @@ class Benches
 
     private function availableSlot(string $slotId, string $minerId, ?string $expectedEvent): \stdClass
     {
-        $links = DB::table('miner_identity_links')->where('miner_id', $minerId)->get();
+        $current = app(MinerIdentity::class)->currentLinks()->firstWhere('miner_id', $minerId);
+        $links = DB::table('miner_identity_links');
+        if ($current === null) {
+            $links->where('miner_id', $minerId);
+        } else {
+            $links->where('controller_id', $current->controller_id);
+        }
+        $links = $links->get();
         $macs = $links->map(fn ($link) => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)['mac_address'] ?? null)->filter()->unique()->all();
         if (app(WorkflowLeases::class)->incompleteRuns([$minerId], [$slotId])->lockForUpdate()->first() !== null) {
             throw new WorkflowFailure('active_workflow');

@@ -259,6 +259,31 @@ class BenchAssignmentTest extends TestCase
             ->assertViewHas('slotRuns', fn ($runs) => ! $runs->get($source['slot'])->current_target);
     }
 
+    public function test_an_independent_replacement_can_move_while_its_former_controller_runs_elsewhere(): void
+    {
+        $source = $this->workflowTarget();
+        $previous = $this->completedWorkflow($source);
+        $identity = app(MinerIdentity::class);
+        $benches = app(Benches::class);
+        $transfer = $identity->match($source['actor'], $this->observation($source['actor'], ['model' => 'S19']));
+        $destination = $identity->resolve($source['actor'], $transfer['id'], null, 'Transferred controller to another chassis.', 'transfer');
+        $slot = $benches->createSlot($source['actor'], $source['site'], 'Transferred controller');
+        $benches->assign($source['actor'], $destination['id'], $slot, null, 'Placed the transferred controller in its new chassis.');
+        $otherRun = app(Workflows::class)->create($source['actor'], $destination['miner_id'], $slot, $source['profile'], (string) Str::uuid());
+        $this->rejected(fn () => $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'No replacement controller has been reviewed.'));
+        $replacement = $identity->match($source['actor'], $this->observation($source['actor'], ['mac_address' => '020000000003', 'serial_number' => null, 'controller_id' => null]));
+        $current = $identity->resolve($source['actor'], $replacement['id'], $source['miner'], 'Reviewed a replacement controller on the original chassis.', 'replacement');
+
+        $event = $benches->unassign($source['actor'], $source['slot'], $source['miner'], null, 'Removed the independently reviewed replacement.');
+        $benches->assign($source['actor'], $current['id'], $source['slot'], $event, 'Returned the independently reviewed replacement.');
+
+        $this->assertSame($source['miner'], DB::table('bench_slots')->where('id', $source['slot'])->value('active_miner_id'));
+        $this->assertSame(3, DB::table('bench_assignment_events')->count());
+        $this->assertSame('ABORTED', DB::table('workflow_runs')->where('id', $previous)->value('outcome'));
+        $this->assertNull(DB::table('workflow_runs')->where('id', $otherRun)->value('completed_at'));
+        $this->assertSame(2, DB::table('workflow_leases')->whereNotNull('claim_id')->count());
+    }
+
     public function test_a_controller_replacement_does_not_inherit_previous_controller_stop_proof(): void
     {
         $source = $this->workflowTarget();
