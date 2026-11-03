@@ -1,6 +1,6 @@
 # Workflow, evaluation and terminal safety completion ledger
 
-Inspected current-main baseline `dc9f6cba4bc120e7d67e89ba755cee51978de199`. All eight selected issue bodies were read completely, and each had zero issue comments. Complete PR metadata/discussion/review records are retained in `/tmp/asic-workflow-evidence/`. This ledger does not close issues or claim the current main CI passed.
+Inspected current-main baseline `dc9f6cba4bc120e7d67e89ba755cee51978de199`. All eight selected issue bodies were read completely, and each had zero issue comments. Complete PR metadata/discussion/review records are retained in `/tmp/asic-workflow-evidence/`. The later independent closure review accepted all eight bounded implementations on unchanged main using complete same-tree PR #151 acceptance. The [completion ledger](../completion-ledger.md) links the issue evidence. Current-main CI budget failures remain unresolved.
 
 ## Historical acceptance
 
@@ -32,7 +32,7 @@ Test names below are existing canonical tests unless explicitly identified as ne
 | Timeline/current state | Authenticated `WorkflowIndex`; `WorkflowTest::test_incomplete_workflows_remain_selectable_after_fifty_newer_completed_runs`, safety attention rendering and timeline assertions. |
 | Exhaustive transitions and terminal paths | Unit all-state-pair coverage, `WorkflowTest`, `TerminalSafetyTest::test_every_terminal_path_dispatches_and_verifies_an_independent_pause`. |
 
-No feature gap was reproduced in the state machine. PR #95's failed final-head run is not acceptance; use later complete integrated evidence and the final integration run. Keep #23 open until that reconciliation is recorded.
+No feature gap was reproduced in the state machine. PR #95's failed final-head run is not acceptance; use later complete integrated evidence and the final integration run. That reconciliation is recorded in the linked closure comment.
 
 ### #24, bounded scheduler and recovery
 
@@ -115,7 +115,7 @@ Measured current-main CI budget gap: run 41453182823 job 125303334049 executed t
 | Report/render/print/status failure independence | Separate VerifyTerminalSafety job/request, `test_failed_report_and_printer_actions_do_not_gate_safety_dispatch`, scheduler unknown-print regression. |
 | Display/report verified state without altering result | WorkflowIndex and report safety snapshots; frozen outcome/time assertions across TerminalSafetyTest. |
 | Replay success/ack/unreachable/identity/expiry/retry/duplicate/restart | TerminalSafetyTest and StoppedEvidenceArtifactsTest cover these. |
-| Focused/full/recovery/format/static/redaction verification | Historical exact-head run 39527844938 passed all 48 jobs, including 45 task receipts, matching inventories and cleanup; current focused unit and final integration evidence supplement it. |
+| Focused/full/recovery/format/static/redaction verification | Historical exact-head run 39527844938 passed all 48 jobs, including 45 task receipts, matching inventories and cleanup; the complete PR #151 run supplies later same-tree acceptance. |
 | State machine/escalation/hardware authorization docs | docs/development/terminal-safety.md, workflows.md and workflow-jobs.md. |
 
 No terminal-safety defect reproduced. Historical PR #112 inline findings were checked against current source: retries after persisted no-effect failures, read-only final-attempt recovery, current firmware completion guard, pre-plan budget restoration, nonempty declared fan measurements and operator lease renewal are all present with regression coverage. Physical stopping remains unverified and outside the issue's authorized scope.
@@ -150,7 +150,7 @@ No exact-target defect reproduced. Main includes all requested cancellation and 
 
 ## Scope and closure recommendation
 
-All eight bounded replay implementations are present. Proposed new batching and schema-reuse changes must pass review and final-head CI before being called merged. #23's original failed run must remain recorded, with later complete integrated evidence cited instead of claiming PR #95 passed. Current-main failures prevent declaring the current checkout fully accepted. Closure requires reconciliation of final tests, producer approval, merge state and issue evidence.
+All eight bounded replay implementations are present. Proposed new batching and schema-reuse changes must pass review and final-head CI before being called merged. #23's original failed run must remain recorded, with later complete integrated evidence cited instead of claiming PR #95 passed. Current-main failures prevent declaring current CI healthy. They do not invalidate the complete historical acceptance of these unchanged feature scopes. The new efficiency corrections still need producer approval, integration acceptance and merge; none supplied closure evidence.
 
 The existing evaluator deliberately blocks nonempty configured profiles or changed firmware until an approved configuration-stage binding exists. Exact-target replay settings and firmware operations alone do not prove the profile was applied. This limit is documented and was not widened into live operations or silent PASS.
 

@@ -6,11 +6,23 @@ from the request. Refreshed main was
 owned. No issue is counted closed before its bounded scope is on main and its
 required evidence and approvals exist.
 
-Current status: 0 selected issues closed by this run. Application corrections and
-the separately reviewed producer are awaiting integration acceptance. Metadata-only
-[approval PR #157](https://github.com/RandomDevelopment/asic-testbench/pull/157)
-adds immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677`; it does not
-close an issue or validate the integration by itself.
+Current status: 19 of the 28 selected issues are closed. The repository now has
+36 open issues. The nine remaining targets are #12, #13, #14, #15, #21, #22,
+#107, #124 and #129. Their fixes or documentation corrections remain on the
+integration branch. Metadata-only [approval PR #157](https://github.com/RandomDevelopment/asic-testbench/pull/157)
+adds immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677`, but its
+automatic acceptance attempt has failed tasks and cannot authorize merging.
+
+The 19 closures use already merged bounded implementations. Independent review
+confirmed that current main and accepted PR #151 head
+`141ab9a74b87642a3762179722b238f70efe74d6` have the identical Git tree
+`ba5372f6b7cb62d01c1ab97ddbf2f5d414cd3be5`. Run
+[41001405242](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41001405242),
+attempt 1, passed all 53 jobs against base
+`cbc7012f6649a4c07e8e1639d7de6eaf3446f6db`. Its verifier independently accepted
+all 50 task shards and cleanup. This historical complete attempt supports those
+unchanged feature scopes. The later main and approval failures remain failed;
+no partial attempts or unmerged corrections supplied closure evidence.
 
 Detailed criterion mappings and historical evidence are recorded in the
 [foundation map](acceptance/foundation-2026-11.md),
@@ -20,36 +32,36 @@ Detailed criterion mappings and historical evidence are recorded in the
 The [budget investigation](ci-budget-investigation.md) preserves both failed
 main attempts and historical PR #151 success without combining evidence.
 
-| Issue | Existing implementation PRs | Bounded acceptance scope | Correction or verification; closure pending |
-| --- | --- | --- | --- |
-| [#7](https://github.com/RandomDevelopment/asic-testbench/issues/7) | [78](https://github.com/RandomDevelopment/asic-testbench/pull/78), [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | Canonical Laravel and isolated MariaDB foundation | Reconciled old proof hold; rejected evidence stays rejected. |
-| [#8](https://github.com/RandomDevelopment/asic-testbench/issues/8) | [81](https://github.com/RandomDevelopment/asic-testbench/pull/81) | Core schema and migration lifecycle | Existing implementation; no migration change. |
-| [#9](https://github.com/RandomDevelopment/asic-testbench/issues/9) | [81](https://github.com/RandomDevelopment/asic-testbench/pull/81) | Database queues, cache, sessions and locks | Existing coordination contracts; ownership correction integrated. |
-| [#10](https://github.com/RandomDevelopment/asic-testbench/issues/10) | [79](https://github.com/RandomDevelopment/asic-testbench/pull/79) | Reproducible isolated containers | Retain current container-budget failure and historical acceptance. |
-| [#11](https://github.com/RandomDevelopment/asic-testbench/issues/11) | [83](https://github.com/RandomDevelopment/asic-testbench/pull/83) | Livewire bench shell and navigation | Existing shell and 375px journey; no layout change. |
-| [#12](https://github.com/RandomDevelopment/asic-testbench/issues/12) | [84](https://github.com/RandomDevelopment/asic-testbench/pull/84) | Authentication, recovery, authorization and audit | Fixed silent recovery confirmation mismatch. |
-| [#13](https://github.com/RandomDevelopment/asic-testbench/issues/13) | [85](https://github.com/RandomDevelopment/asic-testbench/pull/85) | Versioned selectable profiles | Added strict replay settings schema 3; preserved schemas 1 and 2 and false. |
-| [#14](https://github.com/RandomDevelopment/asic-testbench/issues/14) | [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | ci-fleet consuming contract | Measured failures; producer approval and final acceptance pending. |
-| [#15](https://github.com/RandomDevelopment/asic-testbench/issues/15) | [82](https://github.com/RandomDevelopment/asic-testbench/pull/82) | Repository quality gates | Batched linting with complete diagnostics and preserved failure. |
-| [#16](https://github.com/RandomDevelopment/asic-testbench/issues/16) | [87](https://github.com/RandomDevelopment/asic-testbench/pull/87) | Read-only typed replay agent | Existing shared client/handler coverage; no live compatibility claim. |
-| [#17](https://github.com/RandomDevelopment/asic-testbench/issues/17) | [88](https://github.com/RandomDevelopment/asic-testbench/pull/88) | Bounded read-only discovery | Existing restart/partial/cancelled evidence; no assignment authority. |
-| [#18](https://github.com/RandomDevelopment/asic-testbench/issues/18) | [89](https://github.com/RandomDevelopment/asic-testbench/pull/89) | Durable reviewed identity | Existing controller/chassis separation and conflict history. |
-| [#19](https://github.com/RandomDevelopment/asic-testbench/issues/19) | [90](https://github.com/RandomDevelopment/asic-testbench/pull/90) | Timestamped identity and location history | Existing append-only observations and parser provenance. |
-| [#20](https://github.com/RandomDevelopment/asic-testbench/issues/20) | [91](https://github.com/RandomDevelopment/asic-testbench/pull/91) | Attributed chassis facts | Existing unknown rating and attributed corrections. |
-| [#21](https://github.com/RandomDevelopment/asic-testbench/issues/21) | [97](https://github.com/RandomDevelopment/asic-testbench/pull/97) | Duplicate detection and independent retests | Fixed transferred former controller blocking a replacement. |
-| [#22](https://github.com/RandomDevelopment/asic-testbench/issues/22) | [92](https://github.com/RandomDevelopment/asic-testbench/pull/92) | Paired leases and fencing | Fixed current ownership queries; retained unfinished-run protection. |
-| [#23](https://github.com/RandomDevelopment/asic-testbench/issues/23) | [95](https://github.com/RandomDevelopment/asic-testbench/pull/95) | Persisted workflow state | Existing frozen attempts and independent terminal states. |
-| [#24](https://github.com/RandomDevelopment/asic-testbench/issues/24) | [96](https://github.com/RandomDevelopment/asic-testbench/pull/96) | Bounded restart-safe scheduler | Existing reconciliation, duplicate delivery and stale-worker rejection. |
-| [#25](https://github.com/RandomDevelopment/asic-testbench/issues/25) | [101](https://github.com/RandomDevelopment/asic-testbench/pull/101) | Continuous healthy timing | Unchanged 63-sample default interval proof; controlled clocks. |
-| [#26](https://github.com/RandomDevelopment/asic-testbench/issues/26) | [102](https://github.com/RandomDevelopment/asic-testbench/pull/102) | Traceable telemetry | Existing immutable raw/normalized sources and continuity checks. |
-| [#27](https://github.com/RandomDevelopment/asic-testbench/issues/27) | [104](https://github.com/RandomDevelopment/asic-testbench/pull/104) | Deterministic evaluator | Batched saved-input reads; preserved hashes, order and frozen outcomes. |
-| [#28](https://github.com/RandomDevelopment/asic-testbench/issues/28) | [103](https://github.com/RandomDevelopment/asic-testbench/pull/103) | Component evidence parser | Existing false/zero/missing/conflict behavior; reused schema setup. |
-| [#29](https://github.com/RandomDevelopment/asic-testbench/issues/29) | [112](https://github.com/RandomDevelopment/asic-testbench/pull/112) | Independent final pause safety | Existing replay pause/readback independent of report/print failures. |
-| [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) | [98](https://github.com/RandomDevelopment/asic-testbench/pull/98) | Exact-target operations | Existing authorization, expiry, action binding, preflight and replay readback. |
-| [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) | [109](https://github.com/RandomDevelopment/asic-testbench/pull/109) | Bench setup, assignment and intake | Fixed replacement movement and preserved schema 2 and 3 profile choices. |
-| [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) | [119](https://github.com/RandomDevelopment/asic-testbench/pull/119) | Self-hosted helpers and temporary receipts | Reconciled actual accepted final-head run; current failures retained. |
-| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards; dedicated unchanged interval proof after measurement. |
-| [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129) | [130](https://github.com/RandomDevelopment/asic-testbench/pull/130) | CI reductions and cancellation | Reconciled cancelled final head with later accepted implementation. |
+| Issue | Existing implementation PRs | Bounded acceptance scope | Correction or verification | Status |
+| --- | --- | --- | --- | --- |
+| [#7](https://github.com/RandomDevelopment/asic-testbench/issues/7) | [78](https://github.com/RandomDevelopment/asic-testbench/pull/78), [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | Canonical Laravel and isolated MariaDB foundation | Reconciled old proof hold; rejected evidence stays rejected. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/7#issuecomment-6597364759) |
+| [#8](https://github.com/RandomDevelopment/asic-testbench/issues/8) | [81](https://github.com/RandomDevelopment/asic-testbench/pull/81) | Core schema and migration lifecycle | Existing implementation; no migration change. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/8#issuecomment-6597365648) |
+| [#9](https://github.com/RandomDevelopment/asic-testbench/issues/9) | [81](https://github.com/RandomDevelopment/asic-testbench/pull/81) | Database queues, cache, sessions and locks | Existing coordination contracts accepted; ownership correction remains in this integration. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/9#issuecomment-6597366468) |
+| [#10](https://github.com/RandomDevelopment/asic-testbench/issues/10) | [79](https://github.com/RandomDevelopment/asic-testbench/pull/79) | Reproducible isolated containers | Retain current container-budget failure and historical acceptance. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/10#issuecomment-6597367318) |
+| [#11](https://github.com/RandomDevelopment/asic-testbench/issues/11) | [83](https://github.com/RandomDevelopment/asic-testbench/pull/83) | Livewire bench shell and navigation | Existing shell and 375px journey; no layout change. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/11#issuecomment-6597368272) |
+| [#12](https://github.com/RandomDevelopment/asic-testbench/issues/12) | [84](https://github.com/RandomDevelopment/asic-testbench/pull/84) | Authentication, recovery, authorization and audit | Fixed silent recovery confirmation mismatch. | Open; integration and required acceptance pending. |
+| [#13](https://github.com/RandomDevelopment/asic-testbench/issues/13) | [85](https://github.com/RandomDevelopment/asic-testbench/pull/85) | Versioned selectable profiles | Added strict replay settings schema 3; preserved schemas 1 and 2 and false. | Open; integration and required acceptance pending. |
+| [#14](https://github.com/RandomDevelopment/asic-testbench/issues/14) | [86](https://github.com/RandomDevelopment/asic-testbench/pull/86) | ci-fleet consuming contract | Measured failures; producer approval and final acceptance pending. | Open; integration and required acceptance pending. |
+| [#15](https://github.com/RandomDevelopment/asic-testbench/issues/15) | [82](https://github.com/RandomDevelopment/asic-testbench/pull/82) | Repository quality gates | Batched linting with complete diagnostics and preserved failure. | Open; integration and required acceptance pending. |
+| [#16](https://github.com/RandomDevelopment/asic-testbench/issues/16) | [87](https://github.com/RandomDevelopment/asic-testbench/pull/87) | Read-only typed replay agent | Existing shared client/handler coverage; no live compatibility claim. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/16#issuecomment-6597369177) |
+| [#17](https://github.com/RandomDevelopment/asic-testbench/issues/17) | [88](https://github.com/RandomDevelopment/asic-testbench/pull/88) | Bounded read-only discovery | Existing restart/partial/cancelled evidence; no assignment authority. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/17#issuecomment-6597370042) |
+| [#18](https://github.com/RandomDevelopment/asic-testbench/issues/18) | [89](https://github.com/RandomDevelopment/asic-testbench/pull/89) | Durable reviewed identity | Existing controller/chassis separation and conflict history. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/18#issuecomment-6597371232) |
+| [#19](https://github.com/RandomDevelopment/asic-testbench/issues/19) | [90](https://github.com/RandomDevelopment/asic-testbench/pull/90) | Timestamped identity and location history | Existing append-only observations and parser provenance. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/19#issuecomment-6597372331) |
+| [#20](https://github.com/RandomDevelopment/asic-testbench/issues/20) | [91](https://github.com/RandomDevelopment/asic-testbench/pull/91) | Attributed chassis facts | Existing unknown rating and attributed corrections. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/20#issuecomment-6597373103) |
+| [#21](https://github.com/RandomDevelopment/asic-testbench/issues/21) | [97](https://github.com/RandomDevelopment/asic-testbench/pull/97) | Duplicate detection and independent retests | Fixed transferred former controller blocking a replacement. | Open; integration and required acceptance pending. |
+| [#22](https://github.com/RandomDevelopment/asic-testbench/issues/22) | [92](https://github.com/RandomDevelopment/asic-testbench/pull/92) | Paired leases and fencing | Fixed current ownership queries; retained unfinished-run protection. | Open; integration and required acceptance pending. |
+| [#23](https://github.com/RandomDevelopment/asic-testbench/issues/23) | [95](https://github.com/RandomDevelopment/asic-testbench/pull/95) | Persisted workflow state | Existing frozen attempts and independent terminal states. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/23#issuecomment-6597373919) |
+| [#24](https://github.com/RandomDevelopment/asic-testbench/issues/24) | [96](https://github.com/RandomDevelopment/asic-testbench/pull/96) | Bounded restart-safe scheduler | Existing reconciliation, duplicate delivery and stale-worker rejection. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/24#issuecomment-6597374679) |
+| [#25](https://github.com/RandomDevelopment/asic-testbench/issues/25) | [101](https://github.com/RandomDevelopment/asic-testbench/pull/101) | Continuous healthy timing | Unchanged 63-sample default interval proof; controlled clocks. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/25#issuecomment-6597375467) |
+| [#26](https://github.com/RandomDevelopment/asic-testbench/issues/26) | [102](https://github.com/RandomDevelopment/asic-testbench/pull/102) | Traceable telemetry | Existing immutable raw/normalized sources and continuity checks. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/26#issuecomment-6597376300) |
+| [#27](https://github.com/RandomDevelopment/asic-testbench/issues/27) | [104](https://github.com/RandomDevelopment/asic-testbench/pull/104) | Deterministic evaluator | Batched saved-input reads; preserved hashes, order and frozen outcomes. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/27#issuecomment-6597377126) |
+| [#28](https://github.com/RandomDevelopment/asic-testbench/issues/28) | [103](https://github.com/RandomDevelopment/asic-testbench/pull/103) | Component evidence parser | Existing false/zero/missing/conflict behavior; reused schema setup. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/28#issuecomment-6597378041) |
+| [#29](https://github.com/RandomDevelopment/asic-testbench/issues/29) | [112](https://github.com/RandomDevelopment/asic-testbench/pull/112) | Independent final pause safety | Existing replay pause/readback independent of report/print failures. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/29#issuecomment-6597378774) |
+| [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) | [98](https://github.com/RandomDevelopment/asic-testbench/pull/98) | Exact-target operations | Existing authorization, expiry, action binding, preflight and replay readback. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/36#issuecomment-6597379663) |
+| [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) | [109](https://github.com/RandomDevelopment/asic-testbench/pull/109) | Bench setup, assignment and intake | Fixed replacement movement and preserved schema 2 and 3 profile choices. | Open; integration and required acceptance pending. |
+| [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) | [119](https://github.com/RandomDevelopment/asic-testbench/pull/119) | Self-hosted helpers and temporary receipts | Reconciled actual accepted final-head run; current failures retained. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/118#issuecomment-6597380697) |
+| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards; dedicated unchanged interval proof after measurement. | Open; integration and required acceptance pending. |
+| [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129) | [130](https://github.com/RandomDevelopment/asic-testbench/pull/130) | CI reductions and cancellation | Reconciled cancelled final head with later accepted implementation. | Open; integration and required acceptance pending. |
 
 The new focused regressions have real failing and passing canonical results.
 Their dirty-tree metadata is explicit in the maps. The 55-case database attempt
@@ -70,6 +82,6 @@ live adapter is required to close that policy scope. Issue #6 remains reserved f
 operator closure; capture and release/appliance gates remain separate.
 
 Documentation changes accompany their implementation. Historical ADRs and
-release records are preserved. The final completion entry must name the actual
-accepted source/base, run/attempt, cleanup, review and merge evidence before
-changing any row to closed.
+release records are preserved. Each closed row links its criterion-by-criterion issue comment. The remaining
+rows require the integration to reach main with its own current-head/base
+acceptance and producer approval.

@@ -95,3 +95,67 @@ Checkout and trusted verification still consume their existing shared allowance.
 
 Fresh complete acceptance must use one final head/base and run attempt, including
 cleanup and the final gate. Partial jobs and old attempts cannot be combined.
+
+## Metadata-only approval attempt
+
+Automatic [run 41588749524](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524),
+attempt 1, tests approval head `8ed83b8cdd39bbe97009dec4ef3e56a9632815a7`
+against unchanged base `dc9f6cba4bc120e7d67e89ba755cee51978de199`.
+It uses the base producer, not the proposed `f8deb392` or application corrections.
+Five inspected database jobs failed before completing their suites. The overall
+run was still active when this snapshot was recorded; these are not final totals.
+
+| Shard and job | fleet-01 runner suffix | Setup before suite | Suite before timeout |
+| --- | --- | --- | --- |
+| [1/30, 125760399357](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399357) | `63ebe90f` | 141.9 s | 81.3 s; dedicated report-history method incomplete. |
+| [25/30, 125760399405](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399405) | `415793a0` | 159.7 s | 63.6 s; 7 of 24 cases completed. |
+| [8/30, 125760399419](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399419) | `c1adbde8` | 123.9 s | 100.4 s; 11 of 24 cases completed. |
+| [12/30, 125760399425](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399425) | `6d00030f` | 150.6 s | 73.7 s; 8 of 24 cases completed. |
+| [27/30, 125760399446](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399446) | `e86952a4` | 98.8 s | 125.3 s; 23 of 24 cases completed. |
+
+All five had cached PHP-extension and Composer layers. Cached image export took
+24.0 to 35.1 seconds, and MariaDB start-to-healthy took 35.5 to 47.5 seconds.
+Database 25 spent 32.9 seconds loading the 1.14 kB Dockerfile, between
+06:17:17.349 and 06:17:50.143 UTC. Database 12 spent 36.9 seconds on that step,
+between 06:21:22.703 and 06:21:59.489 UTC. Database 1's image write took
+33.1 seconds between 06:16:44.136 and 06:17:17.090 UTC, followed by a further
+33.7-second gap before provenance resolution. These windows need fleet-owner
+correlation with Docker/BuildKit and existing system measurements; they do not
+establish a host cause.
+
+All five printed termination followed by the five-second timeout escalation and
+exited 137. None reached a trusted receipt. Database 1's parent reaper ran for
+about five seconds, then preserved Docker's error that a container removal was
+already in progress. Subsequent absence checks completed. Its generic cleanup
+failure message does not prove exhaustion of the 35-second deadline. The other
+four interrupted cleanup paths also lack accepted complete cleanup evidence.
+This cleanup race did not cause the preceding payload timeout.
+
+Successful fleet-02 database jobs 125760399350, 125760399378 and 125760399524
+reached their suites in 18.6, 17.6 and 24.5 seconds. Their complete suites took
+21.6, 15.3 and 10.6 seconds, with verification helper payload and cleanup 0.
+They are different workload samples and do not form a passing aggregate with
+failed jobs. Even the already dedicated report-history method failed after
+141.9 seconds of setup, so the new evaluation partition alone cannot guarantee
+resolution of these setup delays.
+
+PR #157 cannot merge with this evidence. A new attempt requires a concrete
+correction or evidenced changed condition, not another unchanged retry. The
+fleet owner must investigate the recorded runners and windows. Integration
+work continues locally with all original deadlines, routing and capacity intact.
+
+Four later failures in the same approval attempt were also inspected. All ran
+on fleet-01, bringing the inspected task-failure count to nine.
+
+| Task and job | Runner suffix | Measured budget and result |
+| --- | --- | --- |
+| [Database 24/30, 125760399480](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399480) | `420a7fbc` | Setup 84.5 s; suite interrupted after 138.7 s and 19 of 24 cases. Exit 137; cleanup unverified. |
+| [Database 7/30, 125760399539](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399539) | `35020a5f` | Setup 93.0 s; suite interrupted after 129.8 s and 21 of 24 cases. Exit 137. Fallback cleanup lasted about 18 s and failed on container removal already in progress, not demonstrated deadline exhaustion. |
+| [Quality 1/1, 125760399619](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399619) | `ca5a610f` | Build 31.4 s; buffered startup/formatter span 134.6 s; syntax 44.6 s; policy 5.7 s. Checks completed, but owned-image removal was interrupted. Exit 124. |
+| [Database 17/30, 125760399646](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41588749524/job/125760399646) | `f93e76aa` | Setup 68.8 s; all 24 tests completed in 146.6 s. Proxy-image absence verification was interrupted. Exit 124. |
+
+Database 17's image export took only 0.3 seconds. Its test preparation consumed
+100.8 seconds, so export latency alone cannot explain these failures. The
+repeated migration work and syntax process starts support the bounded repository
+corrections; setup variability still requires the fleet-owner evidence above.
+Passing individual test output does not turn either final 124 exit into success.
