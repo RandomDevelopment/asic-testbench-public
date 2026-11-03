@@ -4,6 +4,8 @@ Related issues: #49, #50, #55, #63, #64, #65 and #66.
 
 `scripts/release/candidate.py` inspects supplied local candidate inputs. It never downloads an image, accesses a registry, signs with a live credential, activates an update, boots a VM or publishes a release. OpenSSL with Ed25519 support is required for signature verification. The repository test image installs this tool dependency. Tests generate and destroy temporary test-only signing keys.
 
+Future metadata and image acquisition must enforce the separate `update_metadata` and `artifact_acquisition` purposes in [destination admission](destination-admission.md). A signed manifest or approved registry reference does not authorize contact. Each consumer must prove DNS and connected-peer admission, scoped credentials, proxy and redirect rejection, and the original deadline and response limits before live enablement and issue #59 review. Local verification and replay updates do not provide that transport acceptance.
+
 These tools are a partial release implementation. The [image builder](release-builds.md) and [Debian bootstrap definition](bootstrap-appliance.md) provide separate build commands. This candidate-inspection CLI does not build them or produce an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
 
 ## Manifest and trust contract

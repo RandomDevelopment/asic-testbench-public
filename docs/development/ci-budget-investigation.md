@@ -41,7 +41,7 @@ fleet-01, including 3 failures, and 21 on fleet-02, all successful. The suite
 median excludes the interrupted suite and is not a passing aggregate.
 
 The same difference exists in historical successful
-[PR151 run 41001405242](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41001405242),
+[PR #151 run 41001405242](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41001405242),
 at head `141ab9a74b87642a3762179722b238f70efe74d6`, base
 `cbc7012f6649a4c07e8e1639d7de6eaf3446f6db`, attempt 1. Its tree exactly matches
 the reviewed main tree, and all 53 jobs passed. Database 8/30 on fleet-01 spent
@@ -53,6 +53,12 @@ CPU, storage, memory, contention, daemon locking or cache policy as the root
 cause. No host diagnostics or fleet administration were performed.
 
 ## Repository corrections and remaining owner evidence
+
+The schema-reuse and evaluation-read corrections below belong to application
+commit `90f25a9`. The lint and partition corrections belong to the separately
+reviewed immutable producer `f8deb392f922e77f2942c7b19a3c63ee9999b677`.
+The application corrections are included in the integration branch, not in that
+producer revision. Both still require final integrated acceptance.
 
 The ComponentTest 12-case recovery family in database 3/30 spent 40.8 seconds
 rebuilding its schema and 31.3 seconds in behavior assertions. It now uses the
