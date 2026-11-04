@@ -329,3 +329,29 @@ application correction for the five failures was established. Database 1's
 build/startup delay and Containers 1's image-removal delay remain separate
 unresolved costs. Neither optional fleet evidence nor this source control
 proves a changed live condition or releases another acceptance attempt.
+
+## NEW5A local protected-source correction
+
+The operator authorized the exact paired proposal locally and released the
+timing window. The [current-inventory and runtime proof](acceptance/class-grouping-2026-11.md)
+records 705 cases, equal PHP/Python partitions, unchanged per-shard case counts
+and both dedicated proofs. Class/shard starts change from 502 to 224, including
+253 to 120 starts using the existing reuse fixture. A four-case control retains
+12 assertions in both forms and reduces fresh migrations from four to one;
+setup observations are 12.187s and 3.449s. Both new canonical receipts record
+dirty source and cleanup 0. A concurrent local website build was authorized,
+so wall-clock values are qualified observations. The exact reset and partition
+counts establish the source mechanism independently of timing noise.
+
+Retained ordinary body/teardown concentration changes from a maximum 66.230s
+to 48.039s after regrouping. These sums are not runtime predictions. The largest
+count of cases outside the reuse fixture rises from 19 to 21 in an ordinary
+shard. The selector adds a pair scan; observed median CLI cost changes from
+0.081s to 0.313s. No full-shard or hosted margin is claimed.
+
+The unchanged DB1 build/startup delay and Containers1 owned-image removal still
+need evidence before any claim of resolution. The protected pair differs from
+`f8deb392`; trust metadata is unchanged. This local candidate has no independent
+successor review, producer admission or next hosted-attempt authorization.
+The failed final attempt and all prior failures remain failed, and the original
+19/28 closure accounting remains unchanged.

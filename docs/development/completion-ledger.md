@@ -42,6 +42,17 @@ five failed tasks, final acceptance failure and 19/28 count remain unchanged.
 The new proposal requires a separate source decision and the documented
 independent review/admission process; NEW3A grants no hosted attempt.
 
+NEW5A authorized local implementation and proof of that exact protected pair.
+The [class-grouping record](acceptance/class-grouping-2026-11.md) reconciles
+#124's assignment criterion and records PHP/Python agreement on all 705 cases.
+Reusable-class starts fall from 253 to 120 with identical per-shard counts.
+A focused four-case control preserved all 12 assertions and reduced fresh
+migrations from four to one. Its receipt and the inventory receipt both retain
+source_dirty true and cleanup 0. The successor changes producer bytes; it is
+unpublished and requires new independent immutable review, separate metadata-only
+admission and a later hosted-attempt decision. DB1 startup and Containers1
+cleanup remain unresolved. No issue closure or acceptance count changes.
+
 The 19 closures use already merged bounded implementations. Independent review
 confirmed that reviewed main `dc9f6cb` and accepted PR #151 head
 `141ab9a74b87642a3762179722b238f70efe74d6` have the identical Git tree
@@ -89,7 +100,7 @@ main attempts and historical PR #151 success without combining evidence.
 | [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) | [98](https://github.com/RandomDevelopment/asic-testbench/pull/98) | Exact-target operations | Existing authorization, expiry, action binding, preflight and replay readback. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/36#issuecomment-6597379663) |
 | [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) | [109](https://github.com/RandomDevelopment/asic-testbench/pull/109) | Bench setup, assignment and intake | Fixed replacement movement and preserved schema 2 and 3 profile choices. | Open; integration and required acceptance pending. |
 | [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) | [119](https://github.com/RandomDevelopment/asic-testbench/pull/119) | Self-hosted helpers and temporary receipts | Reconciled actual accepted final-head run; current failures retained. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/118#issuecomment-6597380697) |
-| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards; dedicated unchanged interval proof after measurement. | Open; integration and required acceptance pending. |
+| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards and dedicated proofs; NEW5A local class grouping preserves counts and removes 133 repeated reusable-class initializations. | Open; new producer review/admission and complete acceptance pending. |
 | [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129) | [130](https://github.com/RandomDevelopment/asic-testbench/pull/130) | CI reductions and cancellation | Reconciled cancelled final head with later accepted implementation. | Open; integration and required acceptance pending. |
 
 ## Retained preparation history

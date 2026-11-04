@@ -62,12 +62,37 @@ def verify_database(container, shard):
         counts.pop(method)
     require(total > reserved, 'database shard count cannot cover the inventory')
     loads = [0] * (total - reserved)
-    chosen = {dedicated[index - 1]} if index <= reserved else set()
-    for method in sorted(counts, key=lambda item: (-counts[item], item)):
+    methods = sorted(counts, key=lambda item: (-counts[item], item))
+    assignment = {}
+    classes = [{} for _ in loads]
+    for method in methods:
         position = min(range(len(loads)), key=lambda value: loads[value])
         loads[position] += counts[method]
-        if position == index - 1 - reserved:
-            chosen.add(method)
+        assignment[method] = position
+        name = method.split('::', 1)[0]
+        classes[position][name] = classes[position].get(name, 0) + 1
+    # Independently repeat the bounded, case-count-preserving class exchanges.
+    for left_index, left in enumerate(methods):
+        left_class = left.split('::', 1)[0]
+        for right in methods[left_index + 1:]:
+            right_class = right.split('::', 1)[0]
+            a, b = assignment[left], assignment[right]
+            if a == b or left_class == right_class or counts[left] != counts[right]:
+                continue
+            change = (int(not classes[a].get(right_class, 0)) +
+                      int(not classes[b].get(left_class, 0)) -
+                      int(classes[a][left_class] == 1) -
+                      int(classes[b][right_class] == 1))
+            if change >= 0:
+                continue
+            classes[a][left_class] -= 1
+            classes[b][right_class] -= 1
+            classes[a][right_class] = classes[a].get(right_class, 0) + 1
+            classes[b][left_class] = classes[b].get(left_class, 0) + 1
+            assignment[left], assignment[right] = b, a
+    chosen = {dedicated[index - 1]} if index <= reserved else set()
+    chosen.update(method for method, position in assignment.items()
+                  if position == index - 1 - reserved)
     expected = sorted(item for item in ids if item.split('#', 1)[0] in chosen)
     require(bool(expected) and selection.get('selected') == expected,
             'database selection does not match its deterministic shard')

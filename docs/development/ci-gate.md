@@ -55,6 +55,13 @@ inventory, their deterministic selections, and matching JUnit execution. A missi
 or duplicated database method or dataset fails the gate. The selector and trusted
 verifier sort methods by descending expanded case count and then method ID,
 assigning each complete method to the least-loaded shard with index as the tie-breaker.
+They then make one ordered pass over ordinary method pairs, exchanging whole
+methods of equal expanded case count between different shards/classes only when
+the exchange strictly reduces class/shard combinations. The original per-shard
+case counts, providers and dedicated proofs remain unchanged. The verifier
+rejects the former assignment where it differs, even with complete matching JUnit.
+The [NEW5A record](acceptance/class-grouping-2026-11.md) reconciles this candidate
+policy with #124 and records the separate admission requirements.
 Database commands retain JUnit and immediate PHPUnit debug events, so an earlier
 test error remains visible if later work times out before the final summary. Lifecycle
 shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain

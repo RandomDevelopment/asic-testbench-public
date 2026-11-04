@@ -426,6 +426,46 @@ class GateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'execute exactly once'):
                     self.gate.verify_database(container, shard)
 
+    def test_database_groups_classes_without_splitting_providers_or_accepting_old_assignments(self):
+        container = self.nested.parent / 'container'
+        groups = [[rf'Tests\Database\{name}::test_{method}#{dataset}'
+                   for method in ('a', 'b') for dataset in range(2)]
+                  for name in ('Alpha', 'Beta')]
+        ids = groups[0] + groups[1]
+        for order in (ids, list(reversed(ids))):
+            source = ('<testSuite>' + ''.join('<testMethod id="' + item + '"/>' for item in order)
+                      + '</testSuite>').encode()
+            (container / 'database-inventory.xml').write_bytes(source)
+            for index, selected in enumerate(reversed(groups), 1):
+                shard = f'{index}/2'
+                selection = dict(shard=shard, inventory_sha256=hashlib.sha256(source).hexdigest(),
+                                 discovered=len(ids), selected=selected)
+                metadata = container / 'database-selection.json'
+                metadata.write_text(json.dumps(selection))
+
+                def execution(items):
+                    cases = []
+                    for item in items:
+                        owner, method = item.split('::')
+                        name, dataset = method.split('#')
+                        cases.append(f'<testcase class="{owner}" name="{name} with data set #{dataset}"/>')
+                    (container / 'junit.xml').write_text('<testsuite>' + ''.join(cases) + '</testsuite>')
+
+                execution(selected)
+                self.gate.verify_database(container, shard)
+                # Previous least-loaded-only assignment has the same size and full execution.
+                old = sorted(groups[0][(index - 1) * 2:index * 2] +
+                             groups[1][(index - 1) * 2:index * 2])
+                metadata.write_text(json.dumps({**selection, 'selected': old}))
+                execution(old)
+                with self.assertRaisesRegex(ValueError, 'deterministic shard'):
+                    self.gate.verify_database(container, shard)
+                metadata.write_text(json.dumps(selection))
+                for wrong in (selected[:-1], selected + selected[:1]):
+                    execution(wrong)
+                    with self.assertRaisesRegex(ValueError, 'execute exactly once'):
+                        self.gate.verify_database(container, shard)
+
     def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         block = textwrap.dedent(workflow.split('      - name: Verify current PR head and complete task evidence\n', 1)[1].split('\n  gate:', 1)[0].split('        run: |\n', 1)[1])

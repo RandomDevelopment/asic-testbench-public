@@ -37,10 +37,43 @@ try {
     $methods = array_keys($counts);
     usort($methods, fn ($left, $right) => ($counts[$right] <=> $counts[$left]) ?: strcmp($left, $right));
     $loads = array_fill(0, $total - $reserved, 0);
-    $selectedMethods = $index <= $reserved ? [$dedicated[$index - 1]] : [];
+    $assignment = [];
+    $classes = array_fill(0, count($loads), []);
     foreach ($methods as $method) {
         $shard = array_search(min($loads), $loads, true);
         $loads[$shard] += $counts[$method];
+        $assignment[$method] = $shard;
+        $class = explode('::', $method, 2)[0];
+        $classes[$shard][$class] = ($classes[$shard][$class] ?? 0) + 1;
+    }
+    // One deterministic pass reduces class rebuilds without changing any shard's case count.
+    foreach ($methods as $leftIndex => $left) {
+        $leftClass = explode('::', $left, 2)[0];
+        for ($rightIndex = $leftIndex + 1; $rightIndex < count($methods); $rightIndex++) {
+            $right = $methods[$rightIndex];
+            $rightClass = explode('::', $right, 2)[0];
+            $a = $assignment[$left];
+            $b = $assignment[$right];
+            if ($a === $b || $leftClass === $rightClass || $counts[$left] !== $counts[$right]) {
+                continue;
+            }
+            $change = (empty($classes[$a][$rightClass]) ? 1 : 0)
+                + (empty($classes[$b][$leftClass]) ? 1 : 0)
+                - ($classes[$a][$leftClass] === 1 ? 1 : 0)
+                - ($classes[$b][$rightClass] === 1 ? 1 : 0);
+            if ($change >= 0) {
+                continue;
+            }
+            $classes[$a][$leftClass]--;
+            $classes[$b][$rightClass]--;
+            $classes[$a][$rightClass] = ($classes[$a][$rightClass] ?? 0) + 1;
+            $classes[$b][$leftClass] = ($classes[$b][$leftClass] ?? 0) + 1;
+            $assignment[$left] = $b;
+            $assignment[$right] = $a;
+        }
+    }
+    $selectedMethods = $index <= $reserved ? [$dedicated[$index - 1]] : [];
+    foreach ($assignment as $method => $shard) {
         if ($shard === $index - 1 - $reserved) {
             $selectedMethods[] = $method;
         }

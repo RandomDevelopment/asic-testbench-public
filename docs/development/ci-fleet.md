@@ -59,11 +59,23 @@ then evaluation, independent of inventory discovery order. See the
 
 The selector sorts ordinary methods by descending expanded case count, then by
 method ID. It assigns each method to the shard with the fewest assigned cases,
-breaking ties by shard index. The trusted verifier independently repeats both
-the dedicated-workflow selection and this balancing calculation. Discovery order
+breaking ties by shard index. It then visits each pair of ordinary methods once
+in that sorted order. It exchanges two methods only when they belong to different
+classes and shards, have equal expanded case counts, and the exchange strictly
+reduces the total distinct class/shard combinations. Each shard keeps its exact
+initial case count and each method keeps all its datasets. This reduces repeated
+class initialization without changing the fixture's class-boundary reset.
+The trusted verifier independently repeats the dedicated-workflow selection,
+initial balancing and ordered exchanges. Discovery order
 cannot change the selection. All thirty selections must be disjoint and cover
 the complete content-hashed inventory, with matching JUnit execution. The
 selection metadata format, task counts and deadlines are unchanged.
+
+This candidate extends #124's original least-loaded assignment criterion under
+the operator's NEW5A source approval. Its [local proof and admission record](acceptance/class-grouping-2026-11.md)
+keeps the former policy and failed hosted attempts separate. The changed producer
+requires independent immutable review, metadata-only admission and later complete
+acceptance. This local source approval supplies none of those gates.
 
 Database PHPUnit commands use `--debug` alongside JUnit output. Test preparation, setup, execution and errors appear in `output.log` as they occur, with timestamps in hosted job logs. An error remains visible when a later test exhausts the budget before PHPUnit can print its final summary. The original test exit code and cleanup requirements still apply.
 
