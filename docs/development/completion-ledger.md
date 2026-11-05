@@ -16,9 +16,9 @@ at 2026-11-05 01:21:36 UTC. Its run `41774024527`, attempt 1, failed browser
 2/2, containers 2/3 and both final gates. The merge supplies trusted-producer
 metadata; it does not turn that run into passing evidence.
 
-The integration now inherits that base and the unchanged independently reviewed
+Published integration `44b4d4d` inherits that base and the unchanged independently reviewed
 producer `3ff6be7d350be41472bbda9e347d642ac7f5b5fd`. Application and test bytes
-also match that reviewed commit. Its class grouping removes repeated schema
+at that published head also match the reviewed commit. Its class grouping removes repeated schema
 initializations while preserving every method, dataset and per-shard case count.
 The current [admission record](acceptance/producer-admission-2026-11.md#november-5-integration)
 distinguishes the accepted source reviews from the outstanding complete final
@@ -29,7 +29,23 @@ required verification and normal merge after current checks and reviews pass.
 It supersedes the earlier leave-open and preparation-only instructions, while
 preserving the failed runs, consumed claims, deadlines and cleanup requirements.
 The final integration still selects 50 tasks and 53 total jobs. It has no new
-hosted acceptance yet; no additional issue is counted closed.
+passing hosted acceptance yet; no additional issue is counted closed.
+
+Run `42001555133`, attempt 1, already failed Database 3, 8, 15 and 30,
+Repository-contract 7 and Containers 3 at the retained partial snapshot. Other
+jobs remained pending. This is not a final aggregate or passing acceptance.
+The [November 5 investigation](ci-budget-investigation.md#november-5-changed-head-failures)
+records each failure and its cleanup limits. The local Database 30 control
+passed at clean `44b4d4d` and does not replace its failed hosted result.
+
+The local successor uses the existing schema-reuse fixture for data-only
+stopped-evidence tests. Its test bodies, providers and assertions are unchanged;
+the protected producer remains identical to `3ff6be7`. The focused candidate
+and existing fixture-isolation regression passed 17 tests and 83 assertions,
+cleanup 0, with dirty-source metadata at parent `44b4d4d`. The baseline command's
+duplicate `--debug` warning remains a failed invocation, not a behavioral
+regression proof. This successor still requires independent review and complete
+current-head/base acceptance. All nine selected issues remain open.
 
 ## Historical preparation and acceptance attempts
 

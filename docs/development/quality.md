@@ -19,7 +19,7 @@ Each invocation writes `artifacts/testing/<unique-project>/result.json`, command
 
 The complete application suite includes MariaDB migration checks. The separate repository contract validates the safe fixture manifest/schema, redaction, architecture documents, and workflow contracts. ci-fleet maps these commands through the [task plan](ci-fleet.md#avoiding-repeated-work). Pint checks PHP formatting. The Blade layout contains the shell styles; no separate frontend formatter is installed. Browser checks cover the Livewire shell and replay bench journey.
 
-Data-only firmware tests, ComponentTest and EvaluationTest use `Tests\Support\ReusesDatabaseSchema` to migrate once per class and truncate data between tests. Component and evaluation fixtures restore any temporary trigger changes before the next case. The helper restores migration-seeded lock rows. Migration tests keep fresh schema setup and verify their own teardown and rebuild behavior.
+Data-only firmware tests, ComponentTest, EvaluationTest and StoppedEvidenceArtifactsTest use `Tests\Support\ReusesDatabaseSchema` to migrate once per class and truncate data between tests. Component and evaluation fixtures restore any temporary trigger changes before the next case. Stopped-evidence cases leave the schema unchanged. The helper restores migration-seeded lock rows. Migration tests keep fresh schema setup and verify their own teardown and rebuild behavior.
 
 For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.
 

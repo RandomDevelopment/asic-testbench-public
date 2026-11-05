@@ -387,3 +387,77 @@ validation of this changed final source/base and normal merge only if the curren
 required checks and reviews pass. The old attempts remain failed and consumed.
 No timeout, cleanup, case inventory, assertion, producer comparison or routing
 change accompanies this reconciliation.
+
+## November 5 changed-head failures
+
+Integration head `44b4d4de8864c405964fd7c406398be657d9eeab` against base
+`fadfd5a245f70d0c9eb7172821cc59e365941890` triggered
+[run 42001555133](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133),
+attempt 1. The retained partial snapshot has six failed task jobs; other jobs
+remain pending. It cannot provide complete passing acceptance.
+
+| Task and job | Observed work and failure | Cleanup evidence |
+| --- | --- | --- |
+| [Database 30](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898797) | Build 120.129s, database startup 38.362s; four of 25 cases passed before timeout, then exit 137. | Child compose-down interrupted; complete cleanup unproved. |
+| [Database 8](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898520) | Build 80.236s, database startup 29.368s; 20 of 25 cases passed before timeout during safety preparation, then exit 137. | Fallback removal reported a container removal already in progress and failed cleanup. |
+| [Database 3](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898389) | Build 33.372s, database startup 25.476s; 22 of 26 cases passed before timeout during lease preparation, then exit 137. | Child cleanup interrupted; complete cleanup unproved. |
+| [Database 15](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898707) | Build 4.044s, database startup 41.941s, tests 126.600s. All 25 cases passed; the verification notice appeared 1.465s after the shared helper deadline and helper payload returned 124. | Canonical cleanup verified and helper cleanup 0; the job still failed. |
+| [Repository-contract 7](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898391) | Build 50.183s, 57 tests passed in 147.353s. The verification notice appeared 3.816s after the shared helper deadline and helper payload returned 124. | Helper cleanup 0; the late notice does not make the job pass. |
+| [Containers 3](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898709) | Build 23.280s, database startup 42.256s; proxy/FPM recovery and boundary checks completed. Owned web-image removal had no finish record before exit 124. | Compose-down finished; image absence and complete cleanup unproved. |
+
+All six ran on fleet-01. Placement and timestamps establish neither a common
+cause nor CPU, I/O, daemon, proxy or OOM attribution. Database 8 reported only
+0.2s writing its image, while Dockerfile-load and pre-provenance intervals
+consumed much of its build time. Database 15 built in four seconds. An export-
+only explanation does not cover these failures. TERM and five-second escalation
+explain the 137 exits without OOM evidence.
+
+One canonical local Database 30 control at clean `44b4d4d` passed 25 tests and
+181 assertions in 195s, exit 0 and cleanup 0. The unchanged trusted verifier
+accepted its inventory, selection, JUnit and cleanup with `run_id:local`.
+It did not reproduce a grouping/order failure and does not replace the hosted
+result or prove recovery. The [PR handoff](https://github.com/RandomDevelopment/asic-testbench/pull/158#issuecomment-6654728459)
+preserves that distinction.
+
+### Stopped-evidence setup correction
+
+Database 3 spent 74.061s in preparation for the 14 datasets of
+`StoppedEvidenceArtifactsTest::test_unbound_sources_cannot_complete_a_workflow`.
+The source ran `migrate:fresh` for every case. These tests only alter replay rows
+and documents; they do not change schema or test migrations. The successor uses
+the existing `ReusesDatabaseSchema` fixture, as the terminal safety tests do.
+It preserves fresh schema at class boundaries, empty data and migration seed
+rows between cases, real commits, independent reads, every test body, provider
+and assertion. No protected producer or assignment rule changes. For the
+14-case provider this removes 13 repeated schema rebuilds; it does not address
+build or image-removal delays.
+
+The baseline invocation added `--debug` to a wrapper that already supplies it.
+All 16 cases and 69 assertions completed without assertion failures, but PHPUnit
+returned 1 for the duplicate option. Its clean-source receipt records 139s and
+cleanup 0 and remains failed. The corrected candidate command was:
+
+```sh
+./scripts/testing/run.sh database --filter 'StoppedEvidenceArtifactsTest|DatabaseFixtureTest'
+```
+
+It passed 17 tests and 83 assertions, exit 0 and cleanup 0, in 90s. This includes
+the existing fixture regression for fresh data, triggers, foreign keys and
+independent-connection visibility. The stopped-evidence class retained the
+same ordered 16 cases and 69 assertions. Its JUnit time was 67.882s before and
+24.977s after. The baseline option warning, additional isolation test and
+uncontrolled local resource/cache conditions limit the comparison. These are
+observations, not hosted guarantees or a failing/passing functional regression.
+
+The candidate receipt retains `source_dirty:true` at parent `44b4d4d`.
+The focused formatter passed with cleanup 0 and dirty-source metadata. Protected
+producer equality, 17 relative documentation targets, nine ADR documentation
+checks and diff whitespace checks passed. No visual design changed.
+Evidence is under
+`/tmp/asic-completion-evidence/full-send-20261105/run42001555133-attempt1/`,
+including the job logs, `additional-failures-assessment.json`, both focused
+receipts and `stopped-evidence-source-comparison.json`. The control summary
+`stopped-evidence-control-results.json` has SHA256
+`0c64c38cda37f86ecf4f77180ab00af2a0fbd330b2e332c5fe7248ad0455c109`.
+No unchanged hosted retry, source push, host operation or issue closure was
+performed while preparing this correction. The count remains 19/28.
