@@ -10,7 +10,15 @@ required evidence and approvals exist.
 
 The refreshed repository has 36 open issues. The selected count remains 19 of
 28 closed; #12, #13, #14, #15, #21, #22, #107, #124 and #129 remain open.
-Main is `fadfd5a245f70d0c9eb7172821cc59e365941890`, the operator merge of
+Main is `9e040e1f6caf39354574d86d4fe4bf0c2b0ee8d4`, the normal merge of
+[metadata PR #160](https://github.com/RandomDevelopment/asic-testbench/pull/160).
+It admits immutable producer `bdf5064ea12dff0044302e9772fe433069484c0b` after
+independent source and metadata review. Nick explicitly exempted this exact
+metadata PR from complete base validation because the inherited lockfile has
+six advisories. Its native CI skip supplies no passing validation. Both existing
+app checks passed; neither is counted as the independent metadata approval.
+
+Earlier main `fadfd5a245f70d0c9eb7172821cc59e365941890` was the operator merge of
 [metadata PR #159](https://github.com/RandomDevelopment/asic-testbench/pull/159)
 at 2026-11-05 01:21:36 UTC. Its run `41774024527`, attempt 1, failed browser
 2/2, containers 2/3 and both final gates. The merge supplies trusted-producer
@@ -48,7 +56,8 @@ duplicate `--debug` warning remains a failed invocation, not a behavioral
 regression proof. Independent MASTER source review approved that exact commit
 without findings, receipt SHA256
 `2c6aecc2a48d5705d9cc5159c726a19f2c63c94ce77889e7f0e440de44a25d13`.
-It remains unpublished and has no complete current-head/base acceptance.
+It is preserved in the published immutable producer's history and has no
+complete current-head/base acceptance.
 
 The next local correction updates only three locked Symfony packages from
 8.1.8 to 8.1.11 for the six advisories found by Security. The canonical audit
@@ -57,10 +66,12 @@ passed with no advisories, and the application suite passed 691 tests and
 The lockfile is a protected producer input. Independent MASTER review approved
 exact successor `bdf5064ea12dff0044302e9772fe433069484c0b`, receipt SHA256
 `342dc2d94714eb5493ead15c11ecb3372dc084effeb875c3a90b1bcb49fa0701`.
-Separate producer admission is still pending; source review does not grant it.
-The [admission dependency](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission)
-records why a metadata-only PR against current main would still audit the
-vulnerable lock. No new hosted run or source push accompanies this preparation.
+Separate producer admission is complete through PR #160. The
+[admission record](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission)
+records the exact operator exception, metadata review and normal merge.
+The reconciled candidate inherits main's trust file and preserves all application,
+test, dependency, workflow and protected producer bytes from reviewed `afb41e4`.
+The base-first producer comparison now selects admitted `bdf5064`.
 All nine selected issues remain open, and the count remains 19/28.
 
 A subsequent local fixture-validator correction replaces a Python character
@@ -69,8 +80,11 @@ identified 890,849 `ord()` calls in two existing fixture tests. The same two
 tests make 571 such calls after the change. The existing surrogate regression
 now covers every surrogate code point, nested/member-name error paths and valid
 Unicode boundaries. All original test IDs and assertions remain. This change
-preserves the exact `bdf5064` protected producer but requires separate source
-review; no new hosted acceptance or issue closure is claimed.
+preserves the exact `bdf5064` protected producer. Independent MASTER review
+approved exact successor `afb41e4e005554614284e2c853c17783dc707d39`, receipt SHA256
+`2fbf5c97b7dfb5e712691b419c44a3b8ea917913abb30bea3b073b4242fb5d53`.
+Only inherited trust metadata and acceptance documents change in the current
+reconciliation. Complete current-head/base acceptance remains outstanding.
 
 ## Historical preparation and acceptance attempts
 
@@ -168,7 +182,7 @@ main attempts and historical PR #151 success without combining evidence.
 | [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) | [98](https://github.com/RandomDevelopment/asic-testbench/pull/98) | Exact-target operations | Existing authorization, expiry, action binding, preflight and replay readback. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/36#issuecomment-6597379663) |
 | [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) | [109](https://github.com/RandomDevelopment/asic-testbench/pull/109) | Bench setup, assignment and intake | Fixed replacement movement and preserved schema 2 and 3 profile choices. | Open; integration and required acceptance pending. |
 | [#118](https://github.com/RandomDevelopment/asic-testbench/issues/118) | [119](https://github.com/RandomDevelopment/asic-testbench/pull/119) | Self-hosted helpers and temporary receipts | Reconciled actual accepted final-head run; current failures retained. | [Closed with evidence](https://github.com/RandomDevelopment/asic-testbench/issues/118#issuecomment-6597380697) |
-| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards and dedicated proofs; NEW5A local class grouping preserves counts and removes 133 repeated reusable-class initializations. | Open; new producer review/admission and complete acceptance pending. |
+| [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) | [125](https://github.com/RandomDevelopment/asic-testbench/pull/125) | Bounded database workloads | Retained 30 shards and dedicated proofs; NEW5A class grouping preserves counts and removes 133 repeated reusable-class initializations. Producer review and admission are complete. | Open; integration and complete acceptance pending. |
 | [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129) | [130](https://github.com/RandomDevelopment/asic-testbench/pull/130) | CI reductions and cancellation | Reconciled cancelled final head with later accepted implementation. | Open; integration and required acceptance pending. |
 
 ## Retained preparation history

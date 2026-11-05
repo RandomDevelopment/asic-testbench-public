@@ -2,7 +2,17 @@
 
 ## November 5 integration
 
-Main is now `fadfd5a245f70d0c9eb7172821cc59e365941890`. The operator merged
+Current main is `9e040e1f6caf39354574d86d4fe4bf0c2b0ee8d4`, the normal merge
+of [PR #160](https://github.com/RandomDevelopment/asic-testbench/pull/160).
+The [security admission record](#november-5-security-patch-admission) below
+records its exact exception and independent review. The current reconciliation
+preserves reviewed application successor `afb41e4` and inherits main's exact
+trust file. All executable and protected producer bytes are unchanged from
+that successor. The actual base-first comparison selects admitted `bdf5064`,
+and the changed paths still select 50 tasks and 53 total jobs. Final integration
+acceptance is outstanding.
+
+Earlier main was `fadfd5a245f70d0c9eb7172821cc59e365941890`. The operator merged
 metadata-only [PR #159](https://github.com/RandomDevelopment/asic-testbench/pull/159)
 at 01:21:36 UTC, adding independently reviewed immutable producer
 `3ff6be7d350be41472bbda9e347d642ac7f5b5fd`. The approval run
@@ -46,9 +56,9 @@ remain unchanged. The separately reviewed stopped-evidence setup correction
 change.
 
 `composer.lock` is in all three protected-path comparisons in the workflow.
-The patched producer therefore does not equal admitted `3ff6be7` or the base.
-The trust file, workflow, selector, verifier, plan, budgets and cleanup scripts
-are unchanged. No entry has been added to authorize the patch.
+The patched producer therefore does not equal `3ff6be7` or the vulnerable base.
+At the original source checkpoint, the trust file, workflow, selector, verifier,
+plan, budgets and cleanup scripts were unchanged and admission was pending.
 
 The [current producer-approval rule](https://github.com/RandomDevelopment/asic-testbench/blob/fadfd5a245f70d0c9eb7172821cc59e365941890/docs/development/ci-gate.md#L215-L225)
 requires separate immutable review and a metadata-only approval PR, then says:
@@ -56,7 +66,7 @@ requires separate immutable review and a metadata-only approval PR, then says:
 > After that approval PR passes review and complete validation and merges,
 > reconcile the producer PR with main.
 
-An approval PR against current main executes the existing producer and audits
+An approval PR against base `fadfd5a` executes the existing producer and audits
 the old lockfile. That exact lock has the six retained advisories. Adding the
 patched producer's SHA only changes metadata and cannot fix its executing
 security task. This is a concrete admission dependency, not a VM or fleet
@@ -66,17 +76,32 @@ that inherited lock remains affected.
 Independent MASTER review approved the exact immutable `bdf5064` lockfile/docs
 diff without findings, receipt SHA256
 `342dc2d94714eb5493ead15c11ecb3372dc084effeb875c3a90b1bcb49fa0701`.
-The source remains unpublished and unadmitted. A one-time metadata-bootstrap
-proposal is pending the operator's answer and has not changed trust metadata.
-The successor still needs an explicit operator resolution of the
-metadata-validation condition for this vulnerable base before a useful admission
-attempt. The coordinator has not inferred that resolution from full-send,
-changed trust semantics, ignored an advisory or started a known-failing duplicate.
-The earlier exceptions remain tied to their original candidates and attempts.
-After valid admission and current-base reconciliation, the integration still
-requires complete passing final-head validation and required reviews before
-normal merge. The nine budget failures remain unresolved by the security patch;
-no partial result or local audit replaces that final acceptance.
+Nick subsequently approved the exact one-time metadata-bootstrap exception,
+authority SHA256 `d2b2aa42a08236b72fcb3eff8099b95c219444465633b3b43a7959def0037956`.
+It binds only `bdf5064`, base `fadfd5a` and the one-line metadata patch with SHA256
+`3bcd41490eca02f5f4f87fb9617675304b01eca2b656aa2e6e2eaa43ca6b8044`.
+The immutable producer is published on `producer/symfony-bdf5064`.
+Separate PR #160 added only that SHA at head
+`2cece456604ad867c3ebb6013baa3b33532ee853`. Its explicit `[skip ci]` suppressed
+the known-failing metadata validation. There were zero Actions runs at that head;
+no passing full validation is claimed. Both existing app check runs completed
+success, but the approval router's COMMENTED "Not approved" review is retained
+and is not counted as approval.
+
+[Independent MASTER metadata review](https://github.com/RandomDevelopment/asic-testbench/pull/160#issuecomment-6660951549)
+approved the exact head/base and published producer availability without findings,
+receipt SHA256 `9ceb1aba1a40437ebfea96bb300171e3e3e9d2ac220a8576e704fe07c35a3b35`.
+Normal guarded merge produced `9e040e1f6caf39354574d86d4fe4bf0c2b0ee8d4`.
+No protection, trust semantics, advisory handling or integration setting changed.
+The independent technical review is not a submitted GitHub-account human approval.
+
+The reconciled integration preserves the approved `afb41e4` descendant and
+matches admitted `bdf5064` on every actual protected-path list. Earlier source
+reviews and dirty/clean receipts retain their exact scope. This one-time exception
+does not extend to final PR #158 acceptance: all 50 task shards, all 53 jobs,
+current head/base, inventories, deadlines and cleanup must pass normally before
+merge. The nine budget failures remain unresolved by the security patch; no
+partial result or local audit replaces that final acceptance.
 
 ## November 3 checkpoint
 

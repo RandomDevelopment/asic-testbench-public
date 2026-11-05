@@ -519,9 +519,11 @@ canonical logs, JUnit and cleanup receipts are retained under
 `/tmp/asic-completion-evidence/full-send-20261105/symfony-security-update/`.
 
 This is a new protected producer because `composer.lock` participates in all
-three workflow trust comparisons. It requires independent immutable review and
-the [separate admission decision](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission).
-No trust, workflow, deadline, coverage or cleanup byte changed. The security
+three workflow trust comparisons. Independent review approved `bdf5064`, and
+the [separate admission record](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission)
+now records PR #160's normal merge under the exact one-time metadata exception.
+The source correction changed no trust, workflow, deadline, coverage or cleanup
+byte. The later approval PR added only the producer SHA. The security
 patch does not establish a cause or resolution for the nine budget failures.
 
 ## Repository-contract Unicode scan
@@ -564,8 +566,11 @@ These external diagnostic receipts are not canonical CI-shard acceptance.
 Evidence is under
 `/tmp/asic-completion-evidence/full-send-20261105/repository7-focused-profile/`
 and `repository7-unicode-after-profile/` beside it. The protected producer remains
-byte-identical to approved `bdf5064`; the one-line validator change and added
-assertions require their own source review before final publication.
+byte-identical to approved `bdf5064`. Independent MASTER review approved the
+one-line validator change and added assertions at exact `afb41e4`, receipt SHA256
+`2fbf5c97b7dfb5e712691b419c44a3b8ea917913abb30bea3b073b4242fb5d53`.
+The current reconciliation changes only inherited trust metadata and documents;
+the focused evidence remains at its original source revisions and cleanliness.
 
 The remaining database review found explicit migration replay or schema
 operations in the ten inspected classes, including scheduler, lease,
