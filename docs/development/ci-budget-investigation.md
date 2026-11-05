@@ -355,3 +355,35 @@ need evidence before any claim of resolution. The protected pair differs from
 successor review, producer admission or next hosted-attempt authorization.
 The failed final attempt and all prior failures remain failed, and the original
 19/28 closure accounting remains unchanged.
+
+## Metadata approval attempt and November 5 reconciliation
+
+[PR #159](https://github.com/RandomDevelopment/asic-testbench/pull/159) tested
+metadata head `88dbc35f22817b88297031822fd3923c53459f2c` against base `25f70b6`.
+[Run 41774024527](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41774024527),
+attempt 1, failed two tasks and both final gates. It executed the base producer
+and application, not the proposed class-grouping producer or PR #158's later
+cancellation-query correction.
+
+| Failed task | Retained timing and result |
+| --- | --- |
+| [Browser 2/2, job 126390153271](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41774024527/job/126390153271) | 166.939 seconds elapsed before Playwright started. The interval from final migration output to web creation was 73.736 seconds, including seed startup/execution and the next Compose transition. Four of five cases completed before timeout; the final case had no result. The outer reaper spent 21 seconds removing the test image, then failed its 35-second cleanup deadline before browser-image absence was proved. Exit 137 followed the timed termination escalation and does not prove OOM. |
+| [Containers 2/3, job 126390153180](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41774024527/job/126390153180) | Service startup took 51.187 seconds, migrations/routing probes 57.942 seconds, backup/restore 50.033 seconds and restart/persistence checks 37.743 seconds. Assertions, canonical cleanup and resource absence checks completed. The trusted receipt appeared at 05:06:05.233 UTC, but the helper returned payload 124 and cleanup 0 after its shared window expired. The job remains failed. |
+
+Historical same-producer passing jobs from run `41001405242` have different
+runners, dates and resource conditions. Browser pre-test time there was 82.590
+seconds; container startup, migration and restore were also shorter. These are
+uncontrolled comparisons and do not establish a host, proxy or OOM cause.
+The container callers already overlap guard/runtime builds, and the initial and
+restore schemas test separate required behavior. No safe removable check follows
+from those logs. PR #158's `c256ce8` attempt passed both browser shards with the
+cancellation-query correction, but failed elsewhere; it is not complete acceptance.
+
+The operator merged PR #159 as `fadfd5a245f70d0c9eb7172821cc59e365941890` on
+November 5. The [current integration](acceptance/producer-admission-2026-11.md#november-5-integration)
+preserves the reviewed class-grouping correction and application fixes, and
+inherits that exact main metadata. Full-send now authorizes justified complete
+validation of this changed final source/base and normal merge only if the current
+required checks and reviews pass. The old attempts remain failed and consumed.
+No timeout, cleanup, case inventory, assertion, producer comparison or routing
+change accompanies this reconciliation.

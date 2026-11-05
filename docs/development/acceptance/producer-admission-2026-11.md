@@ -1,5 +1,42 @@
 # Final source preparation and producer admission
 
+## November 5 integration
+
+Main is now `fadfd5a245f70d0c9eb7172821cc59e365941890`. The operator merged
+metadata-only [PR #159](https://github.com/RandomDevelopment/asic-testbench/pull/159)
+at 01:21:36 UTC, adding independently reviewed immutable producer
+`3ff6be7d350be41472bbda9e347d642ac7f5b5fd`. The approval run
+[41774024527](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41774024527),
+attempt 1, remains failed. Its browser and container failures are retained in the
+[incident record](../ci-budget-investigation.md#metadata-approval-attempt-and-november-5-reconciliation).
+
+The current integration inherits main's exact trust file. Its protected producer,
+application, test, dependency and workflow bytes equal `3ff6be7`; only inherited
+trust metadata and updated documentation differ. The actual base-first producer
+comparison selects that immutable revision. It does not use the proposed head's
+metadata as authorization. The exact changed paths select all 50 tasks, with
+planning, verification and the final reporter bringing the total to 53 jobs.
+
+Independent review approved `c256ce8` against `25f70b6` for the application
+integration. A later independent review approved the exact ten-file `3ff6be7`
+commit against `676f982`, including its selector/verifier pair and regressions.
+The source-review receipt SHA256 is
+`042d19da94360388f85d6743fb7a3cfe560d6c4d7e4be2166a76f663f46fd648`.
+These reviews and the original dirty/clean focused receipts retain their exact
+scope. Neither review supplies hosted acceptance.
+
+Nick's explicit November 5 full-send instruction directs reconciliation with the
+merged metadata, justified required CI and normal merge after successful current
+checks/reviews. Its immutable authority receipt has SHA256
+`51fc46ed5993c6505f6b39a81a456e9fe2afa54698a3b75ece59d5a315c5edba`.
+This supplies the current instruction to proceed despite the failed earlier
+metadata validation. It does not waive final integration acceptance or change
+the repository's general producer-approval process. No unchanged failed run is
+retried, and no host recovery is inferred. Historical preparation-only and
+leave-open instructions below describe earlier checkpoints.
+
+## November 3 checkpoint
+
 This record first described the preparation hold before NEW decision 1A. The
 operator later expressly permitted independent final review and one automatic
 complete acceptance despite PR #157's unmet earlier validation condition.

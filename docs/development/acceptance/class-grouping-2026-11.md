@@ -1,5 +1,11 @@
 # Local database class grouping under NEW5A
 
+This document preserves the original local proof and its limits. Subsequently,
+independent review approved exact commit `3ff6be7`, it was published unchanged,
+and the operator merged metadata PR #159. The [November 5 admission record](producer-admission-2026-11.md#november-5-integration)
+records the current integration and authorization. The failed metadata run and
+pending final hosted acceptance remain distinct from this local source proof.
+
 NEW5A in `progress-decisions-20261104T021053Z` authorizes this local protected
 selector/verifier correction and focused proof. The approval receipt SHA256 is
 `c284f65b449b82fec10ad6214ba69b40f4ddc0f16db62de675b2425a83191106`.

@@ -6,7 +6,34 @@ from the request. Refreshed main was
 owned. No issue is counted closed before its bounded scope is on main and its
 required evidence and approvals exist.
 
-Current status: 19 of the 28 selected issues are closed. The repository now has
+## Current integration checkpoint, November 5
+
+The refreshed repository has 36 open issues. The selected count remains 19 of
+28 closed; #12, #13, #14, #15, #21, #22, #107, #124 and #129 remain open.
+Main is `fadfd5a245f70d0c9eb7172821cc59e365941890`, the operator merge of
+[metadata PR #159](https://github.com/RandomDevelopment/asic-testbench/pull/159)
+at 2026-11-05 01:21:36 UTC. Its run `41774024527`, attempt 1, failed browser
+2/2, containers 2/3 and both final gates. The merge supplies trusted-producer
+metadata; it does not turn that run into passing evidence.
+
+The integration now inherits that base and the unchanged independently reviewed
+producer `3ff6be7d350be41472bbda9e347d642ac7f5b5fd`. Application and test bytes
+also match that reviewed commit. Its class grouping removes repeated schema
+initializations while preserving every method, dataset and per-shard case count.
+The current [admission record](acceptance/producer-admission-2026-11.md#november-5-integration)
+distinguishes the accepted source reviews from the outstanding complete final
+acceptance. No new repository cause for the container delays has been established.
+
+Nick's November 5 full-send instruction authorizes this changed final integration,
+required verification and normal merge after current checks and reviews pass.
+It supersedes the earlier leave-open and preparation-only instructions, while
+preserving the failed runs, consumed claims, deadlines and cleanup requirements.
+The final integration still selects 50 tasks and 53 total jobs. It has no new
+hosted acceptance yet; no additional issue is counted closed.
+
+## Historical preparation and acceptance attempts
+
+At the preceding checkpoint, 19 of the 28 selected issues were closed, with
 36 open issues. The nine remaining targets are #12, #13, #14, #15, #21, #22,
 #107, #124 and #129. Their fixes or documentation corrections remain on the
 integration branch. Nick Foster merged metadata-only
