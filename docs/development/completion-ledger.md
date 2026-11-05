@@ -31,21 +31,35 @@ preserving the failed runs, consumed claims, deadlines and cleanup requirements.
 The final integration still selects 50 tasks and 53 total jobs. It has no new
 passing hosted acceptance yet; no additional issue is counted closed.
 
-Run `42001555133`, attempt 1, already failed Database 3, 8, 15 and 30,
-Repository-contract 7 and Containers 3 at the retained partial snapshot. Other
-jobs remained pending. This is not a final aggregate or passing acceptance.
+Run `42001555133`, attempt 1, completed with 41 passed and 12 failed jobs.
+Database 3, 8, 15, 19, 21, 27 and 30, Repository-contract 7, Containers 3,
+Security and both final gates failed. The earlier six-task snapshot remains
+retained as a partial record; this final result is not passing acceptance.
 The [November 5 investigation](ci-budget-investigation.md#november-5-changed-head-failures)
 records each failure and its cleanup limits. The local Database 30 control
 passed at clean `44b4d4d` and does not replace its failed hosted result.
 
-The local successor uses the existing schema-reuse fixture for data-only
+Local commit `b5f22d22909e06c5a1226ad1a449dbf65a34839f` uses the existing schema-reuse fixture for data-only
 stopped-evidence tests. Its test bodies, providers and assertions are unchanged;
 the protected producer remains identical to `3ff6be7`. The focused candidate
 and existing fixture-isolation regression passed 17 tests and 83 assertions,
 cleanup 0, with dirty-source metadata at parent `44b4d4d`. The baseline command's
 duplicate `--debug` warning remains a failed invocation, not a behavioral
-regression proof. This successor still requires independent review and complete
-current-head/base acceptance. All nine selected issues remain open.
+regression proof. Independent MASTER source review approved that exact commit
+without findings, receipt SHA256
+`2c6aecc2a48d5705d9cc5159c726a19f2c63c94ce77889e7f0e440de44a25d13`.
+It remains unpublished and has no complete current-head/base acceptance.
+
+The next local correction updates only three locked Symfony packages from
+8.1.8 to 8.1.11 for the six advisories found by Security. The canonical audit
+passed with no advisories, and the application suite passed 691 tests and
+7,665 assertions. Both receipts record cleanup 0 and dirty source at `b5f22d2`.
+The lockfile is a protected producer input. This successor requires its own
+immutable review and separate admission; the `b5f22d2` review does not cover it.
+The [admission dependency](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission)
+records why a metadata-only PR against current main would still audit the
+vulnerable lock. No new hosted run or source push accompanies this preparation.
+All nine selected issues remain open, and the count remains 19/28.
 
 ## Historical preparation and acceptance attempts
 

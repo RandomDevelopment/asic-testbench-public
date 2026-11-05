@@ -10,7 +10,7 @@ at 01:21:36 UTC, adding independently reviewed immutable producer
 attempt 1, remains failed. Its browser and container failures are retained in the
 [incident record](../ci-budget-investigation.md#metadata-approval-attempt-and-november-5-reconciliation).
 
-The current integration inherits main's exact trust file. Its protected producer,
+Published integration `44b4d4d` inherits main's exact trust file. Its protected producer,
 application, test, dependency and workflow bytes equal `3ff6be7`; only inherited
 trust metadata and updated documentation differ. The actual base-first producer
 comparison selects that immutable revision. It does not use the proposed head's
@@ -34,6 +34,45 @@ metadata validation. It does not waive final integration acceptance or change
 the repository's general producer-approval process. No unchanged failed run is
 retried, and no host recovery is inferred. Historical preparation-only and
 leave-open instructions below describe earlier checkpoints.
+
+## November 5 security patch admission
+
+Run `42001555133`, attempt 1, tested `44b4d4d` against `fadfd5a` and failed
+ten tasks plus both final gates. Its Security job found six advisories in three
+locked Symfony 8.1.8 packages. The [local patch and focused evidence](../ci-budget-investigation.md#november-5-security-correction)
+update those packages to 8.1.11. All other package records and toolchain versions
+remain unchanged. The separately reviewed stopped-evidence setup correction
+`b5f22d2` is preserved as the parent; its review does not cover this dependency
+change.
+
+`composer.lock` is in all three protected-path comparisons in the workflow.
+The patched producer therefore does not equal admitted `3ff6be7` or the base.
+The trust file, workflow, selector, verifier, plan, budgets and cleanup scripts
+are unchanged. No entry has been added to authorize the patch.
+
+The [current producer-approval rule](https://github.com/RandomDevelopment/asic-testbench/blob/fadfd5a245f70d0c9eb7172821cc59e365941890/docs/development/ci-gate.md#L215-L225)
+requires separate immutable review and a metadata-only approval PR, then says:
+
+> After that approval PR passes review and complete validation and merges,
+> reconcile the producer PR with main.
+
+An approval PR against current main executes the existing producer and audits
+the old lockfile. That exact lock has the six retained advisories. Adding the
+patched producer's SHA only changes metadata and cannot fix its executing
+security task. This is a concrete admission dependency, not a VM or fleet
+prerequisite. A full metadata run cannot establish passing validation while
+that inherited lock remains affected.
+
+The prepared successor needs an independent review of its exact immutable
+lockfile/docs diff. It then needs an explicit operator resolution of the
+metadata-validation condition for this vulnerable base before a useful admission
+attempt. The coordinator has not inferred that resolution from full-send,
+changed trust semantics, ignored an advisory or started a known-failing duplicate.
+The earlier exceptions remain tied to their original candidates and attempts.
+After valid admission and current-base reconciliation, the integration still
+requires complete passing final-head validation and required reviews before
+normal merge. The nine budget failures remain unresolved by the security patch;
+no partial result or local audit replaces that final acceptance.
 
 ## November 3 checkpoint
 

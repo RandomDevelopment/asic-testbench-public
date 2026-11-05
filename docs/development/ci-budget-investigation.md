@@ -393,8 +393,9 @@ change accompanies this reconciliation.
 Integration head `44b4d4de8864c405964fd7c406398be657d9eeab` against base
 `fadfd5a245f70d0c9eb7172821cc59e365941890` triggered
 [run 42001555133](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133),
-attempt 1. The retained partial snapshot has six failed task jobs; other jobs
-remain pending. It cannot provide complete passing acceptance.
+attempt 1, completed with 41 passed and 12 failed jobs. Ten task jobs and both
+final gates failed. The initial six-task snapshot remains retained separately.
+This run cannot provide complete passing acceptance.
 
 | Task and job | Observed work and failure | Cleanup evidence |
 | --- | --- | --- |
@@ -404,13 +405,26 @@ remain pending. It cannot provide complete passing acceptance.
 | [Database 15](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898707) | Build 4.044s, database startup 41.941s, tests 126.600s. All 25 cases passed; the verification notice appeared 1.465s after the shared helper deadline and helper payload returned 124. | Canonical cleanup verified and helper cleanup 0; the job still failed. |
 | [Repository-contract 7](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898391) | Build 50.183s, 57 tests passed in 147.353s. The verification notice appeared 3.816s after the shared helper deadline and helper payload returned 124. | Helper cleanup 0; the late notice does not make the job pass. |
 | [Containers 3](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898709) | Build 23.280s, database startup 42.256s; proxy/FPM recovery and boundary checks completed. Owned web-image removal had no finish record before exit 124. | Compose-down finished; image absence and complete cleanup unproved. |
+| [Database 19](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898945) | Build 30.923s, startup 37.149s, tests 110.152s. All 25 cases passed; owned image removal started 21.559s before exit 124 without a finish record. | Complete cleanup unproved; no accepted shard receipt. |
+| [Database 21](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898936) | Build 32.464s, startup 35.112s; 24 of 25 cases passed. Timeout interrupted the final scheduler case's preparation, followed by exit 137. | Cleanup interrupted; complete cleanup unproved. |
+| [Database 27](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898892) | Build 26.860s, startup 32.141s, tests 97.441s. All 25 cases passed. Image removal completed after 42.899s, followed by tag and project-resource absence checks. The shared budget expired before accepted helper verification, exit 124. | Canonical cleanup operations completed, but no accepted shard receipt or passing job. |
+| [Security](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127157898918) | Composer audit found six advisories across three locked Symfony 8.1.8 packages, exit 1. | Canonical cleanup operations and absence checks completed; no accepted passing shard receipt. |
 
-All six ran on fleet-01. Placement and timestamps establish neither a common
+All nine budget failures ran on fleet-01; Security ran on fleet-02.
+Placement and timestamps establish neither a common
 cause nor CPU, I/O, daemon, proxy or OOM attribution. Database 8 reported only
 0.2s writing its image, while Dockerfile-load and pre-provenance intervals
 consumed much of its build time. Database 15 built in four seconds. An export-
 only explanation does not cover these failures. TERM and five-second escalation
 explain the 137 exits without OOM evidence.
+
+[Verification](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127174149054)
+rejected the unsuccessful prerequisites, helper 1 and cleanup 0.
+The [final gate](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42001555133/job/127174291848)
+also failed. An initial assessment draft incorrectly grouped Database 27 with
+Database 19's unfinished image removal. The complete Database 27 log proves
+removal finished after 42.899s. The corrected assessment retains the original
+draft and preserves the failed job and missing accepted receipt.
 
 One canonical local Database 30 control at clean `44b4d4d` passed 25 tests and
 181 assertions in 195s, exit 0 and cleanup 0. The unchanged trusted verifier
@@ -461,3 +475,51 @@ receipts and `stopped-evidence-source-comparison.json`. The control summary
 `0c64c38cda37f86ecf4f77180ab00af2a0fbd330b2e332c5fe7248ad0455c109`.
 No unchanged hosted retry, source push, host operation or issue closure was
 performed while preparing this correction. The count remains 19/28.
+
+Independent MASTER source review approved exact commit
+`b5f22d22909e06c5a1226ad1a449dbf65a34839f` without findings. Receipt SHA256:
+`2c6aecc2a48d5705d9cc5159c726a19f2c63c94ce77889e7f0e440de44a25d13`.
+The review covers that five-path setup correction and preserves the earlier
+application/producer reviews. It does not resolve the other runtime/cleanup
+delays or approve a later lockfile change.
+
+## November 5 security correction
+
+The failed audit reported four advisories in `symfony/http-foundation`, one in
+`symfony/http-kernel` and one in `symfony/routing`, all locked at 8.1.8. Retained
+upstream advisory records identify 8.1.11 as the patched version in the existing
+8.1 line. The correction updates only those three package records. All other
+packages, root lock metadata and `composer.json` remain unchanged, including
+Laravel 13.35.0, Livewire 4.4.8, PHP 8.5.12 and Composer 2.10.3.
+
+Resolution ran in the pinned project test image with no scripts, plugins or
+installation during solving. The disposable updater had no database network
+or credentials. Composer validation passed with the existing warnings about
+intentional exact root constraints. Canonical verification then ran:
+
+```sh
+./scripts/testing/run.sh security
+./scripts/testing/run.sh application
+```
+
+The audit returned no advisories or abandoned packages, exit 0 and cleanup 0,
+in 72s. The complete unit/feature application suite passed 691 tests and 7,665
+assertions without failures, errors or skips, exit 0 and cleanup 0, in 128s.
+It includes existing HTTP routing and trusted-proxy controls. Both receipts
+retain `source_dirty:true` at parent `b5f22d2`, with only `composer.lock` changed
+at execution. They are focused candidate evidence, not clean-commit or complete
+hosted acceptance. No unchanged rerun was used to manufacture clean evidence.
+
+Candidate lock SHA256 is
+`4a59b9cb2bcffe182ee59c76e952c8cd21fc24a0384ab9944b7419b35d3656e4`.
+Original lock SHA256 is
+`062dd2bff79f21b375122075b1baf53c689759378be408448e15ef9eb3ffe9cc`.
+The package comparison, advisory records, original failure, exact dirty diff,
+canonical logs, JUnit and cleanup receipts are retained under
+`/tmp/asic-completion-evidence/full-send-20261105/symfony-security-update/`.
+
+This is a new protected producer because `composer.lock` participates in all
+three workflow trust comparisons. It requires independent immutable review and
+the [separate admission decision](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission).
+No trust, workflow, deadline, coverage or cleanup byte changed. The security
+patch does not establish a cause or resolution for the nine budget failures.
