@@ -54,12 +54,23 @@ The next local correction updates only three locked Symfony packages from
 8.1.8 to 8.1.11 for the six advisories found by Security. The canonical audit
 passed with no advisories, and the application suite passed 691 tests and
 7,665 assertions. Both receipts record cleanup 0 and dirty source at `b5f22d2`.
-The lockfile is a protected producer input. This successor requires its own
-immutable review and separate admission; the `b5f22d2` review does not cover it.
+The lockfile is a protected producer input. Independent MASTER review approved
+exact successor `bdf5064ea12dff0044302e9772fe433069484c0b`, receipt SHA256
+`342dc2d94714eb5493ead15c11ecb3372dc084effeb875c3a90b1bcb49fa0701`.
+Separate producer admission is still pending; source review does not grant it.
 The [admission dependency](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission)
 records why a metadata-only PR against current main would still audit the
 vulnerable lock. No new hosted run or source push accompanies this preparation.
 All nine selected issues remain open, and the count remains 19/28.
+
+A subsequent local fixture-validator correction replaces a Python character
+loop with an equivalent Unicode-surrogate regex scan. The [focused profile](ci-budget-investigation.md#repository-contract-unicode-scan)
+identified 890,849 `ord()` calls in two existing fixture tests. The same two
+tests make 571 such calls after the change. The existing surrogate regression
+now covers every surrogate code point, nested/member-name error paths and valid
+Unicode boundaries. All original test IDs and assertions remain. This change
+preserves the exact `bdf5064` protected producer but requires separate source
+review; no new hosted acceptance or issue closure is claimed.
 
 ## Historical preparation and acceptance attempts
 

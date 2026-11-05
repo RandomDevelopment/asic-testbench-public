@@ -63,8 +63,12 @@ security task. This is a concrete admission dependency, not a VM or fleet
 prerequisite. A full metadata run cannot establish passing validation while
 that inherited lock remains affected.
 
-The prepared successor needs an independent review of its exact immutable
-lockfile/docs diff. It then needs an explicit operator resolution of the
+Independent MASTER review approved the exact immutable `bdf5064` lockfile/docs
+diff without findings, receipt SHA256
+`342dc2d94714eb5493ead15c11ecb3372dc084effeb875c3a90b1bcb49fa0701`.
+The source remains unpublished and unadmitted. A one-time metadata-bootstrap
+proposal is pending the operator's answer and has not changed trust metadata.
+The successor still needs an explicit operator resolution of the
 metadata-validation condition for this vulnerable base before a useful admission
 attempt. The coordinator has not inferred that resolution from full-send,
 changed trust semantics, ignored an advisory or started a known-failing duplicate.

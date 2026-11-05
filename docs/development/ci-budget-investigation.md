@@ -523,3 +523,55 @@ three workflow trust comparisons. It requires independent immutable review and
 the [separate admission decision](acceptance/producer-admission-2026-11.md#november-5-security-patch-admission).
 No trust, workflow, deadline, coverage or cleanup byte changed. The security
 patch does not establish a cause or resolution for the nine budget failures.
+
+## Repository-contract Unicode scan
+
+Repository-contract 7 passed all 57 tests in 147.353s but missed its shared
+verification deadline. Its wrapper captures the regression subprocess output
+before writing it to the job log, so adjacent hosted `test-start` timestamps
+do not measure individual test durations. A new local profile therefore ran
+only two existing cases from that shard in the pinned `Dockerfile.ci` image,
+Python 3.12.3, with no network, a disposable non-root container and owned cleanup.
+It did not repeat the whole shard or full acceptance.
+
+The schema-type and timeout-print-state cases passed before and after. The
+original profile recorded 890,849 Python `ord()` calls. Most came from the
+character-by-character surrogate scan in `reject_non_scalar_unicode`.
+Copying fixture trees took 0.056s and reading compiled bytecode took 0.015s;
+these observations do not support a copying or recompilation correction.
+
+The one-line source change uses `re.search(r"[\ud800-\udfff]", value)` for the
+same invalid code-point range. It keeps recursive traversal, fresh JSON parsing,
+error messages, hashes, fixture bodies and every existing assertion. The same
+two profiled cases then made 571 `ord()` calls. Their single whole-corpus
+validation call took 8.216s before and 5.856s after under profiling. These are
+instrumented local observations with uncontrolled cache and shared-resource
+conditions, not hosted margin or a prediction for all 57 tests. Repeated dynamic
+validator imports also share profiler source labels, so individual recursive
+function rows are not used as aggregate timing evidence.
+
+The existing lone-surrogate regression now checks all 2,048 surrogate code
+points in nested values, the exact member-name error path, empty/NUL strings,
+adjacent valid boundaries, supplementary-plane characters and a decoded valid
+surrogate pair. Its original corrupted-fixture assertion is preserved. That
+regression and the existing lossy-decimal rejection case passed, and the
+canonical fixture-validator CLI accepted all 19 fixtures. No test method was
+added or removed, so repository shard assignment remains unchanged. Both
+disposable profile invocations returned exit 0 and cleanup 0; the baseline was
+clean at `bdf5064`, while the candidate had the two source files modified.
+These external diagnostic receipts are not canonical CI-shard acceptance.
+
+Evidence is under
+`/tmp/asic-completion-evidence/full-send-20261105/repository7-focused-profile/`
+and `repository7-unicode-after-profile/` beside it. The protected producer remains
+byte-identical to approved `bdf5064`; the one-line validator change and added
+assertions require their own source review before final publication.
+
+The remaining database review found explicit migration replay or schema
+operations in the ten inspected classes, including scheduler, lease,
+authentication, discovery, identity, profile and telemetry tests. No blanket
+reuse-fixture change was applied to those mixed classes. Container cleanup
+already skips fallback removal when the canonical receipt proves cleanup;
+removing required tag/resource absence checks would weaken acceptance.
+Build/startup and image-removal delays remain unresolved. This local source
+change supplies neither a common host cause nor a recovery claim.
