@@ -18,7 +18,7 @@ The AMD64 appliance uses BIOS boot, an AHCI disk controller, an E1000 network ad
 4. Create your administrator, open **Observe a miner**, and try a one-minute replay before entering a physical miner's exact IPv4 address.
 5. Shut the VM down normally. Preserve its disk when upgrading or removing the VM.
 
-The appliance database image extends only the pinned upstream first-initialization server wait from 30 to 300 attempts. A QEMU software boot exceeded the original limit. Appliance health/startup waits allow slow first initialization; canonical CI deadlines remain unchanged. Timezone-table import is skipped because the application records UTC and handles site timezones itself.
+The appliance database image extends only the pinned upstream first-initialization server wait from 30 to 300 attempts. A QEMU software boot exceeded the original limit. Appliance web/proxy checks also allow 30 seconds per check after a three-second FPM check failed under software emulation. Appliance health/startup waits allow slow first initialization; canonical CI deadlines remain unchanged. Timezone-table import is skipped because the application records UTC and handles site timezones itself.
 
 The root filesystem occupies 4 GiB. A separate persistent partition labeled `testbench-data` mounts at `/var/lib/testbench`. Docker volumes, instance keys/passwords, installed Compose configuration, update state, reports and database data remain there. Application image replacement does not replace this partition. The disk contains locked OS accounts, no administrator account, no instance password and no fixed MAC. Each first boot generates its own machine identity and instance secrets.
 

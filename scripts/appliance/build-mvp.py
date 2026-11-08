@@ -116,6 +116,8 @@ def build(args):
             service['image'] = ids.get(name, ids['web'])
             service['pull_policy'] = 'never'
         services['web']['volumes'].append('/var/lib/testbench/instance/update-public:/run/testbench-update:ro')
+        for role in ['web', 'proxy']:
+            services[role]['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})
         services['database']['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})
         services['database']['environment']['MARIADB_INITDB_SKIP_TZINFO'] = '1'
         services['proxy']['ports'] = ['80:8080']
