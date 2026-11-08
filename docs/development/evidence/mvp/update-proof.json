@@ -2,36 +2,41 @@
   "actual_activation": "0.1.0-dev.1 to 0.1.0-dev.2",
   "activation_status": {
     "available_version": "0.1.0-dev.2",
-    "backup": "01M6WBM2YNDKZJ9C7FG7GQRVYP",
-    "candidate_manifest": "10eafebe043c4cf25b91b0952c69393670411c52f45b7e46eac41c29eac73e17",
-    "checked_at": 1794100586,
+    "backup": "01M6WHRHXW47N97AYTBBPCQT1G",
+    "candidate_manifest": "625704dd6dacbbe8ef504b4018f57c953386cf0b89be2cc1fa244d55f12a346c",
+    "checked_at": 1794107038,
+    "completion_state": "current",
     "error": null,
     "fence": 1,
-    "owner": "01183792FB01A642CA94EC540A",
+    "owner": "01223C1CDC9CF44608825C794D",
     "sequence": 2,
     "state": "current",
     "version": "0.1.0-dev.2"
   },
-  "retained_report_sha256": "a8dd7e9490d5eaf93b4a8aa7e97282502290e43df1f418e431813a0352de4d8a",
+  "retained_report_sha256": "90cb70a5632d4baf83b64d65244a395576e4d4fbcec2e4156dde7acc8c5c7691",
   "failed_health_recovery": {
     "available_version": "0.1.0-dev.3",
-    "backup": "01M6WBVWEXF05HZACPTRTVQZTH",
-    "candidate_manifest": "5d1fa2b99b37dcc4fb9494a5a9d58179c0ae60d2764c6dbf3a500437f933dfb3",
-    "checked_at": 1794100851,
+    "backup": "01M6WHZM4W8MQJ6YV9E46MXP7A",
+    "candidate_manifest": "461e0a229cab8bbdd26aa5fe2bf82aca8f0e0445e936f8ebe851fc75909d1985",
+    "checked_at": 1794107313,
+    "completion_state": "rolled_back",
     "error": "candidate_activation_failed",
-    "failed_manifest": "5d1fa2b99b37dcc4fb9494a5a9d58179c0ae60d2764c6dbf3a500437f933dfb3",
+    "failed_manifest": "461e0a229cab8bbdd26aa5fe2bf82aca8f0e0445e936f8ebe851fc75909d1985",
     "fence": 2,
-    "owner": "01183792FB01A642CA94EC540A",
+    "owner": "01223C1CDC9CF44608825C794D",
     "sequence": 2,
     "state": "rolled_back",
     "version": "0.1.0-dev.2"
   },
   "recovered_health": {
+    "report_sha256": "90cb70a5632d4baf83b64d65244a395576e4d4fbcec2e4156dde7acc8c5c7691",
     "version": "0.1.0-dev.2",
+    "maintenance": "idle",
     "database": "ok"
   },
   "maintenance_after_recovery": "idle",
   "signing": "disposable test-only Ed25519 keys, private keys destroyed",
   "release_acceptance": false,
-  "test_metadata": "Other image roles, scans and reproducibility statements are synthetic fixtures. Actual application image changed and actual persisted data was checked."
+  "test_metadata": "Other image roles, scans and reproducibility statements are synthetic fixtures. Actual application image changed and actual persisted data was checked.",
+  "completion_order_regression": "Interrupted release_pending state never restarts images after maintenance release."
 }

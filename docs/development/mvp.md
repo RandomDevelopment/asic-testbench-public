@@ -46,6 +46,8 @@ This first executor updates web, worker and scheduler only. It verifies signed i
 
 An activation or health failure restores `previous-compose.json` and checks the prior application. A failed recovery retains maintenance and records `recovery_required`. The prior image and persistent data remain available. An interrupted activation resumes rollback on the next check. Completion is persisted as `release_pending` before maintenance is released. Recovery from that state only finishes the release, never restarts images. An already released or changed lease records `recovery_required` for inspection. Do not clear maintenance while hardware safety work is unfinished. The console owner can inspect `/var/lib/testbench/instance/update-status.json`, restore the retained Compose file and use the local `app:development-update` maintenance command only after inspecting the retained owner/fence and safety state. Never delete data volumes as recovery.
 
+The guest has no interactive OS password or SSH server. For disk-owner maintenance, power down and take a VirtualBox snapshot first. At the GRUB menu press `e`, append `init=/bin/bash` to the Linux line, and boot that edited entry with Ctrl+X. Remount `/` read-write if needed and run `mount /var/lib/testbench` before inspecting instance files. Keep this temporary maintenance boot off the miner network. Use the saved Compose configuration and retained application images for recovery, then reboot normally. The kernel edit applies only to that boot.
+
 Remote periodic acquisition is not implemented without the approved feed destination and credentials. Local signing/activation tests do not establish a deployed release authority or publication approval. The existing replay update UI remains labeled separately.
 
 ## Local diagnostics
@@ -57,7 +59,7 @@ On **Observe a miner**, select the runs to include and choose **Download diagnos
 ```sh
 python3 scripts/appliance/build-rootfs.py --output /private/debian-rootfs
 python3 scripts/appliance/build-mvp.py --rootfs /private/debian-rootfs/rootfs.tar --output /private/boot-candidate --web-image LOCAL_WEB_IMAGE --proxy-image LOCAL_PROXY_IMAGE --observation-image LOCAL_OBSERVATION_IMAGE --database-image LOCAL_APPLIANCE_DATABASE_IMAGE
-python3 -m unittest discover -s tests -p 'test_mvp_appliance.py' -v
+python3 -B -m unittest discover -s tests -p 'test_mvp_*.py' -v
 ./scripts/testing/run.sh application
 ./scripts/testing/run.sh database --filter 'DevelopmentMvpTest|ApplianceOperationsTest'
 ./scripts/testing/run.sh quality
