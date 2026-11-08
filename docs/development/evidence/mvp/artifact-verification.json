@@ -1,0 +1,34 @@
+{
+  "artifact": "asic-testbench-0.1.0-dev.2-amd64.ova",
+  "sha256": "8fef107f80e66eeec115add287f3a4f605168f23cca21d11b950b90658cfac5d",
+  "size_bytes": 554004480,
+  "disk_build_source": "31ae6a362f96b097bb741ab64cc5d9297fe2785b",
+  "archive_manifest": "passed",
+  "raw_vmdk_equivalence": "passed",
+  "qemu_final_vmdk": {
+    "external_kernel": false,
+    "bios_boot": "passed",
+    "persistent_data_mount": "passed",
+    "dhcp_and_console_browser_url": "passed",
+    "unique_first_run_setup_code_generated": "passed",
+    "complete_first_boot_application": "not_verified_before_handoff"
+  },
+  "initialized_qemu_test_disk": {
+    "configuration": "same application images and Compose health settings, guest DHCP correction applied in a maintenance boot",
+    "database_initialization_and_all_migrations": "passed",
+    "container_service_start": "passed",
+    "web_ui": "blocked_by_fastcgi_response_timeouts_under_tcg",
+    "observed_proxy_error": "upstream timed out while reading response header from PHP-FPM",
+    "physical_hardware_access": false
+  },
+  "native_containers": {
+    "shared_t3_browser_application": "passed",
+    "replay_observation_saved_report_and_diagnostics": "passed",
+    "actual_version_update_and_failed_health_rollback": "passed, see update-proof.json"
+  },
+  "virtualbox_import": "not_run, VirtualBox unavailable",
+  "kvm": "unavailable",
+  "hardware_miner": "not_run, no address or read authorization supplied",
+  "release_acceptance": false,
+  "remaining_acceptance": "PR161 actual main merge, normal producer admission and hosted checks, VirtualBox and hardware verification; approved private update feed and signing setup absent"
+}
