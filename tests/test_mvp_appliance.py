@@ -37,6 +37,12 @@ class AppliancePackageTest(unittest.TestCase):
             self.assertEqual(ipaddress.ip_address(address).version, 4)
         self.assertNotIn('$(ip ', source)
 
+    def test_appliance_database_retains_the_pinned_base_and_bounded_wait(self):
+        source = (Path(__file__).resolve().parents[1] / 'Dockerfile.appliance-database').read_text()
+        self.assertIn('mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6', source)
+        self.assertIn('for i in {300..0}; do', source)
+        self.assertIn('test "$(grep -Fc', source)
+
 
 if __name__ == '__main__':
     unittest.main()

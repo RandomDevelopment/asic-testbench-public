@@ -18,6 +18,8 @@ The AMD64 appliance uses BIOS boot, an AHCI disk controller, an E1000 network ad
 4. Create your administrator, open **Observe a miner**, and try a one-minute replay before entering a physical miner's exact IPv4 address.
 5. Shut the VM down normally. Preserve its disk when upgrading or removing the VM.
 
+The appliance database image extends only the pinned upstream first-initialization server wait from 30 to 300 attempts. A QEMU software boot exceeded the original limit. Appliance health/startup waits allow slow first initialization; canonical CI deadlines remain unchanged. Timezone-table import is skipped because the application records UTC and handles site timezones itself.
+
 The root filesystem occupies 4 GiB. A separate persistent partition labeled `testbench-data` mounts at `/var/lib/testbench`. Docker volumes, instance keys/passwords, installed Compose configuration, update state, reports and database data remain there. Application image replacement does not replace this partition. The disk contains locked OS accounts, no administrator account, no instance password and no fixed MAC. Each first boot generates its own machine identity and instance secrets.
 
 This development release bundles the initial application images because an approved signed distribution feed is not configured. That is a narrow exception to the intended thin appliance. The application remains a separate Compose deployment and can update without replacing the OVA. The OS/bootstrap lifecycle remains separate. The package is not claimed reproducible; the original reproducible bootstrap and release-candidate gates remain in place.
@@ -54,7 +56,7 @@ On **Observe a miner**, select the runs to include and choose **Download diagnos
 
 ```sh
 python3 scripts/appliance/build-rootfs.py --output /private/debian-rootfs
-python3 scripts/appliance/build-mvp.py --rootfs /private/debian-rootfs/rootfs.tar --output /private/boot-candidate --web-image LOCAL_WEB_IMAGE --proxy-image LOCAL_PROXY_IMAGE --observation-image LOCAL_OBSERVATION_IMAGE
+python3 scripts/appliance/build-mvp.py --rootfs /private/debian-rootfs/rootfs.tar --output /private/boot-candidate --web-image LOCAL_WEB_IMAGE --proxy-image LOCAL_PROXY_IMAGE --observation-image LOCAL_OBSERVATION_IMAGE --database-image LOCAL_APPLIANCE_DATABASE_IMAGE
 python3 -m unittest discover -s tests -p 'test_mvp_appliance.py' -v
 ./scripts/testing/run.sh application
 ./scripts/testing/run.sh database --filter 'DevelopmentMvpTest|ApplianceOperationsTest'

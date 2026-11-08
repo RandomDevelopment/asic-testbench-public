@@ -1,0 +1,4 @@
+FROM mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+# Software-emulated first boots can exceed the upstream 30-second init-server wait.
+RUN test "$(grep -Fc 'for i in {30..0}; do' /usr/local/bin/docker-entrypoint.sh)" = 1 \
+    && sed -i 's/for i in {30..0}; do/for i in {300..0}; do/' /usr/local/bin/docker-entrypoint.sh

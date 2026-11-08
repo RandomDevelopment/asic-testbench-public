@@ -26,7 +26,7 @@ cp "$instance/update-status.json" "$instance/update-public/status.json"
 chmod 0755 "$instance/update-public"
 chmod 0644 "$instance/update-public/status.json"
 compose=(docker compose --env-file "$instance/instance.env" -f "$instance/compose.json")
-"${compose[@]}" up -d --wait --wait-timeout 180 database web
+"${compose[@]}" up -d --wait --wait-timeout 900 database web
 "${compose[@]}" exec -T web php artisan migrate --force
-"${compose[@]}" up -d --wait --wait-timeout 180
+"${compose[@]}" up -d --wait --wait-timeout 900
 /usr/local/sbin/testbench-console

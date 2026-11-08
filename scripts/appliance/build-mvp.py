@@ -79,6 +79,7 @@ def main():
     parser.add_argument('--web-image')
     parser.add_argument('--proxy-image')
     parser.add_argument('--observation-image')
+    parser.add_argument('--database-image')
     parser.add_argument('--validate', action='store_true')
     parser.add_argument('--package', action='store_true')
     parser.add_argument('--boot-files', type=Path)
@@ -105,7 +106,7 @@ def build(args):
         base = json.loads(subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', '-f', str(ROOT / 'compose.yaml'), 'config', '--no-interpolate', '--format', 'json'], env={**os.environ, 'COMPOSE_PROJECT_NAME': 'asic-testbench'}))
         ids = {}
         sources = {'web': args.web_image, 'proxy': args.proxy_image, 'observation-agent': args.observation_image,
-                   'database': 'mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6'}
+                   'database': args.database_image or 'mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6'}
         for role, source in sources.items():
             ids[role] = subprocess.check_output(['docker', 'image', 'inspect', source, '--format', '{{.Id}}']).decode().strip()
         services = {name: base['services'][name] for name in ['web', 'worker', 'scheduler', 'database', 'proxy']}
@@ -115,6 +116,8 @@ def build(args):
             service['image'] = ids.get(name, ids['web'])
             service['pull_policy'] = 'never'
         services['web']['volumes'].append('/var/lib/testbench/instance/update-public:/run/testbench-update:ro')
+        services['database']['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})
+        services['database']['environment']['MARIADB_INITDB_SKIP_TZINFO'] = '1'
         services['proxy']['ports'] = ['80:8080']
         services['proxy']['networks'] = ['application', 'ingress']
         services['observation-agent'] = {'image': ids['observation-agent'], 'pull_policy': 'never', 'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}'}, 'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'restart': 'unless-stopped', 'networks': ['application', 'miner-read']}
