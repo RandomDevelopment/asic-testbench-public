@@ -43,6 +43,11 @@ class AppliancePackageTest(unittest.TestCase):
         self.assertIn('for i in {300..0}; do', source)
         self.assertIn('test "$(grep -Fc', source)
 
+    def test_packaging_rejects_a_disk_still_being_built(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, 'not completed'):
+                mvp.package(Path(directory))
+
 
 if __name__ == '__main__':
     unittest.main()

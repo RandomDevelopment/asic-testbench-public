@@ -58,6 +58,8 @@ def validate(ova):
 
 
 def package(directory):
+    if not (directory / 'build.json').is_file():
+        raise ValueError('Disk build has not completed')
     disk = directory / 'testbench.raw'
     vmdk = directory / 'testbench.vmdk'
     run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vmdk', '-o', 'subformat=streamOptimized,compat6=on', str(disk), str(vmdk)])
