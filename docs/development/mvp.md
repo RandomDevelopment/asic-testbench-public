@@ -48,7 +48,7 @@ Remote periodic acquisition is not implemented without the approved feed destina
 
 ## Local diagnostics
 
-On **Observe a miner**, select the runs to include and choose **Download diagnostics**. The local `.tar.gz` contains a manifest, application/appliance version, non-secret configuration, selected reports and telemetry projections, and the selected runs' timestamped error codes. It omits environment files, account data, passwords, tokens, pool configuration, private firmware and general application logs. Device identifiers and network addresses may remain. Review the archive before manually sharing it. No upload or automatic submission exists.
+On **Observe a miner**, select the runs to include and choose **Download diagnostics**. Exports reject selections above a 16 MiB evidence budget before buffering. Select fewer or shorter observations if that limit is reached. The local `.tar.gz` contains a manifest, application/appliance version, non-secret configuration, selected reports and telemetry projections, and the selected runs' timestamped error codes. It omits environment files, account data, passwords, tokens, pool configuration, private firmware and general application logs. Device identifiers and network addresses may remain. Review the archive before manually sharing it. No upload or automatic submission exists.
 
 ## Source builds and validation
 
@@ -62,8 +62,14 @@ python3 -m unittest discover -s tests -p 'test_mvp_appliance.py' -v
 ./scripts/testing/run.sh analyse
 ```
 
-The first disk requires a local direct-kernel QEMU packaging boot to install GRUB. Extract its `/boot/grub` and first MiB, then build a clean disk with `--boot-files` and `--boot-sector`. This avoids shipping the packaging VM's initialized data, machine identity or credentials. Boot-test the clean disk using an overlay, then convert to stream-optimized VMDK and package the OVF/manifest. The handoff records exact produced artifact identity and boot evidence separately. Archive validation alone is not VM boot or VirtualBox acceptance.
+The first disk requires a local direct-kernel QEMU packaging boot to install GRUB. Extract its `/boot/grub` and first MiB, then build a clean disk with `--boot-files` and `--boot-sector`. This avoids shipping the packaging VM's initialized data, machine identity or credentials. Convert the clean disk to stream-optimized VMDK and package the OVF/manifest with `python3 scripts/appliance/build-mvp.py --package --output /private/delivery`. Boot-test the packaged VMDK using a separate overlay so the distributed disk stays uninitialized. The handoff records exact produced artifact identity and boot evidence separately. Archive validation alone is not VM boot or VirtualBox acceptance.
 
 ## Existing issue ownership
 
 This bounded implementation relates to #12/#54 for setup, #16/#108/#59 for the live read boundary, #51/#52 for appliance packaging, #55/#56/#57/#58 for update/backup/recovery, and #66 for development release delivery. Broad firmware, full onboarding, security, reproducibility, publication and hardware acceptance criteria remain open. No production-safe miner control or firmware release is implied.
+
+## Recorded software evidence
+
+The local [update proof](evidence/mvp/update-proof.json) records an actual application container change from `0.1.0-dev.1` to `0.1.0-dev.2`, HTTP/database/version health, unchanged saved-report bytes, and rollback after a deliberately unhealthy `dev.3` image. It uses disposable Ed25519 keys and clearly synthetic metadata for unused image roles, scan and reproducibility statements. This verifies activation and recovery integration, not release security, reproducibility or production signing authority. No signing private key is retained or included in the OVA.
+
+The shared browser verified the real application, a one-minute sample replay, its saved report and a downloaded diagnostics archive. [Before](evidence/mvp/before.png) and [after](evidence/mvp/after.png) are real application captures with labeled synthetic data. The before landing page fits the 1280 by 800 viewport; the after capture uses the same width and a taller viewport to include the full observation page.

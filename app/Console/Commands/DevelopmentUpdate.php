@@ -38,7 +38,8 @@ class DevelopmentUpdate extends Command
             return self::FAILURE;
         }
         if ($action === 'backup') {
-            $actor = User::query()->where('administrator', true)->orderBy('id')->firstOrFail();
+            /** @var User|null $actor */
+            $actor = User::query()->where('administrator', true)->orderBy('id')->first();
             if (! $actor instanceof User) {
                 return self::FAILURE;
             }

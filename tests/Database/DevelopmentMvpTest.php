@@ -64,4 +64,17 @@ class DevelopmentMvpTest extends TestCase
         app(Observations::class)->tick();
         self::assertSame('unsupported', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
     }
+
+    public function test_diagnostics_rejects_an_export_above_the_memory_budget(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        $ids = [];
+        for ($i = 0; $i < 2; $i++) {
+            $id = app(Observations::class)->start($actor, 'replay', '', 1, true);
+            app(Observations::class)->stop($actor, $id);
+            DB::table('observation_runs')->where('id', $id)->update(['report' => DB::raw("REPEAT('x', 9000000)")]);
+            $ids[] = $id;
+        }
+        $this->actingAs($actor)->get('/observe/diagnostics?'.http_build_query(['runs' => $ids]))->assertStatus(413);
+    }
 }

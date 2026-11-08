@@ -132,7 +132,7 @@ def build(args):
             shutil.copyfile(ROOT / 'scripts/appliance' / source, path)
             path.chmod(0o755)
         units = root / 'etc/systemd/system'
-        (units / 'testbench.service').write_text('[Unit]\nDescription=ASIC Testbench development application\nAfter=docker.service network-online.target\nRequires=docker.service\nRequiresMountsFor=/var/lib/testbench\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/sbin/testbench-start\nTimeoutStartSec=1800\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n')
+        (units / 'testbench.service').write_text('[Unit]\nDescription=ASIC Testbench development application\nAfter=docker.service network-online.target\nRequires=docker.service\nRequiresMountsFor=/var/lib/testbench\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/sbin/testbench-start\nTimeoutStartSec=1800\nRestart=on-failure\nRestartSec=30\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n')
         (units / 'multi-user.target.wants/testbench.service').symlink_to('../testbench.service')
         (units / 'testbench-console.service').write_text('[Unit]\nDescription=ASIC Testbench console URL\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/testbench-console\n')
         (units / 'testbench-console.timer').write_text('[Unit]\nDescription=Refresh appliance address\n[Timer]\nOnBootSec=15\nOnUnitActiveSec=30\n[Install]\nWantedBy=timers.target\n')

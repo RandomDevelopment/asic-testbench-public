@@ -1,0 +1,37 @@
+{
+  "actual_activation": "0.1.0-dev.1 to 0.1.0-dev.2",
+  "activation_status": {
+    "available_version": "0.1.0-dev.2",
+    "backup": "01M6WBM2YNDKZJ9C7FG7GQRVYP",
+    "candidate_manifest": "10eafebe043c4cf25b91b0952c69393670411c52f45b7e46eac41c29eac73e17",
+    "checked_at": 1794100586,
+    "error": null,
+    "fence": 1,
+    "owner": "01183792FB01A642CA94EC540A",
+    "sequence": 2,
+    "state": "current",
+    "version": "0.1.0-dev.2"
+  },
+  "retained_report_sha256": "a8dd7e9490d5eaf93b4a8aa7e97282502290e43df1f418e431813a0352de4d8a",
+  "failed_health_recovery": {
+    "available_version": "0.1.0-dev.3",
+    "backup": "01M6WBVWEXF05HZACPTRTVQZTH",
+    "candidate_manifest": "5d1fa2b99b37dcc4fb9494a5a9d58179c0ae60d2764c6dbf3a500437f933dfb3",
+    "checked_at": 1794100851,
+    "error": "candidate_activation_failed",
+    "failed_manifest": "5d1fa2b99b37dcc4fb9494a5a9d58179c0ae60d2764c6dbf3a500437f933dfb3",
+    "fence": 2,
+    "owner": "01183792FB01A642CA94EC540A",
+    "sequence": 2,
+    "state": "rolled_back",
+    "version": "0.1.0-dev.2"
+  },
+  "recovered_health": {
+    "version": "0.1.0-dev.2",
+    "database": "ok"
+  },
+  "maintenance_after_recovery": "idle",
+  "signing": "disposable test-only Ed25519 keys, private keys destroyed",
+  "release_acceptance": false,
+  "test_metadata": "Other image roles, scans and reproducibility statements are synthetic fixtures. Actual application image changed and actual persisted data was checked."
+}

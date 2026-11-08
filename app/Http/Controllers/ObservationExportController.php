@@ -21,7 +21,11 @@ class ObservationExportController
     public function diagnostics(Request $request): mixed
     {
         $input = $request->validate(['runs' => 'sometimes|array|max:20', 'runs.*' => 'required|ulid|distinct']);
-        $runs = DB::table('observation_runs')->whereIn('id', $input['runs'] ?? [])->orderBy('id')->get();
+        $ids = $input['runs'] ?? [];
+        $reportBytes = DB::table('observation_runs')->whereIn('id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(report)), 0) AS bytes')->value('bytes');
+        $sampleBytes = DB::table('observation_samples')->whereIn('run_id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(data)), 0) AS bytes')->value('bytes');
+        abort_if((int) $reportBytes + (int) $sampleBytes > 16777216, 413, 'Select fewer or shorter observations for this diagnostics export.');
+        $runs = DB::table('observation_runs')->whereIn('id', $ids)->orderBy('id')->get();
         $files = [
             'manifest.json' => json_encode(['schema_version' => 1, 'created_at' => now()->toIso8601String(), 'included' => ['version.json', 'observations.json', 'errors.json'], 'policy' => 'Only selected observation results, allowlisted telemetry responses and error codes. No environment files, passwords, tokens, pool settings, private firmware or general logs. Device identifiers and network addresses may remain. No uploads.'], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
             'version.json' => json_encode(['application' => config('development.version'), 'appliance' => 'development-ova-1', 'configuration' => ['sample_interval_seconds' => 10, 'live_enabled' => config('development.live_enabled'), 'controls' => 'unsupported', 'update_channel' => 'development, feed unconfigured']], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
