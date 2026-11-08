@@ -124,18 +124,29 @@ class Updater:
     def restart(self):
         execute(self.compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'web', 'worker', 'scheduler'])
 
+    def finish(self, state, **values):
+        # Persist completion before releasing maintenance so interruption cannot restart images without it.
+        self.record(state='release_pending', completion_state=state, **values)
+        try:
+            self.command('release')
+            self.record(state=state)
+        except Exception:
+            self.record(state='recovery_required', error='maintenance_release_requires_inspection')
+
     def rollback(self):
         self.record(state='rolling_back')
         shutil.copyfile(self.instance / 'previous-compose.json', self.instance / 'compose.json')
         try:
             self.restart()
             self.health(self.state['version'])
-            self.command('release')
-            self.record(state='rolled_back', error='candidate_activation_failed', failed_manifest=self.state.get('candidate_manifest'))
+            self.finish('rolled_back', error='candidate_activation_failed', failed_manifest=self.state.get('candidate_manifest'))
         except Exception:
             self.record(state='recovery_required', error='rollback_failed_maintenance_held')
 
     def check(self, candidate):
+        if self.state['state'] == 'release_pending':
+            self.finish(self.state['completion_state'])
+            return
         if self.state['state'] in ('activating', 'rolling_back'):
             self.rollback()
             return
@@ -177,8 +188,7 @@ class Updater:
             save(self.instance / 'compose.json', document)
             self.restart()
             self.health(manifest['version'])
-            self.command('release')
-            self.record(state='current', version=manifest['version'], sequence=manifest['sequence'], error=None)
+            self.finish('current', version=manifest['version'], sequence=manifest['sequence'], error=None)
         except Exception:
             if self.state['state'] == 'activating':
                 self.rollback()

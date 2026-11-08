@@ -60,6 +60,21 @@ class DevelopmentUpdateTest(unittest.TestCase):
             self.assertEqual(updater.state['state'], 'recovery_required')
             self.assertEqual((root / 'data-evidence').read_text(), 'retained')
 
+    def test_interrupted_completion_never_restarts_after_maintenance_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(updater, 'command', side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    updater.finish('current', version='0.1.0-dev.2', sequence=2)
+            recovered = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(recovered, 'command', side_effect=RuntimeError('lease already released')), patch.object(recovered, 'restart') as restart:
+                recovered.check(root / 'candidate')
+                restart.assert_not_called()
+            self.assertEqual(recovered.state['state'], 'recovery_required')
+            self.assertEqual(recovered.state['version'], '0.1.0-dev.2')
+            self.assertEqual(recovered.state['error'], 'maintenance_release_requires_inspection')
+
 
 if __name__ == '__main__':
     unittest.main()
