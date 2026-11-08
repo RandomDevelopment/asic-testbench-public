@@ -27,6 +27,16 @@ class AppliancePackageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mvp.validate(path)
 
+    def test_console_collects_ipv4_without_an_optional_ip_command(self):
+        import ipaddress
+        import subprocess
+        source = (Path(__file__).resolve().parents[1] / 'scripts/appliance/console.sh').read_text()
+        code = source.split("<<'PYADDR'\n", 1)[1].split('\nPYADDR', 1)[0]
+        result = subprocess.run(['python3', '-B', '-c', code], capture_output=True, text=True, check=True)
+        for address in result.stdout.split():
+            self.assertEqual(ipaddress.ip_address(address).version, 4)
+        self.assertNotIn('$(ip ', source)
+
 
 if __name__ == '__main__':
     unittest.main()
