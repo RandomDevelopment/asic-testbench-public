@@ -83,3 +83,8 @@
 
 !resources/
 !resources/**
+
+!scripts/appliance/
+!scripts/appliance/**
+!Dockerfile.observation
+!compose.development.yaml

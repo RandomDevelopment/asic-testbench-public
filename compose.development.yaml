@@ -1,0 +1,21 @@
+# Development preview and appliance ingress. No miner scan or mutation service.
+services:
+  proxy:
+    ports: ["${TESTBENCH_HTTP_PORT:-8080}:8080"]
+    networks: [application, ingress]
+  observation-agent:
+    image: "${COMPOSE_PROJECT_NAME}-observation-agent"
+    build:
+      context: .
+      dockerfile: Dockerfile.observation
+    environment:
+      MINER_AGENT_TOKEN: "${MINER_AGENT_TOKEN:?supply a unique internal token}"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [application, miner-read]
+networks:
+  ingress: {}
+  miner-read: {}

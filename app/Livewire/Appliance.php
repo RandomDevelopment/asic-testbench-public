@@ -87,10 +87,19 @@ class Appliance extends Component
         return $actor;
     }
 
+    /** @return array<string, mixed> */
+    private function developmentUpdate(): array
+    {
+        $path = '/run/testbench-update/status.json';
+        $state = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        return is_array($state) ? array_intersect_key($state, array_flip(['version', 'available_version', 'state', 'error', 'checked_at'])) : ['version' => config('development.version'), 'available_version' => null, 'state' => 'not_running_in_appliance'];
+    }
+
     public function render(): View
     {
         Gate::authorize('administrative-configuration');
 
-        return view('livewire.appliance', ['control' => DB::table('appliance_control')->where('id', 1)->first(), 'blockers' => app(Maintenance::class)->blockers(), 'candidates' => DB::table('release_candidates')->orderByDesc('id')->limit(50)->get(), 'backups' => DB::table('appliance_backups')->orderByDesc('id')->limit(50)->get(), 'updates' => DB::table('appliance_updates')->orderByDesc('id')->limit(50)->get(), 'events' => DB::table('appliance_events')->orderByDesc('id')->limit(50)->get()]);
+        return view('livewire.appliance', ['developmentUpdate' => $this->developmentUpdate(), 'control' => DB::table('appliance_control')->where('id', 1)->first(), 'blockers' => app(Maintenance::class)->blockers(), 'candidates' => DB::table('release_candidates')->orderByDesc('id')->limit(50)->get(), 'backups' => DB::table('appliance_backups')->orderByDesc('id')->limit(50)->get(), 'updates' => DB::table('appliance_updates')->orderByDesc('id')->limit(50)->get(), 'events' => DB::table('appliance_events')->orderByDesc('id')->limit(50)->get()]);
     }
 }

@@ -1,0 +1,67 @@
+<?php
+
+namespace Tests\Database;
+
+use App\Application\Accounts;
+use App\Application\Maintenance;
+use App\Application\Observations;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class DevelopmentMvpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_console_code_is_required_and_setup_locks_after_first_administrator(): void
+    {
+        config(['development.setup_code' => str_repeat('x', 32)]);
+        $input = ['setup_code' => 'wrong', 'name' => 'Operator', 'email' => 'operator@example.invalid', 'password' => 'unique-test-password-123', 'password_confirmation' => 'unique-test-password-123'];
+        $this->post('/setup', $input)->assertForbidden();
+        self::assertSame(0, DB::table('users')->count());
+        $input['setup_code'] = str_repeat('x', 32);
+        $this->post('/setup', $input)->assertRedirect('/observe');
+        $this->post('/logout');
+        $this->post('/setup', $input)->assertNotFound();
+    }
+
+    public function test_replay_observation_is_saved_as_a_diagnostic_and_never_a_pass(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        Http::preventStrayRequests();
+        $service = app(Observations::class);
+        $id = $service->start($actor, 'replay', '', 1, true);
+        $service->tick();
+        self::assertSame('replay', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
+        $this->travel(61)->seconds();
+        $service->tick();
+        $run = DB::table('observation_runs')->where('id', $id)->first();
+        self::assertSame('complete', $run->state);
+        self::assertStringContainsString('DIAGNOSTIC_COMPLETE', $run->report);
+        $this->actingAs($actor)->get('/observe/'.$id.'/report')->assertOk();
+        $this->get('/observe/diagnostics?runs[]='.$id)->assertOk()->assertHeader('Content-Type', 'application/gzip');
+    }
+
+    public function test_live_failure_is_unavailable_without_replay_fallback_and_blocks_maintenance(): void
+    {
+        config(['development.live_enabled' => true, 'development.observation_token' => str_repeat('x', 32)]);
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        Http::fake(['observation-agent:8082/*' => Http::response([], 422)]);
+        $id = app(Observations::class)->start($actor, 'live', '192.0.2.21', 30, true);
+        app(Observations::class)->tick();
+        self::assertSame('unavailable', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
+        self::assertContains('observation_active', app(Maintenance::class)->blockers());
+        Http::assertSentCount(1);
+    }
+
+    public function test_unsupported_is_distinct_from_unavailable(): void
+    {
+        config(['development.live_enabled' => true, 'development.observation_token' => str_repeat('x', 32)]);
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        Http::fake(['observation-agent:8082/*' => Http::response(['mode' => 'unsupported', 'data' => null, 'error' => 'unsupported'], 422)]);
+        $id = app(Observations::class)->start($actor, 'live', '192.0.2.21', 1, true);
+        app(Observations::class)->tick();
+        self::assertSame('unsupported', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
+    }
+}

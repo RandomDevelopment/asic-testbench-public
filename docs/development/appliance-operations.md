@@ -1,5 +1,7 @@
 # Release, backup and update operations
 
+The [development MVP guide](mvp.md) describes the separate host executor for signed, schema-compatible application images. The existing application controls below remain replay tools.
+
 Issues #55, #57 and #56 share a persisted maintenance gate. The application page at
 `/appliance` requires administrator authorization. Release execution uses replay
 services. It does not pull images, migrate a deployed database, restart services

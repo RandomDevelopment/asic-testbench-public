@@ -902,6 +902,8 @@ Optional smart-plug recovery may be added later. It must use a configured printe
 
 The OVA is a convenience distribution, not a separate product fork.
 
+The [development MVP](docs/development/mvp.md) may bundle its initial application images while the approved signed feed is unavailable. This exception does not change the intended thin architecture or the independent application-update requirement.
+
 ### What the OVA contains
 
 - Minimal supported Debian Linux.

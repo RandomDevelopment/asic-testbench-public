@@ -2,6 +2,7 @@
 
 use App\Application\Backups;
 use App\Application\Discovery;
+use App\Application\Observations;
 use App\Application\Printing;
 use App\Application\Reports;
 use App\Application\Updates;
@@ -27,3 +28,5 @@ Schedule::call(function (Updates $updates, Backups $backups): void {
         $updates->advance($attempt->id);
     }
 })->name('appliance:reconcile')->everyMinute();
+
+Schedule::call(fn (Observations $observations) => $observations->tick())->name('observations:sample')->everyTenSeconds();

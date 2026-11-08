@@ -1,0 +1,32 @@
+#!/bin/bash
+set -Eeuo pipefail
+cd /opt/testbench
+umask 077
+mkdir -p /var/lib/testbench/instance
+instance=/var/lib/testbench/instance
+if [[ ! -f "$instance/instance.env" ]]; then
+  python3 - <<'PY'
+import base64, secrets, pathlib
+p=pathlib.Path('/var/lib/testbench/instance')
+values={'COMPOSE_PROJECT_NAME':'asic-testbench','APP_ENV':'production','APP_KEY':'base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),'APP_URL':'http://asic-testbench','DB_DATABASE':'testbench','DB_USERNAME':'testbench','DB_PASSWORD':secrets.token_hex(24),'MARIADB_ROOT_PASSWORD':secrets.token_hex(24),'MINER_AGENT_TOKEN':secrets.token_hex(32),'TESTBENCH_SETUP_CODE':secrets.token_urlsafe(24),'TESTBENCH_HTTP_PORT':'80','TESTBENCH_LIVE_ENABLED':'true','SESSION_SECURE_COOKIE':'false'}
+f=p/'instance.env.tmp';f.write_text(''.join(k+'='+v+'\n' for k,v in values.items()));f.chmod(0o600);f.replace(p/'instance.env')
+PY
+fi
+# Bundled images are a development-release exception. Data stays on its own disk.
+if [[ ! -f "$instance/images-loaded" ]]; then
+  docker load -i /opt/testbench/initial-images.tar
+  touch "$instance/images-loaded"
+fi
+if [[ ! -f "$instance/compose.json" ]]; then cp /opt/testbench/compose.json "$instance/compose.json"; fi
+if [[ ! -f "$instance/update-status.json" ]]; then
+  echo '{"version":"0.1.0-dev.1","sequence":0,"state":"unconfigured","available_version":null,"error":"approved_signing_keys_and_feed_missing"}' > "$instance/update-status.json"
+fi
+mkdir -p "$instance/update-public"
+cp "$instance/update-status.json" "$instance/update-public/status.json"
+chmod 0755 "$instance/update-public"
+chmod 0644 "$instance/update-public/status.json"
+compose=(docker compose --env-file "$instance/instance.env" -f "$instance/compose.json")
+"${compose[@]}" up -d --wait --wait-timeout 180 database web
+"${compose[@]}" exec -T web php artisan migrate --force
+"${compose[@]}" up -d --wait --wait-timeout 180
+/usr/local/sbin/testbench-console

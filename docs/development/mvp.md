@@ -1,0 +1,69 @@
+# Development MVP
+
+This preview adds first-run browser setup and an observation-only path to the existing Laravel application. It is not the full release candidate from #66. No broad issue is closed by this narrower delivery.
+
+## Run the browser application
+
+Use `compose.yaml` with `compose.development.yaml` and the `coordination` profile. Supply unique instance values for the existing Compose variables, `MINER_AGENT_TOKEN` and `TESTBENCH_SETUP_CODE`. The setup code must have at least 24 characters. Start the database and web service first, run `php artisan migrate --force` in web, then start the remaining services. This avoids simultaneous initialization of the shared application storage volume.
+
+The default development ingress is port 8080. Open `/setup`, enter the console/instance setup code and choose an administrator password of at least 16 characters. Setup locks after the first account. There are no shared application credentials. Existing console account recovery remains available to the owner of the VM disk. Use HTTP only on a trusted local network.
+
+## Import the appliance
+
+The AMD64 appliance uses BIOS boot, an AHCI disk controller, an E1000 network adapter, two virtual CPUs, 4 GiB RAM and a dynamically allocated 20 GiB virtual disk. Allow at least 8 GiB of free host disk space for initial use and more for retained results and backups. Two GiB RAM is a constrained boot-test configuration; 4 GiB is recommended. No guest additions or SSH server are required.
+
+1. In VirtualBox, choose **File > Import appliance**, select the `.ova`, and review the settings.
+2. Before starting, open **Settings > Network > Adapter 1**, select **Bridged Adapter**, choose the physical Ethernet interface connected to the miner LAN and enable **Cable connected**. NAT may allow internet access but does not provide the intended inbound browser/LAN behavior. This task does not change the host's bridge, routing or hypervisor configuration.
+3. Start the VM. Wait for application initialization. The console displays its DHCP IPv4 address, browser URL and a unique setup code. Open that URL and `/setup` on your trusted LAN.
+4. Create your administrator, open **Observe a miner**, and try a one-minute replay before entering a physical miner's exact IPv4 address.
+5. Shut the VM down normally. Preserve its disk when upgrading or removing the VM.
+
+The root filesystem occupies 4 GiB. A separate persistent partition labeled `testbench-data` mounts at `/var/lib/testbench`. Docker volumes, instance keys/passwords, installed Compose configuration, update state, reports and database data remain there. Application image replacement does not replace this partition. The disk contains locked OS accounts, no administrator account, no instance password and no fixed MAC. Each first boot generates its own machine identity and instance secrets.
+
+This development release bundles the initial application images because an approved signed distribution feed is not configured. That is a narrow exception to the intended thin appliance. The application remains a separate Compose deployment and can update without replacing the OVA. The OS/bootstrap lifecycle remains separate. The package is not claimed reproducible; the original reproducible bootstrap and release-candidate gates remain in place.
+
+## Miner observations
+
+Select **Live**, enter one exact IPv4 address, choose 1 to 120 minutes and explicitly authorize read-only access. No scan occurs. At most two observations run together. The scheduler retains samples about every ten seconds independently of the browser. Closing the browser does not stop collection. Host interruption leaves a timestamp gap; this is not continuous healthy test evidence.
+
+The development transport is a dedicated internal agent with only three fixed CGMiner-compatible TCP commands on port 4028: `version`, `summary`, and `stats`. It uses the existing destination-admission policy, validates the connected peer, bounds response sizes and the total deadline, and exports only an allowlisted projection. ASIC.rs and Hashcore are not installed in this MVP. Stock S21 and S21 VNish are intended targets of this experimental read path, not hardware-validated compatibility claims. Firmware builds with a disabled or incompatible port 4028 API remain unavailable or unsupported. No claim covers every firmware version.
+
+Available evidence includes reported model, firmware compile/build version when supplied, MAC/serial when supplied, hashrate, accepted/rejected shares, uptime, per-chain chips/temperatures, fans and power when supplied. Missing power is unknown, not zero. An API version alone is not a firmware build. Live failures retain an unavailable sample and never substitute replay. Replay uses the existing hash-verified synthetic S21 fixture through the existing replay contract.
+
+Configure pools/settings, resume mining and stop the miner yourself in its own interface. **Stop collecting samples** ends observation only. Miner stopped state remains unverified. Flashing, configuration, resume, pause and stop verification are unsupported in this path.
+
+Completed runs have a saved JSON report with timestamped safe responses. Runs shorter than 30 minutes are diagnostics. Observation-only runs do not issue PASS, even at 30 minutes. The documented requirement of 30 continuous healthy minutes under the complete profile remains unchanged.
+
+## Development updates
+
+The appliance's systemd timer checks the local staging directory every 15 minutes. The development channel consumes the existing signed **beta** manifest and separately signed image-evidence contracts. It does not create a new remote hosting service. An approved private feed, independently installed trusted public keys, builder policy and release signing remain external dependencies. They are absent from the delivered image. Until configured, status says `unconfigured`; no unsigned download or activation occurs.
+
+The executor accepts a staged candidate under `/var/lib/testbench/updates/incoming/current`, with `envelope.json`, `image-envelope.json` and the existing image builder's four role directories. Independently provision `/etc/testbench-release/trusted-keys.json`, `policy.json` with `builder_id` and `revoked_digests`, and the reviewed `build-lock.json`. Do not put private signing keys in the appliance. Staging and trust administration are owner-controlled, not browser uploads.
+
+This first executor updates web, worker and scheduler only. It verifies signed image bytes before loading, requires identical database migration file hashes, acquires the existing fenced maintenance lease after 60 idle seconds, creates an integrity-verified backup, replaces application images, and checks HTTP health, database access and the installed version. Active observations, active workflows, incomplete final pause and the existing maintenance blockers prevent activation. Schema-changing updates and agent/proxy/database upgrades require a separate reviewed upgrade. This restriction keeps the previous application usable with the retained database.
+
+An activation or health failure restores `previous-compose.json` and checks the prior application. A failed recovery retains maintenance and records `recovery_required`. The prior image and persistent data remain available. An interrupted activation resumes rollback on the next check. Do not clear maintenance while hardware safety work is unfinished. The console owner can inspect `/var/lib/testbench/instance/update-status.json`, restore the retained Compose file and use the local `app:development-update` maintenance command only after inspecting the retained owner/fence and safety state. Never delete data volumes as recovery.
+
+Remote periodic acquisition is not implemented without the approved feed destination and credentials. Local signing/activation tests do not establish a deployed release authority or publication approval. The existing replay update UI remains labeled separately.
+
+## Local diagnostics
+
+On **Observe a miner**, select the runs to include and choose **Download diagnostics**. The local `.tar.gz` contains a manifest, application/appliance version, non-secret configuration, selected reports and telemetry projections, and the selected runs' timestamped error codes. It omits environment files, account data, passwords, tokens, pool configuration, private firmware and general application logs. Device identifiers and network addresses may remain. Review the archive before manually sharing it. No upload or automatic submission exists.
+
+## Source builds and validation
+
+```sh
+python3 scripts/appliance/build-rootfs.py --output /private/debian-rootfs
+python3 scripts/appliance/build-mvp.py --rootfs /private/debian-rootfs/rootfs.tar --output /private/boot-candidate --web-image LOCAL_WEB_IMAGE --proxy-image LOCAL_PROXY_IMAGE --observation-image LOCAL_OBSERVATION_IMAGE
+python3 -m unittest discover -s tests -p 'test_mvp_appliance.py' -v
+./scripts/testing/run.sh application
+./scripts/testing/run.sh database --filter 'DevelopmentMvpTest|ApplianceOperationsTest'
+./scripts/testing/run.sh quality
+./scripts/testing/run.sh analyse
+```
+
+The first disk requires a local direct-kernel QEMU packaging boot to install GRUB. Extract its `/boot/grub` and first MiB, then build a clean disk with `--boot-files` and `--boot-sector`. This avoids shipping the packaging VM's initialized data, machine identity or credentials. Boot-test the clean disk using an overlay, then convert to stream-optimized VMDK and package the OVF/manifest. The handoff records exact produced artifact identity and boot evidence separately. Archive validation alone is not VM boot or VirtualBox acceptance.
+
+## Existing issue ownership
+
+This bounded implementation relates to #12/#54 for setup, #16/#108/#59 for the live read boundary, #51/#52 for appliance packaging, #55/#56/#57/#58 for update/backup/recovery, and #66 for development release delivery. Broad firmware, full onboarding, security, reproducibility, publication and hardware acceptance criteria remain open. No production-safe miner control or firmware release is implied.

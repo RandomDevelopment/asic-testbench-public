@@ -1,6 +1,11 @@
 <div>
     <x-feedback />
     <h2>Appliance status</h2>
+    <h3>Development application updates</h3>
+    <p>Installed application {{ config('development.version') }}. Available version {{ $developmentUpdate['available_version'] ?? 'unavailable' }}. Status {{ $developmentUpdate['state'] }}.</p>
+    @if(!empty($developmentUpdate['error']))<p>{{ str_replace('_', ' ', $developmentUpdate['error']) }}</p>@endif
+    <p>The OVA checks locally staged, signed beta manifests on the development channel every 15 minutes. Updates require 60 seconds of sustained idle, no active observation or unfinished safety action, a verified backup and unchanged database migrations. Failed activation restores the previous application images. Remote acquisition requires the approved private feed and signing configuration, which are not supplied in this build.</p>
+    <h3>Existing replay release tools</h3>
     <p>Release execution uses replay services. No deployed service is pulled, restarted, migrated or updated here.</p>
     <p>Maintenance {{ $control->state }}. Channel {{ $control->channel }}. Replay installed version {{ $control->installed_version }}.</p>
     <h3>Update blockers</h3>

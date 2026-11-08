@@ -34,6 +34,8 @@ x-application: &application
     TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
     QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
     MINER_AGENT_TOKEN: "${MINER_AGENT_TOKEN:-}"
+    TESTBENCH_SETUP_CODE: "${TESTBENCH_SETUP_CODE:-}"
+    TESTBENCH_LIVE_ENABLED: "${TESTBENCH_LIVE_ENABLED:-false}"
   volumes:
     - application-storage:/workspace/storage
   cap_drop: [ALL]

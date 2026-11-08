@@ -2,7 +2,7 @@
 
 Issue [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) adds a standalone,
 default-deny policy for future outbound adapters. It performs no DNS lookup, opens no socket,
-loads no credentials and registers no application service. All existing adapters remain replay-only.
+loads no credentials and registers no application service. The original adapters remain replay-only. The separately requested [development MVP](mvp.md) consumes this policy at its fixed-command S21 TCP read boundary. Its software checks do not establish hardware compatibility.
 
 The executable contract is [DestinationPolicy](../../app/Domain/DestinationPolicy.php),
 [DestinationPurpose](../../app/Domain/DestinationPurpose.php) and

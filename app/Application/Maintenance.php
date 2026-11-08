@@ -26,6 +26,7 @@ class Maintenance
     public function blockers(): array
     {
         $checks = [
+            'observation_active' => DB::table('observation_runs')->where('state', 'active')->lockForUpdate()->exists(),
             'workflow_or_safety_attention' => DB::table('workflow_runs')->where(fn ($q) => $q->where('state', '!=', 'complete')->orWhere('safety_state', '!=', 'verified_stopped'))->lockForUpdate()->exists(),
             'incomplete_final_pause' => DB::table('terminal_safety_requests')->where('state', '!=', 'verified_stopped')->lockForUpdate()->exists(),
             'active_or_stale_lease' => DB::table('workflow_lease_claims')->where('state', 'active')->lockForUpdate()->exists(),

@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Infrastructure\MinerAgent;
+
+use App\Domain\DestinationAdmission;
+use App\Domain\DestinationPolicy;
+use App\Domain\DestinationPurpose;
+use RuntimeException;
+
+final class S21Observation
+{
+    public static function admission(string $address, int $now): DestinationAdmission
+    {
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+            throw new RuntimeException('invalid_address');
+        }
+
+        return (new DestinationPolicy([[
+            'purpose' => DestinationPurpose::MinerRead, 'host' => $address, 'networks' => [$address.'/32'],
+            'scheme' => 'tcp', 'port' => 4028, 'timeout_ms' => 8000, 'max_response_bytes' => 262144,
+        ]]))->admit(DestinationPurpose::MinerRead, 'tcp://'.$address.':4028', [$address], $now, $now + 8000);
+    }
+
+    /** @return array<string, mixed> */
+    public function read(string $address): array
+    {
+        $admission = self::admission($address, self::clock());
+        $responses = [];
+        foreach (['version', 'summary', 'stats'] as $command) {
+            $remaining = $admission->remainingMs(self::clock());
+            $socket = @stream_socket_client('tcp://'.$address.':4028', $errno, $error, min(2, $remaining / 1000));
+            if ($socket === false) {
+                throw new RuntimeException('unavailable');
+            }
+            try {
+                $peer = stream_socket_get_name($socket, true);
+                if (! is_string($peer) || ! preg_match('/^([0-9.]+):([0-9]+)$/D', $peer, $parts)) {
+                    throw new RuntimeException('peer_unavailable');
+                }
+                $admission->assertPeer($parts[1], (int) $parts[2], self::clock());
+                stream_set_timeout($socket, 0, min(1000000, $admission->remainingMs(self::clock()) * 1000));
+                $request = json_encode(['command' => $command], JSON_THROW_ON_ERROR);
+                if (fwrite($socket, $request) !== strlen($request)) {
+                    throw new RuntimeException('unavailable');
+                }
+                $body = '';
+                while (! feof($socket)) {
+                    $remaining = $admission->remainingMs(self::clock());
+                    stream_set_timeout($socket, intdiv($remaining, 1000), ($remaining % 1000) * 1000);
+                    $chunk = fread($socket, 8192);
+                    if ($chunk === false || ($chunk === '' && ! feof($socket))) {
+                        throw new RuntimeException('unavailable');
+                    }
+                    $body .= $chunk;
+                    $admission->assertResponse(200, strlen($body), self::clock());
+                    if (str_contains($body, "\0")) {
+                        break;
+                    }
+                }
+                $responses[$command] = json_decode(rtrim($body, "\0\r\n "), true, 16, JSON_THROW_ON_ERROR);
+                if (! is_array($responses[$command])) {
+                    throw new RuntimeException('unsupported_response');
+                }
+            } finally {
+                fclose($socket);
+            }
+        }
+
+        return self::normalize($responses);
+    }
+
+    /** @param array<string, mixed> $responses
+     * @return array<string, mixed>
+     */
+    public static function normalize(array $responses): array
+    {
+        $version = $responses['version']['VERSION'][0] ?? [];
+        $summary = $responses['summary']['SUMMARY'][0] ?? [];
+        $stats = [];
+        foreach ($responses['stats']['STATS'] ?? [] as $row) {
+            if (is_array($row)) {
+                $stats = array_replace($stats, $row);
+            }
+        }
+        $model = self::text($version['Type'] ?? $stats['Type'] ?? null);
+        if ($model === null || ! preg_match('/\bS21\b/i', $model)) {
+            throw new RuntimeException('unsupported_model');
+        }
+        $rate = self::number($summary['GHS 5s'] ?? $stats['GHS 5s'] ?? null);
+        $mhs = self::number($summary['MHS 5s'] ?? null);
+        $boards = [];
+        $fans = [];
+        for ($i = 1; $i <= 16; $i++) {
+            $chips = self::number($stats['chain_acn'.$i] ?? null);
+            $temperature = self::number($stats['temp2_'.$i] ?? $stats['temp'.$i] ?? null);
+            if ($chips !== null || $temperature !== null) {
+                $boards[] = ['chain' => $i, 'chips' => $chips, 'temperature_c' => $temperature];
+            }
+            if (isset($stats['fan'.$i])) {
+                $fans[] = self::number($stats['fan'.$i]);
+            }
+        }
+
+        return [
+            'model' => $model, 'firmware_version' => self::text($version['CompileTime'] ?? $stats['CompileTime'] ?? null),
+            'mac' => self::text($version['MAC'] ?? $stats['MAC'] ?? null), 'serial' => self::text($version['Serial'] ?? $stats['Serial'] ?? null),
+            'hashrate_ths' => $rate !== null ? $rate / 1000 : ($mhs !== null ? $mhs / 1000000 : null),
+            'power_w' => self::number($stats['Power'] ?? $summary['Power'] ?? null),
+            'accepted' => self::number($summary['Accepted'] ?? null), 'rejected' => self::number($summary['Rejected'] ?? null),
+            'uptime_seconds' => self::number($summary['Elapsed'] ?? $stats['Elapsed'] ?? null),
+            'boards' => $boards, 'fans_rpm' => $fans,
+            'adapter' => 's21-cgminer-read-1.0', 'compatibility' => 'experimental, hardware validation pending',
+        ];
+    }
+
+    private static function number(mixed $value): ?float
+    {
+        return is_numeric($value) && is_finite((float) $value) && (float) $value >= 0 && (float) $value <= 1000000000000 ? (float) $value : null;
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/\A[A-Za-z0-9 .:_+\/-]{1,120}\z/D', $value) ? $value : null;
+    }
+
+    private static function clock(): int
+    {
+        return (int) floor(microtime(true) * 1000);
+    }
+}
