@@ -155,6 +155,8 @@ def build(args):
             shutil.copytree(args.boot_files, root / 'boot/grub', dirs_exist_ok=True)
         (root / 'etc/default/grub').write_text('GRUB_TIMEOUT=1\nGRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"\n')
         (root / 'etc/fstab').write_text('LABEL=testbench-root / ext4 defaults 0 1\nLABEL=testbench-data /var/lib/testbench ext4 defaults,nodev,nosuid 0 2\n')
+        # Matching Docker veth interfaces makes networkd detach them from their bridges.
+        (root / 'etc/systemd/network/20-wired.network').write_text('[Match]\nName=en* eth*\nType=ether\n\n[Network]\nDHCP=yes\n')
         firewall = root / 'etc/nftables.conf'
         firewall.write_text(firewall.read_text().replace('policy drop; }\n}', 'policy drop; iifname "docker0" accept; oifname "docker0" accept; iifname "br-*" accept; oifname "br-*" accept; }\n}'))
         disk = destination / 'testbench.raw'

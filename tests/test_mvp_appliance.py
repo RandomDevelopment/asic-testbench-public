@@ -48,6 +48,15 @@ class AppliancePackageTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not completed'):
                 mvp.package(Path(directory))
 
+    def test_guest_dhcp_does_not_match_docker_interfaces(self):
+        import fnmatch
+        source = (Path(__file__).resolve().parents[1] / 'scripts/appliance/build-mvp.py').read_text()
+        names = source.split('Name=', 1)[1].split('\\n', 1)[0].split()
+        for name in ['enp0s3', 'ens3', 'eth0']:
+            self.assertTrue(any(fnmatch.fnmatchcase(name, pattern) for pattern in names))
+        for name in ['veth123abc', 'docker0', 'br-123abc']:
+            self.assertFalse(any(fnmatch.fnmatchcase(name, pattern) for pattern in names))
+
 
 if __name__ == '__main__':
     unittest.main()
