@@ -19,7 +19,7 @@ if [[ ! -f "$instance/images-loaded" ]]; then
 fi
 if [[ ! -f "$instance/compose.json" ]]; then cp /opt/testbench/compose.json "$instance/compose.json"; fi
 if [[ ! -f "$instance/update-status.json" ]]; then
-  echo '{"version":"0.1.0-dev.1","sequence":0,"state":"unconfigured","available_version":null,"error":"approved_signing_keys_and_feed_missing"}' > "$instance/update-status.json"
+  printf '{"version":"%s","sequence":0,"state":"unconfigured","available_version":null,"error":"approved_signing_keys_and_feed_missing"}\n' "$(cat /opt/testbench/version)" > "$instance/update-status.json"
 fi
 mkdir -p "$instance/update-public"
 cp "$instance/update-status.json" "$instance/update-public/status.json"

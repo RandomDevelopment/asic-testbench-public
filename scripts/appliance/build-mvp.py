@@ -119,6 +119,9 @@ def build(args):
         services['proxy']['networks'] = ['application', 'ingress']
         services['observation-agent'] = {'image': ids['observation-agent'], 'pull_policy': 'never', 'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}'}, 'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'restart': 'unless-stopped', 'networks': ['application', 'miner-read']}
         compose = {'name': 'asic-testbench', 'services': services, 'volumes': {key: {} for key in base['volumes']}, 'networks': {'application': {'internal': True}, 'ingress': {}, 'miner-read': {}}}
+        import re
+        version = re.search(r"'version' => '([^']+)'", (ROOT / 'config/development.php').read_text()).group(1)
+        (app / 'version').write_text(version)
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
