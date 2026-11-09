@@ -3,6 +3,7 @@
 namespace Tests\Database;
 
 use App\Application\Discovery;
+use App\Domain\DiscoveryScope;
 use App\Infrastructure\MinerAgent\Contract;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayDiscovery;
@@ -56,6 +57,66 @@ class DiscoveryTest extends TestCase
         $discovery->advance($id);
         $this->assertSame(2, DB::table('discovery_candidates')->where('run_id', $id)->count());
         $this->assertSame(0, DB::table('miners')->count());
+    }
+
+    public function test_larger_subnets_and_dash_ranges_process_every_address(): void
+    {
+        Http::preventStrayRequests();
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        foreach (['10.0.0.1/27' => 32, '192.0.1.254-192.0.2.2' => 5, '192.0.2.1-20' => 20] as $scope => $count) {
+            $id = $service->start($actor, $scope, 30000);
+            for ($index = 0; $index < $count; $index++) {
+                $service->advance($id);
+            }
+            $run = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame('completed', $run->state);
+            $this->assertSame($count, $run->processed);
+            $this->assertSame((new DiscoveryScope($scope, 30000))->bounds(), json_decode($run->addresses, true));
+            $this->assertSame(str_starts_with($scope, '192.') ? 2 : 0, DB::table('discovery_candidates')->where('run_id', $id)->count());
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_full_ipv4_scope_stays_compact_and_preserves_deadlines_and_progress(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $id = $service->start($actor, '0.0.0.0/0', 1000);
+        $this->assertLessThan(100, strlen(DB::table('discovery_runs')->where('id', $id)->value('addresses')));
+        $service->advance($id);
+        Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $id)->call('loadDiscovery')
+            ->assertSee('1 of 4294967296 addresses checked.');
+        Carbon::setTestNow(now()->addSeconds(2));
+        try {
+            $service->advance($id);
+            $run = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame('timed_out', $run->state);
+            $this->assertSame(1, $run->processed);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_legacy_saved_address_lists_resume_without_rewriting_history(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $id = $service->start($actor, '192.0.2.0/30', 30000);
+        $original = (array) DB::table('discovery_runs')->where('id', $id)->first();
+        $service->cancel($actor, $id);
+        $legacy = (string) Str::ulid();
+        $addresses = json_encode(['192.0.2.0', '192.0.2.1', '192.0.2.2', '192.0.2.3']);
+        DB::table('discovery_runs')->insert(array_replace($original, ['id' => $legacy, 'addresses' => $addresses, 'processed' => 1]));
+        for ($index = 1; $index < 4; $index++) {
+            $service->advance($legacy);
+        }
+        $run = DB::table('discovery_runs')->where('id', $legacy)->first();
+        $this->assertSame('completed', $run->state);
+        $this->assertSame($addresses, $run->addresses);
+        $this->assertSame(2, DB::table('discovery_candidates')->where('run_id', $legacy)->count());
+        Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $legacy)->call('loadDiscovery')
+            ->assertSee('4 of 4 addresses checked.');
     }
 
     public function test_empty_scope_completes_and_never_sends_network_requests(): void
@@ -142,7 +203,7 @@ class DiscoveryTest extends TestCase
         $component->assertSet('runId', $id)->assertSee('Discovery pending')->call('refreshProgress');
         Queue::assertPushed(DiscoverAddress::class, 2);
         $component->call('cancelDiscovery')->assertSee('Discovery cancelled');
-        $component->set('scope', '0.0.0.0/0')->call('startDiscovery')->assertHasErrors('scope');
+        $component->set('scope', '0.0.0.0/33')->call('startDiscovery')->assertHasErrors('scope');
     }
 
     public function test_evidence_is_immutable_and_migration_can_resume_and_roll_back(): void
@@ -212,7 +273,7 @@ class DiscoveryTest extends TestCase
         $actor = $this->actor();
         $service = app(Discovery::class);
         $id = $service->start($actor, '192.0.2.0/30', 30000);
-        foreach (['192.0.2.0/30', '192.0.2.1', '192.0.2.0/28'] as $scope) {
+        foreach (['192.0.2.0/30', '192.0.2.1', '192.0.2.0/28', '192.0.1.254-192.0.2.0', '192.0.2.3-20', '0.0.0.0/0'] as $scope) {
             try {
                 $service->start($actor, $scope, 30000);
                 $this->fail('An overlapping scan was allowed.');
@@ -286,7 +347,7 @@ class DiscoveryTest extends TestCase
         $service->advance($id);
         $this->assertEquals($run, DB::table('discovery_runs')->where('id', $id)->first());
         $broken = (string) Str::ulid();
-        DB::table('discovery_runs')->insert(array_replace((array) $run, ['id' => $broken, 'state' => 'running', 'processed' => count(json_decode($run->addresses, true)), 'failure_code' => null, 'finished_at' => null]));
+        DB::table('discovery_runs')->insert(array_replace((array) $run, ['id' => $broken, 'state' => 'running', 'processed' => (new DiscoveryScope($run->scope, $run->timeout_ms))->count, 'failure_code' => null, 'finished_at' => null]));
         $service->advance($broken);
         $this->assertSame('failed', DB::table('discovery_runs')->where('id', $broken)->value('state'));
         $this->assertSame('internal_error', DB::table('discovery_runs')->where('id', $broken)->value('failure_code'));
