@@ -8,6 +8,12 @@ The bench renders configured physical slots with their assigned reviewed miners,
 
 The layout wraps navigation and long identifiers on narrow screens, marks the current page, provides a skip link, labels inputs, and renders validation errors and flash messages with accessible roles. Status text names the actual state without depending on color. Operator controls only record replay discovery, identity/fact review, bench associations and authorized workflow actions. Printer controls require explicit submission and keep acceptance separate from completion. Miner controls remain replay-only.
 
+Every page, including login, shows a build footer with the first 12 characters of
+the application's source commit. Hover over the identifier to see the full commit.
+The revision comes from `APP_REVISION` baked into the application image. Builds
+without revision metadata show `Build development`. See
+[container builds](containers.md) for supplying the revision when building locally.
+
 Run `./scripts/testing/run.sh test --filter 'BenchShellTest|BenchRenderingTest|BenchAssignmentTest|ReportTest'` for rendering and interaction contracts and `./scripts/testing/run.sh browser` for desktop navigation and the populated 375-pixel operator journey. Browser coverage includes administrator setup, empty/populated slots, identity review, assignment, workflow retest creation and abort, refresh, independent safety display and blocked removal of an incomplete workflow. It also covers pagination beyond 50 issued workflows, report corrections, pending exports, unchanged original downloads and customer-history redaction. The replay fixture's completed historical attempt and issued reports are explicitly synthetic.
 
 The browser uses Playwright 1.64.0 and its digest-pinned Node/browser image, with an npm lockfile. It accesses only the internal project web container. No host port is published. Browser failures retain traces and JUnit results in the run's artifact directory. Supplemental PHP checks are separate from canonical browser evidence.
