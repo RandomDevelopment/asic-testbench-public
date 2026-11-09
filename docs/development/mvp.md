@@ -24,7 +24,21 @@ The root filesystem occupies 4 GiB. A separate persistent partition labeled `tes
 
 This development release bundles the initial application images because an approved signed distribution feed is not configured. That is a narrow exception to the intended thin appliance. The application remains a separate Compose deployment and can update without replacing the OVA. The OS/bootstrap lifecycle remains separate. The package is not claimed reproducible; the original reproducible bootstrap and release-candidate gates remain in place.
 
-## Current dev.3 artifact
+## Current dev.4 candidate
+
+The consolidated candidate is `asic-testbench-0.1.0-dev.4-amd64.ova`, at `/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev4/appliance/asic-testbench-0.1.0-dev.4-amd64.ova`, 554,014,720 bytes. SHA-256: `598a8cfb9d01d6c71f21f54b25a5640310a5c88d8b35811b31b4914d68f8eaa8`.
+
+It was built from clean source `636a7da88ebd5c81c08c8d1e8f6bd2ec76024f26`. It includes immediate appliance access, the legacy configuration repair, readable frozen observation reports, the S21 VNish reader correction and the private GitHub update downloader. The [candidate record](evidence/mvp/artifact-verification-dev4.json) binds the source archive, all four AMD64 images, OVA and VMDK identities. Documentation commits after that source revision do not change the candidate's identity.
+
+Archive members, OVF XML and manifest hashes passed validation. Raw/VMDK contents match. Both filesystems passed read-only checks, and the data partition contains no initialized instance. The actual disk's Compose template and exact bundled images passed an isolated native-container check through the shared T3 browser: immediate access, HTTP/database/version health, a one-minute labeled replay, readable/text/JSON reports, selected-run diagnostics and application/database restart persistence. Seven replay samples covered 66 seconds; the saved report and automatic operator identity survived restart. Test-only configuration used loopback ingress and disabled physical-miner egress. These checks are not VM boot or VirtualBox import evidence.
+
+This exact candidate has not booted in VM261110 or VirtualBox. The assigned guest's installed version remains unverified. Its older startup observations do not accept this candidate. The local handoff at `/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev4/VM261110-import.md` specifies one fresh-candidate disk import into the existing assigned disposable guest, retaining its old disk detached for recovery. Fresh-candidate acceptance does not migrate the old disk's results into the new installation. It does not replace the data-preserving application-update path. Guest reboot persistence, final shutdown and custody release remain pending actual operator-assisted import/access.
+
+The initial images remain bundled under the documented development exception. Application updates remain separate from the OVA. The timer/downloader is included, but the approved signing/feed configuration and repository-read credential are absent. The appliance therefore stays usable with update status `unconfigured`. The [earlier actual version-change and rollback proof](evidence/mvp/automatic-update-proof.json) remains local HTTPS/container evidence, not a live private GitHub publication or assigned-guest update.
+
+This is an unapproved development candidate. The inherited Symfony 8.1.8 dependency finding, PR161's actual main merge, producer admission, normal CI and independent review remain separate gates. Current-source Full CI run [42577354435](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42577354435) failed producer admission before application acceptance. No trust changes, skips or release publication accompanied this build. Existing issues #51, #52, #58 and #66 retain their broader acceptance work; diagnostic follow-ups remain #163.
+
+## Historical dev.3 artifact
 
 The immediate-access build is `asic-testbench-0.1.0-dev.3-amd64.ova`, at `/opt/t3code/artifacts/asic-testbench-mvp/immediate-access-dev3/asic-testbench-0.1.0-dev.3-amd64.ova`.
 
