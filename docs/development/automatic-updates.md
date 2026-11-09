@@ -32,6 +32,20 @@ systemctl status testbench-update.timer
 
 Use the actual delivered filename if it differs. Verify the archive checksum before extraction. The kit's internal checksums detect accidental changes but do not substitute for the externally verified archive identity. The installer refuses an uninitialized non-appliance layout. Remove the extracted kit after verifying installation. Retain its recovery backup.
 
+When the owner has supplied approved release access, replace the plain `install.py` command above with:
+
+```sh
+python3 /root/testbench-updater-kit/install.py --connect /root/approved-update-access
+```
+
+The separate access directory must belong to root, have mode `0700`, and contain only `trusted-keys.json`, `policy.json` and `github-read-token`. The public-key and policy files must belong to root and must not be writable by other users. The token must be a regular root-owned file with mode `0600`, not a symlink. A fine-grained GitHub token should select only `RandomDevelopment/asic-testbench` and grant **Contents: read-only**. The installer cannot verify that remote scope offline. Never include this directory in the updater kit, source tree, diagnostics or a public artifact. No private signing key belongs there.
+
+The installer verifies Ed25519 key fingerprints and validity windows, requires at least one currently usable key, validates the expected HTTPS builder identifier and digest revocations, and checks the kit's reviewed build lock. It creates the root-only feed configuration, copies the read credential and approved public trust, and enables automatic checks. It refuses any existing release configuration, including partially configured installations; those use the existing reviewed operator procedure. Running without `--connect` preserves that configuration. No key rotation, release publication or credential creation occurs.
+
+Invalid inputs fail before helper or trust files change. A failed file installation restores prior helpers and their permissions and removes newly installed connection files. Prior helpers remain in the recovery directory. The timer starts after the installer releases its lock so its first check can run. Neither installer command restarts application containers. An automatic check can subsequently activate a valid release only after the existing idle and safety checks.
+
+This command validates local configuration. It cannot prove the supplied credential's remote scope, approve signing authority or publish a release. The next timer check reports authentication, missing-publication, signature or download failures without replacing the running application. The original dev.4 OVA is unchanged; this connection command is delivered in the revised one-time updater kit.
+
 Build a kit locally with:
 
 ```sh
@@ -52,7 +66,9 @@ python3 scripts/appliance/package-update.py --candidate /private/approved-candid
 
 Publish the exact resulting `envelope.json` and `testbench-update.tar.gz` together. Candidate layout matches the existing image builder: `image-envelope.json` plus `web`, `proxy`, `miner-agent` and `database` directories, each containing `image-1.oci`, `sbom.spdx.json`, `scan.json` and `provenance.json`. Keep complete immutable release evidence separately. Signed image references remain digest-bound even though this executor obtains the bytes from the GitHub release archive instead of a registry.
 
-The guest owner independently installs these root-owned files under `/etc/testbench-release/`:
+For the one-command connection above, the release owner independently supplies the public keyring, builder/revocation policy and scoped read credential. The kit supplies the reviewed build lock and exact development-feed configuration. These release inputs do not exist yet; the command does not create an authority or accept a candidate's own trust.
+
+Manual installation remains available. The guest owner independently installs these root-owned files under `/etc/testbench-release/`:
 
 - `trusted-keys.json`, using the existing keyring contract. Public keys only.
 - `policy.json`, with the approved `builder_id` and `revoked_digests` list.
@@ -77,3 +93,7 @@ The detailed root-owned state is `/var/lib/testbench/instance/update-status.json
 ## Verification limits
 
 [The recorded integration proof](evidence/mvp/automatic-update-proof.json) distinguishes an actual HTTPS fixture download and Docker version change from a live GitHub publication or guest/VirtualBox test. Disposable test-only Ed25519 signatures exercise authentication, while unused role, scan and reproducibility metadata remain synthetic. They establish no production release authority. The assigned guest and physical miner are outside this local proof.
+
+The [connection-kit record](evidence/mvp/updater-connection-verification.json) identifies revision `dev.4-connection-r1`, at `/opt/t3code/artifacts/asic-testbench-mvp/updater-connection-dev4-r1/testbench-updater-kit.tar.gz`, SHA-256 `dcc494ea691dbb44b961f5e2ab68170b39a7c48019fd0eea41e1e5a81f7b6bb9`. All 40 MVP checks and the complete 501-case canonical Python discovery passed locally. The initial repository wrapper was interrupted with exit 143 and is not counted as passing; its contract and 19-fixture validation had passed before the separate complete discovery run. This does not replace required hosted CI/review acceptance.
+
+The actual archive was extracted and installed into a disposable filesystem root with independent test-only access inputs. Its installed downloader made real HTTPS requests, verified a signed synthetic available-version manifest and retained the installed version/configuration/saved report when the package was unavailable. It ran no Docker command. Public status omitted the disposable credential. Test signing/trust/TLS/credential material was removed. This connection proof is separate from the earlier actual application-version transition, and neither is VM261110 or live GitHub evidence. The normal downloader/executor bytes and existing OVA remain unchanged.

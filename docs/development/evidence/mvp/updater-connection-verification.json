@@ -1,0 +1,125 @@
+{
+  "source_base": "7898241a7fe5425051d9f645758ccc52a9a4652f",
+  "source_modified_during_local_checks": true,
+  "source_file_sha256": {
+    "scripts/appliance/install-updater.py": "46ec51c0048ba98560df97f5e03a3597459842eca71c6294cb1073f56f0f0cbc",
+    "scripts/appliance/package-update.py": "46e500e580cab5950796e43925f8cc9965a5fb66775df1d8552536443e233745",
+    "tests/test_mvp_installer.py": "1651af668aee5855d330de48051a3f4a62fff34fd12ca372080380ebbeae7d81"
+  },
+  "kit": {
+    "revision": "dev.4-connection-r1",
+    "path": "/opt/t3code/artifacts/asic-testbench-mvp/updater-connection-dev4-r1/testbench-updater-kit.tar.gz",
+    "bytes": 31232,
+    "sha256": "dcc494ea691dbb44b961f5e2ab68170b39a7c48019fd0eea41e1e5a81f7b6bb9",
+    "archive_matches_implementation_and_allowlisted_kit_files": true,
+    "contains_credentials_or_signing_keys": false,
+    "installed_into_assigned_guest": false
+  },
+  "changes": [
+    "Optional --connect accepts independently approved private public-key/policy/read-credential inputs and creates the exact development-feed configuration.",
+    "Existing release configuration cannot be overwritten. Inputs are validated before helper/trust mutation.",
+    "Private temporary writes, prior helper permission restoration and removal of partial connection files on failure.",
+    "Timer enabling follows release of the real updater lock."
+  ],
+  "checks": {
+    "mvp_python_tests": {
+      "passed": true,
+      "tests": 40,
+      "exit_code": 0
+    },
+    "complete_canonical_discovery": {
+      "passed": true,
+      "tests": 501,
+      "exit_code": 0,
+      "duration_seconds": 365.091,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/ci/run-tests.py",
+      "local_unsharded_not_canonical_hosted_acceptance": true
+    },
+    "initial_repository_wrapper": {
+      "exit_code": 143,
+      "contract_regressions_passed": true,
+      "fixture_validator_passed": true,
+      "validated_fixtures": 19,
+      "interrupted_during_discovery": true,
+      "not_counted_as_passed": true
+    },
+    "initial_feature_regression": {
+      "expected_failure": true,
+      "reason": "Existing installer had no connect parameter. New connection cases failed before implementation."
+    },
+    "initial_timer_regression": {
+      "expected_failure": true,
+      "reason": "A real second flock attempt raised BlockingIOError while systemctl was invoked inside the installer lock."
+    },
+    "documentation_links_and_adr_validation": true,
+    "systemd_unit_syntax": true,
+    "ui_changed": false,
+    "existing_pr_screenshots_preserved": true
+  },
+  "https_connection_proof": {
+    "kit_sha256": "dcc494ea691dbb44b961f5e2ab68170b39a7c48019fd0eea41e1e5a81f7b6bb9",
+    "actual_archive_extracted_and_checked": true,
+    "actual_installer_used_with_disposable_root": true,
+    "private_connection_files_mode_0600": true,
+    "actual_https_requests": [
+      {
+        "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+        "expected_test_credential_present": true
+      },
+      {
+        "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+        "expected_test_credential_present": true
+      },
+      {
+        "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/2",
+        "expected_test_credential_present": true
+      }
+    ],
+    "hostname_and_certificate_validation": true,
+    "signed_available_manifest_verified": true,
+    "installed_version_preserved": "0.1.0-dev.4",
+    "available_version": "0.1.0-dev.5",
+    "missing_package_status": "download_failed",
+    "missing_package_error": "feed_not_published",
+    "application_configuration_and_saved_data_unchanged": true,
+    "docker_commands_run": 0,
+    "public_status_excludes_test_credential": true,
+    "live_github_tested": false,
+    "guest_tested": false,
+    "release_authority_created": false,
+    "signing_key": "Temporary test-only Ed25519 key deleted after signing; all public trust, fake credential and TLS key removed with disposable root.",
+    "fixture_limits": "Only this process replaces GitHub host/DNS constants with loopback. Manifest metadata is synthetic; no image/package activation is claimed. Earlier actual version-change evidence remains separate."
+  },
+  "unchanged_runtime": {
+    "download_and_activation_sources_match_candidate636": true,
+    "actual_version_transition_and_rollback_evidence": "automatic-update-proof.json",
+    "existing_dev4_ova_unchanged": true,
+    "new_ova_created": false,
+    "new_image_activation_exercised_in_connection_proof": false
+  },
+  "remote_dependency_audit": {
+    "repository": "RandomDevelopment/asic-testbench",
+    "releases_returned": 0,
+    "repository_secrets_returned": 0,
+    "existing_developer_credentials_copied": false,
+    "release_published": false,
+    "production_signing_authority_created": false
+  },
+  "remaining_dependencies": [
+    "Approved signed release assets and signing/builder trust.",
+    "Repository-only read credential, supplied privately at the actual appliance connection step.",
+    "PR161 actual main merge, dependency/security remediation, producer admission, required CI and independent review.",
+    "Assigned VM261110 import/access, guest acceptance, reboot persistence and final shutdown."
+  ],
+  "guest_or_hardware_mutation": false,
+  "vm261110_custody_released": false,
+  "temporary_test_trust_credential_and_tls_material_removed": true,
+  "documentation_impact": "Automatic-update guide documents the one-command connection, private inputs, credential scope, validation/no-overwrite behavior and verification limits. Packaged INSTALL.txt includes the same usage.",
+  "log_sha256": {
+    "updater-connection-before.log": "17e45e5a3262332347a028f0b287cc7a593d65dd9f5737db68b972112d4f401b",
+    "updater-timer-before.log": "284708d830df678dc5f298722ef9fb2bc1b5fe9b672f400a6ce63d068395ac0e",
+    "updater-connection-checks.log": "700a8478628fb0dcdec3c72d80191ef39597788b14b3a02847bd76224a081b51",
+    "updater-connection-repository-checks.log": "972351f70083a8727e40fd59998e30a800f9ae685fc98bcb7e98de40bd77a685",
+    "updater-connection-discovery.log": "c7d663529f89a8704b5cc5fb2814d5392f7f285e4cce30076162a8e72042aeed"
+  }
+}
