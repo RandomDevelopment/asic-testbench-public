@@ -1,6 +1,6 @@
 # Release, backup and update operations
 
-The [development MVP guide](mvp.md) describes the separate host executor for signed, schema-compatible application images. The existing application controls below remain replay tools.
+The [development MVP guide](mvp.md) describes the separate host executor for signed, schema-compatible application images. The [automatic-update guide](automatic-updates.md) covers its private GitHub downloader and one-time guest installation. The existing application controls below remain replay tools.
 
 Issues #55, #57 and #56 share a persisted maintenance gate. The application page at
 `/appliance` requires administrator authorization. Release execution uses replay

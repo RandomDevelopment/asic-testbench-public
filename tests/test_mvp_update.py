@@ -11,6 +11,65 @@ spec.loader.exec_module(update)
 
 
 class DevelopmentUpdateTest(unittest.TestCase):
+    def test_image_restart_clears_persisted_views_before_health_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(update, 'execute') as execute:
+                updater.restart()
+            self.assertEqual(execute.call_args_list[0].args[0], updater.compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'web', 'worker', 'scheduler'])
+            self.assertEqual(execute.call_args_list[1].args[0], updater.compose + ['exec', '-T', 'web', 'php', 'artisan', 'view:clear'])
+
+    def test_backup_and_release_failure_preserves_recovery_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'trusted-keys.json').write_text('{}')
+            (root / 'candidate').mkdir()
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            manifest = {'version': '0.1.0-dev.4', 'sequence': 4, 'images': {'web': {'reference': 'example.invalid/web@sha256:' + 'a' * 64}}}
+            def command(action):
+                if action == 'acquire': return {'fence': 7}
+                raise RuntimeError('failed ' + action)
+            with patch.object(update, 'verify_candidate', return_value=manifest), patch.object(update, 'load_image', return_value='sha256:' + 'a' * 64), patch.object(update, 'execute', return_value=b'same-schema'), patch.object(updater, 'command', side_effect=command), patch.object(updater, 'restart') as restart:
+                updater.check(root / 'candidate')
+                restart.assert_not_called()
+            self.assertEqual(updater.state['state'], 'recovery_required')
+            self.assertEqual(updater.state['fence'], 7)
+            self.assertEqual(updater.state['error'], 'maintenance_release_requires_inspection')
+
+    def test_interrupted_backup_holds_maintenance_and_never_fetches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'update-status.json').write_text('{"version":"0.1.0-dev.3","state":"backing_up","owner":"retained","fence":7}')
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(update, 'GithubFeed') as feed, patch.object(updater, 'command') as command:
+                updater.run()
+                feed.assert_not_called(); command.assert_not_called()
+            self.assertEqual(updater.state['state'], 'recovery_required')
+            self.assertEqual(updater.state['fence'], 7)
+
+    def test_missing_rollback_file_records_recovery_without_releasing_maintenance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(updater, 'command') as command:
+                updater.rollback()
+                command.assert_not_called()
+            self.assertEqual(updater.state['state'], 'recovery_required')
+
+    def test_feed_failure_preserves_installed_version_and_never_restarts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('feed.json', 'trusted-keys.json', 'policy.json', 'build-lock.json'):
+                (root / name).write_text('{}')
+            (root / 'update-status.json').write_text('{"version":"0.1.0-dev.3","state":"current","sequence":3}')
+            updater = update.Updater(root, root, 'http://127.0.0.1/health')
+            with patch.object(update, 'GithubFeed', side_effect=update.FeedError('feed_access_denied')), patch.object(updater, 'restart') as restart:
+                updater.run(); restart.assert_not_called()
+            self.assertEqual(updater.state['version'], '0.1.0-dev.3')
+            self.assertEqual(updater.state['state'], 'download_failed')
+            self.assertEqual(updater.state['error'], 'feed_access_denied')
+
     def test_missing_trust_never_activates_and_retains_installed_version(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

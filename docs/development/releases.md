@@ -4,7 +4,7 @@ Related issues: #49, #50, #55, #63, #64, #65 and #66.
 
 `scripts/release/candidate.py` inspects supplied local candidate inputs. It never downloads an image, accesses a registry, signs with a live credential, activates an update, boots a VM or publishes a release. OpenSSL with Ed25519 support is required for signature verification. The repository test image installs this tool dependency. Tests generate and destroy temporary test-only signing keys.
 
-These tools are a partial release implementation. The [image builder](release-builds.md) and [Debian bootstrap definition](bootstrap-appliance.md) provide separate build commands. This candidate-inspection CLI does not build them or produce an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
+These tools are a partial release implementation. The separate [MVP host updater](automatic-updates.md) implements private GitHub acquisition and same-schema application activation after independent release/trust provisioning. The [image builder](release-builds.md) and [Debian bootstrap definition](bootstrap-appliance.md) provide separate build commands. This candidate-inspection CLI does not build them or produce an OVA. No release candidate is selected by adding this code. The [program status](release-program.md) records the remaining work across the requested issues.
 
 ## Manifest and trust contract
 

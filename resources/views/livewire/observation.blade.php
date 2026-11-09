@@ -40,5 +40,5 @@
 </article>
 @empty<p>No observations yet. Start a one-minute replay to try the interface without hardware.</p>@endforelse
 </form>
-<p><a href="/appliance">Appliance and update status</a>. Internet updates are not set up yet. The application keeps working without them. An administrator can install a verified local update package without replacing the VM.</p>
+<p><a href="/appliance">Appliance and update status</a>. Check installed and available versions, automatic update status and any activity blockers. The application keeps working when the update source is unavailable.</p>
 </div>

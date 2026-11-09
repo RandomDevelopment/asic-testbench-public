@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply locally staged signed, schema-compatible application images while idle."""
+"""Download and apply signed, schema-compatible application images while idle."""
 import argparse
 import fcntl
 import gzip
@@ -20,6 +20,8 @@ import uuid
 sys.path.insert(0, str(Path('/usr/lib/testbench-release') if Path('/usr/lib/testbench-release').is_dir() else Path(__file__).resolve().parents[1] / 'release'))
 from contract import canonical, decode, require, verify_signed
 from build import normalized_oci, verify_local_images, read_lock
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from feed import GithubFeed, FeedError
 
 SCHEMA_PROBE = "echo hash('sha256', implode('', array_map(fn($p) => basename($p).hash_file('sha256', $p), glob('/workspace/database/migrations/*.php'))));"
 
@@ -43,14 +45,20 @@ def save(path, value):
         os.close(descriptor)
 
 
-def verify_candidate(folder, trust, installed, now):
-    require(folder.is_dir() and not folder.is_symlink())
+def verify_manifest(raw, trust, installed, now):
     keys = decode((trust / 'trusted-keys.json').read_bytes())
     configuration = decode((trust / 'policy.json').read_bytes())
     policy = {'channel': 'beta', 'minimum_sequence': max(1, installed.get('sequence', 0)),
               'minimum_version': installed.get('version', '0.0.0'), 'bootstrap_version': '1.0.0',
               'schema_version': 1, 'revoked_digests': configuration['revoked_digests']}
-    manifest = verify_signed(decode((folder / 'envelope.json').read_bytes()), keys, now, policy)
+    return verify_signed(decode(raw), keys, now, policy)
+
+
+def verify_candidate(folder, trust, installed, now):
+    require(folder.is_dir() and not folder.is_symlink())
+    keys = decode((trust / 'trusted-keys.json').read_bytes())
+    configuration = decode((trust / 'policy.json').read_bytes())
+    manifest = verify_manifest((folder / 'envelope.json').read_bytes(), trust, installed, now)
     evidence = verify_local_images(decode((folder / 'image-envelope.json').read_bytes()), keys, now, folder,
                                    manifest['source_sha'], read_lock(trust / 'build-lock.json'), configuration['builder_id'])
     for role, item in evidence['images'].items():
@@ -109,7 +117,7 @@ class Updater:
         save(self.path, self.state)
         public = self.instance / 'update-public'
         public.mkdir(mode=0o755, exist_ok=True)
-        save(public / 'status.json', {key: self.state.get(key) for key in ('version', 'available_version', 'state', 'error', 'checked_at')})
+        save(public / 'status.json', {key: self.state.get(key) for key in ('version', 'available_version', 'state', 'error', 'checked_at', 'automatic', 'channel')})
         os.chmod(public / 'status.json', 0o644)
 
     def command(self, action):
@@ -123,6 +131,8 @@ class Updater:
 
     def restart(self):
         execute(self.compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'web', 'worker', 'scheduler'])
+        # Compiled views persist on the data volume and can be newer than the replacement image.
+        execute(self.compose + ['exec', '-T', 'web', 'php', 'artisan', 'view:clear'])
 
     def finish(self, state, **values):
         # Persist completion before releasing maintenance so interruption cannot restart images without it.
@@ -135,13 +145,44 @@ class Updater:
 
     def rollback(self):
         self.record(state='rolling_back')
-        shutil.copyfile(self.instance / 'previous-compose.json', self.instance / 'compose.json')
         try:
+            shutil.copyfile(self.instance / 'previous-compose.json', self.instance / 'compose.json')
             self.restart()
             self.health(self.state['version'])
             self.finish('rolled_back', error='candidate_activation_failed', failed_manifest=self.state.get('candidate_manifest'))
         except Exception:
             self.record(state='recovery_required', error='rollback_failed_maintenance_held')
+
+    def run(self, candidate=None):
+        local = self.instance.parent / 'updates/incoming/current'
+        if self.state['state'] == 'backing_up':
+            self.record(state='recovery_required', error='interrupted_backup_maintenance_held')
+            return
+        if candidate is not None or self.state['state'] in ('release_pending', 'activating', 'rolling_back', 'recovery_required'):
+            self.check(candidate or local)
+            return
+        if not (self.trust / 'feed.json').is_file():
+            if local.is_dir():
+                self.check(local)
+            else:
+                self.record(state='unconfigured', automatic=False, error='feed_configuration_missing')
+            return
+        if not all((self.trust / name).is_file() for name in ('trusted-keys.json', 'policy.json', 'build-lock.json')):
+            self.record(state='unconfigured', automatic=False, error='trusted_release_configuration_missing')
+            return
+        try:
+            self.record(state='checking', error=None)
+            client = GithubFeed(self.trust)
+            selected = client.fetch(self.instance.parent / 'updates/incoming',
+                                    lambda raw: verify_manifest(raw, self.trust, self.state, int(time.time())),
+                                    lambda path: verify_candidate(path, self.trust, self.state, int(time.time())),
+                                    self.record, installed=self.state)
+            if selected is not None:
+                self.check(selected)
+        except FeedError as error:
+            self.record(state='download_failed', error=str(error))
+        except Exception:
+            self.record(state='download_failed', error='feed_signature_package_or_configuration_invalid')
 
     def check(self, candidate):
         if self.state['state'] == 'release_pending':
@@ -166,6 +207,7 @@ class Updater:
             self.record(available_version=manifest['version'], owner=self.state.get('owner', '01' + uuid.uuid4().hex[:24].upper()))
             candidate_hash = hashlib.sha256(canonical(manifest)).hexdigest()
             if self.state.get('failed_manifest') == candidate_hash:
+                self.record(state='rolled_back', error='candidate_activation_failed')
                 return
             self.record(candidate_manifest=candidate_hash)
             image = load_image(candidate / 'web/image-1.oci', manifest['images']['web']['reference'].split('@')[1])
@@ -194,20 +236,21 @@ class Updater:
                 self.rollback()
             else:
                 if self.state.get('fence') and self.state['state'] == 'backing_up':
-                    self.command('release')
-                self.record(state='rejected', error='signature_schema_backup_or_package_verification_failed')
+                    self.finish('rejected', error='signature_schema_backup_or_package_verification_failed')
+                else:
+                    self.record(state='rejected', error='signature_schema_backup_or_package_verification_failed')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--instance', type=Path, default=Path('/var/lib/testbench/instance'))
     parser.add_argument('--trust', type=Path, default=Path('/etc/testbench-release'))
-    parser.add_argument('--candidate', type=Path, default=Path('/var/lib/testbench/updates/incoming/current'))
+    parser.add_argument('--candidate', type=Path, help='Explicit local signed package instead of automatic acquisition')
     parser.add_argument('--health-url', default='http://127.0.0.1/health')
     args = parser.parse_args()
     with (args.instance / 'updater.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        Updater(args.instance, args.trust, args.health_url).check(args.candidate)
+        Updater(args.instance, args.trust, args.health_url).run(args.candidate)
 
 
 if __name__ == '__main__':

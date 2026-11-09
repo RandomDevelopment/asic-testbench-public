@@ -93,7 +93,7 @@ class Appliance extends Component
         $path = '/run/testbench-update/status.json';
         $state = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
 
-        return is_array($state) ? array_intersect_key($state, array_flip(['version', 'available_version', 'state', 'error', 'checked_at'])) : ['version' => config('development.version'), 'available_version' => null, 'state' => 'not_running_in_appliance'];
+        return is_array($state) ? array_intersect_key($state, array_flip(['version', 'available_version', 'state', 'error', 'checked_at', 'automatic', 'channel'])) : ['version' => config('development.version'), 'available_version' => null, 'state' => 'not_running_in_appliance'];
     }
 
     public function render(): View

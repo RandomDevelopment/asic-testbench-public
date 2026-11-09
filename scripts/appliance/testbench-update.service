@@ -1,0 +1,12 @@
+[Unit]
+Description=Check signed ASIC Testbench development application updates
+After=testbench.service network-online.target
+RequiresMountsFor=/var/lib/testbench
+ConditionPathExists=/var/lib/testbench/instance/compose.json
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /usr/lib/testbench-release/update.py
+TimeoutStartSec=900

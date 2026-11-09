@@ -52,7 +52,9 @@ Completed runs have a saved JSON report with timestamped safe responses. Runs sh
 
 ## Development updates
 
-The appliance's systemd timer checks the local staging directory every 15 minutes. The development channel consumes the existing signed **beta** manifest and separately signed image-evidence contracts. It does not create a new remote hosting service. An approved private feed, independently installed trusted public keys, builder policy and release signing remain external dependencies. The owner confirmed no release feed, registry or signing setup exists yet. They are absent from the delivered image. The next publication destination can be the existing private GitHub repository, but no release or signing authority is created by this implementation. Until configured, status says `unconfigured`; no unsigned download or activation occurs.
+The appliance's systemd timer checks every 15 minutes. The built-in downloader reads signed packages from the existing private GitHub repository after the owner completes the one-time feed connection. An existing dev.3 guest can install the updater kit without importing another OVA. See the [automatic-update guide](automatic-updates.md) for installation, credential scope and publication dependencies.
+
+The development channel consumes the existing signed **beta** manifest and separately signed image-evidence contracts. The prepared destination is the private `RandomDevelopment/asic-testbench` GitHub repository, tag `development`, marked prerelease. No new remote hosting service is needed. Release publication, independently installed public keys, builder policy and a repository-read credential remain external dependencies. None has been provisioned on the delivered dev.3 image. Until configured, status says `unconfigured`; no unsigned download or activation occurs.
 
 The executor accepts a staged candidate under `/var/lib/testbench/updates/incoming/current`, with `envelope.json`, `image-envelope.json` and the existing image builder's four role directories. Independently provision `/etc/testbench-release/trusted-keys.json`, `policy.json` with `builder_id` and `revoked_digests`, and the reviewed `build-lock.json`. Do not put private signing keys in the appliance. Staging and trust administration are owner-controlled, not browser uploads.
 
@@ -62,7 +64,7 @@ An activation or health failure restores `previous-compose.json` and checks the 
 
 The guest has no interactive OS password or SSH server. For disk-owner maintenance, power down and take a VirtualBox snapshot first. At the GRUB menu press `e`, append `init=/bin/bash` to the Linux line, and boot that edited entry with Ctrl+X. Remount `/` read-write if needed and run `mount /var/lib/testbench` before inspecting instance files. Keep this temporary maintenance boot off the miner network. Use the saved Compose configuration and retained application images for recovery, then reboot normally. The kernel edit applies only to that boot.
 
-Remote periodic acquisition is not implemented without the approved feed destination and credentials. Local signing/activation tests do not establish a deployed release authority or publication approval. The existing replay update UI remains labeled separately.
+Remote periodic acquisition is implemented but remains unconfigured until reviewed release assets, independently provisioned trust and a repository-read credential exist. Local signing/activation tests do not establish a deployed release authority or publication approval. The existing replay update UI remains labeled separately.
 
 ## Local diagnostics
 

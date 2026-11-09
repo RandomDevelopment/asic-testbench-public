@@ -138,6 +138,7 @@ def build(args):
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
+        shutil.copyfile(ROOT / 'scripts/appliance/feed.py', root / 'usr/lib/testbench-release/feed.py')
         shutil.copyfile(ROOT / 'scripts/release/build-lock.json', root / 'usr/lib/testbench-release/build-lock.json')
         (app / 'image-ids.json').write_text(json.dumps(ids, indent=2))
         for source, target in [('start.sh', 'testbench-start'), ('console.sh', 'testbench-console')]:
@@ -151,8 +152,8 @@ def build(args):
         (units / 'testbench-console.timer').write_text('[Unit]\nDescription=Refresh appliance address\n[Timer]\nOnBootSec=15\nOnUnitActiveSec=30\n[Install]\nWantedBy=timers.target\n')
         (units / 'timers.target.wants').mkdir(exist_ok=True)
         (units / 'timers.target.wants/testbench-console.timer').symlink_to('../testbench-console.timer')
-        (units / 'testbench-update.service').write_text('[Unit]\nDescription=Check signed development application updates\nAfter=testbench.service\nRequiresMountsFor=/var/lib/testbench\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 /usr/lib/testbench-release/update.py\nTimeoutStartSec=900\n')
-        (units / 'testbench-update.timer').write_text('[Unit]\nDescription=Periodic development update checks\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=15min\n[Install]\nWantedBy=timers.target\n')
+        for name in ['testbench-update.service', 'testbench-update.timer']:
+            shutil.copyfile(ROOT / 'scripts/appliance' / name, units / name)
         (units / 'timers.target.wants/testbench-update.timer').symlink_to('../testbench-update.timer')
         # First direct-kernel packaging boot installs GRUB. This also works on a blank new disk.
         (units / 'testbench-bootloader.service').write_text('[Unit]\nDescription=Install appliance BIOS bootloader\nBefore=testbench.service\nConditionPathExists=!/boot/grub/grub.cfg\n[Service]\nType=oneshot\nExecStart=/usr/sbin/grub-install --target=i386-pc --recheck /dev/sda\nExecStart=/usr/sbin/update-grub\n[Install]\nWantedBy=multi-user.target\n')

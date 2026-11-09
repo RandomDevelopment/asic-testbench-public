@@ -1,0 +1,278 @@
+{
+  "actual_update": "0.1.0-dev.3 to 0.1.0-dev.4",
+  "download": "actual HTTPS fixture with hostname/certificate verification, content hashes and signed candidate verification",
+  "fixture_network_admission": "GitHub host/DNS constants replaced only inside this isolated test process; production policy remains public pinned HTTPS",
+  "credentials_forwarded_to_download_host": false,
+  "active_observation_blocked_activation": true,
+  "real_sustained_idle_window_seconds": 64,
+  "activation": {
+    "automatic": true,
+    "available_version": "0.1.0-dev.4",
+    "candidate_manifest": "84f3377557fb40772c6d040e46b2b07759a35c6121bbac9f18f3569af1b765a9",
+    "channel": "development",
+    "checked_at": 1794200412,
+    "error": null,
+    "owner": "011F86C24987F04ACB80416A52",
+    "sequence": 4,
+    "state": "current",
+    "version": "0.1.0-dev.4",
+    "fence": 3,
+    "backup": "01M6ZATREV7AMBVCTJ470JSN3J",
+    "completion_state": "current"
+  },
+  "failed_health_recovery": {
+    "automatic": true,
+    "available_version": "0.1.0-dev.5",
+    "backup": "01M6ZB05RBDQ10YH317MXNFWHV",
+    "candidate_manifest": "9eb34d8b0384eaa68c4b6a6fe4bef5f836df0b4adc392f6bd631ce9baf3b4a59",
+    "channel": "development",
+    "checked_at": 1794200600,
+    "completion_state": "rolled_back",
+    "error": "candidate_activation_failed",
+    "fence": 4,
+    "owner": "011F86C24987F04ACB80416A52",
+    "sequence": 4,
+    "state": "rolled_back",
+    "version": "0.1.0-dev.4",
+    "failed_manifest": "9eb34d8b0384eaa68c4b6a6fe4bef5f836df0b4adc392f6bd631ce9baf3b4a59"
+  },
+  "recovered": {
+    "version": "0.1.0-dev.4",
+    "database": 1
+  },
+  "report_sha256_before_and_after": "3ec9fa62c98dad0e35152c5590e30466b7a722335a3be6e8f4f8ca221705d2f9",
+  "report_id": "01M6ZANQR5RE0PB8Y9EFR4YZTK",
+  "signing": "disposable test-only Ed25519 keys generated/deleted by existing probe helper; public keys discarded at cleanup",
+  "other_role_scan_reproducibility_metadata": "explicitly synthetic test fixtures, not release approval",
+  "requests": [
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/1",
+      "credential_present": false,
+      "api": false
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/2",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/2",
+      "credential_present": false,
+      "api": false
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/1",
+      "credential_present": false,
+      "api": false
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/1",
+      "credential_present": false,
+      "api": false
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/1",
+      "credential_present": false,
+      "api": false
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/tags/development",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/repos/RandomDevelopment/asic-testbench/releases/assets/1",
+      "credential_present": true,
+      "api": true
+    },
+    {
+      "path": "/download/1",
+      "credential_present": false,
+      "api": false
+    }
+  ],
+  "updated_ui_and_polling_verified": true,
+  "persisted_view_cache_cleared": true,
+  "physical_miner_contact": false,
+  "remote_github_feed_tested": false,
+  "assigned_guest_modified": false,
+  "identities": {
+    "source_base": "3a99b734fa58021eb913dcc19c5ce2d28b1e04a6",
+    "source_modified": true,
+    "web_image": "sha256:8b5cfd596ad4b5dbcbb8afde41df96ec2790e045c522932fd51a23e2d8def935",
+    "prior_web_image": "sha256:c3f3dd30de1b95fe26b74e64ae44abdd8b79dc25833dc0bb6197ced0a330fb39",
+    "unhealthy_fixture_image": "sha256:611b583bb2acb2c6d0a8055e2f7e3d63c2cd2927b18a33fd0ff2ae6fd6274c34",
+    "worktree_build_note": "Actual image built from modified source, not a clean signed release candidate. Source SHA in proof envelopes is a fixture consistency field, not an authenticated build assertion.",
+    "source_sha256": {
+      "scripts/appliance/feed.py": "0cac9b0450b791085f23f2cd06bed7273542ffdb930e0ebd2f139f93ca0d646f",
+      "scripts/appliance/update.py": "eb2ba954bb2ec56c5e4f43f6ce7e4bf4c0f105627f7df2bf6d308589e2f13439",
+      "resources/views/livewire/appliance.blade.php": "c063474c58231b26a3aec3f9304005f5ea29b2aed39fa1ff26f91b0e46d69410",
+      "config/development.php": "6ae5fa89cf477f222554f6de7a75860148e2744aa39f5237b53d0e857e2b2c6c"
+    },
+    "package_sha256": {
+      "envelope.json": "e6197c549ae26155c73f839f9f1bada84f224b4452c26e09e3980668fe1bd6e6",
+      "testbench-update.tar.gz": "6bdc5c427fb4252e4d03b385fdbf61f2e5ac76a9b1921f9090dbbcf018d23de7"
+    },
+    "proof_script_sha256": "f0ffc1d00aad190e34cf7bc6278466412c802aeda42ed3404a1b1e0b765b5d28",
+    "synthetic_unused_roles_scan_reproducibility": true,
+    "release_approved": false,
+    "assigned_guest_modified": false,
+    "physical_miner_contact": false
+  },
+  "local_checks": {
+    "local_checks": [
+      {
+        "metadata": {
+          "revision": "4b784045e121b508b8362db8bf7e280b50eab75f",
+          "task": "analyse",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 189,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-analyse-1of1-543fa11f6f0e/result.json"
+      },
+      {
+        "metadata": {
+          "revision": "4b784045e121b508b8362db8bf7e280b50eab75f",
+          "task": "database",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 336,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-database-1of1-23b239fa8c5c/result.json"
+      },
+      {
+        "metadata": {
+          "revision": "4b784045e121b508b8362db8bf7e280b50eab75f",
+          "task": "quality",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 278,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-quality-1of1-6b2d5e1021cc/result.json"
+      }
+    ],
+    "python_mvp": {
+      "tests": 33,
+      "passed": true,
+      "log_sha256": "122d0c8ca789f0f6d23a2c17efc806b145ed20059523cc476217624303807cba"
+    },
+    "repository_contract": {
+      "passed": true,
+      "log_sha256": "2faa358b56175d8e282bb5e1a3d402a397567134921e7a07748f4e28f16fe697",
+      "tests": 494
+    },
+    "source_note": "PHP checks ran against the modified worktree based on 4b78404. The isolated CI packaging prerequisite was incorporated as 3a99b734 while checks were running. This is local evidence, not exact-head hosted acceptance.",
+    "hosted_ci_accepted": false,
+    "pr161_merged": false,
+    "security_audit": "Inherited Symfony 8.1.8 failure. No exception; separate dependency PR161 remains open.",
+    "guest_installation_verified": false,
+    "virtualbox_import_verified": false,
+    "database_focused": {
+      "tests": 59,
+      "passed": true
+    },
+    "systemd_unit_syntax_verified": true,
+    "documentation_note": "Updated README, MVP, automatic-update installation/feed configuration, appliance operations, release tools/program mapping, CI-image inputs and bounded evidence. Changed-document links and ADR validation passed.",
+    "documentation_links_verified": true,
+    "adr_validation_passed": true
+  },
+  "updater_kit": {
+    "sha256": "5787173ba6a58116526e9665badd296246774c73deb36db4ca9300bfb6efec79",
+    "size_bytes": 28091,
+    "regular_files_only": true,
+    "checksums_verified": true,
+    "installed_in_temporary_guest_root": true,
+    "instance_data_preserved": true,
+    "real_guest_installation": false,
+    "systemd_service_execution": false,
+    "source_base": "3a99b734fa58021eb913dcc19c5ce2d28b1e04a6",
+    "source_worktree_modified": true,
+    "source_sha256": {
+      "scripts/appliance/update.py": "eb2ba954bb2ec56c5e4f43f6ce7e4bf4c0f105627f7df2bf6d308589e2f13439",
+      "scripts/appliance/feed.py": "0cac9b0450b791085f23f2cd06bed7273542ffdb930e0ebd2f139f93ca0d646f",
+      "scripts/appliance/install-updater.py": "ca50f09b2de8025f63d5026394aedfbebabf6579718667eedc3a4897356c1aa0",
+      "scripts/appliance/package-update.py": "85cb6d686c557928edb902dd412cbf8706775ca0fc4813debe73e633cab2ace3",
+      "scripts/appliance/testbench-update.service": "0c61c3b8f310f330fb83f38f549d4df0e2e060930c3b980549c686fb22992918",
+      "scripts/appliance/testbench-update.timer": "ba654f6b914492b1bc17421c71352429c377fb7977470443e4c97fce8534cff4",
+      "resources/views/livewire/appliance.blade.php": "c063474c58231b26a3aec3f9304005f5ea29b2aed39fa1ff26f91b0e46d69410",
+      "app/Livewire/Appliance.php": "7c240e9e84a0de6135aafcac276061ec59d05c1e5b641c3a48e6f71510e6d137",
+      "config/development.php": "6ae5fa89cf477f222554f6de7a75860148e2744aa39f5237b53d0e857e2b2c6c"
+    },
+    "application_version": "0.1.0-dev.4",
+    "not_installed_on_vm261110": true,
+    "production_release_approved": false
+  },
+  "shared_t3_browser": {
+    "before": "updater-before.png",
+    "after": "updater-after.png",
+    "viewport": {
+      "width": 1280,
+      "height": 3000
+    },
+    "full_page": true,
+    "actual_version_seen": "0.1.0-dev.4",
+    "automatic_status_and_polling_verified": true,
+    "synthetic_data": true,
+    "guest_boot_evidence": false
+  },
+  "saved_exports": {
+    "saved-report.json": "3ec9fa62c98dad0e35152c5590e30466b7a722335a3be6e8f4f8ca221705d2f9",
+    "diagnostics.tar.gz": "bfb19f6820f4e3c976b4ee19043a0f093a62f7fee5def6892780f912b4ea760c"
+  },
+  "cleanup": {
+    "completed": true,
+    "project": "asic-mvp-auto-update-proof",
+    "remaining": {
+      "container": [],
+      "network": [],
+      "volume": []
+    },
+    "disposable_trust_and_instance_secrets_removed": true,
+    "main_preview_retained": true,
+    "assigned_guest_modified": false
+  }
+}
