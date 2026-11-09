@@ -56,7 +56,10 @@ class ImageInputsTest(unittest.TestCase):
                         and any(isinstance(t, ast.Name) and t.id == "REQUIRED" for t in node.targets))
         # Inputs read by the contract regression and the other copied tests.
         required += ["REPORT.md", "compose.runtime-test.yaml", "scripts/ci/check-repository.py",
-                     "scripts/ci/commitlint.py", ".github/workflows/conventional-commits.yml"]
+                     "scripts/ci/commitlint.py", ".github/workflows/conventional-commits.yml",
+                     "Dockerfile.appliance-database", "scripts/appliance/build-mvp.py",
+                     "scripts/appliance/console.sh", "scripts/appliance/start.sh",
+                     "scripts/appliance/update.py"]
         self.assertFalse(set(required) - packaged,
                          f"missing image inputs: {sorted(set(required) - packaged)}")
         self.assertFalse(any(p.startswith(("previous-work/", ".git/")) for p in packaged))
