@@ -3,6 +3,7 @@
 use App\Application\FirmwareTransitions;
 use App\Application\Printing;
 use App\Application\ReportArtifacts;
+use App\Http\Controllers\ApplianceAccessController;
 use App\Http\Controllers\ObservationExportController;
 use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\ReportHistoryController;
@@ -32,6 +33,7 @@ Route::view('/login', 'login')->middleware('guest')->name('login');
 Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware('auth')->group(function () {
+    Route::post('/appliance/access', [ApplianceAccessController::class, 'store'])->middleware(['can:administrative-configuration', 'throttle:6,1']);
     Route::redirect('/', '/observe');
     Route::get('/observe', Observation::class)->name('observe');
     Route::get('/observe/diagnostics', [ObservationExportController::class, 'diagnostics'])->middleware('can:report-export');

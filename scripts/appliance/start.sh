@@ -8,7 +8,7 @@ if [[ ! -f "$instance/instance.env" ]]; then
   python3 - <<'PY'
 import base64, secrets, pathlib
 p=pathlib.Path('/var/lib/testbench/instance')
-values={'COMPOSE_PROJECT_NAME':'asic-testbench','APP_ENV':'production','APP_KEY':'base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),'APP_URL':'http://asic-testbench','DB_DATABASE':'testbench','DB_USERNAME':'testbench','DB_PASSWORD':secrets.token_hex(24),'MARIADB_ROOT_PASSWORD':secrets.token_hex(24),'MINER_AGENT_TOKEN':secrets.token_hex(32),'TESTBENCH_SETUP_CODE':secrets.token_urlsafe(24),'TESTBENCH_HTTP_PORT':'80','TESTBENCH_LIVE_ENABLED':'true','SESSION_SECURE_COOKIE':'false'}
+values={'COMPOSE_PROJECT_NAME':'asic-testbench','APP_ENV':'production','APP_KEY':'base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),'APP_URL':'http://asic-testbench','DB_DATABASE':'testbench','DB_USERNAME':'testbench','DB_PASSWORD':secrets.token_hex(24),'MARIADB_ROOT_PASSWORD':secrets.token_hex(24),'MINER_AGENT_TOKEN':secrets.token_hex(32),'TESTBENCH_APPLIANCE_MODE':'true','TESTBENCH_HTTP_PORT':'80','TESTBENCH_LIVE_ENABLED':'true','SESSION_SECURE_COOKIE':'false'}
 f=p/'instance.env.tmp';f.write_text(''.join(k+'='+v+'\n' for k,v in values.items()));f.chmod(0o600);f.replace(p/'instance.env')
 PY
 fi

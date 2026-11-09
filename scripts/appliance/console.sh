@@ -21,12 +21,11 @@ PYADDR
     echo "  http://$address/"
   done
   echo 'Use bridged networking in VirtualBox for access to your miner LAN.'
-  if [[ -f /var/lib/testbench/instance/instance.env ]]; then
-    code=$(sed -n 's/^TESTBENCH_SETUP_CODE=//p' /var/lib/testbench/instance/instance.env)
-    echo "First-run setup code: $code"
-    echo 'Open /setup, enter this code, and choose your own administrator password.'
-    echo 'The code stops working after the first administrator is created.'
-  else
+  echo 'Fresh appliances open immediately. No setup code or default password.'
+  echo 'Anyone on the reachable network can use an unprotected appliance.'
+  echo 'Optional password protection: Administration > Access protection.'
+  echo 'Existing protected installations still require login.'
+  if [[ ! -f /var/lib/testbench/instance/instance.env ]]; then
     echo 'Application initialization is still in progress.'
   fi
   echo 'Observation only. Configure, resume and stop miners manually.'

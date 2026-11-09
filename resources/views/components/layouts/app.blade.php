@@ -26,7 +26,13 @@
     @endif
 @endforeach
 </nav>
-@auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
+@auth
+@if(config('development.appliance_mode') && auth()->user()->appliance_local)
+<p>Appliance access is open. Anyone who can reach this address can use the application, including administration and saved results. Use a trusted LAN. <a href="/administration#access-protection">Enable password protection</a> if needed.</p>
+@else
+<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>
+@endif
+@endauth
 </header>
 @unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>

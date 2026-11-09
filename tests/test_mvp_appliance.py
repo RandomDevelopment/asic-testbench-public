@@ -1,8 +1,10 @@
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import tarfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 spec = importlib.util.spec_from_file_location('mvp', Path(__file__).resolve().parents[1] / 'scripts/appliance/build-mvp.py')
@@ -47,6 +49,36 @@ class AppliancePackageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, 'not completed'):
                 mvp.package(Path(directory))
+
+    def test_package_uses_the_completed_disk_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / 'build.json').write_text(json.dumps({'version': '0.1.0-dev.42'}))
+            def convert(_):
+                (directory / 'testbench.vmdk').write_bytes(b'synthetic disk')
+            with patch.object(mvp, 'run', side_effect=convert):
+                mvp.package(directory)
+            ova = directory / 'asic-testbench-0.1.0-dev.42-amd64.ova'
+            self.assertTrue(mvp.validate(ova)['archive_valid'])
+            self.assertTrue((directory / (ova.name + '.sha256')).is_file())
+
+    def test_package_rejects_a_missing_or_unsafe_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for version in ['', '../unsafe']:
+                (directory / 'build.json').write_text(json.dumps({'version': version}))
+                with self.assertRaisesRegex(ValueError, 'valid version'):
+                    mvp.package(directory)
+
+    def test_fresh_appliance_enables_local_access_without_generating_a_setup_code(self):
+        source = (Path(__file__).resolve().parents[1] / 'scripts/appliance/start.sh').read_text()
+        code = source.split("<<'PY'\n", 1)[1].split('\nPY', 1)[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            code = code.replace('/var/lib/testbench/instance', temporary)
+            exec(compile(code, 'first-boot', 'exec'), {})
+            environment = (Path(temporary) / 'instance.env').read_text()
+            self.assertIn('TESTBENCH_APPLIANCE_MODE=true\n', environment)
+            self.assertNotIn('SETUP_CODE', environment)
 
     def test_guest_dhcp_does_not_match_docker_interfaces(self):
         import fnmatch

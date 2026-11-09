@@ -5,14 +5,18 @@ namespace Tests\Database;
 use App\Application\Accounts;
 use App\Application\Maintenance;
 use App\Application\Observations;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class DevelopmentMvpTest extends TestCase
 {
-    use RefreshDatabase;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Artisan::call('migrate:fresh', ['--force' => true]);
+    }
 
     public function test_console_code_is_required_and_setup_locks_after_first_administrator(): void
     {

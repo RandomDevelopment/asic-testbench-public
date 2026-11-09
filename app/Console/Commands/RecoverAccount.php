@@ -32,7 +32,7 @@ class RecoverAccount extends Command
             return self::FAILURE;
         }
         DB::transaction(function () use ($user, $actor, $password) {
-            $user->forceFill(['password' => Hash::make($password), 'remember_token' => null]);
+            $user->forceFill(['password' => Hash::make($password), 'remember_token' => null, 'appliance_local' => false]);
             $user->save();
             DB::table('sessions')->where('user_id', $user->getKey())->delete();
             Accounts::record($user, 'console-account-recovery', $actor);

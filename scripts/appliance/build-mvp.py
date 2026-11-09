@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -60,12 +61,15 @@ def validate(ova):
 def package(directory):
     if not (directory / 'build.json').is_file():
         raise ValueError('Disk build has not completed')
+    version = json.loads((directory / 'build.json').read_text()).get('version', '')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.]+)?', version):
+        raise ValueError('Disk build has no valid version')
     disk = directory / 'testbench.raw'
     vmdk = directory / 'testbench.vmdk'
     run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vmdk', '-o', 'subformat=streamOptimized,compat6=on', str(disk), str(vmdk)])
     (directory / 'testbench.ovf').write_text(descriptor(vmdk.stat().st_size))
     (directory / 'testbench.mf').write_text(''.join('SHA256(' + name + ')= ' + sha(directory / name) + '\n' for name in ['testbench.ovf', 'testbench.vmdk']))
-    path = directory / 'asic-testbench-0.1.0-dev.2-amd64.ova'
+    path = directory / f'asic-testbench-{version}-amd64.ova'
     with tarfile.open(path, 'w', format=tarfile.USTAR_FORMAT) as archive:
         for name in ['testbench.ovf', 'testbench.mf', 'testbench.vmdk']:
             archive.add(directory / name, arcname=name)
@@ -126,8 +130,10 @@ def build(args):
         services['proxy']['networks'] = ['application', 'ingress']
         services['observation-agent'] = {'image': ids['observation-agent'], 'pull_policy': 'never', 'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}'}, 'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'restart': 'unless-stopped', 'networks': ['application', 'miner-read']}
         compose = {'name': 'asic-testbench', 'services': services, 'volumes': {key: {} for key in base['volumes']}, 'networks': {'application': {'internal': True}, 'ingress': {}, 'miner-read': {}}}
-        import re
         version = re.search(r"'version' => '([^']+)'", (ROOT / 'config/development.php').read_text()).group(1)
+        image_version = subprocess.check_output(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', ids['web'], '-r', "require 'vendor/autoload.php'; echo (require 'config/development.php')['version'];"]).decode().strip()
+        if image_version != version:
+            raise ValueError('Web image version does not match appliance source version')
         (app / 'version').write_text(version)
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
@@ -171,7 +177,6 @@ def build(args):
             if content:
                 command += ['-d', str(content)]
             if label == 'testbench-root' and args.boot_files:
-                import re
                 config = (args.boot_files / 'grub.cfg').read_text()
                 identifier = re.search(r'root=UUID=([a-f0-9-]{36})', config).group(1)
                 command += ['-U', identifier]
@@ -194,7 +199,7 @@ def build(args):
                 target.write(content[:440])
                 target.seek(512)
                 target.write(content[512:])
-        (destination / 'build.json').write_text(json.dumps({'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids, 'boot_tested': False, 'bundled_images_development_exception': True}, indent=2))
+        (destination / 'build.json').write_text(json.dumps({'version': version, 'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids, 'boot_tested': False, 'bundled_images_development_exception': True}, indent=2))
     print(disk)
 
 

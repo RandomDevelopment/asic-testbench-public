@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0-dev.3",
+  "scope": "fresh explicit appliance mode, optional protection; existing protected and hosted accounts preserved",
+  "before": "first-use-before.png, actual dev.2 setup page on VM261110, empty form, no secrets",
+  "after": "first-use-after.png, real native-container dev.3 application, no credentials or setup code",
+  "optional_protection": "optional-protection.png, real Administration page with empty optional form",
+  "viewport": {
+    "width": 1280,
+    "height": 2000,
+    "full_page": true
+  },
+  "data": "Synthetic replay only. No physical miner contacted.",
+  "software_checks": "See PR acceptance record for final source revision and check results.",
+  "guest_acceptance": {
+    "vm261110": "old dev.2 remains assigned, not updated, not accepted as dev.3",
+    "new_ova_boot": "not yet verified",
+    "virtualbox_import": "not verified"
+  },
+  "outstanding": "Assigned-guest replacement/import of the exact new artifact; PR161 actual main merge and normal hosted acceptance remain separate."
+}

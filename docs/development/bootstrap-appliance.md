@@ -5,6 +5,8 @@ It consumes the image/bundle, manifest and backup contracts in #49, #50, #55 and
 #57. OVA/disk boot packaging belongs to #52. This code does not import or start a
 VM, configure a hypervisor, modify host networking or deploy an appliance.
 
+The [development MVP appliance](mvp.md) is a separate bundled-image preview. Fresh dev.3 appliances open immediately with an automatic local session and optional password protection. The original planner below does not implement that preview flow.
+
 ## Build contract
 
 `scripts/release/bootstrap.json` pins the Debian base image by digest, the trixie

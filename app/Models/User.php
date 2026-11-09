@@ -12,6 +12,6 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'administrator' => 'boolean'];
+        return ['password' => 'hashed', 'administrator' => 'boolean', 'appliance_local' => 'boolean'];
     }
 }
