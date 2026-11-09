@@ -86,6 +86,8 @@ final class S21Observation
         if ($model === null || ! preg_match('/\bS21\b/i', $model)) {
             throw new RuntimeException('unsupported_model');
         }
+        $build = self::text($version['CompileTime'] ?? $stats['CompileTime'] ?? null);
+        $firmware = preg_match('/\(Vnish ([0-9]+\.[0-9]+\.[0-9]+)\)$/iD', $model, $matches) ? $matches[1] : $build;
         $rate = self::number($summary['GHS 5s'] ?? $stats['GHS 5s'] ?? null);
         $mhs = self::number($summary['MHS 5s'] ?? null);
         $boards = [];
@@ -94,7 +96,9 @@ final class S21Observation
             $chips = self::number($stats['chain_acn'.$i] ?? null);
             $temperature = self::number($stats['temp2_'.$i] ?? $stats['temp'.$i] ?? null);
             if ($chips !== null || $temperature !== null) {
-                $boards[] = ['chain' => $i, 'chips' => $chips, 'temperature_c' => $temperature];
+                $boards[] = ['chain' => $i, 'chips' => $chips, 'temperature_c' => $temperature,
+                    'reported_state' => self::text($stats['chain_state'.$i] ?? null),
+                    'reported_fault' => self::text($stats['chain_fault'.$i] ?? null)];
             }
             if (isset($stats['fan'.$i])) {
                 $fans[] = self::number($stats['fan'.$i]);
@@ -102,14 +106,15 @@ final class S21Observation
         }
 
         return [
-            'model' => $model, 'firmware_version' => self::text($version['CompileTime'] ?? $stats['CompileTime'] ?? null),
+            'model' => $model, 'firmware_version' => $firmware, 'firmware_build' => $build,
+            'reported_state' => self::text($stats['state'] ?? null),
             'mac' => self::text($version['MAC'] ?? $stats['MAC'] ?? null), 'serial' => self::text($version['Serial'] ?? $stats['Serial'] ?? null),
             'hashrate_ths' => $rate !== null ? $rate / 1000 : ($mhs !== null ? $mhs / 1000000 : null),
             'power_w' => self::number($stats['Power'] ?? $summary['Power'] ?? null),
             'accepted' => self::number($summary['Accepted'] ?? null), 'rejected' => self::number($summary['Rejected'] ?? null),
             'uptime_seconds' => self::number($summary['Elapsed'] ?? $stats['Elapsed'] ?? null),
             'boards' => $boards, 'fans_rpm' => $fans,
-            'adapter' => 's21-cgminer-read-1.0', 'compatibility' => 'experimental, hardware validation pending',
+            'adapter' => 's21-cgminer-read-1.1', 'compatibility' => 'experimental read-only telemetry, no safety-state verification',
         ];
     }
 
@@ -120,7 +125,7 @@ final class S21Observation
 
     private static function text(mixed $value): ?string
     {
-        return is_string($value) && preg_match('/\A[A-Za-z0-9 .:_+\/-]{1,120}\z/D', $value) ? $value : null;
+        return is_string($value) && preg_match('/\A[A-Za-z0-9 .:()_+\/-]{1,120}\z/D', $value) ? $value : null;
     }
 
     private static function clock(): int
