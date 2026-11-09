@@ -5,6 +5,7 @@ namespace Tests\Database;
 use App\Application\Accounts;
 use App\Application\Maintenance;
 use App\Application\Observations;
+use App\Domain\ObservationText;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -44,6 +45,10 @@ class DevelopmentMvpTest extends TestCase
         self::assertSame('complete', $run->state);
         self::assertStringContainsString('DIAGNOSTIC_COMPLETE', $run->report);
         $this->actingAs($actor)->get('/observe/'.$id.'/report')->assertOk();
+        $document = json_decode($run->report, true);
+        $this->get('/observe/'.$id.'/report?format=text')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertContent($document['text_report']['content']);
+        $this->get('/observe/'.$id.'/report?format=html')->assertOk()->assertSee('MINER TEST REPORT')->assertSee('SAMPLE REPLAY')->assertDontSee('Status: PASS');
+        self::assertSame($run->report, DB::table('observation_runs')->where('id', $id)->value('report'));
         $this->get('/observe/diagnostics?runs[]='.$id)->assertOk()->assertHeader('Content-Type', 'application/gzip');
     }
 
@@ -80,5 +85,25 @@ class DevelopmentMvpTest extends TestCase
             $ids[] = $id;
         }
         $this->actingAs($actor)->get('/observe/diagnostics?'.http_build_query(['runs' => $ids]))->assertStatus(413);
+    }
+
+    public function test_legacy_report_view_preserves_json_and_failed_integrity_never_renders_new_results(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        $id = app(Observations::class)->start($actor, 'replay', '', 1, true);
+        app(Observations::class)->tick();
+        app(Observations::class)->stop($actor, $id);
+        $document = json_decode(DB::table('observation_runs')->where('id', $id)->value('report'), true);
+        unset($document['text_report']);
+        $legacy = json_encode($document);
+        DB::table('observation_runs')->where('id', $id)->update(['report' => $legacy]);
+        $this->actingAs($actor)->get('/observe/'.$id.'/report?format=html')->assertOk()->assertSee('Legacy saved outcome');
+        $this->get('/observe/'.$id.'/report')->assertContent($legacy);
+        $this->get('/observe/'.$id.'/report?format=other')->assertNotFound();
+        $document['text_report'] = ObservationText::freeze($document);
+        $document['text_report']['content'] .= 'tampered';
+        DB::table('observation_runs')->where('id', $id)->update(['report' => json_encode($document)]);
+        $this->get('/observe/'.$id.'/report?format=text')->assertStatus(409);
+        $this->get('/observe/'.$id.'/report')->assertOk();
     }
 }

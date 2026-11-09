@@ -35,7 +35,7 @@
 @else<p role="status">{{ $latest[$run->id]['mode'] === 'unsupported' ? 'Unsupported model or API response.' : 'Live access unavailable.' }} No replay data was substituted. Check the miner's read-only API access on port 4028.</p>@endif
 @else<p>Waiting for the first scheduled sample.</p>@endif
 @if($run->state === 'active')<button type="button" wire:click="stop('{{ $run->id }}')">Stop collecting samples</button>@endif
-@if($run->report)<p><a href="/observe/{{ $run->id }}/report">Download saved observation report</a></p>@endif
+@if($run->report)<p><a href="/observe/{{ $run->id }}/report?format=html">View report</a> · <a href="/observe/{{ $run->id }}/report?format=text">Download text report</a> · <a href="/observe/{{ $run->id }}/report">Download JSON evidence</a></p>@endif
 <p>Miner stopped state: unverified. Manual stop required.</p>
 </article>
 @empty<p>No observations yet. Start a one-minute replay to try the interface without hardware.</p>@endforelse

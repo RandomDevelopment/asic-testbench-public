@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\ObservationText;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -10,10 +11,25 @@ use PharData;
 
 class ObservationExportController
 {
-    public function report(string $run): mixed
+    public function report(Request $request, string $run): mixed
     {
         $report = DB::table('observation_runs')->where('id', $run)->value('report');
         abort_unless(is_string($report), 404);
+
+        $format = $request->query('format', 'json');
+        abort_unless(in_array($format, ['json', 'text', 'html'], true), 404);
+        if ($format !== 'json') {
+            try {
+                $text = ObservationText::read(json_decode($report, true, 32, JSON_THROW_ON_ERROR));
+            } catch (\JsonException|\InvalidArgumentException) {
+                abort(409, 'The saved report could not be verified. JSON evidence remains available.');
+            }
+            if ($format === 'html') {
+                return response()->view('observation-report', compact('run', 'text'), 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+            }
+
+            return response($text, 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="observation-'.$run.'.txt"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'ETag' => '"'.hash('sha256', $text).'"']);
+        }
 
         return response($report, 200, ['Content-Type' => 'application/json', 'Content-Disposition' => 'attachment; filename="observation-'.$run.'.json"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }

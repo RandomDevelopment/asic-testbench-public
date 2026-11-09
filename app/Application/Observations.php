@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\ObservationText;
 use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\MinerAgent\ReplayAgent;
@@ -142,6 +143,7 @@ class Observations
             'outcome' => $outcome, 'qualifying_pass' => false, 'safety' => 'Observation only. Miner stop is unverified. Operator must configure, resume and stop the miner manually.',
             'qualification' => 'A qualifying PASS requires at least 30 continuous healthy minutes under the full test profile. Observation runs do not issue PASS.',
             'samples' => $samples->map(fn ($sample) => ['at' => $sample->observed_at, 'mode' => $sample->mode, 'data' => $sample->data === null ? null : json_decode($sample->data, true), 'error' => $sample->error])->all()];
+        $report['text_report'] = ObservationText::freeze($report);
         DB::table('observation_runs')->where('id', $run->id)->update(['state' => $state, 'ended_at' => now(), 'report' => CanonicalJson::encode($report)]);
     }
 }
