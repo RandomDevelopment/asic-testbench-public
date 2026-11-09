@@ -145,6 +145,20 @@ class DiscoveryTest extends TestCase
         $component->set('scope', '0.0.0.0/0')->call('startDiscovery')->assertHasErrors('scope');
     }
 
+    public function test_browser_can_submit_the_dhcp_subnet_and_override_it_after_cancellation(): void
+    {
+        config(['discovery.dhcp_lease_directory' => base_path('tests/Fixtures/dhcp-leases')]);
+        $component = Livewire::actingAs($this->actor())->test(Bench::class)
+            ->assertSet('scope', '192.0.2.0/24')->call('startDiscovery')->assertHasNoErrors();
+        $run = DB::table('discovery_runs')->first();
+        $this->assertSame('192.0.2.0/24', $run->scope);
+        $this->assertCount(256, json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR));
+        $component->call('cancelDiscovery')->set('scope', '198.51.100.0/28')
+            ->call('startDiscovery')->assertHasNoErrors()->call('refreshProgress')
+            ->assertSet('scope', '198.51.100.0/28');
+        $this->assertSame(1, DB::table('discovery_runs')->where('scope', '198.51.100.0/28')->count());
+    }
+
     public function test_evidence_is_immutable_and_migration_can_resume_and_roll_back(): void
     {
         $this->test_discovery_persists_scope_progress_candidates_and_safe_evidence();

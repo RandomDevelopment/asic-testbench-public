@@ -42,7 +42,8 @@
     <form wire:submit="startDiscovery">
         <label for="discovery-scope">Discovery address or CIDR range</label>
         <input id="discovery-scope" wire:model="scope" required aria-describedby="scope-help">
-        <p id="scope-help">At most 16 addresses. The sample miners are at 192.0.2.1 and 192.0.2.2.</p>
+        <p id="scope-help">Defaults to the appliance's DHCP subnet when available. You can change this range. If empty, enter an IPv4 address or /24 through /32 range. At most 256 addresses.</p>
+        <p>The replay sample miners are at 192.0.2.1 and 192.0.2.2.</p>
         <label for="discovery-timeout">Timeout in milliseconds</label>
         <input id="discovery-timeout" type="number" min="1" max="30000" wire:model="timeoutMs" required>
         <button type="submit" wire:loading.attr="disabled">Start read-only discovery</button>

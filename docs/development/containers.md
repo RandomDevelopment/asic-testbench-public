@@ -32,6 +32,12 @@ requires a running scheduler before shutdown and accepts exit 0 or 143 after its
 existing two-second stop grace. A forced kill fails the probe. Cleanup must still
 remove and verify all owned resources within its existing deadline.
 
+## DHCP discovery default
+
+On an appliance using systemd-networkd, include `-f compose.dhcp.yaml` after `-f compose.yaml` in the deployment commands above. This optional override mounts only `/run/systemd/netif/leases` into web, read-only. It does not give containers host networking or start discovery. The host directory must already exist and its lease files must be readable by application UID 65534. The mount refuses to create a missing host directory. Keep the override on subsequent Compose commands for that deployment.
+
+Other deployment layouts can mount the same lease directory at a different container path and set web's `DISCOVERY_DHCP_LEASE_DIRECTORY` environment variable to that path. The base Compose bundle does not forward this variable. Ordinary development and CI do not mount host leases. Browser tests use a labeled synthetic networkd lease inside the test image. Without supported lease data, operators enter the discovery range manually. See [discovery](discovery.md) for supported ranges and fallback behavior.
+
 ## PHP security updates
 
 PHP 8.5.12 is the minimum patched baseline for [CVE-2026-109618 and CVE-2026-109619](https://www.php.net/archive/2026.php#2026-10-21-5). A dependency update alone does not replace the PHP engine. Rebuild application, agent, and test images after updating their base-image pins.

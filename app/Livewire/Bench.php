@@ -7,6 +7,7 @@ use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
 use App\Application\WorkflowLeases;
 use App\Domain\LeaseFailure;
+use App\Infrastructure\DhcpNetwork;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Livewire\Component;
 #[Title('Bench')]
 class Bench extends Component
 {
-    public string $scope = '192.0.2.0/30';
+    public string $scope = '';
 
     public int $timeoutMs = 30000;
 
@@ -29,6 +30,11 @@ class Bench extends Component
     public string $leaseClaim = '';
 
     public string $leaseReason = '';
+
+    public function mount(DhcpNetwork $network): void
+    {
+        $this->scope = $network->scope((string) config('discovery.dhcp_lease_directory'));
+    }
 
     public function recoverLease(WorkflowLeases $leases): void
     {

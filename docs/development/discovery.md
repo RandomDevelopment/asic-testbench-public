@@ -2,7 +2,11 @@
 
 Issue [#17](https://github.com/RandomDevelopment/asic-testbench/issues/17) adds a persisted discovery workflow to the bench. All discovery is synthetic replay. It never opens a socket, invokes a scanner, or contacts a miner. An address is a location in the replay scenario, never identity or mutation authority.
 
-The operator supplies one IPv4 address or an aligned CIDR range from /28 through /32, at most 16 addresses. The total timeout is 1 through 30,000 milliseconds. Hostnames, IPv6, shell text, larger ranges, and nonaligned CIDRs fail validation before dispatch. Scope, expanded addresses, actor, time, and agent, contract, and parser versions are retained in `discovery_runs`. The application authorizes discovery independently of the permanently denied safety-mutation permission.
+The bench initially fills the discovery range from the appliance's systemd-networkd DHCP lease address and subnet mask. For example, the synthetic lease `192.0.2.143` with mask `255.255.255.0` produces `192.0.2.0/24`. The operator can replace that value before starting discovery. Livewire polling and validation preserve the entered value. Opening or reloading the page reads the current lease again. No discovery starts automatically.
+
+The reader uses `DISCOVERY_DHCP_LEASE_DIRECTORY`, defaulting to `/run/systemd/netif/leases`. It reads only numbered local lease files, never the browser's address, request headers, a container interface, or the router. Missing, unreadable, malformed, conflicting or unsupported leases leave the field empty for manual entry. Multiple leases for the same subnet are accepted. Only IPv4 subnets of at most 256 addresses qualify. Larger subnets require an operator-selected smaller range. Other DHCP clients and static network configuration require manual entry. See [container setup](containers.md#dhcp-discovery-default) for the optional read-only host lease mount.
+
+The operator supplies one IPv4 address or an aligned CIDR range from /24 through /32, at most 256 addresses. The total timeout is 1 through 30,000 milliseconds, even for a /24. Hostnames, IPv6, shell text, larger ranges, and nonaligned CIDRs fail validation before dispatch. Scope, expanded addresses, actor, time, and agent, contract, and parser versions are retained in `discovery_runs`. The application authorizes discovery independently of the permanently denied safety-mutation permission.
 
 Starting a scan locks the singleton discovery registry and rejects any address overlap with a pending or running scan. Disjoint scopes can run together. Completed, cancelled, timed-out, and failed scans release their scopes for rescan. After the run transaction commits, scheduling locks the run and atomically admits at most one queued or reserved successor on the application database queue.
 
@@ -17,7 +21,7 @@ Candidates retain normalized nullable identity fields, correlation ID, relative 
 Run the canonical container checks:
 
 ```sh
-./scripts/testing/run.sh unit --filter DiscoveryScopeTest
+./scripts/testing/run.sh unit --filter 'DhcpNetworkTest|DiscoveryScopeTest'
 ./scripts/testing/run.sh database --filter DiscoveryTest
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse

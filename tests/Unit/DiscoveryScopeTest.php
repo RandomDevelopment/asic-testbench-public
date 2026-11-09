@@ -17,7 +17,7 @@ class DiscoveryScopeTest extends TestCase
 
     public function test_unbounded_or_malformed_scopes_and_timeouts_fail_closed(): void
     {
-        foreach (['0.0.0.0/0', '192.0.2.0/27', 'example.invalid', '192.0.2.1;sh', '::1', '192.0.2.1/33', '192.0.2.01', '192.0.2.1/30'] as $input) {
+        foreach (['0.0.0.0/0', '192.0.2.0/23', 'example.invalid', '192.0.2.1;sh', '::1', '192.0.2.1/33', '192.0.2.01', '192.0.2.1/30'] as $input) {
             try {
                 new DiscoveryScope($input, 5000);
                 $this->fail('An unsafe scope was accepted: '.$input);
@@ -33,5 +33,13 @@ class DiscoveryScopeTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function test_a_dhcp_sized_subnet_is_bounded_to_256_addresses(): void
+    {
+        $scope = new DiscoveryScope('192.0.2.0/24', 30000);
+        $this->assertCount(256, $scope->addresses);
+        $this->assertSame('192.0.2.0', $scope->addresses[0]);
+        $this->assertSame('192.0.2.255', $scope->addresses[255]);
     }
 }

@@ -13,11 +13,16 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Discovery address or CIDR range')).toHaveValue('192.0.2.0/24');
+    await page.getByLabel('Discovery address or CIDR range').fill('198.51.100.0/28');
     await expect(page.getByText('No slots configured')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Replay history. Historical position', exact: true })).toBeVisible();
     const refresh = page.waitForResponse(response => response.request().headers()['x-livewire'] !== undefined && response.request().method() === 'POST');
     await expect(page.getByRole('region', { name: 'Workflow leases', exact: true })).toContainText('released');
     expect((await refresh).status()).toBe(200);
+    await expect(page.getByLabel('Discovery address or CIDR range')).toHaveValue('198.51.100.0/28');
+    await page.reload();
+    await expect(page.getByLabel('Discovery address or CIDR range')).toHaveValue('192.0.2.0/24');
     await expect(page).toHaveTitle('Bench | ASIC Testbench');
     if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
