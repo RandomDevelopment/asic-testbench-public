@@ -41,7 +41,7 @@
     <p>Replay mode uses synthetic miners. No network scan occurs.</p>
     <form wire:submit="startDiscovery">
         <label for="discovery-scope">Discovery address or range</label>
-        <input id="discovery-scope" wire:model="scope" required maxlength="64" placeholder="10.0.0.20-10.0.1.50" aria-describedby="scope-help">
+        <input id="discovery-scope" wire:model="scope" required size="33" maxlength="64" placeholder="10.0.0.20-10.0.1.50" aria-describedby="scope-help">
         <p id="scope-help">Enter an IPv4 address, a subnet such as 10.0.0.1/27, or a range such as 10.0.0.20-10.0.1.50 or 10.0.0.20-50. Both range endpoints are included. CIDR notation uses the containing subnet.</p>
         <p>The sample miners are at 192.0.2.1 and 192.0.2.2. Large ranges may reach the timeout before every address is checked.</p>
         <label for="discovery-timeout">Timeout in milliseconds</label>
