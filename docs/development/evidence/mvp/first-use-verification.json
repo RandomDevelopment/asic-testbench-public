@@ -2,19 +2,22 @@
   "version": "0.1.0-dev.3",
   "scope": "fresh explicit appliance mode, optional protection; existing protected and hosted accounts preserved",
   "before": "first-use-before.png, actual dev.2 setup page on VM261110, empty form, no secrets",
-  "after": "first-use-after.png, real native-container dev.3 application, no credentials or setup code",
-  "optional_protection": "optional-protection.png, real Administration page with empty optional form",
+  "after": "first-use-after.png, real final dev.3 image after application/database restart, new incognito session, saved synthetic one-minute replay visible",
+  "optional_protection": "optional-protection.png, real final dev.3 Administration page with empty optional form",
   "viewport": {
     "width": 1280,
     "height": 2000,
     "full_page": true
   },
   "data": "Synthetic replay only. No physical miner contacted.",
-  "software_checks": "See PR acceptance record for final source revision and check results.",
+  "software_checks": "first-use-software-checks.json",
   "guest_acceptance": {
     "vm261110": "old dev.2 remains assigned, not updated, not accepted as dev.3",
     "new_ova_boot": "not yet verified",
     "virtualbox_import": "not verified"
   },
-  "outstanding": "Assigned-guest replacement/import of the exact new artifact; PR161 actual main merge and normal hosted acceptance remain separate."
+  "outstanding": "Assigned-guest replacement/import of the exact new artifact; PR161 actual main merge and normal hosted acceptance remain separate.",
+  "source_sha": "47b4a81cf7bbcda4ee0c5637e17be42b56fa5b4a",
+  "image": "sha256:c3f3dd30de1b95fe26b74e64ae44abdd8b79dc25833dc0bb6197ced0a330fb39",
+  "artifact": "artifact-verification-dev3.json"
 }
