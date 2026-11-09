@@ -11,6 +11,7 @@ import subprocess
 import time
 
 FILES = {
+    **{'appliance/' + name + '.sh': 'usr/local/sbin/testbench-' + name for name in ('start', 'console')},
     **{'appliance/' + name: 'usr/lib/testbench-release/' + name for name in ('update.py', 'feed.py')},
     **{'release/' + name: 'usr/lib/testbench-release/' + name for name in ('contract.py', 'build.py', 'candidate.py', 'build-lock.json')},
     **{'appliance/' + name: 'etc/systemd/system/' + name for name in ('testbench-update.service', 'testbench-update.timer')},
@@ -41,7 +42,7 @@ def install_files(source, root, instance):
             changed.append(destination)
             temporary = target.with_suffix(target.suffix + '.updater-new')
             shutil.copyfile(source / name, temporary)
-            temporary.chmod(0o644)
+            temporary.chmod(0o755 if destination.startswith('usr/local/sbin/') else 0o644)
             os.replace(temporary, target)
     except Exception:
         for destination in changed:

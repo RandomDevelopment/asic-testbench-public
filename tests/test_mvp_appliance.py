@@ -13,6 +13,42 @@ spec.loader.exec_module(mvp)
 
 
 class AppliancePackageTest(unittest.TestCase):
+    def prepare_instance(self, instance):
+        import subprocess
+        source = (Path(__file__).resolve().parents[1] / 'scripts/appliance/start.sh').read_text()
+        configuration = source.split('# Bundled images', 1)[0]
+        configuration = configuration.replace('cd /opt/testbench', 'cd ' + str(instance.parent))
+        configuration = configuration.replace('/var/lib/testbench/instance', str(instance))
+        subprocess.run(['bash', '-e'], input=configuration, text=True, check=True)
+
+    def test_legacy_instance_gains_appliance_mode_without_replacing_secrets_or_data(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            instance = Path(temporary) / 'instance'; instance.mkdir()
+            original = 'APP_KEY=retained-instance-key\nDB_PASSWORD=retained-database-password\nTESTBENCH_SETUP_CODE=retained-old-code'
+            (instance / 'instance.env').write_text(original)
+            document = {'services': {role: {'image': 'retained-image', 'environment': {'RETAINED': 'value'}} for role in ['web', 'worker', 'scheduler', 'proxy']}, 'volumes': {'retained-data': {}}}
+            (instance / 'compose.json').write_text(json.dumps(document))
+            self.prepare_instance(instance)
+            self.assertEqual((instance / 'instance.env').read_text(), original + '\nTESTBENCH_APPLIANCE_MODE=true\n')
+            upgraded = json.loads((instance / 'compose.json').read_bytes())
+            for role in ['web', 'worker', 'scheduler']:
+                self.assertEqual(upgraded['services'][role]['environment'].pop('TESTBENCH_APPLIANCE_MODE'), '${TESTBENCH_APPLIANCE_MODE:-false}')
+            self.assertEqual(upgraded, document)
+            before = {name: (instance / name).read_bytes() for name in ['instance.env', 'compose.json']}
+            self.prepare_instance(instance)
+            self.assertEqual(before, {name: (instance / name).read_bytes() for name in before})
+
+    def test_existing_explicit_protection_settings_are_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            instance = Path(temporary) / 'instance'; instance.mkdir()
+            original = 'APP_KEY=retained-key\nexport TESTBENCH_APPLIANCE_MODE="false"\n'
+            (instance / 'instance.env').write_text(original)
+            document = {'services': {role: {'environment': {'TESTBENCH_APPLIANCE_MODE': 'false'}} for role in ['web', 'worker', 'scheduler']}}
+            (instance / 'compose.json').write_text(json.dumps(document))
+            self.prepare_instance(instance)
+            self.assertEqual((instance / 'instance.env').read_text(), original)
+            self.assertEqual(json.loads((instance / 'compose.json').read_bytes()), document)
+
     def test_descriptor_has_disk_and_resources_but_no_fixed_mac(self):
         source = mvp.descriptor(100)
         tree = ET.fromstring(source)

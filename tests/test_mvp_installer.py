@@ -29,6 +29,7 @@ class UpdaterInstallationTest(unittest.TestCase):
             self.assertEqual(target.read_text(), 'appliance/update.py')
             self.assertEqual((recovery / 'usr/lib/testbench-release/update.py').read_text(), 'previous updater')
             self.assertEqual(trust.read_text(), 'owner keys')
+            self.assertEqual((root / 'usr/local/sbin/testbench-start').stat().st_mode & 0o777, 0o755)
             self.assertTrue(all((instance / name).read_text() == 'retained-instance-data' for name in ('instance.env', 'compose.json', 'update-status.json')))
 
     def test_tampered_kit_does_not_change_the_existing_helper(self):

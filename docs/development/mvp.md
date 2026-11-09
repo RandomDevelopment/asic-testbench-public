@@ -32,9 +32,24 @@ SHA-256: `dbc433eb2c163c88b44b60d8daeffe1770dc2efc4b8692d5730a329574b0e69a`.
 
 It contains the application from `47b4a81cf7bbcda4ee0c5637e17be42b56fa5b4a`. [Exact identities and verification](evidence/mvp/artifact-verification-dev3.json) distinguish archive/filesystem/disk checks from VM boot. Archive manifest, checksum, raw/VMDK equivalence and a read-only filesystem check passed. The native application passed immediate access, one-minute replay, saved report, diagnostics, optional password protection and container/database restart persistence. The [software check record](evidence/mvp/first-use-software-checks.json) retains exact source metadata and limits. The [first-use screenshots](evidence/mvp/first-use-verification.json) show the real old setup page and new application at the same full-page viewport, with synthetic replay clearly labeled.
 
-This new OVA has not been boot-tested. VM261110 remains assigned to ASIC and still contains the old dev.2 disk. Its earlier Proxmox observations do not accept dev.3 or VirtualBox import. This owner has no authenticated guest lifecycle access. The concrete remaining step is for Nick to replace only that assigned disposable guest's old disk with this artifact's `testbench.vmdk`, retaining its 2 CPU/4 GiB/20 GiB BIOS/AHCI/E1000 assignment and accepted existing network, then provide the new console URL and disk identity for admission and browser/reboot acceptance. Preserve any evidence needed from the old disposable disk. Do not replace a production or data-bearing installation with a fresh disk. No stop, replacement, disposal or custody release has been performed here.
+This exact OVA has not been boot-tested by this owner. Its earlier Proxmox observations concern the older supplied disk. The operator has assigned OpenClaw the existing guest's in-place dev.3 upgrade; this owner has no supported guest lifecycle access and has not verified its resulting image or configuration. Keep the existing data disk. A browser check still found first-administrator login, which does not identify the installed version. See the configuration repair below before considering another import. No guest stop, replacement, disposal or custody release was performed here.
 
 The dependency audit still fails on inherited Symfony 8.1.8. PR161 remains an unmerged prerequisite, and normal hosted CI/source/review acceptance is outstanding. No security exception, release publication, miner contact or new update service is implied.
+
+## Existing appliance still asks for first-administrator setup
+
+An in-place image upgrade can retain the pre-dev.3 `instance.env` and `compose.json`. Those files did not contain or forward `TESTBENCH_APPLIANCE_MODE`. Replacing the application image alone therefore leaves a fresh, unconfigured appliance at login. The browser cannot distinguish that configuration problem from an older image.
+
+The corrected startup helper adds the missing appliance setting and forwards it to web/worker/scheduler while preserving all existing instance values, image pins and data volumes. It preserves an explicit mode setting. Existing protected accounts remain protected by the application even when appliance mode is enabled. Startup clears cached Laravel configuration and compiled views and runs the installed application's migrations.
+
+The [one-time updater kit](automatic-updates.md#install-into-an-existing-dev3-guest) includes this startup helper. Installing it does not restart the application or replace its images. The assigned guest operator must first finish the current dev.3-or-later image upgrade, confirm the guest identity and verify that no test or unfinished safety action is active. Then install the kit and start the corrected appliance service:
+
+```sh
+python3 /root/testbench-updater-kit/install.py
+systemctl restart testbench.service
+```
+
+Open `/observe` again in a fresh browser session. An unconfigured appliance should open directly. No administrator account or setup code is needed. A previously protected installation should still require login. If login persists, the guest operator should inspect only the installed version, middleware availability, effective appliance-mode flag, migration presence and whether any account exists. Do not paste environment files or secrets into chat. This helper cannot add automatic-access code to a pre-dev.3 application image.
 
 ## Miner observations
 

@@ -16,7 +16,7 @@ Open **Appliance** to see installed and available versions, automatic-update con
 
 ## Install into an existing dev.3 guest
 
-An existing appliance needs the one-time updater kit. It does not need another OVA or replacement data disk. The installer preserves instance configuration, volumes and separately supplied release trust. It retains prior helper/unit files under `/var/lib/testbench/instance/updater-recovery/` and enables the timer. It changes no host networking or hypervisor settings.
+An existing appliance needs the one-time updater kit. It does not need another OVA or replacement data disk. The installer preserves instance configuration, volumes and separately supplied release trust. It also installs the corrected appliance startup helper for persisted pre-dev.3 configuration. Installing the kit does not restart application containers. Apply that startup correction only after the existing image upgrade and idle/safety checks, as described in the [MVP repair instructions](mvp.md#existing-appliance-still-asks-for-first-administrator-setup). It retains prior helper/unit files under `/var/lib/testbench/instance/updater-recovery/` and enables the timer. It changes no host networking or hypervisor settings.
 
 The guest operator must confirm the actual assigned guest identity and dev.3 installation first. Coordinate with any upgrade already in progress. This document supplies no new access or lifecycle authority.
 
