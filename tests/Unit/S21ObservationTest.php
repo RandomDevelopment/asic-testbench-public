@@ -29,6 +29,44 @@ class S21ObservationTest extends TestCase
         S21Observation::normalize(['version' => ['VERSION' => [['Type' => 'Antminer S19']]]]);
     }
 
+    public function test_vnish_stats_identity_and_failed_chain_are_retained_when_version_is_unsupported(): void
+    {
+        // Sanitized projection of the operator-authorized S21 VNish 1.3.6 read.
+        $result = S21Observation::normalize([
+            'version' => ['STATUS' => [['STATUS' => 'E', 'Msg' => 'Invalid command']]],
+            'summary' => ['SUMMARY' => [['Elapsed' => 257, 'GHS 5s' => 0, 'Accepted' => 0, 'Rejected' => 0]]],
+            'stats' => ['STATS' => [
+                ['Type' => 'Antminer S21 (Vnish 1.3.6)', 'CompileTime' => '2026-09-24 06:04:04'],
+                ['chain_acn1' => 108, 'chain_acn2' => 0, 'chain_acn3' => 108, 'temp2_1' => 0, 'temp2_2' => 0, 'temp2_3' => 0,
+                    'chain_state1' => 'stopped', 'chain_state2' => 'failure', 'chain_state3' => 'stopped',
+                    'chain_fault1' => '', 'chain_fault2' => 'Failed to detect ASIC chips', 'chain_fault3' => '',
+                    'state' => 'failure', 'fan1' => 0, 'fan2' => 0, 'fan3' => 0, 'fan4' => 0, 'pool_password' => 'must-not-escape'],
+            ]],
+        ]);
+        self::assertSame('Antminer S21 (Vnish 1.3.6)', $result['model']);
+        self::assertSame('1.3.6', $result['firmware_version']);
+        self::assertSame('2026-09-24 06:04:04', $result['firmware_build']);
+        self::assertSame('failure', $result['reported_state']);
+        self::assertSame(0.0, $result['hashrate_ths']);
+        self::assertNull($result['power_w']);
+        self::assertSame([0.0, 0.0, 0.0, 0.0], $result['fans_rpm']);
+        self::assertSame([108.0, 0.0, 108.0], array_column($result['boards'], 'chips'));
+        self::assertSame(['chain' => 2, 'chips' => 0.0, 'temperature_c' => 0.0, 'reported_state' => 'failure', 'reported_fault' => 'Failed to detect ASIC chips'], $result['boards'][1]);
+        self::assertStringNotContainsString('must-not-escape', json_encode($result));
+    }
+
+    public function test_parenthesized_firmware_labels_do_not_admit_other_models_or_markup(): void
+    {
+        foreach (['Antminer S19 (Vnish 1.3.6)', 'Antminer S21 <script>'] as $model) {
+            try {
+                S21Observation::normalize(['stats' => ['STATS' => [['Type' => $model]]]]);
+                self::fail('Unsupported model or markup was accepted.');
+            } catch (RuntimeException $error) {
+                self::assertSame('unsupported_model', $error->getMessage());
+            }
+        }
+    }
+
     public function test_destination_policy_rejects_local_and_metadata_addresses_before_transport(): void
     {
         foreach (['127.0.0.1', '169.254.169.254', '10.0.0.1:4028', 'localhost', '0.0.0.0'] as $address) {
