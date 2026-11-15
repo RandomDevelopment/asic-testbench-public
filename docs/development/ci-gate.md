@@ -213,7 +213,7 @@ configuration. No match fails before the task executes. The final verifier, sele
 plan are extracted from the same selected commit, so the PR cannot redefine
 verification expectations without prior trusted approval.
 
-The security bootstrap copies the exact admitted producer's four differences from
+The initial security bootstrap copies the exact admitted producer's four differences from
 base `9e040e1`: `composer.lock`, `scripts/ci/gate.py`, `scripts/testing/database-shard.php`,
 and `scripts/testing/syntax.php`. The lock updates only Symfony HTTP Foundation,
 HTTP Kernel and Routing from 8.1.8 to 8.1.11. The selector and verifier use the
@@ -222,6 +222,11 @@ lint support without executing source. Taking the complete protected set preserv
 the exact producer match. It does not authorize new trust entries or waive checks.
 The bootstrap must pass normal complete validation before merging. Later logging
 changes still require their own producer admission and current-head acceptance.
+
+The subsequent Laravel 13.40.0 security update changes `composer.json` and
+`composer.lock` from that admitted producer. Those changed producer contents need
+separate admission and complete current-head validation; the earlier approval does
+not cover this update.
 
 To advance producers after this rollout, first publish the proposed producer
 commit for separate review and retain its immutable SHA. Open a separate
