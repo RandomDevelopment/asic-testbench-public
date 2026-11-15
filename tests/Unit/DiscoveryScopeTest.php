@@ -65,6 +65,14 @@ class DiscoveryScopeTest extends TestCase
         $this->assertFalse($scope->matches(['start' => '192.0.2.0', 'end' => '192.0.2.4']));
         $this->assertFalse($scope->matches([]));
         $this->assertFalse($scope->matches(['192.0.2.0']));
+        foreach ([16, 17, 256] as $count) {
+            $legacy = new DiscoveryScope('192.0.2.0-'.($count - 1), 5000);
+            $addresses = array_map($legacy->addressAt(...), range(0, $count - 1));
+            $this->assertTrue($legacy->matches($addresses));
+        }
+        $larger = new DiscoveryScope('192.0.2.0-192.0.3.0', 5000);
+        $this->assertTrue($larger->matches($larger->bounds()));
+        $this->assertFalse($larger->matches(array_map($larger->addressAt(...), range(0, 256))));
     }
 
     public function test_overlap_uses_inclusive_endpoints_across_notations(): void
@@ -86,5 +94,14 @@ class DiscoveryScopeTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         (new DiscoveryScope('192.0.2.1-20', 5000))->addressAt(20);
+    }
+
+    public function test_a_dhcp_sized_subnet_uses_compact_bounds(): void
+    {
+        $scope = new DiscoveryScope('192.0.2.0/24', 30000);
+        $this->assertSame(256, $scope->count);
+        $this->assertSame('192.0.2.0', $scope->addressAt(0));
+        $this->assertSame('192.0.2.255', $scope->addressAt(255));
+        $this->assertSame(['start' => '192.0.2.0', 'end' => '192.0.2.255'], $scope->bounds());
     }
 }

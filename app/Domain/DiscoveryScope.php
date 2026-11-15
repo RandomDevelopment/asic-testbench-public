@@ -71,8 +71,8 @@ final readonly class DiscoveryScope
         if ($saved === $this->bounds()) {
             return true;
         }
-        // Earlier releases stored expanded lists of at most 16 addresses.
-        if (! array_is_list($saved) || count($saved) !== $this->count || count($saved) > 16) {
+        // Earlier DHCP discovery runs stored expanded lists of up to 256 addresses.
+        if (! array_is_list($saved) || count($saved) !== $this->count || count($saved) > 256) {
             return false;
         }
         foreach ($saved as $index => $address) {

@@ -102,21 +102,25 @@ class DiscoveryTest extends TestCase
     {
         $actor = $this->actor();
         $service = app(Discovery::class);
-        $id = $service->start($actor, '192.0.2.0/30', 30000);
-        $original = (array) DB::table('discovery_runs')->where('id', $id)->first();
-        $service->cancel($actor, $id);
-        $legacy = (string) Str::ulid();
-        $addresses = json_encode(['192.0.2.0', '192.0.2.1', '192.0.2.2', '192.0.2.3']);
-        DB::table('discovery_runs')->insert(array_replace($original, ['id' => $legacy, 'addresses' => $addresses, 'processed' => 1]));
-        for ($index = 1; $index < 4; $index++) {
-            $service->advance($legacy);
+        foreach ([['192.0.2.0/30', 1, 2], ['192.0.2.0/24', 255, 0]] as [$input, $cursor, $newCandidates]) {
+            $id = $service->start($actor, $input, 30000);
+            $original = (array) DB::table('discovery_runs')->where('id', $id)->first();
+            $service->cancel($actor, $id);
+            $legacy = (string) Str::ulid();
+            $scope = new DiscoveryScope($input, 30000);
+            $addresses = json_encode(array_map($scope->addressAt(...), range(0, $scope->count - 1)));
+            DB::table('discovery_runs')->insert(array_replace($original, ['id' => $legacy, 'addresses' => $addresses, 'processed' => $cursor]));
+            for ($index = $cursor; $index < $scope->count; $index++) {
+                $service->advance($legacy);
+            }
+            $run = DB::table('discovery_runs')->where('id', $legacy)->first();
+            $this->assertSame('completed', $run->state);
+            $this->assertSame($scope->count, $run->processed);
+            $this->assertSame($addresses, $run->addresses);
+            $this->assertSame($newCandidates, DB::table('discovery_candidates')->where('run_id', $legacy)->count());
+            Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $legacy)->call('loadDiscovery')
+                ->assertSee($scope->count.' of '.$scope->count.' addresses checked.');
         }
-        $run = DB::table('discovery_runs')->where('id', $legacy)->first();
-        $this->assertSame('completed', $run->state);
-        $this->assertSame($addresses, $run->addresses);
-        $this->assertSame(2, DB::table('discovery_candidates')->where('run_id', $legacy)->count());
-        Livewire::actingAs($actor)->test(Bench::class)->set('selectedRun', $legacy)->call('loadDiscovery')
-            ->assertSee('4 of 4 addresses checked.');
     }
 
     public function test_empty_scope_completes_and_never_sends_network_requests(): void
@@ -204,6 +208,22 @@ class DiscoveryTest extends TestCase
         Queue::assertPushed(DiscoverAddress::class, 2);
         $component->call('cancelDiscovery')->assertSee('Discovery cancelled');
         $component->set('scope', '0.0.0.0/33')->call('startDiscovery')->assertHasErrors('scope');
+    }
+
+    public function test_browser_can_submit_the_dhcp_subnet_and_override_it_after_cancellation(): void
+    {
+        config(['discovery.dhcp_lease_directory' => base_path('tests/Fixtures/dhcp-leases')]);
+        $component = Livewire::actingAs($this->actor())->test(Bench::class)
+            ->assertSet('scope', '192.0.2.0/24')->call('startDiscovery')->assertHasNoErrors();
+        $run = DB::table('discovery_runs')->first();
+        $this->assertSame('192.0.2.0/24', $run->scope);
+        $scope = new DiscoveryScope($run->scope, $run->timeout_ms);
+        $this->assertSame(256, $scope->count);
+        $this->assertSame($scope->bounds(), json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR));
+        $component->call('cancelDiscovery')->set('scope', '198.51.100.0/28')
+            ->call('startDiscovery')->assertHasNoErrors()->call('refreshProgress')
+            ->assertSet('scope', '198.51.100.0/28');
+        $this->assertSame(1, DB::table('discovery_runs')->where('scope', '198.51.100.0/28')->count());
     }
 
     public function test_evidence_is_immutable_and_migration_can_resume_and_roll_back(): void
