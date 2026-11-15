@@ -2,11 +2,19 @@
 
 This preview adds immediate fresh-appliance access and an observation-only path to the existing Laravel application. It is not the full release candidate from #66. No broad issue is closed by this narrower delivery.
 
+## Unaccepted source reconciliation
+
+The local source reconciliation includes the reviewed PR161 successor `0cfab7a0c1ff767e370cd9ef4ad2733c4a594f11`, with Laravel 13.40.0 and Symfony 8.1.11, and the reviewed port-80/test-image correction `b19af35f486f1ad5fee5a9e6efe3984a12ff86a4`. PR161 is not accepted main. This combination needs its own protected-producer admission and complete validation after the actual prerequisite merge; the old appliance producer approval does not cover the changed Composer inputs.
+
+The delivered dev.4 OVA, updater kit, screenshots, signatures and runtime evidence retain their original source and artifact identities. No image or OVA was rebuilt for this reconciliation. Earlier dependency findings below describe those delivered artifacts and checks, not an audit of this combined source or proof of a repaired guest. A final artifact must be built and accepted separately from the reconciled, accepted source.
+
 ## Run the browser application
 
 Use `compose.yaml` with `compose.development.yaml` and the `coordination` profile. Supply unique instance values for the existing Compose variables and `MINER_AGENT_TOKEN`. For a trusted local appliance preview, explicitly set `TESTBENCH_APPLIANCE_MODE=true`. Ordinary Compose defaults to protected mode. A protected fresh installation may instead supply a unique `TESTBENCH_SETUP_CODE` of at least 24 characters or bootstrap its administrator through the local console. Start the database and web service first, run `php artisan migrate --force` in web, then start the remaining services. This avoids simultaneous initialization of the shared application storage volume.
 
-The default development ingress is port 8080. In fresh appliance mode, open `/` and use the application immediately. There is no setup code, mandatory account form or shared default password. Anyone who can reach the unprotected appliance can use administration and saved results. Optional protection is under **Administration > Access protection**. Choose an email and a unique password of at least 16 characters to end automatic access on every browser. This preserves results and remains enabled after restart. Existing protected installations still require login. See [authentication](authentication.md) for recovery and hosted deployment behavior. Use HTTP only on a trusted local network.
+The appliance and development preview use HTTP port 80 by default. Open `http://APPLIANCE_IP/` without a port suffix. The proxy runs as an unprivileged user on port 8080 inside its container; Docker maps host port 80 to it. For a development preview on a host where port 80 is already in use, set `TESTBENCH_HTTP_PORT` to another available host port and include that port in `APP_URL` and the browser URL. The packaged appliance uses port 80.
+
+In fresh appliance mode, open `/` and use the application immediately. There is no setup code, mandatory account form or shared default password. Anyone who can reach the unprotected appliance can use administration and saved results. Optional protection is under **Administration > Access protection**. Choose an email and a unique password of at least 16 characters to end automatic access on every browser. This preserves results and remains enabled after restart. Existing protected installations still require login. See [authentication](authentication.md) for recovery and hosted deployment behavior. Use HTTP only on a trusted local network.
 
 ## Import the appliance
 
@@ -48,7 +56,7 @@ It contains the application from `47b4a81cf7bbcda4ee0c5637e17be42b56fa5b4a`. [Ex
 
 This exact OVA has not been boot-tested by this owner. Its earlier Proxmox observations concern the older supplied disk. The operator has assigned OpenClaw the existing guest's in-place dev.3 upgrade; this owner has no supported guest lifecycle access and has not verified its resulting image or configuration. Keep the existing data disk. A browser check still found first-administrator login, which does not identify the installed version. See the configuration repair below before considering another import. No guest stop, replacement, disposal or custody release was performed here.
 
-The dependency audit still fails on inherited Symfony 8.1.8. PR161 remains an unmerged prerequisite, and normal hosted CI/source/review acceptance is outstanding. No security exception, release publication, miner contact or new update service is implied.
+The delivered candidate's dependency audit reported inherited Symfony 8.1.8. Its bytes and evidence remain unchanged by the source reconciliation above. PR161 remains an unmerged prerequisite, and normal hosted CI/source/review acceptance is outstanding. No security exception, release publication, miner contact or new update service is implied.
 
 ## Existing appliance still asks for first-administrator setup
 

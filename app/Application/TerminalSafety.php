@@ -121,7 +121,16 @@ class TerminalSafety
             DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->where('attempt_token', $request->attempt_token)->update(['workflow_version' => $run->version]);
             $request->workflow_version = $run->version;
             $deadline = Carbon::parse($request->deadline_at)->getTimestampMs();
-            $cancelled = fn () => now()->getTimestampMs() >= $deadline || DB::table('terminal_safety_requests')->where('workflow_id', $workflowId)->value('attempt_token') !== $request->attempt_token || DB::table('workflow_runs')->where('id', $workflowId)->value('version') !== $run->version;
+            $cancelled = function () use ($deadline, $workflowId, $request, $run): bool {
+                if (now()->getTimestampMs() >= $deadline) {
+                    return true;
+                }
+                $current = DB::table('terminal_safety_requests as request')
+                    ->join('workflow_runs as run', 'run.id', '=', 'request.workflow_id')
+                    ->where('request.workflow_id', $workflowId)->first(['request.attempt_token', 'run.version']);
+
+                return now()->getTimestampMs() >= $deadline || $current === null || $current->attempt_token !== $request->attempt_token || $current->version !== $run->version;
+            };
             $actor = User::query()->findOrFail($request->actor_id);
             if ($request->manifest_id === null) {
                 $request->manifest_id = app(ExactTargets::class)->plan($actor, $workflowId, 'pause', [], $request->attempt_token);
