@@ -55,6 +55,13 @@ inventory, their deterministic selections, and matching JUnit execution. A missi
 or duplicated database method or dataset fails the gate. The selector and trusted
 verifier sort methods by descending expanded case count and then method ID,
 assigning each complete method to the least-loaded shard with index as the tie-breaker.
+They then make one ordered pass over ordinary method pairs, exchanging whole
+methods of equal expanded case count between different shards/classes only when
+the exchange strictly reduces class/shard combinations. The original per-shard
+case counts, providers and dedicated proofs remain unchanged. The verifier
+rejects the former assignment where it differs, even with complete matching JUnit.
+These selection rules reuse the independently reviewed producer already admitted
+as `bdf5064ea12dff0044302e9772fe433069484c0b`; #124 still requires complete acceptance.
 Database commands retain JUnit and immediate PHPUnit debug events, so an earlier
 test error remains visible if later work times out before the final summary. Lifecycle
 shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain
@@ -104,10 +111,12 @@ reports between workers. Only database task shards carry database inventory
 fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes locally
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
-Database selection reserves shard 1/30 for the 51-workflow report-history
-pagination method when it is present, then balances all other methods across
-the remaining 29 shards. The verifier repeats this rule and checks actual JUnit
-execution against the complete inventory. No test or dataset is omitted.
+Database selection reserves one shard each for the 51-workflow report-history
+pagination method and the 63-sample complete evaluation method when present,
+in that order. It balances ordinary methods across the remaining shards without
+changing the total of 30. The verifier independently repeats this rule and
+checks actual JUnit execution against the complete inventory. No test or
+dataset is omitted.
 Unknown task jobs and API errors also fail. A partial retry lacks complete current-
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.
@@ -203,6 +212,16 @@ definitions, tool dependencies and test
 configuration. No match fails before the task executes. The final verifier, selection policy and
 plan are extracted from the same selected commit, so the PR cannot redefine
 verification expectations without prior trusted approval.
+
+The security bootstrap copies the exact admitted producer's four differences from
+base `9e040e1`: `composer.lock`, `scripts/ci/gate.py`, `scripts/testing/database-shard.php`,
+and `scripts/testing/syntax.php`. The lock updates only Symfony HTTP Foundation,
+HTTP Kernel and Routing from 8.1.8 to 8.1.11. The selector and verifier use the
+matching rules described above; syntax validation uses the pinned PHP's multi-file
+lint support without executing source. Taking the complete protected set preserves
+the exact producer match. It does not authorize new trust entries or waive checks.
+The bootstrap must pass normal complete validation before merging. Later logging
+changes still require their own producer admission and current-head acceptance.
 
 To advance producers after this rollout, first publish the proposed producer
 commit for separate review and retain its immutable SHA. Open a separate
