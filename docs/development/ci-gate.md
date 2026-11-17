@@ -49,7 +49,7 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 50 task shards after combining formatting, syntax and policy into one quality task.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 51 task shards after combining formatting, syntax and policy into one quality task and splitting browser coverage into three partitions. Planning, evidence verification and the final gate bring the Full CI total to 54 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted
@@ -167,17 +167,23 @@ check metadata and job-log hosting with platform-managed retention. This removes
 the Actions artifact-storage dependency, not those remaining GitHub dependencies.
 Retain required review evidence separately before platform logs expire.
 
-Each job has a five-minute limit. The task payload deadline is 225 seconds,
-followed by up to five seconds of termination grace. Owned-resource cleanup
-has a 35-second deadline and five seconds of termination grace. The remaining
-30 seconds cover checkout, startup, result writing, local verification and status reporting. A slow
-runner may still exceed the job limit; timeout or missing evidence fails the
-gate. The payload deadline includes canonical child cleanup. Payload 225, termination
-grace 5, reaper cleanup 35 and its grace 5 total 270 seconds. Checkout, result
-writing, verification and status reporting retain 30 seconds. The shard helper
-window starts before checkout and shares the existing 225-second helper budget
-with task execution and cleanup. If that window is exhausted, verification fails
-without creating a helper or emitting a record. No task or cleanup deadline is extended. Cleanup failure remains a failing result.
+Each job has a five-minute limit. The workflow starts its 225-second task and
+verification window before checkout and passes `CI_HELPER_STARTED` to the task.
+The task uses that start instead of resetting its clock. It allows payload work,
+including canonical child cleanup, through second 150 of the shared window.
+Checkout and task preparation consume that same allowance. The remaining 75
+seconds reserve five seconds of payload termination grace, 35 seconds of fallback
+cleanup, five seconds of cleanup termination grace and 30 seconds for result
+handling and verification. A malformed or future inherited start fails before
+payload execution.
+
+Standalone tasks without `CI_HELPER_STARTED` retain their 225-second payload
+allowance. With both termination graces and 35-second fallback cleanup, that totals
+270 seconds and leaves 30 seconds within five minutes. The workflow helper still
+refuses verification after its shared 225-second window; an expired window,
+incomplete cleanup or missing evidence remains a failure. The helper's existing
+termination and cleanup bounds also remain unchanged. These reservations do not
+prove that a workload fits; current-head execution must establish that result.
 
 ## Outstanding owner prerequisite
 
