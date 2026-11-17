@@ -32,7 +32,7 @@ case "$task" in
   lifecycle) expected=3;;
   containers) expected=3;;
   database) expected=30;;
-  browser) expected=2;;
+  browser) expected=3;;
   application|quality|format|analyse|syntax|policy|security) expected=1;;
   *) usage;;
 esac
@@ -51,6 +51,16 @@ chmod 0700 "$artifact"
 export CI_RESOURCE_REGISTRY="$artifact/projects.txt"
 : > "$CI_RESOURCE_REGISTRY"
 started=$(date +%s)
+payload_limit=225
+if [[ -v CI_HELPER_STARTED ]]; then
+  [[ "$CI_HELPER_STARTED" =~ ^[1-9][0-9]{0,9}$ && "$CI_HELPER_STARTED" -le "$started" ]] || {
+    echo 'CI_HELPER_STARTED must be a valid past or current epoch timestamp' >&2
+    exit 64
+  }
+  started=$CI_HELPER_STARTED
+  # Reserve both termination graces, fallback cleanup and 30 seconds for verification.
+  payload_limit=150
+fi
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
@@ -88,8 +98,8 @@ cleanup() {
   exit "$status"
 }
 run_bounded() {
-  local remaining=$((225 - ($(date +%s) - started)))
-  (( remaining > 0 )) || { echo 'Task exceeded its 225-second payload budget' >&2; return 124; }
+  local remaining=$((payload_limit - ($(date +%s) - started)))
+  (( remaining > 0 )) || { echo 'Task exhausted its payload budget before cleanup and verification' >&2; return 124; }
   timeout --signal=TERM --kill-after=5s "${remaining}s" "$@"
 }
 trap cleanup EXIT
