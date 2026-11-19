@@ -14,6 +14,12 @@ Use the canonical `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-hu
 
 This is a single-context repository. Treat `PROJECT_SPEC.md`, `FEATURES.md`, and `docs/architecture/` as binding. Also read `CONTEXT.md` and applicable ADRs under `docs/adr/` when they exist. See `docs/agents/domain.md`.
 
+### GitHub reviews, assignments, and notifications
+
+- Never request PR reviews from anyone other than Nick or a bot. Do not request reviews from other humans or teams.
+- Never assign any GitHub user to anything, including PRs and issues. This includes Nick and bot accounts.
+- Do not pester anyone or create unnecessary notifications through mentions, review requests, repeated comments, or other GitHub actions.
+
 ### Reviews and CI evidence
 
 - Check a review finding against its reviewed commit and the current tree. Verify cited paths, callers, and documented commands before dismissing it. Fix broken documentation links.
