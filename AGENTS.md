@@ -26,6 +26,13 @@ This is a single-context repository. Treat `PROJECT_SPEC.md`, `FEATURES.md`, and
 - Read task exit codes, result metadata, and artifacts at the exact PR head. Intentional failure fixtures pass their lifecycle contract only when the expected failure and cleanup are verified. An automated review's all-clear does not prove CI passed.
 - Count payload and cleanup deadlines, both termination grace periods, checkout, and artifact upload against the five-minute job limit before changing timeouts.
 
+### Timing and diagnostic records
+
+- When adding or changing tests or repeated internal routines, record elapsed durations for tests, suites, and meaningful job steps where practical to help future debugging.
+- Preserve context that helps explain measurements, such as the command or operation, date/time, code revision, relevant environment and input or workload, outcome, and failures or retries. Keep secrets and sensitive payloads out of records.
+- Prefer existing test-runner reports, CI artifacts, or structured logs, or another discoverable project-appropriate destination with useful retention. Document where the records live.
+- Treat this as an engineering habit, not a gate. Use judgment about detail and overhead, and improve coverage as work is touched. Missing timings must not block good work or require timing thresholds, extra test runs, a new logging system, blanket instrumentation, or a retroactive instrumentation sweep.
+
 
 ## Documentation impact
 
