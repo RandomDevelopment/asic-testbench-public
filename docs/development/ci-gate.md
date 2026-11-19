@@ -230,14 +230,6 @@ enforcement must protect the trusted workflow and producer revision, and reviews
 must verify changes to tests and application code. A PR can still change its
 workflow definition until that external prerequisite is active.
 
-## Integration handoff
-
-Issues #25, #26, #28 and #27 consume the other thread's #23 workflow and #24
-scheduler contracts in that order. They cannot start from the planning base
-`5b74129`, which contains neither contract. Do not create substitute APIs.
-Issue #29 consumes their frozen profile and evaluator versions, raw artifact
-references, parser provenance, continuous-interval evidence and terminal
-outcomes, together with #36's exact-target mutation contract. Final pause must
-remain independent from the frozen test result, reporting and printing.
+## Build image cleanup
 
 Built images carry the unique Compose project in their metadata. Concurrent classic builds cannot share their final image ID. Cleanup inspects the declared project image tags directly, removes them with `--no-prune`, and verifies their absence. It preserves shared parent images used by other builders. Daemon-wide image listings exceeded the cleanup deadline, so cleanup no longer uses them. Only an explicit Docker response that the exact tag does not exist proves absence; other inspection or removal errors fail cleanup. The built image names in `scripts/testing/remove-images.sh` must match the Compose definitions, enforced by a repository test. Compose teardown does not remove image IDs. The same cleanup policy applies to application, container, repository and fallback cleanup. All deadlines remain unchanged.
