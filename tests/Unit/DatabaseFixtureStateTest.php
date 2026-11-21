@@ -5,18 +5,19 @@ namespace Tests\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ReusesDatabaseSchema;
+use Tests\TestCase as ApplicationTestCase;
 
 class DatabaseFixtureStateTest extends TestCase
 {
-    public function test_fixture_class_boundaries_clear_shared_migration_and_table_state(): void
+    public function test_fixture_class_boundaries_preserve_reusable_schema_and_reset_after_non_reusing_classes(): void
     {
-        $fixture = new class('test_fixture') extends TestCase
+        $reusing = new class('test_reusing') extends ApplicationTestCase
         {
             use ReusesDatabaseSchema;
 
-            public static function rememberPreviousSchema(): void
+            public static function rememberPreviousSchema(bool $migrated): void
             {
-                RefreshDatabaseState::$migrated = true;
+                RefreshDatabaseState::$migrated = $migrated;
                 self::$allTables = ['previous' => [['name' => 'previous_table']]];
             }
 
@@ -25,11 +26,17 @@ class DatabaseFixtureStateTest extends TestCase
                 return self::$allTables;
             }
         };
-        foreach (['setUpBeforeClass', 'tearDownAfterClass'] as $hook) {
-            $fixture::rememberPreviousSchema();
-            $fixture::$hook();
-            $this->assertFalse(RefreshDatabaseState::$migrated);
-            $this->assertSame([], $fixture::rememberedTables());
-        }
+        $nonReusing = new class('test_non_reusing') extends ApplicationTestCase {};
+
+        $reusing::rememberPreviousSchema(true);
+        $reusing::tearDownAfterClass();
+        $reusing::setUpBeforeClass();
+        $this->assertTrue(RefreshDatabaseState::$migrated);
+        $this->assertNotEmpty($reusing::rememberedTables());
+
+        $nonReusing::tearDownAfterClass();
+        $this->assertFalse(RefreshDatabaseState::$migrated);
+        $reusing::setUpBeforeClass();
+        $this->assertSame([], $reusing::rememberedTables());
     }
 }

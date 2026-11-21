@@ -2,13 +2,13 @@
 
 This preview adds immediate fresh-appliance access and an observation-only path to the existing Laravel application. It is not the full release candidate from #66. No broad issue is closed by this narrower delivery.
 
-## Unaccepted source reconciliation
+## Source reconciliation after PR161
 
-The local source reconciliation includes the reviewed PR161 successor `0cfab7a0c1ff767e370cd9ef4ad2733c4a594f11`, with Laravel 13.40.0 and Symfony 8.1.11, and the reviewed port-80/test-image correction `b19af35f486f1ad5fee5a9e6efe3984a12ff86a4`. It also incorporates the unaccepted PR161 timing integration `322f1f96e5937a575329a638255b02a5213a89af`, based on accepted metadata snapshot `6e34e435eb81220034073d3fd9e0a1da709143f4`. That snapshot is not functional PR161 acceptance or a new observation of remote main.
+PR161 merged normally to main as `e6b507171fcfdbaae8adc5b8182e65c9a91a13e2`, tree `77188197c6de8ca60487cb4ef4394195f9e5408f`, on 2026-11-21. Its [Full CI run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632) passed all 54 task shards, evidence verification and the final gate. This source reconciliation incorporates that actual accepted main, preserving Laravel 13.40.0, Symfony 8.1.11 and the reviewed MVP appliance/port-80 corrections.
 
-The timing integration preserves the inherited 225-second helper window and reserves cleanup and verification time before running the payload. Browser coverage uses three existing one-worker partitions, for 51 task shards and 54 Full CI jobs. Thirty database shards and their existing dedicated selections remain unchanged. These changes do not establish that browser startup and cleanup fit the deadline. PR112 integration and historical guarded-exclusive validator proof exist; current worker fitness and matching Fleet execution release remain separate.
+The accepted plan uses five one-worker browser partitions, thirty database shards and four container shards, for 54 task shards and 57 Full CI jobs. Workflow tasks retain the inherited 225-second helper window, with payload work through second 185. Successful cleanup leaves 40 seconds for verification; a failed or timed-out task skips verification and bounds termination and fallback cleanup to 230 seconds within the five-minute job limit. The [CI guide](ci-gate.md) records the accounting. PR161's timings establish its own execution results; this combined MVP still needs its own current-source checks.
 
-PR161 is not accepted main. This combined source needs matching protected-producer admission and complete validation after the actual prerequisite merge. The old appliance approval and the consumed security-metadata exception do not admit this combination or its four changed CI inputs. Existing source assessments retain their original byte-specific scope.
+The prerequisite merge is complete. This combined source still needs matching protected-producer admission, full validation and normal MVP review/merge. The accepted PR161 producer differs in seven protected appliance/image inputs. Existing source assessments retain their original byte-specific scope; no previous skip exception transfers to this combination.
 
 The delivered dev.4 OVA, updater kit, screenshots, signatures and runtime evidence retain their original source and artifact identities. No image or OVA was rebuilt for this reconciliation. Earlier dependency findings below describe those delivered artifacts and checks, not an audit of this combined source or proof of a repaired guest. A final artifact must be built and accepted separately from the reconciled, accepted source.
 
@@ -48,7 +48,7 @@ This exact candidate has not booted in VM261110 or VirtualBox. The assigned gues
 
 The initial images remain bundled under the documented development exception. Application updates remain separate from the OVA. The timer/downloader is included, but the approved signing/feed configuration and repository-read credential are absent. The appliance therefore stays usable with update status `unconfigured`. The [earlier actual version-change and rollback proof](evidence/mvp/automatic-update-proof.json) remains local HTTPS/container evidence, not a live private GitHub publication or assigned-guest update.
 
-This is an unapproved development candidate. The inherited Symfony 8.1.8 dependency finding, PR161's actual main merge, producer admission, normal CI and independent review remain separate gates. Current-source Full CI run [42577354435](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42577354435) failed producer admission before application acceptance. No trust changes, skips or release publication accompanied this build. Existing issues #51, #52, #58 and #66 retain their broader acceptance work; diagnostic follow-ups remain #163.
+This is an unapproved development candidate with its original Symfony 8.1.8 dependency finding. PR161's accepted source does not change these artifact bytes. Historical Full CI run [42577354435](https://github.com/RandomDevelopment/asic-testbench/actions/runs/42577354435) failed producer admission before application acceptance. No trust changes, skips or release publication accompanied that build. Combined-source producer admission, current MVP checks/review and a newly built artifact remain separate. Existing issues #51, #52, #58 and #66 retain their broader acceptance work; diagnostic follow-ups remain #163.
 
 ## User-operated guest acceptance
 
@@ -72,7 +72,7 @@ It contains the application from `47b4a81cf7bbcda4ee0c5637e17be42b56fa5b4a`. [Ex
 
 This exact OVA has not been boot-tested by this owner. Its earlier Proxmox observations concern the older supplied disk. The operator has assigned OpenClaw the existing guest's in-place dev.3 upgrade; this owner has no supported guest lifecycle access and has not verified its resulting image or configuration. Keep the existing data disk. A browser check still found first-administrator login, which does not identify the installed version. See the configuration repair below before considering another import. No guest stop, replacement, disposal or custody release was performed here.
 
-The delivered candidate's dependency audit reported inherited Symfony 8.1.8. Its bytes and evidence remain unchanged by the source reconciliation above. PR161 remains an unmerged prerequisite, and normal hosted CI/source/review acceptance is outstanding. No security exception, release publication, miner contact or new update service is implied.
+The delivered candidate's dependency audit reported inherited Symfony 8.1.8. Its bytes and evidence remain unchanged by the accepted PR161 source reconciliation above. Normal MVP hosted CI/source/review acceptance is outstanding. No security exception, release publication, miner contact or new update service is implied.
 
 ## Existing appliance still asks for first-administrator setup
 

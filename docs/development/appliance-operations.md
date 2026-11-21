@@ -139,17 +139,18 @@ Earlier pre-release encrypted `ASICBACKUP1` archives are not accepted by the
 keyless reader. Create a new verified backup before an update; existing archives
 are not rewritten or deleted.
 
-The container persistence scenario creates its restore schema and user only inside
+The container `backup-restore` scenario creates its restore schema and user only inside
 its own disposable MariaDB container. The probe explicitly returns a failure exit
-code on verification errors. It verifies representative table counts and the
-blocked restored state, then exercises the existing database replacement check.
-No production connection or external backup service is used.
+code on verification errors and verifies representative table counts and the blocked
+restored state. The separate `persistence` scenario exercises disk-backed database
+replacement. No production connection or external backup service is used.
 
 ## Checks
 
 ```sh
 ./scripts/testing/run.sh unit --filter 'SignedReleaseTest|BackupArchiveTest'
 ./scripts/testing/run.sh database --filter ApplianceOperationsTest
+./scripts/testing/containers.sh backup-restore
 ./scripts/testing/containers.sh persistence
 ./scripts/testing/run.sh quality
 ./scripts/testing/run.sh analyse

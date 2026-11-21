@@ -62,7 +62,7 @@
       "groups": [
         "full"
       ],
-      "shards": 3,
+      "shards": 5,
       "estimated_minutes_per_shard": 3
     },
     {
@@ -70,7 +70,7 @@
       "groups": [
         "full"
       ],
-      "shards": 3,
+      "shards": 4,
       "estimated_minutes_per_shard": 3
     },
     {
