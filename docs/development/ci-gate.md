@@ -49,7 +49,7 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 52 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into three partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 55 jobs.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 54 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into five partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 57 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted

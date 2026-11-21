@@ -86,7 +86,7 @@ services:
       MARIADB_USER: "${DB_USERNAME:?disposable user required}"
       MARIADB_PASSWORD: "${DB_PASSWORD:?disposable password required}"
       MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?ephemeral root password required}"
-    command: [--innodb-flush-log-at-trx-commit=0, --innodb-doublewrite=0]
+    command: [--innodb-flush-log-at-trx-commit=0, --innodb-doublewrite=0, --skip-name-resolve]
     tmpfs:
       - /var/lib/mysql
     security_opt: [no-new-privileges:true]

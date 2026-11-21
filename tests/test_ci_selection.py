@@ -92,7 +92,7 @@ class SelectionTests(unittest.TestCase):
                                    message=json.dumps(receipt))]
         self.assertEqual(gate.verify_receipts(selected, jobs, records, 'a' * 40, '123', '1'), len(jobs))
         browser_jobs = [job for job in jobs if job['name'].startswith('test (browser,')]
-        self.assertEqual(len(browser_jobs), 3)
+        self.assertEqual(len(browser_jobs), 5)
         with self.assertRaisesRegex(ValueError, 'missing shard jobs'):
             gate.verify_receipts(selected, [job for job in jobs if job != browser_jobs[-1]],
                                  records, 'a' * 40, '123', '1')

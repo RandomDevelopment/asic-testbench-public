@@ -15,7 +15,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
-                    'security': 1, 'browser': 3, 'containers': 4, 'lifecycle': 3}
+                    'security': 1, 'browser': 5, 'containers': 4, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -59,23 +59,23 @@ class ApplicationPlan(unittest.TestCase):
             env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                        CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'),
                        SOURCE_REVISION='browser-adapter-probe', CI_HELPER_STARTED='1000')
-            for index in (1, 2, 3):
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/3'],
+            for index in range(1, 6):
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/5'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = (directory / 'payload').read_text().splitlines()
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 5)
             for index, call in enumerate(calls, 1):
                 self.assertEqual(call, '--signal=TERM --kill-after=5s 125s '
-                                 f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/3')
+                                 f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/5')
             results = [json.loads(path.read_text()) for path in (directory / 'artifacts/ci').glob('*/result.json')]
-            self.assertEqual({result['shard'] for result in results}, {'1/3', '2/3', '3/3'})
+            self.assertEqual({result['shard'] for result in results}, {'1/5', '2/5', '3/5', '4/5', '5/5'})
             self.assertTrue(all(result['duration_seconds'] == 25 and result['exit_code'] == 0 for result in results))
-            for shard in ('1/1', '1/2', '2/2', '4/3', '0/3'):
+            for shard in ('1/1', '1/2', '1/3', '6/5', '0/5'):
                 result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', shard],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
-            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 3)
+            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 5)
 
     def test_payload_timeout_is_failing_and_retains_result(self):
         with tempfile.TemporaryDirectory() as directory:
