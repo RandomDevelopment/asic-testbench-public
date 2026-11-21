@@ -8,7 +8,7 @@ The repository regression task uses the reviewed existing deterministic partitio
 
 Every task writes a source revision, shard, exit code, and measured duration under `artifacts/ci`. Application commands retain their own JUnit/tool output under `artifacts/testing`. Each shard verifies these files locally before reporting its verified status; raw results are temporary and are not uploaded as GitHub artifacts. No generated passwords, encryption keys, database environment, or customer data belong in artifacts. MariaDB always uses newly generated test credentials, a fresh project, and disposable storage. No fixed host ports, container names, hardware, host networking, or socket mounts exist.
 
-Ordinary jobs stop at five minutes. The adapter bounds each task payload to 225 seconds and reserves the remaining time for cleanup, local verification and status reporting. Timeout returns exit 124; it is a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual task shards. Record measured task durations and split a task if its payload exceeds 225 seconds. Passing evidence applies only to its exact source revision. A canceled job is incomplete and must be rerun after correction.
+Ordinary jobs stop at five minutes. Workflow tasks inherit `CI_HELPER_STARTED` from before checkout and share 225 seconds with verification. Payload work, including canonical child cleanup, stops by second 185 of that window. On timeout or failure, the task exits before helper verification, so both five-second termination graces and the 35-second fallback cleanup complete within 230 seconds of the five-minute job limit. On success, canonical cleanup is already verified and the remaining 40 seconds inside the 225-second helper window cover result handling and offline verification. Standalone tasks retain their 225-second payload allowance. Timeout returns exit 124 and remains a failing check. Full aggregates are local sequential reproductions and can exceed five minutes; the fleet schedules individual shards. Actual current-head timings must establish whether each workload fits. A canceled job is incomplete and must be rerun after correction.
 
 The workflow runs automatically on same-repository pull requests and supports manual dispatch. [The stable final gate](ci-gate.md) validates exact-head selected-plan and cleanup evidence. Native merge enforcement remains blocked by the private-repository capability restriction. No runner access, credentials, fleet capacity, controller configuration, release, or deployment changes are included. Rollback keeps the prior manual runner route and reverts consuming-project scripts/workflow changes; it does not alter fleet hosts. Earlier timed-out run 37794114362 is rejected as passing application evidence.
 
@@ -18,13 +18,13 @@ Compose project names and workflow-owned helper names include compact repository
 
 Compose containers, built images, networks and volumes, and directly created helpers carry the exact `io.randomdevelopment.ci-fleet.repository`, `.run-id`, `.run-attempt`, `.task` and `.shard` labels. Shards use `INDEX/TOTAL`; local runs default to repository `local/asic-testbench`, run `local`, attempt `1` and shard `1/1`. These labels support diagnosis and fleet-owned recovery. They do not authorize removing running or shared workloads; project collision checks and existing ownership checks still govern cleanup.
 
-Browser coverage uses two Playwright partitions, reproduced with `./scripts/ci/run.sh browser --shard 1/2` and `2/2`. Native `--fully-parallel` sharding partitions individual tests while each job retains one browser worker. Each partition owns a fresh disposable database and the full 51-run committed history fixture. The standalone `./scripts/testing/run.sh browser` still executes the whole suite. Tests and assertions are retained; the unchanged final verifier requires both partition receipts, successful JUnit and cleanup. This leaves room for setup and cleanup within the existing payload budget.
+Browser coverage uses five Playwright partitions, reproduced with `./scripts/ci/run.sh browser --shard 1/5` through `5/5`. Native `--fully-parallel` sharding partitions individual tests while each job retains one browser worker. Each partition owns a fresh disposable database and the full 51-run committed history fixture. After safety guards pass, the browser image builds while database startup, migrations and fixture seeding run, and the test web server starts alongside migrations and seeding before Playwright runs. The standalone `./scripts/testing/run.sh browser` still executes the whole suite. Tests and assertions are retained; the unchanged final verifier requires all five partition receipts, successful JUnit and cleanup. The additional partitions reduce test work per job while repeating setup. Actual current-head execution must prove that setup, tests and cleanup fit the shared window.
 
 The test service initializes the shared artifact volume with writable permissions before the browser starts. The browser image therefore needs no extra filesystem-preparation layer. This avoids an unnecessary image-layer commit on the fleet classic builder while preserving non-root browser execution.
 
 Lifecycle checks use three deterministic shards for controlled failure cleanup, concurrent disposable databases, and cancellation. `./scripts/testing/lifecycle.sh` runs all three locally. Reproduce each fleet payload with `./scripts/ci/run.sh lifecycle --shard 1/3`, `2/3`, or `3/3`. Before database setup, only `TestDatabaseGuardTest.php` repeats without MariaDB. No database starts until those guards pass. Full unit coverage belongs to the application task.
 
-Container checks use three deterministic shards. `containers --shard 1/3` verifies the production queue timeout and worker and scheduler commands. This runtime-only probe adds `compose.runtime-test.yaml`, which puts its disposable MariaDB data directory on tmpfs to reduce initialization and migration I/O. It uses the production images, configuration, migrations and runtime checks. `containers --shard 2/3` retains volume-backed storage and verifies service restart, database persistence after container replacement and isolated backup restore. `containers --shard 3/3` verifies proxy recovery after FPM socket replacement without recreating proxy. Every shard verifies private-socket permissions and denies peer access to the socket and FastCGI TCP port. Each shard provisions and removes its own project and database, including its socket volume. Task counts and all deadlines are unchanged.
+Container checks use four deterministic shards. `containers --shard 1/4` verifies the production queue timeout and worker and scheduler commands. `containers --shard 2/4` retains volume-backed storage and verifies service restart, scheduler SIGTERM shutdown, and database persistence after container replacement. `containers --shard 3/4` verifies proxy recovery after FPM socket replacement without recreating proxy. `containers --shard 4/4` verifies isolated backup creation, verification, and restore. The `runtime`, `proxy-recovery`, and `backup-restore` shards add `compose.runtime-test.yaml`, which puts disposable MariaDB data on tmpfs to reduce initialization and migration I/O while keeping production images, configuration, and migrations. `runtime`, `proxy-recovery`, and `backup-restore` verify private-socket permissions and deny peer access to the socket and FastCGI TCP port. Guard tests must pass before MariaDB starts; guard image cleanup overlaps container startup and still completes before the shard exits. Each shard provisions and removes its own project and database, including its socket volume. All deadlines are unchanged.
 
 Nested tasks register only their newly owned Compose projects after collision guards pass. If the payload timeout kills a nested cleanup trap, the outer adapter removes those projects by label and their exact image tags in a separate 35-second cleanup window. Payload termination and cleanup each have a 5-second termination grace, leaving 30 seconds of the five-minute job budget after both deadlines for setup and reporting. Cleanup output is retained in `cleanup.log`. Cleanup failures fail the task and preserve an already failing payload's exit code. A failed Git status records unknown source cleanliness.
 
@@ -45,43 +45,41 @@ The repository image groups its allowlisted inputs into fewer copy layers to red
 
 The parent reaper reuses canonical cleanup metadata only when its revision matches the checkout and its cleanup exit code is zero. Missing, mismatched, or failed metadata requires resource inspection and cleanup.
 
-Database coverage uses thirty deterministic shards. Reproduce them with `./scripts/ci/run.sh database --shard 1/30` through `30/30`. The full plan contains 50 task shards, including 20 non-database shards after combining formatting, syntax and policy. The canonical standalone `./scripts/testing/run.sh database` still runs the entire database suite. Each fleet shard inventories PHPUnit methods inside its pinned application container, keeps a method's datasets together, and records its selection under the owned artifact volume.
+Database coverage uses thirty deterministic shards. Reproduce them with `./scripts/ci/run.sh database --shard 1/30` through `30/30`. The full plan contains 54 task shards, including 24 non-database shards after combining formatting, syntax and policy, splitting browser coverage into five partitions, and splitting container checks into four scenarios. The canonical standalone `./scripts/testing/run.sh database` still runs the entire database suite. Each fleet shard inventories PHPUnit methods inside its pinned application container, keeps a method's datasets together, and records its selection under the owned artifact volume.
 
-Database shard 1/30 runs ReportTest's 51-workflow history pagination method
-alone, and shard 2/30 runs EvaluationTest's complete healthy interval method
-alone when both are present. These proofs retain all 51 workflows and all 63
-controlled-clock samples, including real commits, safety callbacks, provenance
-checks and assertions. Ordinary methods use the remaining 28 shards. If either
-expensive method is absent, only the present method reserves a shard; if both
-are absent, all 30 shards use ordinary balancing. The fixed order is history,
-then evaluation, independent of inventory discovery order. See the
-[main budget investigation](ci-budget-investigation.md) for the measured costs.
+When present, ReportTest's 51-workflow history pagination test, EvaluationTest's
+controlled complete-interval proof, and EvaluationTest's nonterminal
+stabilization-fault grading proof each occupy a dedicated shard, in that order.
+They retain the real workflow commits, safety callbacks and all assertions. With
+all three present, they use shards 1/30, 2/30 and 3/30; ordinary methods use
+4/30 through 30/30. Fewer present methods reserve only those shards; none
+present leaves all thirty ordinary. Disposable tmpfs test databases in
+`compose.test.yaml` disable InnoDB per-commit flush and doublewrite overhead,
+and sharded database runs overlap PHPUnit inventory discovery with MariaDB
+startup after safety guards pass.
 
 The selector sorts ordinary methods by descending expanded case count, then by
 method ID. It assigns each method to the shard with the fewest assigned cases,
-breaking ties by shard index. It then visits each pair of ordinary methods once
-in that sorted order. It exchanges two methods only when they belong to different
-classes and shards, have equal expanded case counts, and the exchange strictly
-reduces the total distinct class/shard combinations. Each shard keeps its exact
-initial case count and each method keeps all its datasets. This reduces repeated
-class initialization without changing the fixture's class-boundary reset.
-The trusted verifier independently repeats the dedicated-workflow selection,
-initial balancing and ordered exchanges. Discovery order
+breaking ties by shard index. One deterministic pass exchanges equal-case methods
+only when it reduces class/shard combinations, preserving each shard's case count.
+The trusted verifier independently repeats the dedicated selections, balancing
+and exchanges. Discovery order
 cannot change the selection. All thirty selections must be disjoint and cover
 the complete content-hashed inventory, with matching JUnit execution. The
 selection metadata format, task counts and deadlines are unchanged.
 
-This candidate extends #124's original least-loaded assignment criterion under
-the operator's NEW5A source approval. Its [local proof and admission record](acceptance/class-grouping-2026-11.md)
-keeps the former policy and failed hosted attempts separate. The changed producer
-requires independent immutable review, metadata-only admission and later complete
-acceptance. This local source approval supplies none of those gates.
+The [class-grouping proof and admission record](acceptance/class-grouping-2026-11.md)
+records the approved extension to #124's original least-loaded assignment.
+PR #161 later integrated these rules, three dedicated proofs and the current
+lifecycle runner with complete 54-shard acceptance. PR #158 inherits those
+protected inputs unchanged; its application changes still require their own
+complete current-head acceptance.
 
 Database PHPUnit commands use `--debug` alongside JUnit output. Test preparation, setup, execution and errors appear in `output.log` as they occur, with timestamps in hosted job logs. An error remains visible when a later test exhausts the budget before PHPUnit can print its final summary. The original test exit code and cleanup requirements still apply.
 
 When its payload fails, the canonical application runner prints Compose service logs before removing its project and retains the same output in `services.log`. It replaces the generated database passwords, application key, database name and user with `[REDACTED]` before printing or saving them. Log collection is best effort and preserves the original task exit and cleanup requirements. This exposes startup errors that happen before database test discovery.
 
-Issue [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) follows repeated six-shard budget failures. Supplemental PHP 8.4 discovery at main `e8b059e` has 344 cases; the new partition selects 11 or 12 per shard. At safety head `dc6641f`, it has 485 cases and selects 16 or 17, including an intact fourteen-case dataset family. Case counts describe workload distribution, not measured test duration. PR #126 approved partition producer `473592cd0c1d0aa20d18e86210b2cf7c7a919e6b`. PR #128 approved replacement producer `4f94feddc6f7b26b4b09fa6af242a8d3e96d9752`, including the service-log correction. Fresh complete hosted validation is still required before acceptance. The five-minute job limit, 225-second payload deadline, thirty-five-second cleanup deadline and both five-second termination graces are unchanged.
+Issue [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124) follows repeated six-shard budget failures. Supplemental PHP 8.4 discovery at main `e8b059e` has 344 cases; the new partition selects 11 or 12 per shard. At safety head `dc6641f`, it has 485 cases and selects 16 or 17, including an intact fourteen-case dataset family. Case counts describe workload distribution, not measured test duration. PR #126 approved partition producer `473592cd0c1d0aa20d18e86210b2cf7c7a919e6b`. PR #128 approved replacement producer `4f94feddc6f7b26b4b09fa6af242a8d3e96d9752`, including the service-log correction. Fresh complete hosted validation is still required before acceptance. The five-minute job limit, shared 225-second window, thirty-five-second cleanup deadline and both five-second termination graces remain. The adapter reserves cleanup and verification time as described above.
 
 Container probes retain canonical cleanup metadata under `artifacts/containers`. Cleanup inspects each of the five declared project image tags directly, removes present tags with `--no-prune`, and inspects them again to prove absence. It performs no daemon-wide image listing. Only the exact missing-tag response proves absence; unexpected Docker errors fail cleanup. The parent reaper reuses this proof only when the revision matches and cleanup succeeded; missing or failed metadata still requires resource inspection within the existing deadline.
 
@@ -154,8 +152,10 @@ The helper jobs share a 225-second payload budget across their invocations. Shar
 verification shares that window with task execution and cleanup, measured before
 checkout; an exhausted window fails without creating another container. Each helper has
 a five-second termination grace and a 35-second cleanup deadline with its
-own five-second grace. Each job still stops at five minutes. The task adapter's
-225/35/5/5 deadlines are unchanged. The helper migration retained task counts;
+own five-second grace. Each job still stops at five minutes. The shared
+225-second ceiling, 35-second cleanup bound and both five-second
+graces remain. The adapter reserves cleanup and verifier time inside that shared
+window as described above. The helper migration retained task counts;
 issue #124 changes the database partition described above. This PR combines
 the quality tasks and selects infrastructure scenarios by changed inputs.
 Superseded-run cancellation does not set a fleet capacity limit.
@@ -214,11 +214,11 @@ enforcement prerequisite or authorize auto-merge, billing or host changes.
 
 Related issue: [#129](https://github.com/RandomDevelopment/asic-testbench/issues/129).
 
-Validation runs on opened, reopened and synchronized PRs, including drafts. Marking an already validated draft ready for review does not repeat validation. An edit validates only when the target base changes. Title and description edits do not request Full CI workers or cancel active validation. Their skipped gate is named `CI metadata edit`, so it does not publish a skipped success under the required `Full CI gate` name. Closing a PR does not trigger this workflow. Edits to an already closed PR skip validation under the metadata check name and cannot cancel default-branch work. New validation runs cancel obsolete validation for the same PR, including an already running evidence-verification job. The required `Full CI gate` is a separate small reporter that runs after failed or cancelled verification, requires verification success and explicitly fails on workflow cancellation. It performs no checkout, container execution or API calls, so cancellation cannot publish a skipped success under the required name. The full plan retains 50 workers; the reporter adds one orchestration job. Commit/title checks have their own cancellation group.
+Validation runs on opened, reopened and synchronized PRs, including drafts. Marking an already validated draft ready for review does not repeat validation. An edit validates only when the target base changes. Title and description edits do not request Full CI workers or cancel active validation. Their skipped gate is named `CI metadata edit`, so it does not publish a skipped success under the required `Full CI gate` name. Closing a PR does not trigger this workflow. Edits to an already closed PR skip validation under the metadata check name and cannot cancel default-branch work. New validation runs cancel obsolete validation for the same PR, including an already running evidence-verification job. The required `Full CI gate` is a separate small reporter that runs after failed or cancelled verification, requires verification success and explicitly fails on workflow cancellation. It performs no checkout, container execution or API calls, so cancellation cannot publish a skipped success under the required name. The full plan has 54 workers and three orchestration jobs, for 57 Full CI jobs. Commit/title checks have their own cancellation group.
 
 Planning verifies the protected producer files against the immutable base and its approved revisions before expanding the matrix. Workers and the evidence-verification job retain their producer checks. An unapproved producer therefore fails planning instead of scheduling workers that cannot execute.
 
-The canonical full plan has 50 workers. Only PRs limited to eligible test and documentation inputs omit the six container/lifecycle workers, leaving 44. The reviewed selector is `scripts/ci/selection.py`. Eligible inputs are database/feature/unit-test files, files under `docs/`, and root Markdown files. Database safety guard and quality-policy tests remain exceptions. Changes to `tests/Database/DatabaseLifecycleTest.php` or `tests/Database/CoordinationTest.php` also retain the full plan because lifecycle shard 2/3 runs those probes concurrently. Production application code, including domain/application, Livewire, HTTP, models, resources and routes, always retains the full plan because it can affect production image construction and proxy probes. Infrastructure, dependency, configuration, test-support, CI and unknown inputs also require all scenarios, including mixed changes. Empty diffs also require the full plan. Deletions and both sides of renames count as changed inputs.
+The canonical full plan has 54 workers. Only PRs limited to eligible test and documentation inputs omit the seven container/lifecycle workers, leaving 47. The reviewed selector is `scripts/ci/selection.py`. Eligible inputs are database/feature/unit-test files, files under `docs/`, and root Markdown files. Database safety guard and quality-policy tests remain exceptions. Changes to `tests/Database/DatabaseLifecycleTest.php` or `tests/Database/CoordinationTest.php` also retain the full plan because lifecycle shard 2/3 runs those probes concurrently. Production application code, including domain/application, Livewire, HTTP, models, resources and routes, always retains the full plan because it can affect production image construction and proxy probes. Infrastructure, dependency, configuration, test-support, CI and unknown inputs also require all scenarios, including mixed changes. Empty diffs also require the full plan. Deletions and both sides of renames count as changed inputs.
 
 The plan and evidence-verification jobs independently compute the NUL-delimited diff between the exact base and head, with external diff helpers and rename detection disabled. Both load the selection policy and canonical plan from the selected trusted producer. Evidence verification does not trust the matrix or a reduced-plan output from the plan job. It rejects missing or unexpected jobs for its independently selected plan. Every selected worker still validates its own cleanup, output and exact revision before emitting evidence.
 

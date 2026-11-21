@@ -4,13 +4,15 @@ The application is Laravel. The bootstrap comes from `laravel/laravel` revision 
 
 ## Supported tools
 
-The selected framework is Laravel 13.35.0. [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases) and the framework's Composer manifest require PHP 8.3 or later. The skeleton uses PHPUnit 12.5. The application requires PHP 8.5.12 or later in the PHP 8 series. PHP 8.5.12, Composer 2.10.3, and PHPUnit 12.5 are the selected baseline. Composer resolves and locks transitive dependencies against PHP 8.5.12.
+The selected framework is Laravel 13.40.0. [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases) and the framework's Composer manifest require PHP 8.3 or later. The skeleton uses PHPUnit 12.5. The application requires PHP 8.5.12 or later in the PHP 8 series. PHP 8.5.12, Composer 2.10.3, and PHPUnit 12.5 are the selected baseline. Composer resolves and locks transitive dependencies against PHP 8.5.12.
+
+Laravel 13.40.0 is the first fixed 13.x release for [CVE-2026-128083](https://github.com/advisories/GHSA-63hm-g96r-2m2q), a task-output injection issue in the process concurrency driver. The dependency audit includes both production and development packages; passing it does not replace application or database checks.
 
 The lockfile pins Symfony HTTP Foundation, HTTP Kernel and Routing to 8.1.11
-to address six advisories published on November 4. Laravel, Livewire and the
-toolchain versions remain unchanged. The [security correction record](ci-budget-investigation.md#november-5-security-correction)
-records the dependency diff, focused checks and separate producer-admission
-requirement. This patch is not deployment or full hosted acceptance evidence.
+to address six advisories published on November 4. The [security correction record](ci-budget-investigation.md#november-5-security-correction)
+preserves that earlier three-package correction and its evidence. PR #161 later
+integrated Laravel 13.40.0 and passed complete CI before merging. That accepted
+base does not replace final acceptance for later application changes or deployment.
 
 Node 24.21.0 is an LTS release. Playwright 1.64.0 requires Node 20 or later. These are the selected browser tooling versions for the later shell issue. The foundation has no JavaScript assets and does not install unused frontend tools.
 
@@ -56,7 +58,7 @@ Use `App\Domain` for domain rules, `App\Application` for application services, `
 
 The existing `tests/fixtures` corpus is replay evidence with its own manifest and redaction contract. Never copy executable archived implementations into the application. Synthetic fixtures prove software behavior only.
 
-Data-only workflow, duplicate-detection, exact-target, stopped-evidence, component and evaluation tests use `Tests\Support\ReusesDatabaseSchema`. It runs the normal migrations once per test class, then uses Laravel's `DatabaseTruncation` before each later case. It restores the migration-seeded discovery/identity registry lock rows and the appliance maintenance row and clears the migration/table cache at class boundaries. Every case still starts with empty application tables and the original seed rows. The fixture opens no surrounding transaction, so real commits, independent connection reads and concurrency probes keep their existing meaning. Migration, schema-change and other database tests retain their fresh rebuilds. Use this fixture only when each case leaves the schema unchanged. Component and evaluation corruption fixtures restore their temporary trigger changes in `finally` before another case can run. Stopped-evidence cases alter stored replay rows and documents without changing the schema; their provider cases and assertions remain unchanged.
+Data-only workflow, duplicate-detection, exact-target, stopped-evidence, component and evaluation tests use `Tests\Support\ReusesDatabaseSchema`. It reuses the migrated schema across consecutive classes that opt in and uses Laravel's `DatabaseTruncation` to clear data between cases. It restores the migration-seeded discovery/identity registry lock rows and the appliance maintenance row. A class that does not opt in invalidates the shared migration state; the next reusing class clears its table cache and rebuilds. Every case still starts with empty application tables and the original seed rows. The fixture opens no surrounding transaction, so real commits, independent connection reads and concurrency probes keep their existing meaning. Migration, schema-change and other database tests retain their fresh rebuilds. Use this fixture only when each case leaves the schema unchanged. Component and evaluation corruption fixtures restore their temporary trigger changes in `finally` before another case can run. Stopped-evidence cases alter stored replay rows and documents without changing the schema; their provider cases and assertions remain unchanged.
 
 The fixture regression compares fresh data with two subsequent resets, including altered registry rows, independent-connection visibility, unchanged trigger definitions and restored foreign-key enforcement. This test setup change is intended to reduce repeated DDL under the existing CI budget. Canonical PHP 8.5/MariaDB timings and complete cleanup/verification evidence are required before claiming a budget improvement. It does not approve the separate thirty-shard producer proposal or change any deadline.
 

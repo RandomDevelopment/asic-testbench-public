@@ -1,5 +1,21 @@
 # Final source preparation and producer admission
 
+## November 21 accepted-base reconciliation
+
+PR #158 incorporates accepted PR #161 main
+`e6b507171fcfdbaae8adc5b8182e65c9a91a13e2`. All protected producer inputs
+match that base, including dependencies, selection, lifecycle timing and the
+54-task plan. The base itself is therefore the first matching trusted producer;
+it also retains admitted revision `877a3c8bd3064250770bb2bb21ecae2d58351d4d`.
+PR #158 adds no allowlist entry or skip directive.
+
+[Run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632)
+passed all 57 Full CI jobs for PR #161. This proves the accepted base, not the
+additional PR #158 application changes. Those changes need complete validation
+at their reconciled head and actual base before normal merge. The reviews and
+focused evidence below remain reusable only for unchanged source and their
+original scope. Earlier metadata exceptions do not authorize later candidates.
+
 ## November 5 integration
 
 Current main is `9e040e1f6caf39354574d86d4fe4bf0c2b0ee8d4`, the normal merge

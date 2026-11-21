@@ -5,6 +5,19 @@ The completion run began with 55 open issues and a target of 28 on main
 GitHub job metadata and timestamped console logs. It does not infer success
 from PHPUnit output or a verified receipt when the job itself failed.
 
+## November 21 accepted correction
+
+PR #161 merged as `e6b507171fcfdbaae8adc5b8182e65c9a91a13e2` after
+[run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632)
+passed all 54 task shards, cleanup verification and the Full CI gate. It includes
+the lifecycle clock correction, three dedicated database proofs, five browser
+shards and schema reuse across consecutive opt-in classes. The current
+[deadline contract](ci-gate.md) retains the five-minute job cap and reserves
+cleanup and verification time around a 185-second shared payload allowance.
+The failures below remain historical evidence. PR #158 inherits the accepted
+producer and still needs complete acceptance for its additional application
+changes; no old failure was converted into a pass.
+
 ## Retained failures
 
 [Scheduled run 41453182823](https://github.com/RandomDevelopment/asic-testbench/actions/runs/41453182823)

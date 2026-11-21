@@ -6,7 +6,26 @@ from the request. Refreshed main was
 owned. No issue is counted closed before its bounded scope is on main and its
 required evidence and approvals exist.
 
-## Current integration checkpoint, November 5
+## Current reconciliation, November 21
+
+PR #161 merged as `e6b507171fcfdbaae8adc5b8182e65c9a91a13e2` after
+[run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632)
+passed all 54 task shards and 57 Full CI jobs. Its verifier accepted every
+current-head shard and cleanup result. PR #158 now incorporates that accepted
+base, including the lifecycle runner, three dedicated database proofs, five
+browser shards, dependency fixes and schema-reuse corrections. Its protected
+producer inputs match that base; no new producer approval is needed for this
+reconciliation.
+
+The remaining application fixes retain the reviewed PR #158 source. They still
+need complete current-head validation and normal merge before closing #12, #13,
+#14, #15, #21, #22, #107, #124 or #129. The selected count remains 19 of 28.
+PR #161's acceptance does not accept those additional fixes. Historical failures,
+source reviews and per-candidate metadata exceptions below retain their original
+scope. The [current admission record](acceptance/producer-admission-2026-11.md#november-21-accepted-base-reconciliation)
+describes the inherited producer and remaining gate.
+
+## Historical integration checkpoint, November 5
 
 The refreshed repository has 36 open issues. The selected count remains 19 of
 28 closed; #12, #13, #14, #15, #21, #22, #107, #124 and #129 remain open.
