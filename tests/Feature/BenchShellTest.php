@@ -26,6 +26,15 @@ class BenchShellTest extends TestCase
             ->assertSeeInOrder(['<footer>', 'Build', 'development', '</footer>'], false);
     }
 
+    public function test_dhcp_default_is_editable_and_refresh_does_not_replace_the_override(): void
+    {
+        config(['discovery.dhcp_lease_directory' => base_path('tests/Fixtures/dhcp-leases')]);
+        Livewire::test(Bench::class)->assertSet('scope', '192.0.2.0/24')
+            ->set('scope', '198.51.100.0/28')->call('$refresh')->assertSet('scope', '198.51.100.0/28');
+        config(['discovery.dhcp_lease_directory' => '/nonexistent-testbench-dhcp']);
+        Livewire::test(Bench::class)->assertSet('scope', '')->assertSee('If empty, enter an IPv4 address');
+    }
+
     public function test_feedback_is_rendered_in_the_reactive_component(): void
     {
         session()->flash('status', 'Synthetic component status');

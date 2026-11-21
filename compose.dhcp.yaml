@@ -1,0 +1,10 @@
+# Include only on an appliance using systemd-networkd for DHCP.
+services:
+  web:
+    volumes:
+      - type: bind
+        source: /run/systemd/netif/leases
+        target: /run/systemd/netif/leases
+        read_only: true
+        bind:
+          create_host_path: false
