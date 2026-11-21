@@ -21,7 +21,7 @@ class SelectionTests(unittest.TestCase):
     def setUp(self):
         self.plan = json.loads((ROOT / 'scripts/ci/plan.json').read_text())
 
-    def test_known_test_and_document_changes_omit_only_six_scenarios(self):
+    def test_known_test_and_document_changes_omit_only_seven_scenarios(self):
         for path in ('tests/Database/Probe.php', 'tests/Feature/Probe.php',
                      'tests/Unit/Probe.php', 'docs/development/ci-fleet.md', 'README.md'):
             with self.subTest(path=path):
@@ -29,7 +29,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(selected['tasks'], [task for task in self.plan['tasks']
                                                      if task['id'] not in ('containers', 'lifecycle')])
                 self.assertEqual(sum(t['shards'] for t in self.plan['tasks']) -
-                                 sum(t['shards'] for t in selected['tasks']), 6)
+                                 sum(t['shards'] for t in selected['tasks']), 7)
                 self.assertIn('containers', [task['id'] for task in self.plan['tasks']])
 
     def test_production_inputs_keep_container_coverage_even_with_matching_tests(self):
@@ -91,11 +91,16 @@ class SelectionTests(unittest.TestCase):
             records[index] = [dict(title=gate.RECEIPT_TITLE, annotation_level='notice',
                                    message=json.dumps(receipt))]
         self.assertEqual(gate.verify_receipts(selected, jobs, records, 'a' * 40, '123', '1'), len(jobs))
+        browser_jobs = [job for job in jobs if job['name'].startswith('test (browser,')]
+        self.assertEqual(len(browser_jobs), 5)
+        with self.assertRaisesRegex(ValueError, 'missing shard jobs'):
+            gate.verify_receipts(selected, [job for job in jobs if job != browser_jobs[-1]],
+                                 records, 'a' * 40, '123', '1')
         with self.assertRaisesRegex(ValueError, 'missing shard jobs'):
             gate.verify_receipts(self.plan, jobs, records, 'a' * 40, '123', '1')
         with self.assertRaisesRegex(ValueError, 'missing shard jobs'):
             gate.verify_receipts(selected, jobs[1:], records, 'a' * 40, '123', '1')
-        jobs.append(dict(name='test (containers, 1, 3, 3)'))
+        jobs.append(dict(name='test (containers, 1, 4, 3)'))
         with self.assertRaisesRegex(ValueError, 'unexpected or duplicate'):
             gate.verify_receipts(selected, jobs, records, 'a' * 40, '123', '1')
 

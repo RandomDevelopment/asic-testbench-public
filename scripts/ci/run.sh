@@ -30,9 +30,9 @@ case "$task" in
     ;;
   repository-contract) expected=8;;
   lifecycle) expected=3;;
-  containers) expected=3;;
+  containers) expected=4;;
   database) expected=30;;
-  browser) expected=2;;
+  browser) expected=5;;
   application|quality|format|analyse|syntax|policy|security) expected=1;;
   *) usage;;
 esac
@@ -51,6 +51,16 @@ chmod 0700 "$artifact"
 export CI_RESOURCE_REGISTRY="$artifact/projects.txt"
 : > "$CI_RESOURCE_REGISTRY"
 started=$(date +%s)
+payload_limit=225
+if [[ -v CI_HELPER_STARTED ]]; then
+  [[ "$CI_HELPER_STARTED" =~ ^[1-9][0-9]{0,9}$ && "$CI_HELPER_STARTED" -le "$started" ]] || {
+    echo 'CI_HELPER_STARTED must be a valid past or current epoch timestamp' >&2
+    exit 64
+  }
+  started=$CI_HELPER_STARTED
+  # Failure/timeout uses 185+5+35+5=230s (<300s) and skips CI_PYTHON; success leaves 40s in the 225s helper window.
+  payload_limit=185
+fi
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if source_status=$(git status --porcelain --untracked-files=normal) && source_ignored=$(ignored_source_inputs); then
@@ -88,8 +98,8 @@ cleanup() {
   exit "$status"
 }
 run_bounded() {
-  local remaining=$((225 - ($(date +%s) - started)))
-  (( remaining > 0 )) || { echo 'Task exceeded its 225-second payload budget' >&2; return 124; }
+  local remaining=$((payload_limit - ($(date +%s) - started)))
+  (( remaining > 0 )) || { echo 'Task exhausted its payload budget before cleanup and verification' >&2; return 124; }
   timeout --signal=TERM --kill-after=5s "${remaining}s" "$@"
 }
 trap cleanup EXIT
@@ -108,7 +118,7 @@ case "$task" in
   application) run_bounded ./scripts/testing/run.sh application 2>&1 | tee "$artifact/output.log";;
   browser) run_bounded ./scripts/testing/run.sh browser --fully-parallel --shard "$index/$total" 2>&1 | tee "$artifact/output.log";;
   containers)
-    case "$index" in 1) mode=runtime;; 2) mode=persistence;; 3) mode=proxy-recovery;; esac
+    case "$index" in 1) mode=runtime;; 2) mode=persistence;; 3) mode=proxy-recovery;; 4) mode=backup-restore;; esac
     run_bounded ./scripts/testing/containers.sh "$mode" 2>&1 | tee "$artifact/output.log";;
   lifecycle) run_bounded ./scripts/testing/lifecycle.sh "$index/$total" 2>&1 | tee "$artifact/output.log";;
   *) run_bounded ./scripts/testing/run.sh "$task" 2>&1 | tee "$artifact/output.log";;
