@@ -173,12 +173,12 @@ Retain required review evidence separately before platform logs expire.
 Each job has a five-minute limit. The workflow starts its 225-second task and
 verification window before checkout and passes `CI_HELPER_STARTED` to the task.
 The task uses that start instead of resetting its clock. It allows payload work,
-including canonical child cleanup, through second 185 of the shared window.
+including canonical child cleanup, through second 205 of the shared window.
 Checkout and task preparation consume that same allowance. On timeout or failure,
 the workflow exits before helper verification, so five seconds of payload
 termination grace, 35 seconds of fallback cleanup, and five seconds of cleanup
-termination grace finish within 230 seconds of the five-minute job limit. On
-success, canonical cleanup has already passed and the remaining 40 seconds inside
+termination grace finish within 250 seconds of the five-minute job limit. On
+success, canonical cleanup has already passed and the remaining 20 seconds inside
 the 225-second window cover result handling and verification. A malformed or
 future inherited start fails before payload execution.
 

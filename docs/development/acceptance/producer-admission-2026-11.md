@@ -4,18 +4,22 @@
 
 PR #158 incorporates accepted PR #161 main
 `e6b507171fcfdbaae8adc5b8182e65c9a91a13e2` and the subsequent accepted PR #169
-main `c288f318cdacacacac0b3f19d7af127cbdb7407a`. All 51 protected inputs
-match the latter base, including its DHCP inputs, dependencies, selection,
-lifecycle timing and 54-task plan. The base itself is therefore the first
-matching trusted producer; it also retains admitted revision
-`b09d0ab7e5590a9cfc7096ec4fa95bef42360c68`.
+main `c288f318cdacacacac0b3f19d7af127cbdb7407a`. It now also incorporates
+accepted PR #184 main `69e91693bb12c7a954bf072c65c0e9c40d833216`.
+All 51 protected inputs match this actual base, including its DHCP inputs,
+dependencies, selection, 205-second shared payload allowance and 54-task plan.
+The base itself is therefore the first matching trusted producer; it also
+retains admitted timing producer `44111a8fa27181ce4c44090d1cbf26754ee618a3`.
 PR #158 adds no allowlist entry or skip directive.
 
 [Run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632)
 passed all 57 Full CI jobs for PR #161. PR #169's
 [run 44930712588](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44930712588)
 then passed all 54 shards, verification and the gate for the combined network
-source. PR #158's additional application changes still need complete validation
+source. PR #184's
+[run 44958867406](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44958867406)
+passed the same complete plan and cleanup verification for the timing fix.
+PR #158's additional application changes still need complete validation
 at their reconciled head and actual base before normal merge. The reviews and
 focused evidence below remain reusable only for unchanged source and their
 original scope. Earlier metadata exceptions do not authorize later candidates.

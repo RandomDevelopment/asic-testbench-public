@@ -19,8 +19,12 @@ PR #169 subsequently merged as `c288f318cdacacacac0b3f19d7af127cbdb7407a`
 after all 54 shards and cleanup verification passed in
 [run 44930712588](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44930712588).
 PR #158 preserves its DHCP defaults, manual IPv4 ranges, tests and documentation.
-All 51 protected inputs match this accepted base; no new producer approval is
-needed for this reconciliation.
+It also incorporates accepted main `69e91693bb12c7a954bf072c65c0e9c40d833216`,
+including PR #171's policy additions, PR #168's skip-link fix and PR #184's
+205-second shared payload allowance. PR #184's
+[run 44958867406](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44958867406)
+passed all 54 shards and cleanup verification. All 51 protected inputs match
+this actual base; no new producer approval is needed for this reconciliation.
 
 The remaining application fixes retain the reviewed PR #158 source. They still
 need complete current-head validation and normal merge before closing #12, #13,
