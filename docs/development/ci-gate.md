@@ -12,7 +12,7 @@ Python or the GitHub CLI.
 Every eligible same-repository pull request runs the required selection from
 `scripts/ci/plan.json`, including drafts and PR retargeting.
 [Selection and periodic full coverage](ci-fleet.md#avoiding-repeated-work) describe
-the six conditional infrastructure scenarios. The trusted final verifier independently
+the seven conditional infrastructure scenarios. The trusted final verifier independently
 computes that selection from the exact base/head diff; all other tasks remain required. Planning and
 commit/title validation exclude fork pull requests before requesting a private
 runner. `Verify CI evidence` runs after planning and task jobs, including prerequisite
@@ -49,7 +49,7 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 51 task shards after combining formatting, syntax and policy into one quality task and splitting browser coverage into three partitions. Planning, evidence verification and the final gate bring the Full CI total to 54 jobs.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 52 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into three partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 55 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted

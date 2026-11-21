@@ -15,7 +15,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
-                    'security': 1, 'browser': 3, 'containers': 3, 'lifecycle': 3}
+                    'security': 1, 'browser': 3, 'containers': 4, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -445,7 +445,7 @@ fi
                 self.assertEqual(len(queries), expected_queries)
 
     def test_container_shards_route_queue_persistence_and_proxy_checks(self):
-        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery'), 1):
+        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery', 'backup-restore'), 1):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 for name, source in {
@@ -457,7 +457,7 @@ fi
                     script.chmod(0o755)
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='routing-probe',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'))
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/3'],
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/4'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(f'./scripts/testing/containers.sh {mode}', (directory / 'payload').read_text())

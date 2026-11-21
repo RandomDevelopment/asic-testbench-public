@@ -56,7 +56,7 @@ plan = json.loads((ROOT / "scripts/ci/plan.json").read_text())
 assert plan["target_wall_clock_minutes"] == 5
 assert plan["max_job_minutes"] == 5
 assert plan["shard_target_minutes"] <= 4
-assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 8, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 3, 'containers': 3, 'lifecycle': 3}
+assert {t['id']: t['shards'] for t in plan['tasks']} == {'repository-contract': 8, 'application': 1, 'database': 30, 'quality': 1, 'analyse': 1, 'security': 1, 'browser': 3, 'containers': 4, 'lifecycle': 3}
 
 schema = json.loads((ROOT / "scripts/ci/plan.schema.json").read_text())
 assert schema["additionalProperties"] is False

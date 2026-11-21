@@ -152,3 +152,6 @@ fi
 service=test
 if [[ "$task" == security ]]; then service=audit; fi
 "${compose[@]}" run --rm --no-deps -T "$service" "${command[@]}" "$@" 2> "$TEST_ARTIFACT_DIR/command.stderr.log" | tee "$TEST_ARTIFACT_DIR/output.log"
+if [[ -n ${TEST_READY_MARKER:-} ]]; then
+  printf '0\n' > "$TEST_READY_MARKER"
+fi
