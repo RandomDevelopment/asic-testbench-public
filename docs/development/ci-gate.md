@@ -12,7 +12,7 @@ Python or the GitHub CLI.
 Every eligible same-repository pull request runs the required selection from
 `scripts/ci/plan.json`, including drafts and PR retargeting.
 [Selection and periodic full coverage](ci-fleet.md#avoiding-repeated-work) describe
-the six conditional infrastructure scenarios. The trusted final verifier independently
+the seven conditional infrastructure scenarios. The trusted final verifier independently
 computes that selection from the exact base/head diff; all other tasks remain required. Planning and
 commit/title validation exclude fork pull requests before requesting a private
 runner. `Verify CI evidence` runs after planning and task jobs, including prerequisite
@@ -49,12 +49,19 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 50 task shards after combining formatting, syntax and policy into one quality task.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 54 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into five partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 57 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted
 verifier sort methods by descending expanded case count and then method ID,
 assigning each complete method to the least-loaded shard with index as the tie-breaker.
+They then make one ordered pass over ordinary method pairs, exchanging whole
+methods of equal expanded case count between different shards/classes only when
+the exchange strictly reduces class/shard combinations. The original per-shard
+case counts, providers and dedicated proofs remain unchanged. The verifier
+rejects the former assignment where it differs, even with complete matching JUnit.
+These selection rules reuse the independently reviewed producer already admitted
+as `bdf5064ea12dff0044302e9772fe433069484c0b`; #124 still requires complete acceptance.
 Database commands retain JUnit and immediate PHPUnit debug events, so an earlier
 test error remains visible if later work times out before the final summary. Lifecycle
 shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain
@@ -104,10 +111,13 @@ reports between workers. Only database task shards carry database inventory
 fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes locally
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
-Database selection reserves shard 1/30 for the 51-workflow report-history
-pagination method when it is present, then balances all other methods across
-the remaining 29 shards. The verifier repeats this rule and checks actual JUnit
-execution against the complete inventory. No test or dataset is omitted.
+Database selection reserves one shard each for the 51-workflow report-history
+pagination method, the 63-sample complete evaluation method, and the 63-sample
+nonterminal stabilization-fault grading method when present,
+in that order. It balances ordinary methods across the remaining shards without
+changing the total of 30. The verifier independently repeats this rule and
+checks actual JUnit execution against the complete inventory. No test or
+dataset is omitted.
 Unknown task jobs and API errors also fail. A partial retry lacks complete current-
 attempt coverage; retry the complete workflow. Ordinary task tokens stay read-only;
 only the evidence-verification job receives `actions: read` and `checks: read` for this lookup.
@@ -158,17 +168,25 @@ check metadata and job-log hosting with platform-managed retention. This removes
 the Actions artifact-storage dependency, not those remaining GitHub dependencies.
 Retain required review evidence separately before platform logs expire.
 
-Each job has a five-minute limit. The task payload deadline is 225 seconds,
-followed by up to five seconds of termination grace. Owned-resource cleanup
-has a 35-second deadline and five seconds of termination grace. The remaining
-30 seconds cover checkout, startup, result writing, local verification and status reporting. A slow
-runner may still exceed the job limit; timeout or missing evidence fails the
-gate. The payload deadline includes canonical child cleanup. Payload 225, termination
-grace 5, reaper cleanup 35 and its grace 5 total 270 seconds. Checkout, result
-writing, verification and status reporting retain 30 seconds. The shard helper
-window starts before checkout and shares the existing 225-second helper budget
-with task execution and cleanup. If that window is exhausted, verification fails
-without creating a helper or emitting a record. No task or cleanup deadline is extended. Cleanup failure remains a failing result.
+Each job has a five-minute limit. The workflow starts its 225-second task and
+verification window before checkout and passes `CI_HELPER_STARTED` to the task.
+The task uses that start instead of resetting its clock. It allows payload work,
+including canonical child cleanup, through second 185 of the shared window.
+Checkout and task preparation consume that same allowance. On timeout or failure,
+the workflow exits before helper verification, so five seconds of payload
+termination grace, 35 seconds of fallback cleanup, and five seconds of cleanup
+termination grace finish within 230 seconds of the five-minute job limit. On
+success, canonical cleanup has already passed and the remaining 40 seconds inside
+the 225-second window cover result handling and verification. A malformed or
+future inherited start fails before payload execution.
+
+Standalone tasks without `CI_HELPER_STARTED` retain their 225-second payload
+allowance. With both termination graces and 35-second fallback cleanup, that totals
+270 seconds and leaves 30 seconds within five minutes. The workflow helper still
+refuses verification after its shared 225-second window; an expired window,
+incomplete cleanup or missing evidence remains a failure. The helper's existing
+termination and cleanup bounds also remain unchanged. These reservations do not
+prove that a workload fits; current-head execution must establish that result.
 
 ## Outstanding owner prerequisite
 
@@ -204,6 +222,21 @@ configuration. No match fails before the task executes. The final verifier, sele
 plan are extracted from the same selected commit, so the PR cannot redefine
 verification expectations without prior trusted approval.
 
+The initial security bootstrap copies the exact admitted producer's four differences from
+base `9e040e1`: `composer.lock`, `scripts/ci/gate.py`, `scripts/testing/database-shard.php`,
+and `scripts/testing/syntax.php`. The lock updates only Symfony HTTP Foundation,
+HTTP Kernel and Routing from 8.1.8 to 8.1.11. The selector and verifier use the
+matching rules described above; syntax validation uses the pinned PHP's multi-file
+lint support without executing source. Taking the complete protected set preserves
+the exact producer match. It does not authorize new trust entries or waive checks.
+The bootstrap must pass normal complete validation before merging. Later logging
+changes still require their own producer admission and current-head acceptance.
+
+The subsequent Laravel 13.40.0 security update changes `composer.json` and
+`composer.lock` from that admitted producer. Those changed producer contents need
+separate admission and complete current-head validation; the earlier approval does
+not cover this update.
+
 To advance producers after this rollout, first publish the proposed producer
 commit for separate review and retain its immutable SHA. Open a separate
 approval PR that adds that full SHA to `.github/ci-trusted-producers` without
@@ -230,14 +263,6 @@ enforcement must protect the trusted workflow and producer revision, and reviews
 must verify changes to tests and application code. A PR can still change its
 workflow definition until that external prerequisite is active.
 
-## Integration handoff
-
-Issues #25, #26, #28 and #27 consume the other thread's #23 workflow and #24
-scheduler contracts in that order. They cannot start from the planning base
-`5b74129`, which contains neither contract. Do not create substitute APIs.
-Issue #29 consumes their frozen profile and evaluator versions, raw artifact
-references, parser provenance, continuous-interval evidence and terminal
-outcomes, together with #36's exact-target mutation contract. Final pause must
-remain independent from the frozen test result, reporting and printing.
+## Build image cleanup
 
 Built images carry the unique Compose project in their metadata. Concurrent classic builds cannot share their final image ID. Cleanup inspects the declared project image tags directly, removes them with `--no-prune`, and verifies their absence. It preserves shared parent images used by other builders. Daemon-wide image listings exceeded the cleanup deadline, so cleanup no longer uses them. Only an explicit Docker response that the exact tag does not exist proves absence; other inspection or removal errors fail cleanup. The built image names in `scripts/testing/remove-images.sh` must match the Compose definitions, enforced by a repository test. Compose teardown does not remove image IDs. The same cleanup policy applies to application, container, repository and fallback cleanup. All deadlines remain unchanged.
