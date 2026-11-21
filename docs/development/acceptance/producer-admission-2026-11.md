@@ -3,15 +3,19 @@
 ## November 21 accepted-base reconciliation
 
 PR #158 incorporates accepted PR #161 main
-`e6b507171fcfdbaae8adc5b8182e65c9a91a13e2`. All protected producer inputs
-match that base, including dependencies, selection, lifecycle timing and the
-54-task plan. The base itself is therefore the first matching trusted producer;
-it also retains admitted revision `877a3c8bd3064250770bb2bb21ecae2d58351d4d`.
+`e6b507171fcfdbaae8adc5b8182e65c9a91a13e2` and the subsequent accepted PR #169
+main `c288f318cdacacacac0b3f19d7af127cbdb7407a`. All 51 protected inputs
+match the latter base, including its DHCP inputs, dependencies, selection,
+lifecycle timing and 54-task plan. The base itself is therefore the first
+matching trusted producer; it also retains admitted revision
+`b09d0ab7e5590a9cfc7096ec4fa95bef42360c68`.
 PR #158 adds no allowlist entry or skip directive.
 
 [Run 44926945632](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44926945632)
-passed all 57 Full CI jobs for PR #161. This proves the accepted base, not the
-additional PR #158 application changes. Those changes need complete validation
+passed all 57 Full CI jobs for PR #161. PR #169's
+[run 44930712588](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44930712588)
+then passed all 54 shards, verification and the gate for the combined network
+source. PR #158's additional application changes still need complete validation
 at their reconciled head and actual base before normal merge. The reviews and
 focused evidence below remain reusable only for unchanged source and their
 original scope. Earlier metadata exceptions do not authorize later candidates.

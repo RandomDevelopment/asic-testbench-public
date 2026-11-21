@@ -2,9 +2,15 @@
 
 Issue [#17](https://github.com/RandomDevelopment/asic-testbench/issues/17) adds a persisted discovery workflow to the bench. All discovery is synthetic replay. It never opens a socket, invokes a scanner, or contacts a miner. An address is a location in the replay scenario, never identity or mutation authority.
 
-The operator supplies one IPv4 address or an aligned CIDR range from /28 through /32, at most 16 addresses. The total timeout is 1 through 30,000 milliseconds. Hostnames, IPv6, shell text, larger ranges, and nonaligned CIDRs fail validation before dispatch. Scope, expanded addresses, actor, time, and agent, contract, and parser versions are retained in `discovery_runs`. The application authorizes discovery independently of the permanently denied safety-mutation permission.
+The bench initially fills the discovery range from the appliance's systemd-networkd DHCP lease address and subnet mask. For example, the synthetic lease `192.0.2.143` with mask `255.255.255.0` produces `192.0.2.0/24`. The operator can replace that value before starting discovery. Livewire polling and validation preserve the entered value. Opening or reloading the page reads the current lease again. No discovery starts automatically.
 
-Starting a scan locks the singleton discovery registry and rejects any address overlap with a pending or running scan. Disjoint scopes can run together. Completed, cancelled, timed-out, and failed scans release their scopes for rescan. After the run transaction commits, scheduling locks the run and atomically admits at most one queued or reserved successor on the application database queue.
+The reader uses `DISCOVERY_DHCP_LEASE_DIRECTORY`, defaulting to `/run/systemd/netif/leases`. It reads only numbered local lease files, never the browser's address, request headers, a container interface, or the router. Missing, unreadable, malformed, conflicting or unsupported leases leave the field empty for manual entry. Multiple leases for the same subnet are accepted. Only IPv4 /24 through /32 subnets, at most 256 addresses, qualify as automatic defaults. Broader subnets leave the field empty; this inference limit does not restrict explicit manual ranges. Other DHCP clients and static network configuration require manual entry. See [container setup](containers.md#dhcp-discovery-default) for the optional read-only host lease mount.
+
+The operator supplies one IPv4 address, a CIDR subnet from /0 through /32, or an inclusive start-end range. For example, `10.0.0.1/27` selects `10.0.0.0` through `10.0.0.31`, and `10.0.0.20-10.0.1.50` selects both endpoints and every address between them. The shorthand `10.0.0.20-50` keeps the first address's first three octets. Surrounding whitespace and spaces around the dash are accepted. CIDRs use the containing subnet, including its network and broadcast addresses. There is no address-count cap. The form shows examples and accepts custom ranges directly.
+
+The total timeout remains 1 through 30,000 milliseconds, including queue and scheduling time after the first job starts. A large range may time out with partial progress. Hostnames, IPv6, shell text, invalid prefixes, and reversed ranges fail validation before dispatch. Scope, inclusive address endpoints, actor, time, and agent, contract, and parser versions are retained in `discovery_runs`. New runs store a compact `start`/`end` object in the `addresses` JSON column and derive one address at a time from the persisted cursor. Earlier runs with expanded address lists of up to 256 addresses, including DHCP /24 runs, remain readable and resumable without rewriting their immutable records. The application authorizes discovery independently of the permanently denied safety-mutation permission.
+
+Starting a scan locks the singleton discovery registry and compares numeric endpoints to reject any address overlap with a pending or running scan, including overlaps between CIDRs and dash ranges. This does not expand the addresses or generate an SQL clause for each address. Disjoint scopes can run together. Completed, cancelled, timed-out, and failed scans release their scopes for rescan. After the run transaction commits, scheduling locks the run and atomically admits at most one queued or reserved successor on the application database queue.
 
 The built-in scenario maps documentation addresses 192.0.2.1 and 192.0.2.2 to the same approved synthetic S21 observation. Other addresses yield no candidate. This deliberately exercises duplicates. The in-process authenticated client and replay agent use the existing version 1.0 observation operation; the agent API gains no network-discovery endpoint or wider capabilities. An ephemeral credential never enters persistence or logs. Fake backends in tests exercise malformed, partial, and failed results. No replay failure falls back to live access.
 
@@ -14,10 +20,16 @@ The bench polls persisted progress and schedules the next job only when no queue
 
 Candidates retain normalized nullable identity fields, correlation ID, relative replay timestamp, immutable corpus artifact reference and hashes, and application recording time. Empty and duplicate results remain separate observations. Evidence tables reject updates/deletes; scope and terminal runs reject updates. No automatic miner record, pool target, firmware target, pause, or resume command is created. Retention currently preserves all discovery evidence; no automatic purge is implemented. A future retention policy must preserve audit references.
 
+The standalone compatibility fixture loads the actual scope and DHCP reader classes. It checks legacy-list boundaries, compact manual ranges and automatic subnet inference without application dependencies. It does not exercise database persistence, Livewire or a browser:
+
+```sh
+php tests/Fixtures/discovery-dhcp-compatibility.php app/Domain/DiscoveryScope.php app/Infrastructure/DhcpNetwork.php
+```
+
 Run the canonical container checks:
 
 ```sh
-./scripts/testing/run.sh unit --filter DiscoveryScopeTest
+./scripts/testing/run.sh unit --filter 'DhcpNetworkTest|DiscoveryScopeTest'
 ./scripts/testing/run.sh database --filter DiscoveryTest
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse

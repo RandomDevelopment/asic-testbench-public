@@ -13,9 +13,14 @@ PR #161 merged as `e6b507171fcfdbaae8adc5b8182e65c9a91a13e2` after
 passed all 54 task shards and 57 Full CI jobs. Its verifier accepted every
 current-head shard and cleanup result. PR #158 now incorporates that accepted
 base, including the lifecycle runner, three dedicated database proofs, five
-browser shards, dependency fixes and schema-reuse corrections. Its protected
-producer inputs match that base; no new producer approval is needed for this
-reconciliation.
+browser shards, dependency fixes and schema-reuse corrections.
+
+PR #169 subsequently merged as `c288f318cdacacacac0b3f19d7af127cbdb7407a`
+after all 54 shards and cleanup verification passed in
+[run 44930712588](https://github.com/RandomDevelopment/asic-testbench/actions/runs/44930712588).
+PR #158 preserves its DHCP defaults, manual IPv4 ranges, tests and documentation.
+All 51 protected inputs match this accepted base; no new producer approval is
+needed for this reconciliation.
 
 The remaining application fixes retain the reviewed PR #158 source. They still
 need complete current-head validation and normal merge before closing #12, #13,
