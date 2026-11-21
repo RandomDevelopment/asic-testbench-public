@@ -51,9 +51,9 @@ services:
       - fpm-socket:/run/testbench-fpm
     healthcheck:
       test: [CMD, php-fpm, -t]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 12
+      retries: 30
   worker:
     <<: *application
     restart: unless-stopped
@@ -80,9 +80,9 @@ services:
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 30
+      retries: 60
     networks: [application]
   proxy:
     labels: *ci-labels
@@ -104,7 +104,7 @@ services:
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
-      interval: 2s
+      interval: 1s
       timeout: 2s
       retries: 30
     depends_on:

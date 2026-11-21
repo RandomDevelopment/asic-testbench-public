@@ -12,7 +12,7 @@ Python or the GitHub CLI.
 Every eligible same-repository pull request runs the required selection from
 `scripts/ci/plan.json`, including drafts and PR retargeting.
 [Selection and periodic full coverage](ci-fleet.md#avoiding-repeated-work) describe
-the six conditional infrastructure scenarios. The trusted final verifier independently
+the seven conditional infrastructure scenarios. The trusted final verifier independently
 computes that selection from the exact base/head diff; all other tasks remain required. Planning and
 commit/title validation exclude fork pull requests before requesting a private
 runner. `Verify CI evidence` runs after planning and task jobs, including prerequisite
@@ -49,7 +49,7 @@ before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
 rejects missing, failed or skipped required JUnit tests. It also checks nested
-application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 51 task shards after combining formatting, syntax and policy into one quality task and splitting browser coverage into three partitions. Planning, evidence verification and the final gate bring the Full CI total to 54 jobs.
+application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 54 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into five partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 57 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
 or duplicated database method or dataset fails the gate. The selector and trusted
@@ -112,7 +112,8 @@ fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes loca
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
 Database selection reserves one shard each for the 51-workflow report-history
-pagination method and the 63-sample complete evaluation method when present,
+pagination method, the 63-sample complete evaluation method, and the 63-sample
+nonterminal stabilization-fault grading method when present,
 in that order. It balances ordinary methods across the remaining shards without
 changing the total of 30. The verifier independently repeats this rule and
 checks actual JUnit execution against the complete inventory. No test or
@@ -170,12 +171,14 @@ Retain required review evidence separately before platform logs expire.
 Each job has a five-minute limit. The workflow starts its 225-second task and
 verification window before checkout and passes `CI_HELPER_STARTED` to the task.
 The task uses that start instead of resetting its clock. It allows payload work,
-including canonical child cleanup, through second 150 of the shared window.
-Checkout and task preparation consume that same allowance. The remaining 75
-seconds reserve five seconds of payload termination grace, 35 seconds of fallback
-cleanup, five seconds of cleanup termination grace and 30 seconds for result
-handling and verification. A malformed or future inherited start fails before
-payload execution.
+including canonical child cleanup, through second 185 of the shared window.
+Checkout and task preparation consume that same allowance. On timeout or failure,
+the workflow exits before helper verification, so five seconds of payload
+termination grace, 35 seconds of fallback cleanup, and five seconds of cleanup
+termination grace finish within 230 seconds of the five-minute job limit. On
+success, canonical cleanup has already passed and the remaining 40 seconds inside
+the 225-second window cover result handling and verification. A malformed or
+future inherited start fails before payload execution.
 
 Standalone tasks without `CI_HELPER_STARTED` retain their 225-second payload
 allowance. With both termination graces and 35-second fallback cleanup, that totals
@@ -260,14 +263,6 @@ enforcement must protect the trusted workflow and producer revision, and reviews
 must verify changes to tests and application code. A PR can still change its
 workflow definition until that external prerequisite is active.
 
-## Integration handoff
-
-Issues #25, #26, #28 and #27 consume the other thread's #23 workflow and #24
-scheduler contracts in that order. They cannot start from the planning base
-`5b74129`, which contains neither contract. Do not create substitute APIs.
-Issue #29 consumes their frozen profile and evaluator versions, raw artifact
-references, parser provenance, continuous-interval evidence and terminal
-outcomes, together with #36's exact-target mutation contract. Final pause must
-remain independent from the frozen test result, reporting and printing.
+## Build image cleanup
 
 Built images carry the unique Compose project in their metadata. Concurrent classic builds cannot share their final image ID. Cleanup inspects the declared project image tags directly, removes them with `--no-prune`, and verifies their absence. It preserves shared parent images used by other builders. Daemon-wide image listings exceeded the cleanup deadline, so cleanup no longer uses them. Only an explicit Docker response that the exact tag does not exist proves absence; other inspection or removal errors fail cleanup. The built image names in `scripts/testing/remove-images.sh` must match the Compose definitions, enforced by a repository test. Compose teardown does not remove image IDs. The same cleanup policy applies to application, container, repository and fallback cleanup. All deadlines remain unchanged.

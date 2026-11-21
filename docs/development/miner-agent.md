@@ -86,7 +86,7 @@ The shared tests exercise the same service and client schemas in process. Larave
 ./scripts/testing/run.sh test --filter MinerAgent
 ./scripts/testing/run.sh format
 ./scripts/testing/run.sh analyse
-./scripts/ci/run.sh containers --shard 1/3
+./scripts/ci/run.sh containers --shard 1/4
 ./scripts/ci/run.sh full
 ```
 

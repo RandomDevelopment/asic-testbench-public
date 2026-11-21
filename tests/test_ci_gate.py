@@ -398,8 +398,10 @@ class GateTests(unittest.TestCase):
                    'test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction')
         evaluation = (r'Tests\Database\EvaluationTest::'
                       'test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending')
+        stabilization = (r'Tests\Database\EvaluationTest::'
+                         'test_final_grading_loads_nonterminal_stabilization_faults')
         ordinary = [rf'Tests\Database\Probe::test_case_{index:03d}' for index in range(60)]
-        for dedicated in ([history], [evaluation], [history, evaluation]):
+        for dedicated in ([history], [evaluation], [stabilization], [history, evaluation, stabilization]):
             for order in ([*dedicated, *ordinary], [*reversed(ordinary), *reversed(dedicated)]):
                 source = ('<testSuite>' + ''.join('<testMethod id="' + item + '"/>' for item in order)
                           + '</testSuite>').encode()

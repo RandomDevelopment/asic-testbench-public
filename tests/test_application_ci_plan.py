@@ -15,7 +15,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
-                    'security': 1, 'browser': 3, 'containers': 3, 'lifecycle': 3}
+                    'security': 1, 'browser': 5, 'containers': 4, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -59,23 +59,23 @@ class ApplicationPlan(unittest.TestCase):
             env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                        CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'),
                        SOURCE_REVISION='browser-adapter-probe', CI_HELPER_STARTED='1000')
-            for index in (1, 2, 3):
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/3'],
+            for index in range(1, 6):
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/5'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = (directory / 'payload').read_text().splitlines()
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 5)
             for index, call in enumerate(calls, 1):
-                self.assertEqual(call, '--signal=TERM --kill-after=5s 125s '
-                                 f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/3')
+                self.assertEqual(call, '--signal=TERM --kill-after=5s 160s '
+                                 f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/5')
             results = [json.loads(path.read_text()) for path in (directory / 'artifacts/ci').glob('*/result.json')]
-            self.assertEqual({result['shard'] for result in results}, {'1/3', '2/3', '3/3'})
+            self.assertEqual({result['shard'] for result in results}, {'1/5', '2/5', '3/5', '4/5', '5/5'})
             self.assertTrue(all(result['duration_seconds'] == 25 and result['exit_code'] == 0 for result in results))
-            for shard in ('1/1', '1/2', '2/2', '4/3', '0/3'):
+            for shard in ('1/1', '1/2', '1/3', '6/5', '0/5'):
                 result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', shard],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
-            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 3)
+            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 5)
 
     def test_payload_timeout_is_failing_and_retains_result(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -116,9 +116,9 @@ class ApplicationPlan(unittest.TestCase):
             self.assertFalse((directory / 'payload').exists())
 
     def test_shared_deadline_reserves_cleanup_and_verification_after_checkout(self):
-        cases = ((None, 1000, 0, 225), ('1000', 1025, 0, 125),
-                 ('1000', 1149, 0, 1), ('1000', 1150, 124, None),
-                 ('1000', 1151, 124, None), ('1200', 1000, 64, None),
+        cases = ((None, 1000, 0, 225), ('1000', 1025, 0, 160),
+                 ('1000', 1184, 0, 1), ('1000', 1185, 124, None),
+                 ('1000', 1186, 124, None), ('1200', 1000, 64, None),
                  ('not-a-clock', 1000, 64, None))
         for inherited, now, expected, budget in cases:
             with self.subTest(inherited=inherited, now=now), tempfile.TemporaryDirectory() as directory:
@@ -147,7 +147,8 @@ class ApplicationPlan(unittest.TestCase):
                 else:
                     self.assertIn(f'--kill-after=5s {budget}s ', payload.read_text())
                     if inherited is not None:
-                        self.assertEqual(now - int(inherited) + budget + 5 + 35 + 5 + 30, 225)
+                        self.assertEqual(now - int(inherited) + budget + 5 + 35 + 5, 230)
+                        self.assertEqual(now - int(inherited) + budget + 40, 225)
                 artifacts = list((directory / 'artifacts/ci').glob('*/result.json'))
                 if expected != 64:
                     self.assertEqual(len(artifacts), 1)
@@ -445,7 +446,7 @@ fi
                 self.assertEqual(len(queries), expected_queries)
 
     def test_container_shards_route_queue_persistence_and_proxy_checks(self):
-        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery'), 1):
+        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery', 'backup-restore'), 1):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 for name, source in {
@@ -457,7 +458,7 @@ fi
                     script.chmod(0o755)
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='routing-probe',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'))
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/3'],
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/4'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(f'./scripts/testing/containers.sh {mode}', (directory / 'payload').read_text())
