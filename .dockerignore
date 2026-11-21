@@ -65,6 +65,7 @@
 !Dockerfile
 !compose.yaml
 !compose.dev.yaml
+!compose.dhcp.yaml
 !compose.runtime-test.yaml
 !docker/
 !docker/**
