@@ -24,6 +24,7 @@ class Discovery
     public function start(User $actor, string $scope, int $timeoutMs): string
     {
         Gate::forUser($actor)->authorize('discovery');
+        $scope = trim($scope);
         try {
             $validated = new DiscoveryScope($scope, $timeoutMs);
         } catch (InvalidArgumentException $failure) {
@@ -35,15 +36,13 @@ class Discovery
             if (DB::table('discovery_registry')->where('id', 1)->lockForUpdate()->first() === null) {
                 throw new \RuntimeException('Discovery registry is unavailable.');
             }
-            $overlap = DB::table('discovery_runs')->whereIn('state', ['pending', 'running'])->where(function ($query) use ($validated): void {
-                foreach ($validated->addresses as $address) {
-                    $query->orWhereJsonContains('addresses', $address);
+            $active = DB::table('discovery_runs')->whereIn('state', ['pending', 'running'])->lockForUpdate()->get();
+            foreach ($active as $run) {
+                if ($validated->overlaps(new DiscoveryScope($run->scope, $run->timeout_ms))) {
+                    throw ValidationException::withMessages(['scope' => 'An overlapping discovery scan is already active.']);
                 }
-            })->lockForUpdate()->first() !== null;
-            if ($overlap) {
-                throw ValidationException::withMessages(['scope' => 'An overlapping discovery scan is already active.']);
             }
-            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->addresses, JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'parser_version' => Contract::artifact()['parser_version'], 'requested_by' => $actor->getKey(), 'requested_at' => now()->format('Y-m-d H:i:s.v')]);
+            DB::table('discovery_runs')->insert(['id' => $id, 'scope' => $scope, 'addresses' => json_encode($validated->bounds(), JSON_THROW_ON_ERROR), 'timeout_ms' => $timeoutMs, 'state' => 'pending', 'contract_version' => Contract::VERSION, 'agent_version' => Contract::AGENT_VERSION, 'parser_version' => Contract::artifact()['parser_version'], 'requested_by' => $actor->getKey(), 'requested_at' => now()->format('Y-m-d H:i:s.v')]);
             DB::afterCommit(fn () => $this->enqueue($id));
         });
 
@@ -120,7 +119,7 @@ class Discovery
             }
             $addresses = json_decode($run->addresses, true, flags: JSON_THROW_ON_ERROR);
             $scope = new DiscoveryScope($run->scope, $run->timeout_ms);
-            if ($addresses !== $scope->addresses || $run->processed < 0 || $run->processed >= count($addresses)) {
+            if (! is_array($addresses) || ! $scope->matches($addresses) || $run->processed < 0 || $run->processed >= $scope->count) {
                 DB::table('discovery_runs')->where('id', $id)->update(['state' => 'failed', 'failure_code' => 'internal_error', 'finished_at' => now()->format('Y-m-d H:i:s.v')]);
 
                 return false;
@@ -131,7 +130,7 @@ class Discovery
 
                 return false;
             }
-            $address = $addresses[$run->processed];
+            $address = $scope->addressAt($run->processed);
             $correlation = (string) Str::uuid();
             $timeout = max(1, min(5000, (int) now()->diffInMilliseconds($deadline)));
             try {
@@ -146,7 +145,7 @@ class Discovery
             }
             $processed = $run->processed + 1;
             $finishedAt = Carbon::now();
-            $state = $finishedAt->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === count($addresses) ? 'completed' : 'running');
+            $state = $finishedAt->greaterThanOrEqualTo($deadline) ? 'timed_out' : ($processed === $scope->count ? 'completed' : 'running');
             DB::table('discovery_runs')->where('id', $id)->update(['processed' => $processed, 'state' => $state, 'finished_at' => $state === 'running' ? null : $finishedAt->format('Y-m-d H:i:s.v')]);
 
             return $state === 'running';

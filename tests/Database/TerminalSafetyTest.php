@@ -233,6 +233,63 @@ class TerminalSafetyTest extends TestCase
         $this->assertSame(1, DB::table('replay_mutation_effects')->count());
     }
 
+    /** @return array<string, array{string}> */
+    public static function lostCancellationAuthority(): array
+    {
+        return ['replaced token' => ['token'], 'cleared token' => ['cleared'], 'changed workflow' => ['version'], 'expired deadline' => ['deadline'], 'deadline during read' => ['read_deadline']];
+    }
+
+    #[DataProvider('lostCancellationAuthority')]
+    public function test_safety_cancellation_rechecks_authority_and_deadline_before_pause(string $loss): void
+    {
+        Carbon::setTestNow(now());
+        try {
+            $target = $this->terminal();
+            $targets = new class($target['run'], $loss) extends ExactTargets
+            {
+                public ?bool $before = null;
+
+                public ?bool $after = null;
+
+                public function __construct(private string $workflowId, private string $loss) {}
+
+                public function execute(string $id, ?\Closure $cancelled = null, ?int $deadlineMs = null, bool $fresh = false, ?string $jobId = null): array
+                {
+                    $this->before = $cancelled();
+                    if ($this->loss === 'version') {
+                        DB::table('workflow_runs')->where('id', $this->workflowId)->increment('version');
+                    } elseif ($this->loss === 'deadline') {
+                        Carbon::setTestNow(now()->addSeconds(11));
+                    } elseif ($this->loss === 'read_deadline') {
+                        $delayed = false;
+                        DB::listen(function ($query) use (&$delayed): void {
+                            if (! $delayed && str_contains($query->sql, 'terminal_safety_requests')) {
+                                $delayed = true;
+                                Carbon::setTestNow(now()->addSeconds(11));
+                            }
+                        });
+                    } else {
+                        DB::table('terminal_safety_requests')->where('workflow_id', $this->workflowId)->update(['attempt_token' => $this->loss === 'cleared' ? null : (string) Str::uuid()]);
+                    }
+                    $this->after = $cancelled();
+
+                    return parent::execute($id, $cancelled, $deadlineMs, $fresh, $jobId);
+                }
+            };
+            $this->app->instance(ExactTargets::class, $targets);
+            app(TerminalSafety::class)->run($target['run']);
+            $this->assertFalse($targets->before);
+            $this->assertTrue($targets->after);
+            $this->assertSame(1, DB::table('replay_mutation_effects')->count());
+            $run = DB::table('workflow_runs')->where('id', $target['run'])->first();
+            $this->assertSame('ABORTED', $run->outcome);
+            $this->assertNull($run->completed_at);
+            $this->assertNotSame('verified_stopped', $run->safety_state);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_expired_ownership_never_sends_a_pause(): void
     {
         $target = $this->terminal();

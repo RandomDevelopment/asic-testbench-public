@@ -16,19 +16,20 @@ use App\Livewire\WorkflowIndex;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\TimedWorkflowFixtures;
 use Tests\TestCase;
 use Tests\Unit\FirmwareDriverTest;
 
 class TelemetryTest extends TestCase
 {
+    use ReusesDatabaseSchema;
     use TimedWorkflowFixtures;
 
     /** @return array<string, array{bool}> */
@@ -386,7 +387,6 @@ class TelemetryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 

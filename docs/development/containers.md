@@ -32,6 +32,12 @@ requires a running scheduler before shutdown and accepts exit 0 or 143 after its
 existing two-second stop grace. A forced kill fails the probe. Cleanup must still
 remove and verify all owned resources within its existing deadline.
 
+## DHCP discovery default
+
+On an appliance using systemd-networkd, include `-f compose.dhcp.yaml` after `-f compose.yaml` in the deployment commands above. This optional override mounts only `/run/systemd/netif/leases` into web, read-only. It does not give containers host networking or start discovery. The host directory must already exist and its lease files must be readable by application UID 65534. The mount refuses to create a missing host directory. Keep the override on subsequent Compose commands for that deployment.
+
+Other deployment layouts can mount the same lease directory at a different container path and set web's `DISCOVERY_DHCP_LEASE_DIRECTORY` environment variable to that path. The base Compose bundle does not forward this variable. Ordinary development and CI do not mount host leases. Browser tests use a labeled synthetic networkd lease inside the test image. Without supported lease data, operators enter the discovery range manually. See [discovery](discovery.md) for supported ranges and fallback behavior.
+
 ## PHP security updates
 
 PHP 8.5.12 is the minimum patched baseline for [CVE-2026-109618 and CVE-2026-109619](https://www.php.net/archive/2026.php#2026-10-21-5). A dependency update alone does not replace the PHP engine. Rebuild application, agent, and test images after updating their base-image pins.
@@ -47,12 +53,12 @@ The project owner confirmed that there are no deployments for issue #135. Replac
 
 The first command runs only `tests/Unit/TestDatabaseGuardTest.php` without MariaDB. That focused guard must pass before the production project's database starts; it does not run the full unit suite. Full unit and feature coverage runs in the application task against disposable MariaDB. The container command builds FPM, migrates a fresh disposable MariaDB volume, verifies HTTP health through nginx, writes a container-local probe, shuts down, restarts, and verifies persistence. It then deletes that project's containers, networks, volumes, and local image tags. The second command deliberately fails after startup and must return exit 1 with the same cleanup.
 
-The separate `runtime` mode uses `compose.runtime-test.yaml` to replace only its
-disposable MariaDB data mount with tmpfs. This reduces startup and migration I/O
-within the existing CI budget. It retains the production images, migrations,
-queue-timeout and scheduler checks. The `all`, `persistence`, `proxy-recovery` and
-failure modes retain volume-backed storage. Persistence and isolated restore
-must pass using that storage; runtime-mode success does not establish durability.
+The `runtime`, `proxy-recovery`, and `backup-restore` modes use `compose.runtime-test.yaml`
+to replace only their disposable MariaDB data mount with tmpfs. This reduces startup
+and migration I/O within the existing CI budget while retaining the production images,
+migrations, queue-timeout, proxy, scheduler, and isolated restore checks. The `all`,
+`persistence`, and `--fail-after-start` modes retain volume-backed storage. Persistence
+must pass using that storage; tmpfs mode success does not establish disk durability.
 
 The lifecycle probe verifies the socket's type, owner, group and permissions. A disposable application peer must resolve the owned web service while failing to connect to FastCGI TCP port 9000 and must not see the socket. The `proxy-recovery` mode recreates web while retaining proxy, verifies HTTP recovery over the replacement socket and repeats the peer-isolation check. It no longer depends on a changed container IP or DNS-cache expiry. The socket volume is disposable in these tests and must be removed with the rest of the owned project. No probe contacts a miner or other external address.
 

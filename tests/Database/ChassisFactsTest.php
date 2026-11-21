@@ -8,7 +8,6 @@ use App\Livewire\Inventory;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -16,16 +15,17 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\Uid\Ulid;
 use Tests\Support\InventoryFixtures;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
 class ChassisFactsTest extends TestCase
 {
     use InventoryFixtures;
+    use ReusesDatabaseSchema;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
         Queue::fake();
     }
 

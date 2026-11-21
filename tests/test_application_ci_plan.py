@@ -15,7 +15,7 @@ class ApplicationPlan(unittest.TestCase):
         tasks = {task['id']: task for task in json.loads((ROOT / 'scripts/ci/plan.json').read_text())['tasks']}
         expected = {'repository-contract': 8, 'application': 1, 'database': 30,
                     'quality': 1, 'analyse': 1,
-                    'security': 1, 'browser': 2, 'containers': 3, 'lifecycle': 3}
+                    'security': 1, 'browser': 5, 'containers': 4, 'lifecycle': 3}
         self.assertEqual({key: task['shards'] for key, task in tasks.items()}, expected)
         for task in tasks.values():
             self.assertIn('full', task['groups'])
@@ -53,22 +53,29 @@ class ApplicationPlan(unittest.TestCase):
             git = directory / 'git'
             git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo browser-adapter-probe; fi\n')
             git.chmod(0o755)
+            date = directory / 'date'
+            date.write_text('#!/bin/sh\necho 1025\n')
+            date.chmod(0o755)
             env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
                        CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'),
-                       SOURCE_REVISION='browser-adapter-probe')
-            for index in (1, 2):
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/2'],
+                       SOURCE_REVISION='browser-adapter-probe', CI_HELPER_STARTED='1000')
+            for index in range(1, 6):
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', f'{index}/5'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = (directory / 'payload').read_text().splitlines()
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 5)
             for index, call in enumerate(calls, 1):
-                self.assertIn(f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/2', call)
-            for shard in ('1/1', '1/3', '3/2', '0/2'):
+                self.assertEqual(call, '--signal=TERM --kill-after=5s 160s '
+                                 f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/5')
+            results = [json.loads(path.read_text()) for path in (directory / 'artifacts/ci').glob('*/result.json')]
+            self.assertEqual({result['shard'] for result in results}, {'1/5', '2/5', '3/5', '4/5', '5/5'})
+            self.assertTrue(all(result['duration_seconds'] == 25 and result['exit_code'] == 0 for result in results))
+            for shard in ('1/1', '1/2', '1/3', '6/5', '0/5'):
                 result = subprocess.run(['bash', 'scripts/ci/run.sh', 'browser', '--shard', shard],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
-            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 2)
+            self.assertEqual(len((directory / 'payload').read_text().splitlines()), 5)
 
     def test_payload_timeout_is_failing_and_retains_result(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -107,6 +114,45 @@ class ApplicationPlan(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('SOURCE_REVISION does not match', result.stderr)
             self.assertFalse((directory / 'payload').exists())
+
+    def test_shared_deadline_reserves_cleanup_and_verification_after_checkout(self):
+        cases = ((None, 1000, 0, 225), ('1000', 1025, 0, 160),
+                 ('1000', 1184, 0, 1), ('1000', 1185, 124, None),
+                 ('1000', 1186, 124, None), ('1200', 1000, 64, None),
+                 ('not-a-clock', 1000, 64, None))
+        for inherited, now, expected, budget in cases:
+            with self.subTest(inherited=inherited, now=now), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                commands = {
+                    'date': '#!/bin/sh\necho "$MOCK_NOW"\n',
+                    'git': '#!/bin/sh\nif [ "$1" = rev-parse ] && [ "$2" = HEAD ]; then echo clock-probe; fi\n',
+                    'timeout': '#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_PAYLOAD"\n',
+                }
+                for name, content in commands.items():
+                    command = directory / name
+                    command.write_text(content)
+                    command.chmod(0o755)
+                env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                           CI_ARTIFACT_ROOT=str(directory / 'artifacts'), SOURCE_REVISION='clock-probe',
+                           MOCK_NOW=str(now), MOCK_PAYLOAD=str(directory / 'payload'))
+                env.pop('CI_HELPER_STARTED', None)
+                if inherited is not None:
+                    env['CI_HELPER_STARTED'] = inherited
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'format', '--shard', '1/1'],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                payload = directory / 'payload'
+                if budget is None:
+                    self.assertFalse(payload.exists())
+                else:
+                    self.assertIn(f'--kill-after=5s {budget}s ', payload.read_text())
+                    if inherited is not None:
+                        self.assertEqual(now - int(inherited) + budget + 5 + 35 + 5, 230)
+                        self.assertEqual(now - int(inherited) + budget + 40, 225)
+                artifacts = list((directory / 'artifacts/ci').glob('*/result.json'))
+                if expected != 64:
+                    self.assertEqual(len(artifacts), 1)
+                    self.assertEqual(json.loads(artifacts[0].read_text())['exit_code'], expected)
 
     def test_concurrent_lifecycle_propagates_either_probe_failure(self):
         for failing_probe in ('DatabaseLifecycleTest', 'CoordinationTest'):
@@ -291,7 +337,7 @@ esac
 
     def test_both_termination_graces_and_job_overheads_fit_five_minutes(self):
         runner = (ROOT / 'scripts/ci/run.sh').read_text()
-        payload = int(re.search(r'local remaining=\$\(\((\d+) -', runner).group(1))
+        payload = int(re.search(r'^payload_limit=(\d+)$', runner, re.M).group(1))
         cleanup = int(re.search(r'--kill-after=5s (\d+)s ./scripts/testing/reap.sh', runner).group(1))
         self.assertLessEqual(payload + cleanup + 5 + 5 + 30, 300)
 
@@ -400,7 +446,7 @@ fi
                 self.assertEqual(len(queries), expected_queries)
 
     def test_container_shards_route_queue_persistence_and_proxy_checks(self):
-        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery'), 1):
+        for index, mode in enumerate(('runtime', 'persistence', 'proxy-recovery', 'backup-restore'), 1):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 for name, source in {
@@ -412,7 +458,7 @@ fi
                     script.chmod(0o755)
                 env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}', SOURCE_REVISION='routing-probe',
                            CI_ARTIFACT_ROOT=str(directory / 'artifacts'), MOCK_PAYLOAD=str(directory / 'payload'))
-                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/3'],
+                result = subprocess.run(['bash', 'scripts/ci/run.sh', 'containers', '--shard', f'{index}/4'],
                                         cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(f'./scripts/testing/containers.sh {mode}', (directory / 'payload').read_text())

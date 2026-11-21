@@ -13,11 +13,16 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Discovery address or range')).toHaveValue('192.0.2.0/24');
+    await page.getByLabel('Discovery address or range').fill('198.51.100.0/28');
     await expect(page.getByText('No slots configured')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Replay history. Historical position', exact: true })).toBeVisible();
     const refresh = page.waitForResponse(response => response.request().headers()['x-livewire'] !== undefined && response.request().method() === 'POST');
     await expect(page.getByRole('region', { name: 'Workflow leases', exact: true })).toContainText('released');
     expect((await refresh).status()).toBe(200);
+    await expect(page.getByLabel('Discovery address or range')).toHaveValue('198.51.100.0/28');
+    await page.reload();
+    await expect(page.getByLabel('Discovery address or range')).toHaveValue('192.0.2.0/24');
     await expect(page).toHaveTitle('Bench | ASIC Testbench');
     if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
@@ -147,18 +152,23 @@ test('operator can validate, cancel, and reopen a persisted replay discovery', a
   await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
-  await page.getByLabel('Discovery address or CIDR range').fill('0.0.0.0/0');
+  await page.getByLabel('Discovery address or range').fill('10.0.0.1/33');
   await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('at most');
-  await page.getByLabel('Discovery address or CIDR range').fill('192.0.2.0/30');
-  await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Discovery pending' })).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel discovery', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Discovery cancelled' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('CIDR prefix from /0 through /32');
+  for (const [scope, count] of [['10.0.0.1/27', 32], ['10.0.0.20-10.0.1.50', 287], ['192.0.2.1-20', 20], ['0.0.0.0/0', 4294967296]]) {
+    await page.getByLabel('Discovery address or range').fill(scope);
+    await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Discovery pending' })).toContainText(`0 of ${count} addresses checked.`);
+    await page.getByRole('button', { name: 'Cancel discovery', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Discovery cancelled' })).toBeVisible();
+  }
   await page.reload();
   await page.getByLabel('Recent discovery run').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'View discovery', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Discovery cancelled' })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: '/artifacts/browser/discovery-range-mobile.png', fullPage: true });
 });
 
 test('operator can match replay miners and append attributed chassis corrections', async ({ page }) => {
