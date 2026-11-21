@@ -9,6 +9,7 @@
         body { font: 1rem/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 75rem; padding: 1rem; color: #18212b; overflow-wrap: anywhere; min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
         nav { display: flex; flex-wrap: wrap; gap: 1rem; padding-block: 1rem; border-block: 1px solid #ccd2d8; }
         a { color: #174b7a; } a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #18212b; outline-offset: 3px; }
+        .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         main { padding-block: 1rem; flex: 1; } label { display: block; } input, button, select { font: inherit; padding: .5rem; max-width: 100%; box-sizing: border-box; }
         footer { border-top: 1px solid #ccd2d8; padding-top: 1rem; font-size: .875rem; }
         pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -18,7 +19,7 @@
     </style>
 </head>
 <body>
-<a href="#main">Skip to content</a>
+<a class="skip-link" href="#main">Skip to content</a>
 <header><h1>ASIC Testbench</h1>
 <nav aria-label="Application">
 @foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
