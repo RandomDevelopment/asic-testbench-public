@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -90,10 +91,24 @@ class DatabaseShardTest extends TestCase
         $this->assertSame('Tests\\Database\\Probe::test_case_000#0', $partitions[0][0][0]);
     }
 
-    public function test_history_pagination_has_its_own_shard_and_other_cases_still_execute_once(): void
+    public static function expensiveWorkflows(): array
     {
         $history = 'Tests\\Database\\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction';
-        $ids = [$history];
+        $evaluation = 'Tests\\Database\\EvaluationTest::test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending';
+        $stabilization = 'Tests\\Database\\EvaluationTest::test_final_grading_loads_nonterminal_stabilization_faults';
+
+        return [
+            'history' => [[$history]],
+            'evaluation' => [[$evaluation]],
+            'stabilization' => [[$stabilization]],
+            'all' => [[$history, $evaluation, $stabilization]],
+        ];
+    }
+
+    #[DataProvider('expensiveWorkflows')]
+    public function test_expensive_workflows_have_their_own_shards_and_other_cases_execute_once(array $dedicated): void
+    {
+        $ids = $dedicated;
         foreach (range(0, 59) as $index) {
             $ids[] = 'Tests\\Database\\Probe::test_case_'.sprintf('%03d', $index);
         }
@@ -111,13 +126,15 @@ class DatabaseShardTest extends TestCase
                 $this->assertSame(count($ids), $selection['discovered']);
                 $selections[] = $selection['selected'];
             }
-            $this->assertSame([$history], $selections[0]);
+            foreach ($dedicated as $position => $method) {
+                $this->assertSame([$method], $selections[$position]);
+            }
             $combined = array_merge(...$selections);
             sort($combined);
             $expected = $ids;
             sort($expected);
             $this->assertSame($expected, $combined);
-            $this->assertLessThanOrEqual(3, max(array_map('count', array_slice($selections, 1))));
+            $this->assertLessThanOrEqual(3, max(array_map('count', array_slice($selections, count($dedicated)))));
             $partitions[] = $selections;
         }
         $this->assertSame($partitions[0], $partitions[1]);
@@ -134,5 +151,57 @@ class DatabaseShardTest extends TestCase
             $this->assertSame('', $filter);
             $this->assertNull($selection);
         }
+    }
+
+    public function test_class_grouping_preserves_each_shards_case_count_and_complete_provider_families(): void
+    {
+        $dedicated = self::expensiveWorkflows()['all'][0];
+        $ids = $dedicated;
+        foreach (range(0, 26) as $group) {
+            foreach (['a', 'b'] as $method) {
+                foreach (range(0, 1) as $dataset) {
+                    $ids[] = 'Tests\\Database\\Group'.sprintf('%03d', $group).'::test_'.$method.'#'.$dataset;
+                }
+            }
+        }
+        $partitions = [];
+        foreach ([$ids, array_reverse($ids)] as $order) {
+            $xml = '<testSuite>';
+            foreach ($order as $id) {
+                $xml .= '<testMethod id="'.$id.'"/>';
+            }
+            $xml .= '</testSuite>';
+            $selections = [];
+            foreach (range(1, 30) as $index) {
+                [$status, $filter, $selection] = $this->select($xml, $index, 30);
+                $this->assertSame(0, $status);
+                $selected = $selection['selected'];
+                $selections[] = $selected;
+                $this->assertSame(hash('sha256', $xml), $selection['inventory_sha256']);
+                if ($index <= 3) {
+                    $this->assertSame([$dedicated[$index - 1]], $selected);
+
+                    continue;
+                }
+                // The original least-loaded assignment has four expanded cases per ordinary shard.
+                $this->assertCount(4, $selected);
+                $owners = array_unique(array_map(fn ($id) => explode('::', $id, 2)[0], $selected));
+                $this->assertCount(1, $owners);
+                foreach (['a', 'b'] as $method) {
+                    foreach (range(0, 1) as $dataset) {
+                        $this->assertContains($owners[0].'::test_'.$method.'#'.$dataset, $selected);
+                        $this->assertSame(1, preg_match($filter, $owners[0].'::test_'.$method.' with data set #'.$dataset));
+                    }
+                }
+            }
+            $combined = array_merge(...$selections);
+            $expected = $ids;
+            sort($combined);
+            sort($expected);
+            $this->assertSame($expected, $combined);
+            $this->assertCount(count($ids), array_unique($combined));
+            $partitions[] = $selections;
+        }
+        $this->assertSame($partitions[0], $partitions[1]);
     }
 }

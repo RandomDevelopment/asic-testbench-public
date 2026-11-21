@@ -13,14 +13,16 @@ trait ReusesDatabaseSchema
     public static function setUpBeforeClass(): void
     {
         parent::setUpBeforeClass();
-        RefreshDatabaseState::$migrated = false;
-        static::$allTables = [];
+        if (! RefreshDatabaseState::$migrated) {
+            static::$allTables = [];
+        }
     }
 
     public static function tearDownAfterClass(): void
     {
-        RefreshDatabaseState::$migrated = false;
-        static::$allTables = [];
+        if (! RefreshDatabaseState::$migrated) {
+            static::$allTables = [];
+        }
         parent::tearDownAfterClass();
     }
 

@@ -49,7 +49,7 @@ exit 0
             env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
                        GITHUB_REPOSITORY='RandomDevelopment/asic-testbench',
                        GITHUB_RUN_ID='12345678901', GITHUB_RUN_ATTEMPT='12',
-                       CI_FLEET_TASK='containers', CI_FLEET_SHARD_INDEX='2', CI_FLEET_SHARD_TOTAL='3',
+                       CI_FLEET_TASK='containers', CI_FLEET_SHARD_INDEX='2', CI_FLEET_SHARD_TOTAL='4',
                        SOURCE_REVISION='cache-proof', MOCK_PARENT=str(parent),
                        MOCK_REMOVED=str(root / 'removed'), MOCK_DATABASE=str(root / 'database'))
             result = subprocess.run(['bash', str(scripts / 'containers.sh'), 'persistence'],
@@ -60,7 +60,7 @@ exit 0
             result_file, = (root / 'artifacts/containers').glob('*/result.json')
             self.assertEqual(json.loads(result_file.read_text())['cleanup_exit_code'], 0)
             self.assertLessEqual(len(result_file.parent.name), 63)
-            self.assertIn('-12345678901-12-containers-2of3-', result_file.parent.name)
+            self.assertIn('-12345678901-12-containers-2of4-', result_file.parent.name)
 
     def test_every_built_image_has_project_identity_in_its_metadata(self):
         for name in ('compose.yaml', 'compose.test.yaml', 'compose.ci.yaml'):
@@ -170,7 +170,8 @@ exit 0
 
     def test_queue_timeout_and_persistence_modes_run_separate_checks(self):
         for mode, image_status, scheduler_exit in [('runtime', 0, 143), ('persistence', 0, 143),
-                                                    ('persistence', 7, 143), ('persistence', 0, 137)]:
+                                                    ('persistence', 7, 143), ('persistence', 0, 137),
+                                                    ('proxy-recovery', 0, 143), ('backup-restore', 0, 143)]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 scripts = root / 'scripts/testing'
@@ -195,6 +196,9 @@ case "$*" in
   *"exec -T web php /dev/stdin work"*) exit 137;;
   *"ps -q database"*)
     if [ -f "$MOCK_STATE" ]; then echo replacement; else touch "$MOCK_STATE"; echo original; fi;;
+  *"ps -q web"*)
+    if [ -f "$MOCK_WEB" ]; then echo web-replacement; else touch "$MOCK_WEB"; echo web-original; fi;;
+  *"ps -q proxy"*) echo proxy-id;;
   *"ps -q scheduler"*) echo scheduler-id;;
   "inspect --format {{.State.Running}} scheduler-id") echo true;;
   "inspect --format {{.State.ExitCode}} scheduler-id") echo "$MOCK_SCHEDULER_EXIT";;
@@ -203,6 +207,7 @@ esac
                 docker.chmod(0o755)
                 env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
                            MOCK_LOG=str(root / 'docker.log'), MOCK_STATE=str(root / 'database-state'),
+                           MOCK_WEB=str(root / 'web-state'),
                            MOCK_IMAGE_STATUS=str(image_status), MOCK_SCHEDULER_EXIT=str(scheduler_exit))
                 result = subprocess.run(['bash', str(scripts / 'containers.sh'), mode], cwd=root,
                                         env=env, capture_output=True, text=True)
@@ -213,8 +218,10 @@ esac
                 metadata = json.loads(artifacts[0].read_text())
                 self.assertEqual(metadata['cleanup_exit_code'], 1 if image_status else 0)
                 calls = (root / 'docker.log').read_text()
-                self.assertEqual('-f compose.runtime-test.yaml' in calls, mode == 'runtime')
+                self.assertEqual('-f compose.runtime-test.yaml' in calls,
+                                 mode in ('runtime', 'proxy-recovery', 'backup-restore'))
                 self.assertEqual('exec -T web php /dev/stdin work' in calls, mode == 'runtime')
+                self.assertEqual('CREATE DATABASE' in calls, mode == 'backup-restore')
                 self.assertEqual('rm -f -v database' in calls,
                                  mode == 'persistence' and scheduler_exit != 137)
                 cleanup_calls = calls.splitlines()
