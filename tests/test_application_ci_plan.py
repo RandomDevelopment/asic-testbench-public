@@ -66,7 +66,7 @@ class ApplicationPlan(unittest.TestCase):
             calls = (directory / 'payload').read_text().splitlines()
             self.assertEqual(len(calls), 5)
             for index, call in enumerate(calls, 1):
-                self.assertEqual(call, '--signal=TERM --kill-after=5s 125s '
+                self.assertEqual(call, '--signal=TERM --kill-after=5s 160s '
                                  f'./scripts/testing/run.sh browser --fully-parallel --shard {index}/5')
             results = [json.loads(path.read_text()) for path in (directory / 'artifacts/ci').glob('*/result.json')]
             self.assertEqual({result['shard'] for result in results}, {'1/5', '2/5', '3/5', '4/5', '5/5'})
@@ -116,9 +116,9 @@ class ApplicationPlan(unittest.TestCase):
             self.assertFalse((directory / 'payload').exists())
 
     def test_shared_deadline_reserves_cleanup_and_verification_after_checkout(self):
-        cases = ((None, 1000, 0, 225), ('1000', 1025, 0, 125),
-                 ('1000', 1149, 0, 1), ('1000', 1150, 124, None),
-                 ('1000', 1151, 124, None), ('1200', 1000, 64, None),
+        cases = ((None, 1000, 0, 225), ('1000', 1025, 0, 160),
+                 ('1000', 1184, 0, 1), ('1000', 1185, 124, None),
+                 ('1000', 1186, 124, None), ('1200', 1000, 64, None),
                  ('not-a-clock', 1000, 64, None))
         for inherited, now, expected, budget in cases:
             with self.subTest(inherited=inherited, now=now), tempfile.TemporaryDirectory() as directory:
@@ -147,7 +147,8 @@ class ApplicationPlan(unittest.TestCase):
                 else:
                     self.assertIn(f'--kill-after=5s {budget}s ', payload.read_text())
                     if inherited is not None:
-                        self.assertEqual(now - int(inherited) + budget + 5 + 35 + 5 + 30, 225)
+                        self.assertEqual(now - int(inherited) + budget + 5 + 35 + 5, 230)
+                        self.assertEqual(now - int(inherited) + budget + 40, 225)
                 artifacts = list((directory / 'artifacts/ci').glob('*/result.json'))
                 if expected != 64:
                     self.assertEqual(len(artifacts), 1)

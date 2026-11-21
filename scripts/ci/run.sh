@@ -58,8 +58,8 @@ if [[ -v CI_HELPER_STARTED ]]; then
     exit 64
   }
   started=$CI_HELPER_STARTED
-  # Reserve both termination graces, fallback cleanup and 30 seconds for verification.
-  payload_limit=150
+  # Failure/timeout uses 185+5+35+5=230s (<300s) and skips CI_PYTHON; success leaves 40s in the 225s helper window.
+  payload_limit=185
 fi
 source_dirty=null
 if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
