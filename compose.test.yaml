@@ -46,9 +46,9 @@ services:
     command: [artisan, serve, --host=0.0.0.0, --port=8000]
     healthcheck:
       test: [CMD, php, -r, "exit(file_get_contents('http://127.0.0.1:8000/health') === '{\"status\":\"ok\"}' ? 0 : 1);"]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 30
+      retries: 60
   browser:
     labels: *ci-labels
     build:
@@ -86,14 +86,15 @@ services:
       MARIADB_USER: "${DB_USERNAME:?disposable user required}"
       MARIADB_PASSWORD: "${DB_PASSWORD:?disposable password required}"
       MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?ephemeral root password required}"
+    command: [--innodb-flush-log-at-trx-commit=0, --innodb-doublewrite=0]
     tmpfs:
       - /var/lib/mysql
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 30
+      retries: 60
     networks: [test]
 networks:
   dependency-audit:

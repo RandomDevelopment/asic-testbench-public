@@ -29,6 +29,7 @@ try {
     $dedicated = array_values(array_filter([
         'Tests\\Database\\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction',
         'Tests\\Database\\EvaluationTest::test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending',
+        'Tests\\Database\\EvaluationTest::test_final_grading_loads_nonterminal_stabilization_faults',
     ], fn ($method) => isset($counts[$method])));
     $reserved = count($dedicated);
     foreach ($dedicated as $method) {

@@ -52,10 +52,11 @@ def verify_database(container, shard):
     for item in ids:
         method = item.split('#', 1)[0]
         counts[method] = counts.get(method, 0) + 1
-    # Both proofs perform many real workflow commits despite each counting as one case.
+    # These proofs perform many real workflow commits despite each counting as one case.
     dedicated = [method for method in (
         r'Tests\Database\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction',
         r'Tests\Database\EvaluationTest::test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending',
+        r'Tests\Database\EvaluationTest::test_final_grading_loads_nonterminal_stabilization_faults',
     ) if method in counts]
     reserved = len(dedicated)
     for method in dedicated:

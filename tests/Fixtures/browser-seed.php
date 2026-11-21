@@ -37,8 +37,9 @@ $fixtures = new class
         $slot = $benches->createSlot($actor, $site, 'Historical position');
         $benches->assign($actor, $decision['id'], $slot, null, 'Synthetic historical placement.');
         $profile = app(Profiles::class)->create($actor, 'Synthetic browser history', config('profiles.defaults'));
+        $profileVersion = DB::table('profile_versions')->where('profile_id', $profile)->value('id');
         for ($i = 0; $i < 51; $i++) {
-            $run = $this->completedWorkflow(['actor' => $actor, 'miner' => $decision['miner_id'], 'slot' => $slot, 'profile' => DB::table('profile_versions')->where('profile_id', $profile)->value('id')]);
+            $run = $this->completedWorkflow(['actor' => $actor, 'miner' => $decision['miner_id'], 'slot' => $slot, 'profile' => $profileVersion]);
             app(Reports::class)->reconcile($run);
             if ($i === 0 || $i === 50) {
                 app(ReportArtifacts::class)->render($run);

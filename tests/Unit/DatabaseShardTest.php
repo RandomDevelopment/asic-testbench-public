@@ -95,8 +95,14 @@ class DatabaseShardTest extends TestCase
     {
         $history = 'Tests\\Database\\ReportTest::test_reports_page_keeps_runs_older_than_fifty_reachable_for_history_and_correction';
         $evaluation = 'Tests\\Database\\EvaluationTest::test_controlled_complete_interval_freezes_pass_with_reproducible_inputs_and_safety_pending';
+        $stabilization = 'Tests\\Database\\EvaluationTest::test_final_grading_loads_nonterminal_stabilization_faults';
 
-        return ['history' => [[$history]], 'evaluation' => [[$evaluation]], 'both' => [[$history, $evaluation]]];
+        return [
+            'history' => [[$history]],
+            'evaluation' => [[$evaluation]],
+            'stabilization' => [[$stabilization]],
+            'all' => [[$history, $evaluation, $stabilization]],
+        ];
     }
 
     #[DataProvider('expensiveWorkflows')]
@@ -149,9 +155,9 @@ class DatabaseShardTest extends TestCase
 
     public function test_class_grouping_preserves_each_shards_case_count_and_complete_provider_families(): void
     {
-        $dedicated = self::expensiveWorkflows()['both'][0];
+        $dedicated = self::expensiveWorkflows()['all'][0];
         $ids = $dedicated;
-        foreach (range(0, 27) as $group) {
+        foreach (range(0, 26) as $group) {
             foreach (['a', 'b'] as $method) {
                 foreach (range(0, 1) as $dataset) {
                     $ids[] = 'Tests\\Database\\Group'.sprintf('%03d', $group).'::test_'.$method.'#'.$dataset;
@@ -172,7 +178,7 @@ class DatabaseShardTest extends TestCase
                 $selected = $selection['selected'];
                 $selections[] = $selected;
                 $this->assertSame(hash('sha256', $xml), $selection['inventory_sha256']);
-                if ($index <= 2) {
+                if ($index <= 3) {
                     $this->assertSame([$dedicated[$index - 1]], $selected);
 
                     continue;

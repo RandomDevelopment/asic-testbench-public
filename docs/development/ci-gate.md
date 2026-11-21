@@ -112,7 +112,8 @@ fingerprints. Lifecycle shard 2/3 verifies its two filtered database probes loca
 without claiming full database-inventory coverage. Failed, skipped, missing, duplicate, stale, pending or
 misrouted jobs and missing, malformed or conflicting records fail acceptance.
 Database selection reserves one shard each for the 51-workflow report-history
-pagination method and the 63-sample complete evaluation method when present,
+pagination method, the 63-sample complete evaluation method, and the 63-sample
+nonterminal stabilization-fault grading method when present,
 in that order. It balances ordinary methods across the remaining shards without
 changing the total of 30. The verifier independently repeats this rule and
 checks actual JUnit execution against the complete inventory. No test or
