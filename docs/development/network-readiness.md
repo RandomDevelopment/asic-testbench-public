@@ -2,7 +2,7 @@
 
 Related issue: [#53](https://github.com/RandomDevelopment/asic-testbench/issues/53).
 
-[NetworkReadiness](../../app/Domain/NetworkReadiness.php) is a pure IPv4 classifier. It does not collect host information, inspect interfaces, resolve DNS, open sockets, change networking or authorize discovery. Its input comes from a caller-supplied synthetic snapshot. There is no appliance collector or browser integration yet.
+[NetworkReadiness](../../app/Domain/NetworkReadiness.php) is a pure IPv4 classifier. It does not collect host information, inspect interfaces, resolve DNS, open sockets, change networking or authorize discovery. Its input comes from a caller-supplied synthetic snapshot. There is no readiness snapshot collector or classifier browser integration yet. The bench's separate [DHCP discovery default](discovery.md) reads local lease files only to suggest an editable range; it does not classify readiness or authorize network contact.
 
 The schema version is integer `1`. Unknown fields and scalar coercion fail with `invalid_network_snapshot`. Lists contain at most 64 entries. An interface name is an opaque local label; it must be unique. Do not put credentials, hostnames or device identifiers in a snapshot.
 
