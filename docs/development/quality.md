@@ -23,6 +23,8 @@ Data-only firmware tests, ComponentTest, EvaluationTest, StoppedEvidenceArtifact
 
 Frozen-clock scheduler recovery tests signal `schedule:interrupt` in their disposable test instance before `schedule:run`. This executes the due-event cycle without waiting for sub-minute repetition against a clock that cannot advance. It does not change the application's sampling cadence.
 
+The container runtime probe also freezes its process clock and signals `schedule:interrupt` before `schedule:run`. It runs one complete due-event cycle in the disposable scheduler container, including observation sampling, without waiting for the rest of the real minute. Production `schedule:work`, its clock and the ten-second sampling cadence remain unchanged. Container teardown and exact image-absence checks still run within the existing task budget.
+
 For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.
 
 The gate compiles built-in Blade syntax and component bindings without executing templates or booting application code. Custom directives that introduce execution require their own compiler integration and regression. A failed Git status leaves the evidence cleanliness unknown.

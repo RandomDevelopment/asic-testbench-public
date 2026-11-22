@@ -166,7 +166,7 @@ set -e
 "${compose[@]}" exec -T web php /dev/stdin check < scripts/testing/queue-timeout.php
 "${compose[@]}" --profile coordination up -d worker scheduler
 "${compose[@]}" exec -T worker php artisan queue:work --once --sleep=0 --timeout=10
-"${compose[@]}" exec -T scheduler php artisan schedule:run --no-ansi
+"${compose[@]}" exec -T scheduler php /dev/stdin schedule < scripts/testing/container-probe.php
 fi
 if [[ "$mode" == all || "$mode" == backup-restore ]]; then
 restore_token=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
