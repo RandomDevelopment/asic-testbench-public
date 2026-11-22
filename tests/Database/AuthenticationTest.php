@@ -356,6 +356,23 @@ class AuthenticationTest extends TestCase
             ->expectsOutput('An administrator actor is required.')->assertFailed();
     }
 
+    public function test_recovery_explains_password_confirmation_mismatch(): void
+    {
+        $user = app(Accounts::class)->bootstrap('confirmation@example.invalid', 'Admin', 'synthetic-long-password-42');
+        $originalHash = $user->password;
+        DB::table('sessions')->insert(['id' => 'synthetic', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->artisan('app:recover-account', ['email' => $user->email, '--actor' => $user->email])
+            ->expectsQuestion('New password, at least 16 characters', 'synthetic-recovered-password-42')
+            ->expectsQuestion('Confirm password', 'synthetic-mistyped-password-42')
+            ->expectsOutput('Passwords do not match.')
+            ->assertFailed();
+
+        $this->assertSame($originalHash, $user->fresh()->password);
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $user->id)->count());
+        $this->assertSame(0, DB::table('account_events')->where('action', 'console-account-recovery')->count());
+    }
+
     public function test_recovery_records_the_operator_separately_from_the_target(): void
     {
         $admin = app(Accounts::class)->bootstrap('audit-admin@example.invalid', 'Admin', 'synthetic-long-password-42');

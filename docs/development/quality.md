@@ -10,11 +10,16 @@ Literal callable targets remain tracked across assignments because a later assig
 
 The combined quality command keeps separate `<check>.stdout.log`, `<check>.stderr.log` and `<check>.result.json` files for format, syntax and policy. It stops on the first failure, preserves that exit code and still verifies cleanup. The trusted gate requires all three successful results.
 
+The syntax command passes its PHP file inventory to one invocation of the locked
+PHP linter. PHP checks each file without executing its source, reports every
+syntax error, and returns failure if any file fails. This avoids starting PHP
+once per file. Blade compilation and source-policy validation remain separate.
+
 Each invocation writes `artifacts/testing/<unique-project>/result.json`, command output, and PHPUnit JUnit XML where applicable. Host evidence directories are private to their owner. A source revision override must match the checkout. Result metadata identifies source revision, duration, task, exit code, and whether the working tree is dirty. A dirty or unknown working tree is not exact-commit evidence. Pre-database guards retain their own log and JUnit file. Command stdout and stderr are separate so JSON output remains parseable. PHPStan, Pint, dependency audit, and policy commands emit machine-readable JSON. Do not commit artifacts. Preserve failing output for the PR, without credentials or customer data.
 
-The complete application suite includes MariaDB migration checks. The separate repository contract validates the safe fixture manifest/schema, redaction, architecture documents, and workflow contracts. ci-fleet maps these commands through the [task plan](ci-fleet.md#avoiding-repeated-work). There are no authored JavaScript or CSS assets yet, so no frontend formatter is installed. Browser checks are owned by the Livewire shell issue.
+The complete application suite includes MariaDB migration checks. The separate repository contract validates the safe fixture manifest/schema, redaction, architecture documents, and workflow contracts. ci-fleet maps these commands through the [task plan](ci-fleet.md#avoiding-repeated-work). Pint checks PHP formatting. The Blade layout contains the shell styles; no separate frontend formatter is installed. Browser checks cover the Livewire shell and replay bench journey.
 
-Data-only firmware database tests use `Tests\Support\ReusesDatabaseSchema` to migrate once per class and truncate data between tests. The helper restores migration-seeded lock rows. Migration tests keep fresh schema setup and verify their own teardown and rebuild behavior.
+Data-only firmware tests, ComponentTest, EvaluationTest and StoppedEvidenceArtifactsTest use `Tests\Support\ReusesDatabaseSchema` to reuse migrations across consecutive classes that opt in and truncate data between tests. Classes that do not opt in invalidate the shared migration state. Component and evaluation fixtures restore any temporary trigger changes before the next case. Stopped-evidence cases leave the schema unchanged. The helper restores migration-seeded lock rows. Migration tests keep fresh schema setup and verify their own teardown and rebuild behavior.
 
 For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.
 

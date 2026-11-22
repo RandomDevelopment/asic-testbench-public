@@ -8,6 +8,8 @@ Administrators use the Firmware catalog page to upload a local file and metadata
 
 `App\Domain\FirmwareArtifact` validates `firmware-catalog-1.0`. All fields below are required. Unknown keys, including nested credential values, fail validation. References use two identifier segments, such as `operator/source-20261022`. They cannot contain URLs, query strings, credentials or paths outside that reference format. Use a private source-record reference when the original location is private. This application never fetches it.
 
+A future downloader must enforce the separate `artifact_acquisition` purpose in [destination admission](destination-admission.md) before fetching bytes or obtaining credentials. Catalog approval does not admit a network destination. Download admission also does not replace the catalog's provenance, hash, signature-policy or private-storage checks. Network acquisition remains outside this local intake contract.
+
 The following example describes harmless synthetic text. The declared digest and size match the text file created by this command. Confirm them locally before admission. It is not an example for real firmware.
 
 ```sh

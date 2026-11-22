@@ -80,6 +80,8 @@ Profile admission reserves the startup deadline's maximum capture count as well 
 
 After row and byte guards pass, evaluation loads samples, raw artifacts, actions and interpretations in bounded bulk queries. The same validators check the hydrated row bindings, source metadata, hashes and parser reproduction. Oversized batches avoid document hydration. Query count remains bounded as the evidence batch grows; the existing action deadline remains enforced during validation.
 
+Reproducing a saved evaluation through `Evaluations::inputs` also loads its referenced rows and dependencies in bulk. It preserves the original reference order, validates each hash and source binding, and reads each frozen profile once. It does not rewrite evidence or reevaluate a historical result when displaying it.
+
 An extra-board topology blocks board/chain fault attribution and board-linked fan inference before terminal grading. Independent unsafe-temperature observations and standalone fan failures retain their meaning. An ambiguous topology cannot identify an inactive extra entry as a proven dead board.
 
 Contradictory mining/pause flags block timing, summaries and runtime-dependent diagnoses. They do not hide independently proven unsafe temperature or explicit failed chain/fan status. Those facts still follow the frozen terminal-fault policy, while contradictory runtime alone cannot prove no-start.
