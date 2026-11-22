@@ -1,8 +1,10 @@
 # Destination admission
 
 Issue [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) adds a standalone,
-default-deny policy for future outbound adapters. It performs no DNS lookup, opens no socket,
-loads no credentials and registers no application service. All existing adapters remain replay-only.
+default-deny policy for outbound adapters. The policy performs no DNS lookup, opens no socket,
+loads no credentials and registers no application service. Miner and firmware adapters remain
+replay-only. The [direct IPP adapter](printing.md#live-configuration-and-credentials) consumes this
+policy but live printing is disabled by default and requires separate deployment authorization.
 
 The executable contract is [DestinationPolicy](../../app/Domain/DestinationPolicy.php),
 [DestinationPurpose](../../app/Domain/DestinationPurpose.php) and
@@ -187,7 +189,12 @@ python3 scripts/validate-adrs.py
 The tests cover separate purposes, explicit private admission, intrinsic and topology exclusions,
 parser ambiguity, whole-rule matching, mixed resolution, changed DNS, peer mismatch before
 credentials, proxy rejection, redirects, deadlines, cumulative size limits, error redaction and cleanup.
-No live transport is enabled. Consuming integration and the
+The [IPP transport tests](../../tests/Unit/IppTest.php) also exercise the actual `DirectIpp` policy
+boundary with local socket pairs and substituted connection, peer and TLS methods. They prove
+denial before connection, peer and TLS rejection before request bytes or credentials, response
+limits and cleanup. They contact no printer and do not establish live TLS or printer compatibility.
+The [printing integration tests](../../tests/Database/PrintingTest.php) check disabled live submission
+and invalid destination configuration. These consumers do not enable live transport. Consuming integration and the
 [#59 network-scope review](https://github.com/RandomDevelopment/asic-testbench/issues/59) must verify
 actual enforcement before one can be enabled.
 
@@ -196,10 +203,12 @@ and is absent from this main-based tree. Its owner must link this document and `
 from T03 and the evidence map in `docs/architecture/threat-model.md`, preserving the historical
 `e78b590` attribution. That linkage acceptance criterion remains open here.
 
-[PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111) owns firmware integration.
-Leave its `docs/development/exact-targets.md`, `firmware-drivers.md`, `firmware-vendor-adapters.md`,
-`firmware-catalog.md` and related implementation files to that thread. Follow-up must link this
-contract there, keep source acquisition separate from miner control, and prove pinned-peer,
-credential, deadline and byte-limit enforcement for every vendor-tool subprocess and secondary
-download. A tool that performs hidden DNS, redirects or network access cannot safely consume a
-caller-only admission check. Firmware integration and those documentation links remain open.
+The merged firmware implementation links this policy from the [exact-target contract](exact-targets.md),
+[firmware driver](firmware-drivers.md), [vendor adapters](firmware-vendor-adapters.md) and
+[private catalog intake](firmware-catalog.md). [Release verification](releases.md) documents the
+separate artifact-acquisition and update-metadata purposes. Those implementations use replay or
+supplied local files. Future transports must prove pinned-peer, credential, deadline and byte-limit
+enforcement for every vendor-tool subprocess and secondary download. A tool that performs hidden
+DNS, redirects or network access cannot safely consume a caller-only admission check. These live
+integration requirements belong to the consuming adapter issues and do not expand this policy issue
+into live-adapter implementation.

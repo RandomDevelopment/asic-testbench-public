@@ -68,6 +68,13 @@ cannot change the selection. All thirty selections must be disjoint and cover
 the complete content-hashed inventory, with matching JUnit execution. The
 selection metadata format, task counts and deadlines are unchanged.
 
+The [class-grouping proof and admission record](acceptance/class-grouping-2026-11.md)
+records the approved extension to #124's original least-loaded assignment.
+PR #161 later integrated these rules, three dedicated proofs and the current
+lifecycle runner with complete 54-shard acceptance. PR #158 inherits those
+protected inputs unchanged; its application changes still require their own
+complete current-head acceptance.
+
 Database PHPUnit commands use `--debug` alongside JUnit output. Test preparation, setup, execution and errors appear in `output.log` as they occur, with timestamps in hosted job logs. An error remains visible when a later test exhausts the budget before PHPUnit can print its final summary. The original test exit code and cleanup requirements still apply.
 
 When its payload fails, the canonical application runner prints Compose service logs before removing its project and retains the same output in `services.log`. It replaces the generated database passwords, application key, database name and user with `[REDACTED]` before printing or saving them. Log collection is best effort and preserves the original task exit and cleanup requirements. This exposes startup errors that happen before database test discovery.
@@ -222,3 +229,20 @@ A weekly full validation runs Monday at 05:17 UTC on the default branch. Manual 
 All eight repository shards retain their disjoint regression inventories. Shared contract regressions and fixture validation execute only in shard 1. A standalone unsharded `python3 scripts/ci/check-repository.py` still runs everything. No task, cleanup, termination-grace or five-minute deadline is increased. Task counts are derived from the plan; runtime savings require hosted measurement. Database workload balancing is retained from issue [#124](https://github.com/RandomDevelopment/asic-testbench/issues/124).
 
 Repository run 40280846405 at e3abff6 exhausted its payload budget in shard 4/4 after about 118 seconds of image construction and 106 seconds of tests. A cached local reproduction passed in 142 seconds; a classic-builder run with cache disabled passed in 213 seconds, leaving only 12 seconds below the 225-second payload limit. The repository suite now uses eight deterministic partitions to leave more test time after cold image construction. The complete discovered inventory still runs exactly once; shared contract and fixture checks remain in partition 1. All payload, cleanup, termination-grace and five-minute job limits remain unchanged. Fresh exact-head hosted validation remains required.
+
+
+## Acceptance reconciliation on 2026-11-03
+
+Issue #118's helper migration and temporary-result follow-up have complete
+final-head acceptance in run 39006905631, attempt 1, at `3c7e804d082bae1ab3f6b65d0a0f0a6532d87cc3`.
+Conventional validation run 39006845924 also passed. Later PR #151 acceptance
+validates the retained implementation on a tree identical to current main.
+The [completion ledger](completion-ledger.md) records its closure and the exact
+source, base, run and cleanup evidence. Earlier pending-acceptance notes above
+are historical; they do not replace these actual results.
+
+PR #130's final acceptance was cancelled, not successful. Its retained CI
+reductions later passed in the complete PR #151 run. Issue #129 remains open
+until the corrected current counts and browser commands reach main. Current
+main and producer-approval budget failures remain unresolved under #14/#124;
+see the [stage measurements and owner action](ci-budget-investigation.md).

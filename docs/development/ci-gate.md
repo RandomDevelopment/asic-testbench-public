@@ -60,8 +60,10 @@ methods of equal expanded case count between different shards/classes only when
 the exchange strictly reduces class/shard combinations. The original per-shard
 case counts, providers and dedicated proofs remain unchanged. The verifier
 rejects the former assignment where it differs, even with complete matching JUnit.
-These selection rules reuse the independently reviewed producer already admitted
-as `bdf5064ea12dff0044302e9772fe433069484c0b`; #124 still requires complete acceptance.
+The [class-grouping record](acceptance/class-grouping-2026-11.md) preserves the
+original independent review. Accepted PR #161 contains the current selection
+rules and producer `877a3c8bd3064250770bb2bb21ecae2d58351d4d`. Later application
+changes require complete acceptance at their own current head and base.
 Database commands retain JUnit and immediate PHPUnit debug events, so an earlier
 test error remains visible if later work times out before the final summary. Lifecycle
 shard 1 must retain the expected PHPUnit failure and exit 1; shard 3 must retain

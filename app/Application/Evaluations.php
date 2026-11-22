@@ -12,6 +12,7 @@ use App\Domain\WorkflowFailure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Evaluations
 {
@@ -198,20 +199,49 @@ class Evaluations
             return $inputs;
         }
         $inputs['samples'] = $inputs['components'] = [];
-        if ($inputs['evidence_limit_exceeded']) {
+        if ($inputs['evidence_limit_exceeded'] || $document['input_refs'] === []) {
             return $inputs;
         }
+        $ids = ['telemetry-samples' => [], 'component-evidence' => []];
         foreach ($document['input_refs'] as $reference) {
             [$kind, $id] = explode('/', $reference['ref'], 2);
-            if (! in_array($kind, ['telemetry-samples', 'component-evidence'], true)) {
+            if (! array_key_exists($kind, $ids)) {
                 throw new WorkflowFailure('malformed_result');
             }
-            $table = $kind === 'telemetry-samples' ? 'telemetry_samples' : 'component_evidence';
-            $row = DB::table($table)->where('id', $id)->first();
+            $ids[$kind][] = $id;
+        }
+        $components = DB::table('component_evidence')->whereIn('id', $ids['component-evidence'])->get()->keyBy('id');
+        $samples = DB::table('telemetry_samples')->whereIn('id', array_merge($ids['telemetry-samples'], $components->pluck('sample_id')->all()))->get()->keyBy('id');
+        $artifacts = DB::table('telemetry_artifacts')->whereIn('id', $samples->pluck('artifact_id'))->get()->keyBy('id');
+        $actions = DB::table('workflow_actions')->whereIn('id', $samples->pluck('action_id'))->get()->keyBy('id');
+        $runs = DB::table('workflow_runs')->whereIn('id', $samples->pluck('workflow_id'))->get()->keyBy('id');
+        $measurements = $policies = [];
+        foreach ($document['input_refs'] as $reference) {
+            [$kind, $id] = explode('/', $reference['ref'], 2);
+            $row = ($kind === 'telemetry-samples' ? $samples : $components)->get($id);
             if ($row === null || $row->content_hash !== $reference['sha256']) {
                 throw new WorkflowFailure('malformed_result');
             }
-            $inputs[$kind === 'telemetry-samples' ? 'samples' : 'components'][] = ($kind === 'telemetry-samples' ? app(Telemetry::class)->document($row) : app(Components::class)->document($row)) + ['id' => $row->id];
+            $sample = $kind === 'telemetry-samples' ? $row : $samples->get($row->sample_id);
+            if ($sample === null) {
+                throw new WorkflowFailure('malformed_result');
+            }
+            $measurement = $measurements[$sample->id] ??= app(Telemetry::class)->documentFromRows($sample, $artifacts->get($sample->artifact_id), $actions->get($sample->action_id));
+            if ($kind === 'telemetry-samples') {
+                $inputs['samples'][] = $measurement + ['id' => $row->id];
+
+                continue;
+            }
+            $run = $runs->get($sample->workflow_id);
+            $policy = null;
+            if ($run !== null && $row->parser_version === ComponentEvidence::PARSER) {
+                try {
+                    $policy = $policies[$run->profile_version_id] ??= app(Profiles::class)->configuration($run->profile_version_id)['test_policy'];
+                } catch (ValidationException $failure) {
+                    throw new WorkflowFailure('malformed_result', previous: $failure);
+                }
+            }
+            $inputs['components'][] = app(Components::class)->documentFromRows($row, $sample, $artifacts->get($row->artifact_id), $run, $measurement, $policy) + ['id' => $row->id];
         }
 
         return $inputs;

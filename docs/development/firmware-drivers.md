@@ -20,6 +20,8 @@ Issue #30 adds a working synthetic firmware path behind the existing exact-targe
 
 Unknown keys cannot supply a command, environment, arbitrary arguments, credential, URL, broad range, or second target. Pool configuration reuses the existing complete-list replacement schema and secret references. Settings reuse its allowlisted boolean schema and preserve `false`. The complete plan and pool data are encrypted at rest; public stage evidence contains only references and keyed configuration digests, never pool workers or credentials. The separate provenance references are identifiers, not download locations.
 
+Future live drivers must enforce [destination admission](destination-admission.md) separately for artifact acquisition and exact-target miner mutations, including every actual connected peer and vendor-tool secondary request. Neither a signed plan nor provenance approval grants network access. The replay implementation opens no transport; consuming integration and issue #59 review remain required before live enablement.
+
 The target document's existing destination subset remains unchanged. The firmware-plan schema adds the family, distributor, provenance, intermediate, and configuration requirements inside its encrypted, integrity-bound payload. An older empty firmware payload still plans under the original target schema but execution remains `blocked/unsupported`. Existing non-firmware payloads and read-agent versions remain unchanged.
 
 ## Supported synthetic transitions

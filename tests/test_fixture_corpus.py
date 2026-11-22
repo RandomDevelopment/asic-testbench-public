@@ -8695,6 +8695,23 @@ class TestValidatorDuplicateAndTimestampGates(unittest.TestCase):
             )
 
     def test_validator_rejects_lone_unicode_surrogates(self):
+        module = load_validator()
+        for codepoint in range(0xD800, 0xE000):
+            with self.subTest(codepoint=codepoint):
+                with self.assertRaises(ValueError) as caught:
+                    module.reject_non_scalar_unicode({"nested": ["prefix" + chr(codepoint) + "suffix"]})
+                self.assertEqual(
+                    str(caught.exception),
+                    "non-scalar Unicode surrogate in JSON string at $.nested[0]",
+                )
+        with self.assertRaises(ValueError) as caught:
+            module.reject_non_scalar_unicode({"\udfff": "safe value"})
+        self.assertEqual(
+            str(caught.exception),
+            "non-scalar Unicode surrogate in JSON string at $.<member-name>",
+        )
+        module.reject_non_scalar_unicode({"": ["", "\x00", "\ud7ff", "\ue000", "\U00010000", "\U0010ffff"]})
+        module.reject_non_scalar_unicode(json.loads('"\\ud800\\udc00"'))
         with tempfile.TemporaryDirectory() as tmp:
             tmp_fixtures = self._copy_corpus(tmp)
             module = self._tmp_validator(tmp_fixtures)
