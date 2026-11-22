@@ -2,6 +2,8 @@
 
 namespace App\Application;
 
+use App\Domain\TargetManifest;
+use App\Domain\WorkflowFailure;
 use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -14,21 +16,42 @@ use RuntimeException;
 
 class Profiles
 {
-    public const SCHEMA_VERSION = 2;
+    public const SCHEMA_VERSION = 3;
 
     /** @param array<string, mixed> $data */
     public static function validate(array $data, int $schemaVersion = self::SCHEMA_VERSION): void
     {
-        if (! in_array($schemaVersion, [1, 2], true)) {
+        if (! in_array($schemaVersion, [1, 2, 3], true)) {
             throw ValidationException::withMessages(['configuration' => 'Unsupported profile schema version.']);
         }
         Validator::make($data, ['test_policy' => 'required|array'])->validate();
         $legacy = $data;
-        if ($schemaVersion === 2) {
+        if ($schemaVersion >= 2) {
             self::validateTiming($data['test_policy'] ?? []);
             $legacy['test_policy'] = ['duration_seconds' => $data['test_policy']['duration_seconds']];
         }
+        if ($schemaVersion === 3) {
+            Validator::make($data, ['settings' => 'present|array'])->validate();
+            if ($data['settings'] !== []) {
+                try {
+                    TargetManifest::payload('settings_apply', $data['settings']);
+                } catch (WorkflowFailure) {
+                    throw ValidationException::withMessages(['settings' => 'Replay settings accept only a boolean ignore_broken_sensors value.']);
+                }
+            }
+            $legacy['settings'] = [];
+        }
         self::validateVersionOne($legacy);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function schemaVersion(array $data): int
+    {
+        if (array_keys($data['test_policy']) === ['duration_seconds']) {
+            return 1;
+        }
+
+        return ($data['settings'] ?? []) === [] ? 2 : self::SCHEMA_VERSION;
     }
 
     /** @param array<string, mixed> $data */
@@ -139,7 +162,7 @@ class Profiles
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make(['name' => $name], ['name' => 'required|string|max:100|unique:profiles,name'])->validate();
         Validator::make($data, ['test_policy' => 'required|array'])->validate();
-        self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
+        self::validate($data, self::schemaVersion($data));
 
         try {
             return DB::transaction(function () use ($actor, $name, $data) {
@@ -162,7 +185,7 @@ class Profiles
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         Validator::make($data, ['test_policy' => 'required|array'])->validate();
-        self::validate($data, array_keys($data['test_policy'] ?? []) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION);
+        self::validate($data, self::schemaVersion($data));
 
         return DB::transaction(function () use ($actor, $profile, $data) {
             abort_unless(DB::table('profiles')->where('id', $profile)->lockForUpdate()->first() !== null, 404);
@@ -170,7 +193,7 @@ class Profiles
             $version = (int) DB::table('profile_versions')->where('profile_id', $profile)->max('version') + 1;
             $id = (string) Str::ulid();
             $document = json_encode($data, JSON_THROW_ON_ERROR);
-            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => array_keys($data['test_policy']) === ['duration_seconds'] ? 1 : self::SCHEMA_VERSION, 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
+            DB::table('profile_versions')->insert(['id' => $id, 'profile_id' => $profile, 'version' => $version, 'schema_version' => self::schemaVersion($data), 'configuration' => $document, 'content_hash' => hash('sha256', $document), 'created_by' => $actor->getKey()]);
 
             return $id;
         });

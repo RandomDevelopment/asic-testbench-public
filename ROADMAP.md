@@ -2,13 +2,13 @@
 
 ## Current status
 
-Reconciled on 2026-10-27 against `main` at `2aa6a97`, the report-correction implementation, merged implementation PRs, and open GitHub issues. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
+Reconciled on 2026-11-03 against `main` at `dc9f6cba4bc120e7d67e89ba755cee51978de199`, merged implementation PRs, and the 55 open GitHub issues. The [selected completion ledger](docs/development/completion-ledger.md) records the 28-issue target, current corrections, acceptance evidence and remaining gates. A checked item means its bounded implementation is merged. It does not mean hardware compatibility or release acceptance. Many implementation issues remain open after their PRs merged, so issue state alone does not determine completion.
 
 Phases 1 and 2 are merged. Their miner-agent, discovery, identity, and mutation paths use synthetic replay. Phase 3 is merged, including workflow, scheduling, timing, telemetry, component evidence, evaluation, and independent terminal pause in [PR #112](https://github.com/RandomDevelopment/asic-testbench/pull/112). These remain replay implementations; physical stopped-state verification is unproven.
 
-The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are merged together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Frozen report schemas, text exports and PDF exports are merged in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113), [#115](https://github.com/RandomDevelopment/asic-testbench/pull/115) and [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116). Attributed corrections and report history are implemented in [PR #117](https://github.com/RandomDevelopment/asic-testbench/pull/117). Direct IPP/replay printer setup and exact-PDF submission are implemented in the current branch for issue #45. Completion tracking, authorized reprints, recovery and physical compatibility remain separate work.
+The firmware interface, profile-selected artifact catalog, synthetic HashCore/Braiins adapters, immutable transition evidence, and bounded post-transition readback are merged together in [PR #111](https://github.com/RandomDevelopment/asic-testbench/pull/111). Frozen report schemas, text exports and PDF exports are merged in [PR #113](https://github.com/RandomDevelopment/asic-testbench/pull/113), [#115](https://github.com/RandomDevelopment/asic-testbench/pull/115) and [#116](https://github.com/RandomDevelopment/asic-testbench/pull/116). Attributed corrections and report history are implemented in [PR #117](https://github.com/RandomDevelopment/asic-testbench/pull/117). Direct IPP/replay printer setup, exact-PDF submission, completion tracking, authorized reprints and recovery are merged in PR #151. Physical compatibility and candidate-wide acceptance remain separate work.
 
-The stock Bitmain [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134). Issue #31 remains open for reviewed captures and compatibility evidence. Saved-evidence family/distributor classification and advisory intake/profile-plan review from [issue #32](https://github.com/RandomDevelopment/asic-testbench/issues/32) are merged in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137). The current implementation bundle extends the replay-only firmware pipeline in #30, #33, #34, #35, #37, #38, and #39. Its [24-case replay inventory](docs/development/firmware-replay.md) also covers the remaining evidence contracts in #31, #32, and #40, whose capture-dependent acceptance work remains open. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
+The stock Bitmain [read-only evidence parser](docs/development/stock-firmware-detection.md) and synthetic golden tests are merged in [PR #134](https://github.com/RandomDevelopment/asic-testbench/pull/134). Issue #31 remains open for reviewed captures and compatibility evidence. Saved-evidence family/distributor classification and advisory intake/profile-plan review from [issue #32](https://github.com/RandomDevelopment/asic-testbench/issues/32) are merged in [PR #137](https://github.com/RandomDevelopment/asic-testbench/pull/137). The merged implementation extends the replay-only firmware pipeline in #30, #33, #34, #35, #37, #38, and #39. Its [24-case replay inventory](docs/development/firmware-replay.md) also covers the remaining evidence contracts in #31, #32, and #40, whose capture-dependent acceptance work remains open. Live adapters, source-backed compatibility, firmware operations, printing, and appliance publication still require their own work and authorization.
 
 Replay bench setup and intake are merged through [issue #107](https://github.com/RandomDevelopment/asic-testbench/issues/107) and [PR #109](https://github.com/RandomDevelopment/asic-testbench/pull/109). The standalone destination-admission policy is implemented for [issue #108](https://github.com/RandomDevelopment/asic-testbench/issues/108). Live transport enforcement and threat-model linkage remain open.
 
@@ -90,7 +90,7 @@ This phase is bounded by ADR-0003, ADR-0004, and ADR-0011: firmware operations a
 - [x] Render text reports. Issue #42, [PR #115](https://github.com/RandomDevelopment/asic-testbench/pull/115). Immutable customer/internal text artifacts use saved report data.
 - [x] Render PDF reports. Issue #43, [PR #116](https://github.com/RandomDevelopment/asic-testbench/pull/116). Immutable PDF artifacts have semantic and rendered-page regression checks.
 - [x] Preserve immutable report history. Issue #44, [PR #117](https://github.com/RandomDevelopment/asic-testbench/pull/117). Attributed corrections create new versions and preserve issued snapshots and text/PDF bytes.
-- [ ] Integrate CUPS or direct IPP. Issue #45 has a [direct IPP/replay implementation](docs/development/printing.md) in the current branch. Review and physical validation remain outstanding.
+- [x] Integrate CUPS or direct IPP. Issue #45 has a merged [direct IPP/replay implementation](docs/development/printing.md). Physical validation remains outstanding.
 - [ ] Track printer job completion.
 - [ ] Prevent duplicate printing.
 - [ ] Add printer recovery procedures.
@@ -99,10 +99,10 @@ This phase is bounded by ADR-0009: report snapshots and print jobs have independ
 
 ## Phase 6: Appliance Distribution
 
-The current branch adds pinned local image/build inputs, detached image verification,
+Merged PR #151 adds pinned local image/build inputs, detached image verification,
 versioned bundle resource/backup integration, persisted release/maintenance/backup/
 replay-update contracts and a Debian root-filesystem build definition. Unchecked
-items below still require merge and exact-candidate acceptance evidence. No
+items below still require exact-candidate acceptance evidence. No
 publication, deployed activation, VM boot or hardware compatibility is claimed.
 
 - [ ] Publish signed OCI images.

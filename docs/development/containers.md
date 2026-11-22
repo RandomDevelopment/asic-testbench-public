@@ -9,7 +9,7 @@ The network is internal. No service publishes host ports. An authorized deployme
 PHP-FPM listens only on `/run/testbench-fpm/php-fpm.sock`, with mode `0660` and UID/GID `65534`. The `fpm-socket` volume is mounted only by web and proxy. Proxy mounts it read-only and receives supplementary group `65534`; worker, scheduler, database, miner agent and disabled firmware worker do not receive the volume. Both runtime images initialize its directory with owner `65534:65534` and mode `0770`, so either service may initialize a fresh named volume. There is no FastCGI TCP listener for another container to bypass nginx request construction. Application storage remains a separate volume.
 
 ```sh
-docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
+APP_REVISION="$(git rev-parse HEAD)" docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination build
 docker compose --env-file /path/to/instance.env -f compose.yaml up -d --wait database web proxy
 docker compose --env-file /path/to/instance.env -f compose.yaml exec web php artisan migrate --force
 docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordination up -d worker scheduler
@@ -20,6 +20,12 @@ docker compose --env-file /path/to/instance.env -f compose.yaml --profile coordi
 The coordination profile stays active for lifecycle operations: use `COMPOSE_PROFILES=coordination docker compose --env-file /path/to/instance.env -f compose.yaml stop` and the same setting on the restart command. Production web, proxy, and database services restart after a daemon or host restart.
 
 For development, add `-f compose.dev.yaml`. The test image includes development tools. The application, replay agent and test images pin the same PHP FPM base. The application's build stage and the test image copy Composer from its pinned image, so Composer's embedded PHP does not select their PHP runtime. The test image also retains Composer's UTC timezone and `memory_limit=-1` setting for CLI tools. Source edits require an image rebuild. Dependency layers are cached independently of application code.
+
+The application build argument `APP_REVISION` supplies the source commit shown in
+the page footer. Build from a clean checkout to identify that exact commit. Direct
+Docker builds accept `--build-arg APP_REVISION="$(git rev-parse HEAD)"`. Without the
+argument, the footer identifies a development build. The runtime does not need Git
+or a checkout, and restarting an image keeps its baked revision.
 
 The application Dockerfile separates its build and runtime stages. Only compiled PDO MySQL/PCNTL extensions, their configuration and production Composer dependencies pass from the build stage into runtime. Runtime source copies are limited to the application, bootstrap, configuration, migrations, routes, resources, public assets, Artisan, Composer metadata and the approved synthetic healthy-miner fixture used by replay discovery/telemetry. Project tests, CI scripts, documentation, Composer, standalone unzip and installed compiler tools do not enter the final payload. The pinned PHP base retains its BusyBox utilities, including unzip. Upstream base-image contents still require complete OS/SBOM and release review; this source allowlist does not prove reproducibility or complete sanitization. Compiler package versions and build-input retention remain #49 requirements.
 

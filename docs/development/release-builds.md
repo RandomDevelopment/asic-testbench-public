@@ -32,6 +32,10 @@ and file timestamps with `SOURCE_DATE_EPOCH`. The script creates a uniquely name
 container builder and removes it after success or failure; it never changes the
 selected default builder or prunes shared Docker state.
 
+The builder passes that same source SHA as the application's `APP_REVISION` build
+argument. The runtime image retains it for the build footer on every page, without
+requiring Git at runtime.
+
 ```sh
 python3 scripts/release/build.py validate
 python3 scripts/release/build.py build --source-sha SOURCE_SHA --epoch SOURCE_UNIX_SECONDS --builder-id EXPECTED_BUILDER_HTTPS_ID --output /private/candidate-images

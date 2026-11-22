@@ -273,7 +273,8 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
         for repetition in (1, 2):
             target = role_output / ('image-' + str(repetition) + '.oci')
             run(['docker', 'buildx', 'build', '--builder', builder, '--no-cache', '--platform', lock['platform'],
-                 '--build-arg', 'SOURCE_DATE_EPOCH=' + str(epoch), '--provenance=false', '--sbom=false',
+                 '--build-arg', 'SOURCE_DATE_EPOCH=' + str(epoch), '--build-arg', 'APP_REVISION=' + sha,
+                 '--provenance=false', '--sbom=false',
                  '--output', 'type=oci,rewrite-timestamp=true,dest=' + str(target.resolve()),
                  '--file', str(context / 'Dockerfile.release-role'), str(context)], timeout=1800)
             digests.append(normalized_oci(target))

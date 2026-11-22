@@ -6,11 +6,12 @@
     <title>{{ $title ?? "ASIC Testbench" }} | ASIC Testbench</title>
     @livewireStyles
     <style>
-        body { font: 1rem/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 75rem; padding: 1rem; color: #18212b; overflow-wrap: anywhere; }
+        body { font: 1rem/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 75rem; padding: 1rem; color: #18212b; overflow-wrap: anywhere; min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
         nav { display: flex; flex-wrap: wrap; gap: 1rem; padding-block: 1rem; border-block: 1px solid #ccd2d8; }
         a { color: #174b7a; } a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #18212b; outline-offset: 3px; }
         .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-        main { padding-block: 1rem; } label { display: block; } input, button, select { font: inherit; padding: .5rem; max-width: 100%; box-sizing: border-box; }
+        main { padding-block: 1rem; flex: 1; } label { display: block; } input, button, select { font: inherit; padding: .5rem; max-width: 100%; box-sizing: border-box; }
+        footer { border-top: 1px solid #ccd2d8; padding-top: 1rem; font-size: .875rem; }
         pre { white-space: pre-wrap; overflow-wrap: anywhere; }
         .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
         .state { border: 1px solid #ccd2d8; padding: .25rem .5rem; display: inline-block; }
@@ -37,6 +38,7 @@
 </header>
 @unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
+<footer>Build <code title="{{ config('app.revision') }}">{{ substr(config('app.revision'), 0, 12) }}</code></footer>
 @livewireScripts
 </body>
 </html>

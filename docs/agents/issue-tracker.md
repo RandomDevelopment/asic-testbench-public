@@ -33,7 +33,6 @@ gh issue create --repo RandomDevelopment/asic-testbench \
 
 ```bash
 gh issue view 123 --repo RandomDevelopment/asic-testbench \
-  --comments \
   --json number,title,body,comments,labels,state,author,assignees
 ```
 

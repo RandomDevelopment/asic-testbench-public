@@ -29,6 +29,8 @@ class RecoverAccount extends Command
         Validator::make(['password' => $password], ['password' => 'required|string|min:16|max:255'])->validate();
         Accounts::validatePasswordLength($password);
         if ($password !== (string) $this->secret('Confirm password')) {
+            $this->error('Passwords do not match.');
+
             return self::FAILURE;
         }
         DB::transaction(function () use ($user, $actor, $password) {
