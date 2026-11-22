@@ -533,6 +533,8 @@ class DiscoveryTest extends TestCase
             Carbon::setTestNow('2026-10-12 10:00:00');
             DB::table('jobs')->delete();
 
+            // Exercise one cycle; a frozen clock cannot finish sub-minute repetition.
+            $this->assertSame(0, Artisan::call('schedule:interrupt'));
             $this->assertSame(0, Artisan::call('schedule:run'));
             $this->assertSame(2, DB::table('jobs')->count());
             $this->assertEqualsCanonicalizing([$pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());

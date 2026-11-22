@@ -21,6 +21,8 @@ The complete application suite includes MariaDB migration checks. The separate r
 
 Data-only firmware tests, ComponentTest, EvaluationTest and StoppedEvidenceArtifactsTest use `Tests\Support\ReusesDatabaseSchema` to reuse migrations across consecutive classes that opt in and truncate data between tests. Classes that do not opt in invalidate the shared migration state. Component and evaluation fixtures restore any temporary trigger changes before the next case. Stopped-evidence cases leave the schema unchanged. The helper restores migration-seeded lock rows. Migration tests keep fresh schema setup and verify their own teardown and rebuild behavior. Historical migration fixtures restore only the columns present in their selected schema, so later account fields do not prevent the original immutability and rollback checks from running.
 
+Frozen-clock scheduler recovery tests signal `schedule:interrupt` in their disposable test instance before `schedule:run`. This executes the due-event cycle without waiting for sub-minute repetition against a clock that cannot advance. It does not change the application's sampling cadence.
+
 For later feature PRs, report the test-first revision and failing command, focused passing command, complete suite at the exact final head, formatter and static-analysis results, and any unavailable checks. Repeated runs must leave no project containers, networks, volumes, or test databases. No quarantined tests count as application evidence.
 
 The gate compiles built-in Blade syntax and component bindings without executing templates or booting application code. Custom directives that introduce execution require their own compiler integration and regression. A failed Git status leaves the evidence cleanliness unknown.
