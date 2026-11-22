@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Livewire\Bench;
 use App\Models\User;
-use Illuminate\Support\Facades\Artisan;
 use Livewire\Livewire;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
 class BenchShellTest extends TestCase
 {
+    use ReusesDatabaseSchema;
+
     public function test_layout_shows_the_image_revision_in_the_footer(): void
     {
         $revision = '0123456789abcdef0123456789abcdef01234567';
@@ -43,7 +45,6 @@ class BenchShellTest extends TestCase
 
     public function test_bench_and_navigation_render_without_mutation_controls(): void
     {
-        Artisan::call('migrate:fresh', ['--force' => true]);
         $this->actingAs(User::create(['name' => 'Synthetic', 'email' => 'bench-shell@example.invalid', 'password' => 'synthetic-password-42']));
         $response = $this->get('/bench');
         $response->assertOk()->assertSee('Bench')->assertSee('No slots configured');
