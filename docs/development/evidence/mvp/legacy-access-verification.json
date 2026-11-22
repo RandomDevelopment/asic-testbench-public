@@ -1,0 +1,99 @@
+{
+  "source_base": "6fe41f9d32a0e0746669cd32aff595475c463c47",
+  "source_modified_during_checks": true,
+  "app_image_unchanged": "sha256:8b5cfd596ad4b5dbcbb8afde41df96ec2790e045c522932fd51a23e2d8def935",
+  "source_sha256": {
+    "scripts/appliance/start.sh": "fd2b13bf8cd642e053db0d8ef82cd37138471b986ed6da3fb06f7f4f32dbeadb",
+    "scripts/appliance/console.sh": "8b74d402cd1b075221396983f9376c4bb7d8b92485c71359e1eebc9364ecabb9",
+    "scripts/appliance/install-updater.py": "6a98066c5b6a7398b822987d8b6ca653f0462d9c261cdf1492ae0054fd08c637",
+    "scripts/appliance/package-update.py": "d5a11ddf84fc21a91999834c1aacd1ab359b1f3dbdcd4735c6742b7f1a38591d"
+  },
+  "reproduction": "Actual same application image with old persisted environment/Compose lacking appliance mode; no physical adapter provisioned.",
+  "before": {
+    "version": "0.1.0-dev.4",
+    "automatic": false,
+    "users": 0,
+    "migrations": 38
+  },
+  "configuration_preservation": {
+    "original_environment_values_preserved": true,
+    "image_pins_and_data_volumes_preserved": true,
+    "appliance_flag_forwarded_to_application_roles": true,
+    "startup_helper_sha256": "fd2b13bf8cd642e053db0d8ef82cd37138471b986ed6da3fb06f7f4f32dbeadb"
+  },
+  "after": {
+    "version": "0.1.0-dev.4",
+    "automatic": true,
+    "users": 1,
+    "local_user": 1,
+    "migrations": 38
+  },
+  "after_application_and_database_restart": {
+    "version": "0.1.0-dev.4",
+    "automatic": true,
+    "users": 1,
+    "local_user": 1,
+    "migrations": 38
+  },
+  "browser": {
+    "before": "legacy-access-before.png",
+    "after": "legacy-access-after.png",
+    "same_viewport": {
+      "width": 1280,
+      "height": 1800
+    },
+    "before_login_required": true,
+    "after_direct_observation_access": true,
+    "after_optional_password_protection": true,
+    "actual_application": true,
+    "guest_acceptance": false
+  },
+  "guest_observation": {
+    "observe_redirected_to_login": true,
+    "first_administrator_setup_offered": true,
+    "installed_version_not_visible": true,
+    "actual_image_or_configuration_not_known": true,
+    "guest_lifecycle_access_available": false,
+    "guest_modified": false
+  },
+  "checks": {
+    "expected_failing_regression_recorded": true,
+    "mvp_python_tests_passed": 35,
+    "shell_syntax_passed": true,
+    "access_database": {
+      "revision": "6fe41f9d32a0e0746669cd32aff595475c463c47",
+      "task": "database",
+      "exit_code": 0,
+      "cleanup_exit_code": 0,
+      "duration_seconds": 86,
+      "source_dirty": true
+    },
+    "access_database_tests_passed": 9,
+    "hosted_ci_accepted": false,
+    "documentation_links_passed": true,
+    "adr_validation_passed": true
+  },
+  "repair_kit": {
+    "sha256": "11fd377c112e8c09c978bf9f75ecae30924c636ce9536c2286eb9d3606b97a39",
+    "size_bytes": 30042,
+    "regular_archive_files_only": true,
+    "checksums_verified": true,
+    "temporary_guest_installation_verified": true,
+    "startup_and_console_executable": true,
+    "instance_data_preserved": true,
+    "actual_guest_installation_verified": false
+  },
+  "physical_miner_contact": false,
+  "guest_boot_or_reboot_tested": false,
+  "virtualbox_import_tested": false,
+  "cleanup": {
+    "completed": true,
+    "remaining": {
+      "container": [],
+      "network": [],
+      "volume": []
+    },
+    "disposable_instance_secrets_removed": true,
+    "main_preview_and_assigned_guest_unchanged": true
+  }
+}

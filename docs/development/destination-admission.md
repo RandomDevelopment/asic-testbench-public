@@ -2,9 +2,12 @@
 
 Issue [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) adds a standalone,
 default-deny policy for outbound adapters. The policy performs no DNS lookup, opens no socket,
-loads no credentials and registers no application service. Miner and firmware adapters remain
-replay-only. The [direct IPP adapter](printing.md#live-configuration-and-credentials) consumes this
+loads no credentials and registers no application service. General miner and firmware workflows
+remain replay-only. The [direct IPP adapter](printing.md#live-configuration-and-credentials) consumes this
 policy but live printing is disabled by default and requires separate deployment authorization.
+The separately requested [development MVP](mvp.md) consumes this policy at its experimental,
+explicitly authorized fixed-command S21 TCP read boundary. Its software checks do not establish
+hardware compatibility.
 
 The executable contract is [DestinationPolicy](../../app/Domain/DestinationPolicy.php),
 [DestinationPurpose](../../app/Domain/DestinationPurpose.php) and

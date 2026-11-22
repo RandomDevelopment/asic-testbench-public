@@ -3,14 +3,18 @@
 use App\Application\FirmwareTransitions;
 use App\Application\Printing;
 use App\Application\ReportArtifacts;
+use App\Http\Controllers\ApplianceAccessController;
+use App\Http\Controllers\ObservationExportController;
 use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\ReportHistoryController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SetupController;
 use App\Livewire\Administration;
 use App\Livewire\Appliance;
 use App\Livewire\Bench;
 use App\Livewire\FirmwareCatalogView;
 use App\Livewire\Inventory;
+use App\Livewire\Observation;
 use App\Livewire\Printers;
 use App\Livewire\ProfileEditor;
 use App\Livewire\ReportIndex;
@@ -19,6 +23,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/setup', [SetupController::class, 'show'])->middleware('guest')->name('setup');
+Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', 'throttle:6,1']);
+
 Route::get('/health', fn () => response()->json(['status' => 'ok']))
     ->withoutMiddleware('web');
 
@@ -26,7 +33,11 @@ Route::view('/login', 'login')->middleware('guest')->name('login');
 Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware('auth')->group(function () {
-    Route::redirect('/', '/bench');
+    Route::post('/appliance/access', [ApplianceAccessController::class, 'store'])->middleware(['can:administrative-configuration', 'throttle:6,1']);
+    Route::redirect('/', '/observe');
+    Route::get('/observe', Observation::class)->name('observe');
+    Route::get('/observe/diagnostics', [ObservationExportController::class, 'diagnostics'])->middleware('can:report-export');
+    Route::get('/observe/{run}/report', [ObservationExportController::class, 'report'])->whereUlid('run')->middleware('can:report-export');
     Route::get('/administration', Administration::class)->middleware('can:administrative-configuration')->name('administration');
     Route::get('/bench', Bench::class)->name('bench');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');

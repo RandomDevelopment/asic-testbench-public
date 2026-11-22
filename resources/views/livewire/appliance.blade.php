@@ -1,6 +1,14 @@
-<div>
+<div wire:poll.10s>
     <x-feedback />
     <h2>Appliance status</h2>
+    <h3>Application updates</h3>
+    <p>Installed application {{ config('development.version') }}. Available version {{ $developmentUpdate['available_version'] ?? 'unavailable' }}. Status {{ $developmentUpdate['state'] }}.</p>
+    @if(!empty($developmentUpdate['error']))<p>{{ str_replace('_', ' ', $developmentUpdate['error']) }}</p>@endif
+    <p>Development channel. Automatic updates {{ !empty($developmentUpdate['automatic']) ? 'enabled when idle' : 'not connected or disabled' }}. Checks run every 15 minutes.</p>
+    @if(!empty($developmentUpdate['checked_at']))<p>Last checked {{ gmdate('Y-m-d H:i:s', $developmentUpdate['checked_at']) }} UTC.</p>@endif
+    <p>Updates download from the configured private GitHub release and verify its signature and application images. Installation waits for 60 seconds of sustained idle, with no active test or unfinished safety action. The updater verifies a backup and checks application/database health after activation. Failed activation restores the previous application. Releases with changed database migrations require a separately reviewed upgrade.</p>
+    @if(in_array($developmentUpdate['state'], ['unconfigured', 'not_running_in_appliance']))<p>Updates are not connected yet. You can keep testing. The appliance owner must complete the one-time updater connection.</p>@endif
+    <h3>Existing replay release tools</h3>
     <p>Release execution uses replay services. No deployed service is pulled, restarted, migrated or updated here.</p>
     <p>Maintenance {{ $control->state }}. Channel {{ $control->channel }}. Replay installed version {{ $control->installed_version }}.</p>
     <h3>Update blockers</h3>

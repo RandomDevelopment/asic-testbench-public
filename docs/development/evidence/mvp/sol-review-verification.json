@@ -1,0 +1,111 @@
+{
+  "reviewed_head": "e430c1010937cea94178ade127ac2006ed6e3d2e",
+  "base": "9e040e1f6caf39354574d86d4fe4bf0c2b0ee8d4",
+  "review": {
+    "provider": "T3 Code Codex harness",
+    "model": "gpt-6.1-sol",
+    "result": "APPROVE for scoped development MVP with one nonblocking P3 copy finding; no blocking source defect confirmed",
+    "rounds_used": 1,
+    "maximum_rounds": 3,
+    "stopped_after_approval_with_nit": true,
+    "upstream_routing_independently_inspected": false,
+    "usage": "not exposed",
+    "receipt_sha256": "c219b91ffe81e921cb7b412fe737697e840f1bac52f26e4ccc6abfb496d31ed7",
+    "thread": "<t3-thread://v2/19ee60f7-2b21-4185-a9ef-4ca5e69ed7c8/thread:delegated-task:command%3Amcp%3A4bae4c89-9695-4e40-9c7b-f378abd571d1%3Adelegate-task%3Ac0ed7446-1932-4b84-87e5-e8ef42e77647>"
+  },
+  "findings": [
+    {
+      "id": "SL162-01",
+      "severity": "P3",
+      "status": "fixed",
+      "reviewed_path": "resources/views/setup.blade.php:3",
+      "validation": "SetupController reads independently configured TESTBENCH_SETUP_CODE; current console.sh does not display a code. Both setup and login had the obsolete instruction.",
+      "correction": "Both protected entry points request the setup code from the installation owner. Authentication documentation names the independently configured variable.",
+      "paths": [
+        "resources/views/setup.blade.php",
+        "resources/views/login.blade.php",
+        "docs/development/authentication.md"
+      ]
+    }
+  ],
+  "correction_scope": "Text and field label only. Authentication/session/CSRF logic, routes and console bytes match the approved head. Fresh appliance automatic access is unchanged.",
+  "new_unit_test": "Not added for reversible text-only change. Actual protected pages rendered and Blade views compiled.",
+  "checks": {
+    "blade_cache_compilation": "passed",
+    "protected_pages_rendered_http_200": true,
+    "render_state": {
+      "users": 0,
+      "appliance_mode": false,
+      "version": "0.1.0-dev.4"
+    },
+    "documentation_links_and_adr_validation": "passed",
+    "diff_whitespace": "passed",
+    "quality": {
+      "result": {
+        "revision": "e430c1010937cea94178ade127ac2006ed6e3d2e",
+        "task": "quality",
+        "exit_code": 0,
+        "cleanup_exit_code": 0,
+        "duration_seconds": 145,
+        "source_dirty": true
+      },
+      "phases": {
+        "format": {
+          "exit_code": 0
+        },
+        "syntax": {
+          "exit_code": 0
+        },
+        "policy": {
+          "exit_code": 0
+        }
+      },
+      "log_sha256": "09f52ccb9ff3492b1cf377abc5d0e978c03453f2a28622fae766a805cd2b8be7",
+      "local_modified_source_not_hosted_ci": true
+    }
+  },
+  "screenshots": {
+    "viewport": {
+      "width": 1280,
+      "height": 1800
+    },
+    "full_page": true,
+    "same_empty_protected_instance": true,
+    "before_web_image": "sha256:11b0c6edaf04f617f37d98424d8e458c1801328a45ce6bfb628638527f47834e",
+    "after": "Same image with the two corrected source views mounted read-only; compiled cache cleared and rebuilt.",
+    "synthetic_data": "Empty isolated installation; zero accounts, no miner data or submitted credentials.",
+    "files": {
+      "protected-setup-before.png": "6484c2db62fc3787029d298ebb90da619c258be9e05af65921411caaded725e4",
+      "protected-setup-after.png": "87ed27a55e6ec186fb20b3487a11d0443a7e5040a20c90d279dee1481b5eaf57",
+      "protected-login-before.png": "c63dc8a3e42fa29b838de4a3f23f13c6355437f0c0b3279c65d504aa891625d8",
+      "protected-login-after.png": "061875203a7a7189a4c480436b729501e85cd7b516528ad1d5019fcd151b0fbe"
+    }
+  },
+  "cleanup": {
+    "owned_containers_networks_volumes_removed": true,
+    "generated_instance_secrets_removed": true,
+    "browser_tab_closed": true,
+    "no_account_created": true,
+    "main_preview_unchanged": true,
+    "vm261110_unchanged": true,
+    "no_physical_miner_contact": true,
+    "custody_released": false
+  },
+  "unresolved_disagreement": false,
+  "documentation_impact": "Clarified protected setup code source in authentication guide; fresh appliance instructions remain immediate access.",
+  "actual_ova_updated": false,
+  "guest_acceptance": false,
+  "normal_ci_security_or_merge_acceptance": false,
+  "remaining_holds": [
+    "VM261110 current disk/image identity and supported access, pending one operator inspection.",
+    "PR161 actual accepted main merge after applicable Fleet route/availability/workload-fitness release.",
+    "Current-source required CI/security and merge conditions.",
+    "Live signing/trust/download credential remain separately supplied release inputs."
+  ],
+  "correction_source_sha256": {
+    "resources/views/setup.blade.php": "29d6ce615dc9a9b676cdcaaa368d9e64c03be05bf0b8670573dcfaa65574333c",
+    "resources/views/login.blade.php": "9953864721306064641b0181bb3f74615a1d692e69ac204dbae121721a52d7fe",
+    "docs/development/authentication.md": "1b1254bbd05b369c25fa0589637193423d8e8e7718e139684cfa13a3e0e9a29f"
+  },
+  "additional_review_round_started": false
+}

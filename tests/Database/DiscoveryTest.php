@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -234,9 +235,10 @@ class DiscoveryTest extends TestCase
             $saved[$table] = DB::table($table)->get()->map(fn ($row) => (array) $row)->all();
         }
         Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_000002_add_discovery_failure_code.php')]);
-        // Replay the saved rows without calling newer application services on the historical schema.
+        // Replay only historical columns without invoking newer application services.
         foreach ($saved as $table => $rows) {
-            DB::table($table)->insert($rows);
+            $columns = array_flip(Schema::getColumnListing($table));
+            DB::table($table)->insert(array_map(fn ($row) => array_intersect_key($row, $columns), $rows));
         }
         $migration = require database_path('migrations/2026_10_11_000000_create_discovery.php');
         $migration->up();
@@ -531,6 +533,8 @@ class DiscoveryTest extends TestCase
             Carbon::setTestNow('2026-10-12 10:00:00');
             DB::table('jobs')->delete();
 
+            // Exercise one cycle; a frozen clock cannot finish sub-minute repetition.
+            $this->assertSame(0, Artisan::call('schedule:interrupt'));
             $this->assertSame(0, Artisan::call('schedule:run'));
             $this->assertSame(2, DB::table('jobs')->count());
             $this->assertEqualsCanonicalizing([$pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());

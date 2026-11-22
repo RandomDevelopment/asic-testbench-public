@@ -1,0 +1,188 @@
+{
+  "source_base": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+  "source_modified_during_checks": true,
+  "text_template": "observation-text-1.0",
+  "native_preview_image": "sha256:cfebe678a64dd228561971b1ef46bb7ab79cfc11abada62614b3e2b7a8802c21",
+  "running_source_sha256": {
+    "app/Domain/ObservationText.php": "aaa39ac34138a5afe0850e4c27ea9f462861e58e7bb9afadf83c9ea9ad97a1e8",
+    "app/Application/Observations.php": "ce06f699b85af580d77ace140f892155a618e7a837efdb8f522f3ecc400cbbaf",
+    "app/Http/Controllers/ObservationExportController.php": "b68bc8294cebe59288614ef0869f092a14ba40cf9ce0211211c9d4792c8313cb",
+    "resources/views/livewire/observation.blade.php": "758f109af664ca4525ae05c4716b2571d2e5ef478a862737cd464d75da956baa",
+    "resources/views/observation-report.blade.php": "cb0d50f978a4e0f0b757534efc6be192644c42ca7c0da52aa2b1a455c494621b"
+  },
+  "preview_activation": {
+    "owner": "01175CC7F7F3674A1D94FD6B9B",
+    "fence": 1,
+    "image": "sha256:cfebe678a64dd228561971b1ef46bb7ab79cfc11abada62614b3e2b7a8802c21",
+    "state": "current",
+    "backup": "01M6ZH983SKF1AJ25X5WG2T1T6",
+    "guest_modified": false
+  },
+  "existing_reports_preserved": {
+    "all_saved_reports_unchanged": true,
+    "saved_report_count": 4,
+    "prior_and_current_sha256": [
+      {
+        "id": "01M6Z0KZWTR74BA5WQRJN5BGZ7",
+        "mode": "replay",
+        "sha256": "9c9214a9bffecf4e3778d870acc073e7e2ac1dd1294e9ca50dfe23a31df6d3c3"
+      },
+      {
+        "id": "01M6Z3VEWVYD8G3YFQTEBFN6W5",
+        "mode": "replay",
+        "sha256": "cfca5260feaf5f28d08da1274e5fd6448089440a74a851303fa0735d9c508251"
+      },
+      {
+        "id": "01M6Z4VZM63VHZTMQXRTVY5VZ7",
+        "mode": "live",
+        "sha256": "d770b1b3463e13cba619d6c0b6dc6759f9c108975547b341c045e01c65292f0b"
+      },
+      {
+        "id": "01M6Z5DYG3X031Q1FRGV08N2V2",
+        "mode": "live",
+        "sha256": "4ae2ec3957efca1f24a0457749f250227a798e7820514960f833792d6e832e2c"
+      }
+    ],
+    "assigned_guest_modified": false,
+    "new_physical_miner_contact": false
+  },
+  "shared_browser_replay": {
+    "id": "01M6ZHDH120NGFMAQD42CQ8JKJ",
+    "state": "complete",
+    "seconds": 60,
+    "samples": 7,
+    "has_frozen_text": true,
+    "text_download_verified": true,
+    "saved_text_sha256": "49175ac1d4ab74f6108e430e680a027f85ee0391d54abfb56084207709c61938",
+    "saved_json_unchanged": true,
+    "view_and_download_http_200": true,
+    "physical_miner_contact": false
+  },
+  "shared_browser_live": {
+    "authorization": "Existing explicit operator instruction to observe this target through the UI; fixed read-only version/summary/stats operations only.",
+    "run": "01M6ZHNYFJEAYSMG9GK3X7X8SK",
+    "state": "complete",
+    "mode": "live",
+    "elapsed_seconds": 63,
+    "samples": 7,
+    "sample_modes": [
+      "live"
+    ],
+    "status": "FAIL, miner-reported fault; diagnostic observation",
+    "firmware_version": "1.3.6",
+    "reported_overall_state": "failure",
+    "chain_chips": [
+      108,
+      0,
+      108
+    ],
+    "chain_faults": [
+      null,
+      "Failed to detect ASIC chips",
+      null
+    ],
+    "reported_hashrate_ths": 0,
+    "reported_power_w": null,
+    "qualifying_pass": false,
+    "physical_stop_verified": false,
+    "hardware_mutation": false,
+    "guest_modified": false,
+    "text_sha256": "c61587780f49fe130ddec10e86626faeca6f9f3ef3a9e102b38762d22609dea3",
+    "json_sha256": "aa937a40e97fb9080c3f2f8f3a5e818de52df2e3c636d6ead1b3ba53dfaf4c97",
+    "explicit_operator_target_and_read_authorization_retained": true
+  },
+  "screenshots": {
+    "before": "report-format-before.png",
+    "after": "report-format-after.png",
+    "report_view": "report-format-view.png",
+    "same_viewport": {
+      "width": 1280,
+      "height": 3200
+    },
+    "full_page": true,
+    "privacy": "Miner network address redacted in screenshot text nodes. Server data unchanged. Readable-report capture uses labeled synthetic replay.",
+    "previews_not_guest_boot_evidence": true
+  },
+  "checks": {
+    "source_base": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+    "source_modified": true,
+    "unit_tests": 14,
+    "assertions": 83,
+    "database_cases": 15,
+    "format_syntax_policy_passed": true,
+    "static_analysis_errors": 0,
+    "checks": {
+      "unit": {
+        "metadata": {
+          "revision": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+          "task": "unit",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 19,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-unit-1of1-77a8894993e7/result.json",
+        "junit_root": {},
+        "log_sha256": "7e2cc3f64e273d07ab676ad17df9374b90654aba070e872f5ed4aefcfa8456ce"
+      },
+      "quality": {
+        "metadata": {
+          "revision": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+          "task": "quality",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 150,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-quality-1of1-838bc36820d4/result.json",
+        "junit_root": null,
+        "log_sha256": "69469695c4e1f834e3259dd6b778e9903cf9f983e35647fadf749c820afb2ef3"
+      },
+      "analyse": {
+        "metadata": {
+          "revision": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+          "task": "analyse",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 60,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-analyse-1of1-a6b7d59481ae/result.json",
+        "junit_root": null,
+        "log_sha256": "1511e38406e565370c327c95dd18021503a2a46dfe3e705d6fb9981855a424c9"
+      },
+      "database": {
+        "metadata": {
+          "revision": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+          "task": "database",
+          "exit_code": 0,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 80,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-database-1of1-e3c9a33dded5/result.json",
+        "junit_root": {},
+        "log_sha256": "f73565b1050a74101b6ea47b5b24a9cf8d4038c0bf0094516ade984ceaff70b8"
+      },
+      "expected_failure": {
+        "metadata": {
+          "revision": "9ec6d79ccaf750eaa8bd4fe52b0b87c259590cda",
+          "task": "unit",
+          "exit_code": 2,
+          "cleanup_exit_code": 0,
+          "duration_seconds": 12,
+          "source_dirty": true
+        },
+        "result_file": "artifacts/testing/test-asic-testben-local-1-unit-1of1-e8a834371e73/result.json",
+        "junit_root": {},
+        "log_sha256": "4d699b84ca21b7dfddb70a53a7e62defced964dc4ba95f2a9da236ec7260a6c1"
+      }
+    },
+    "hosted_ci_accepted": false
+  },
+  "assigned_guest_modified": false,
+  "new_ova_created": false,
+  "release_published": false,
+  "review_and_hosted_acceptance_complete": false,
+  "documentation": "Updated MVP report controls, missing-value/diagnostic/legacy semantics, frozen text and existing #41-44 boundaries. Local links and ADR validation passed."
+}

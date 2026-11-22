@@ -318,7 +318,7 @@ class Backups
                 throw new RuntimeException('backup_artifact_integrity_failed');
             }
         }
-        foreach (['workflow_lease_claims' => ['state' => ['active']], 'workflow_actions' => ['state' => ['pending', 'running', 'unknown']], 'print_jobs' => ['state' => ['requested', 'submitting', 'accepted', 'processing', 'unknown', 'timed_out']]] as $table => $rules) {
+        foreach (['observation_runs' => ['state' => ['active']], 'workflow_lease_claims' => ['state' => ['active']], 'workflow_actions' => ['state' => ['pending', 'running', 'unknown']], 'print_jobs' => ['state' => ['requested', 'submitting', 'accepted', 'processing', 'unknown', 'timed_out']]] as $table => $rules) {
             foreach ($snapshot['tables'][$table] ?? [] as $row) {
                 foreach ($rules as $column => $unsafe) {
                     if (in_array(base64_decode($row[$column], true), $unsafe, true)) {

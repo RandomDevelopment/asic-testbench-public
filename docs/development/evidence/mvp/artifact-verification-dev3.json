@@ -1,0 +1,54 @@
+{
+  "version": "0.1.0-dev.3",
+  "artifact": "asic-testbench-0.1.0-dev.3-amd64.ova",
+  "absolute_path": "/opt/t3code/artifacts/asic-testbench-mvp/immediate-access-dev3/asic-testbench-0.1.0-dev.3-amd64.ova",
+  "sha256": "dbc433eb2c163c88b44b60d8daeffe1770dc2efc4b8692d5730a329574b0e69a",
+  "size_bytes": 554055680,
+  "source_sha": "47b4a81cf7bbcda4ee0c5637e17be42b56fa5b4a",
+  "images": {
+    "web": "sha256:c3f3dd30de1b95fe26b74e64ae44abdd8b79dc25833dc0bb6197ced0a330fb39",
+    "proxy": "sha256:3cfa2c4c3558d3b766028bd6db326239c36d24bb1d09f440134fc3fe17a396f8",
+    "observation-agent": "sha256:af43f2348704c213d94f7aa967e2cdb7823b9247605af1cd443fa777cc019d15",
+    "database": "sha256:8a213a5f6166cb7849586ec61574538eb9654eb192778e4ed6aad9b8c650e397"
+  },
+  "archive_manifest_validation": "passed",
+  "checksum_verification": "passed",
+  "raw_vmdk_equivalence": "passed",
+  "root_filesystem_read_only_check": "passed",
+  "virtual_disk_capacity_bytes": 21474836480,
+  "resources": {
+    "vcpus": 2,
+    "ram_mib": 4096,
+    "disk_gib": 20,
+    "firmware": "BIOS",
+    "controller": "SATA AHCI",
+    "nic": "E1000"
+  },
+  "native_application": {
+    "fresh_automatic_access": true,
+    "fresh_incognito_after_container_and_database_restart": true,
+    "same_operator_and_saved_report": true,
+    "one_minute_replay": "DIAGNOSTIC_COMPLETE, not PASS",
+    "diagnostics_download": true,
+    "optional_protection_http_and_restart": true,
+    "physical_miner_contact": false
+  },
+  "new_artifact_vm_boot": "not verified",
+  "virtualbox_import": "not run, unavailable here",
+  "vm261110": {
+    "assignment": "ASIC disposable guest",
+    "installed_artifact": "old 0.1.0-dev.2",
+    "updated": false,
+    "custody_released": false,
+    "lifecycle_access": "not available in this owner",
+    "operator_observations": "Prior dev.2 Proxmox startup only; not dev.3 or VirtualBox evidence"
+  },
+  "remaining_acceptance": [
+    "Nick imports this exact disk into assigned disposable VM261110; new identity admission, browser/replay/report/diagnostics and operator-assisted reboot/shutdown remain",
+    "PR161 actual main merge; normal source/CI/review acceptance",
+    "Dependency audit currently fails on inherited Symfony 8.1.8; no exception",
+    "No approved private feed/registry/signing setup exists; no internet acquisition or publication",
+    "No physical S21 stock or VNish firmware verified"
+  ],
+  "development_exception": "Initial application images are bundled. Independent signed schema-compatible application updates and rollback remain available; dev.2 to dev.3 schema change requires this fresh import or a separately reviewed migration."
+}

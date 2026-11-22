@@ -95,16 +95,18 @@ The operator imports the OVA or starts the Compose project. The appliance obtain
 ```text
 ASIC Testbench
 
-Status: Ready for setup
+Status: Ready to use
 Web interface: http://192.168.1.143
 Local name: http://asic-testbench.local
 Miner LAN: reachable
 Release channel: stable
 ```
 
-The browser onboarding flow asks for:
+Fresh appliances open directly into a persistent local operator session. No console setup code, account form or shared default password blocks first use. Anyone who can reach an unprotected appliance can use its administration and saved results. Password protection is optional in Administration. Existing protected installations and hosted deployments retain login requirements. See the [development access contract](docs/development/authentication.md). Miner access still requires explicit target authorization.
 
-1. Administrator account.
+Configuration remains available as needed:
+
+1. Optional account/login protection.
 2. Site name and timezone.
 3. Miner network ranges.
 4. Number and names of physical test slots.
@@ -902,6 +904,8 @@ Optional smart-plug recovery may be added later. It must use a configured printe
 
 The OVA is a convenience distribution, not a separate product fork.
 
+The [development MVP](docs/development/mvp.md) may bundle its initial application images while the approved signed feed is unavailable. This exception does not change the intended thin architecture or the independent application-update requirement.
+
 ### What the OVA contains
 
 - Minimal supported Debian Linux.
@@ -989,7 +993,7 @@ The appliance controls devices that consume substantial power and can be damaged
 
 ### Web security
 
-- Require authenticated administration after onboarding.
+- Preserve login protection on configured and hosted installations. Fresh appliance mode may establish an automatic local session until the operator enables optional password protection. Keep authorization and audit history in both modes.
 - Use strong password hashing.
 - Protect state-changing requests from CSRF.
 - Apply authorization checks to firmware, configuration, printing, updates, and user management.

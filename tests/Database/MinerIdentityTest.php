@@ -12,6 +12,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -115,7 +116,8 @@ class MinerIdentityTest extends TestCase
         Artisan::call('migrate:fresh', ['--force' => true, '--realpath' => true, '--path' => array_filter(glob(database_path('migrations/*.php')), fn ($path) => basename($path) <= '2026_10_11_020001_version_history_interpretations.php')]);
         foreach ($saved as $table => $rows) {
             if ($rows !== []) {
-                DB::table($table)->insert($rows);
+                $columns = array_flip(Schema::getColumnListing($table));
+                DB::table($table)->insert(array_map(fn ($row) => array_intersect_key($row, $columns), $rows));
             }
         }
         $migration = require database_path('migrations/2026_10_11_010000_create_miner_identity.php');

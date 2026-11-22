@@ -22,13 +22,19 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header><h1>ASIC Testbench</h1>
 <nav aria-label="Application">
-@foreach (['bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
+@foreach (['observe' => 'Observe a miner', 'bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
     @if($path !== 'appliance' || auth()->user()?->administrator)
     <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
     @endif
 @endforeach
 </nav>
-@auth<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>@endauth
+@auth
+@if(config('development.appliance_mode') && auth()->user()->appliance_local)
+<p>Appliance access is open. Anyone who can reach this address can use the application, including administration and saved results. Use a trusted LAN. <a href="/administration#access-protection">Enable password protection</a> if needed.</p>
+@else
+<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>
+@endif
+@endauth
 </header>
 @unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>

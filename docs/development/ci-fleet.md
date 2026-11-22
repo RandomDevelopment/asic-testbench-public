@@ -43,6 +43,8 @@ Repository cleanup failures also print `cleanup.log` and the cleanup command's r
 
 The repository image groups its allowlisted inputs into fewer copy layers to reduce cold construction time on the fleet classic builder. Image-input tests still verify every required validator input is packaged and quarantined sources are excluded.
 
+The repository image includes the appliance packaging and updater scripts and `Dockerfile.appliance-database` used by the MVP tests. The image-input check verifies these files are available to containerized test discovery and execution.
+
 The parent reaper reuses canonical cleanup metadata only when its revision matches the checkout and its cleanup exit code is zero. Missing, mismatched, or failed metadata requires resource inspection and cleanup.
 
 Database coverage uses thirty deterministic shards. Reproduce them with `./scripts/ci/run.sh database --shard 1/30` through `30/30`. The full plan contains 54 task shards, including 24 non-database shards after combining formatting, syntax and policy, splitting browser coverage into five partitions, and splitting container checks into four scenarios. The canonical standalone `./scripts/testing/run.sh database` still runs the entire database suite. Each fleet shard inventories PHPUnit methods inside its pinned application container, keeps a method's datasets together, and records its selection under the owned artifact volume.

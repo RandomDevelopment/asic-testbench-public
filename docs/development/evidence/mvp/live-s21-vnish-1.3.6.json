@@ -1,0 +1,59 @@
+{
+  "mode": "live, explicitly authorized target",
+  "target": "10.0.3.185",
+  "model": "Antminer S21 (Vnish 1.3.6)",
+  "firmware_version": "1.3.6",
+  "firmware_build": "2026-09-24 06:04:04",
+  "run_id": "01M6Z5DYG3X031Q1FRGV08N2V2",
+  "started_at": "2026-11-09 03:25:33.000000",
+  "ended_at": "2026-11-09T03:27:41+00:00",
+  "requested_seconds": 120,
+  "elapsed_seconds": 128,
+  "samples": 13,
+  "all_samples_live": true,
+  "reported_state": "failure",
+  "chain_chip_counts": [
+    108,
+    0,
+    108
+  ],
+  "chain_2_fault": "Failed to detect ASIC chips",
+  "hashrate_ths_range": [
+    0,
+    0
+  ],
+  "power": "unavailable",
+  "outcome": "DIAGNOSTIC_COMPLETE",
+  "qualifying_pass": false,
+  "physical_stopped_state": "unverified",
+  "miner_mutations": false,
+  "replay_substituted": false,
+  "initial_unsupported_run": "01M6Z4VZM63VHZTMQXRTVY5VZ7, retained separately",
+  "report_sha256": "4ae2ec3957efca1f24a0457749f250227a798e7820514960f833792d6e832e2c",
+  "diagnostics_members": [
+    "manifest.json",
+    "version.json",
+    "observations.json",
+    "errors.json"
+  ],
+  "diagnostics_runs": 2,
+  "agent_image": "sha256:7e19c430b4d7ae9e9723cbb1ffa7f3e27d97b31ceab59251b531a84ea19f4f0a",
+  "agent_adapter": "s21-cgminer-read-1.1",
+  "web_image": "sha256:c3f3dd30de1b95fe26b74e64ae44abdd8b79dc25833dc0bb6197ced0a330fb39",
+  "native_preview": "http://10.0.3.193:8081/observe",
+  "vm261110_updated": false,
+  "existing_dev3_ova_contains_fix": false,
+  "scope": "One unit and firmware read observation only; no broad firmware or safety compatibility claim",
+  "regression": "Five parser/admission tests, 23 assertions passed after the reproduced unsupported_model failure. Quality and static analysis passed; cleanup 0. Local runs recorded a modified worktree.",
+  "screenshots": {
+    "before": "vnish-before.png",
+    "after": "vnish-after.png",
+    "viewport": [
+      1280,
+      3840
+    ],
+    "data": "Real operator-authorized miner plus separately labeled earlier replay history; no credentials"
+  },
+  "adapter_source_sha256": "65b6319e92944ffe735570bd3db4ea81e99d968d59ec204da5dd8dc71f17b693",
+  "runtime_source_matches_checkout": true
+}
