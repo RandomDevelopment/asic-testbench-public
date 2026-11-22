@@ -193,7 +193,7 @@ def parse_portable_json_int(value: str) -> int:
 def reject_non_scalar_unicode(value, value_path="$"):
     """Reject decoded strings that retain an unpaired UTF-16 surrogate."""
     if isinstance(value, str):
-        if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+        if re.search(r"[\ud800-\udfff]", value):
             raise ValueError(
                 f"non-scalar Unicode surrogate in JSON string at {value_path}"
             )

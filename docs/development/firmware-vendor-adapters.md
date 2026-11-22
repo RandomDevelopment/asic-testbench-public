@@ -44,6 +44,8 @@ The adapter checks manifest creation/expiry, cancellation and the original deadl
 
 Real tool metadata must live in an immutable reviewed manifest outside executable code, as required by [ADR-0011](../adr/ADR-0011-third-party-provenance-outside-executable-code.md). A future real tool needs its exact vendor release, original acquisition source, retrieval date, hashes and required signatures, notices/license, redistribution determination, compatible model/board/source states and supported transitions. A mutable URL or archive filename cannot supply tool identity. The existing synthetic firmware manifest contract remains unchanged.
 
+Before live execution, each vendor transport must enforce [destination admission](destination-admission.md) for its actual connected peers. Artifact acquisition and miner control need separate purpose grants and credentials. Hidden DNS, redirects, subprocess networking and secondary downloads must obey the same pinned-peer checks, original deadline and response limits. A caller-only URL check cannot prove this. Live execution remains disabled pending consuming integration and issue #59 review.
+
 ## Replay output and deterministic fixtures
 
 `VendorReplay` takes an optional closure with arguments `array $invocation`, `int $deadlineMs` and `Closure $cancelled`. The default returns `VendorReplay::fixture($invocation, 'success')`. Its public `calls` counter is test instrumentation. The deterministic fixture factory accepts:

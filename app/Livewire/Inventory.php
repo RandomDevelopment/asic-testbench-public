@@ -249,7 +249,7 @@ class Inventory extends Component
             $query->selectRaw('1')->from('identity_decisions as newer')->whereColumn('newer.candidate_id', 'current.candidate_id')->whereColumn('newer.sequence', '>', 'current.sequence');
         })->select('current.candidate_id');
         $candidates = $available ? DB::table('discovery_candidates')->whereIn('id', $outstanding)->get()->merge(DB::table('discovery_candidates')->orderByDesc('id')->limit(50)->get())->unique('id')->sortByDesc('id') : collect();
-        $profiles = $available ? DB::table('profile_versions')->where('schema_version', Profiles::SCHEMA_VERSION)->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profile_versions.version', 'profiles.name')->orderBy('profiles.name')->orderByDesc('version')->get() : collect();
+        $profiles = $available ? DB::table('profile_versions')->whereIn('schema_version', [2, Profiles::SCHEMA_VERSION])->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profile_versions.version', 'profiles.name')->orderBy('profiles.name')->orderByDesc('version')->get() : collect();
         $selectedProfile = $profiles->firstWhere('id', $this->workflowProfile);
         $profilePlan = null;
         $profilePlanError = null;
