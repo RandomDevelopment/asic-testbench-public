@@ -1,0 +1,482 @@
+{
+  "version": "0.1.0-dev.5",
+  "source": {
+    "commit": "87f9e78c784002844d5b14864fb266ac3779ba16",
+    "tree": "96e2e77d9a68952fb8940bcbd5133b533ada4e8d",
+    "archive": {
+      "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source.tar",
+      "bytes": 14714880,
+      "sha256": "5fce46d83cd03bbe755265cec9f075adf2f7175d207a2de4a2144a1148d4b834"
+    },
+    "published": true,
+    "source_accepted": true,
+    "release_approved": false
+  },
+  "source_acceptance": {
+    "merge": "87f9e78c784002844d5b14864fb266ac3779ba16",
+    "tested_head": "a4435f80da7b35caccbe800b6d7cecb9ff530cde",
+    "merge_tree_equals_tested_head": true,
+    "full_ci_run": 44987468942,
+    "attempt": 1,
+    "passed_task_shards": 54,
+    "full_ci_jobs": 57,
+    "evidence_cleanup_verification_passed": true,
+    "independent_review": "Approved complete source, producer and final metadata/documentation delta with zero findings."
+  },
+  "build": {
+    "images": {
+      "web": {
+        "tag": "asic-testbench-web:0.1.0-dev.5-87f9e78c",
+        "config_id": "sha256:36e603e0744559596bbda3838d2b8f0bb4d0f66e3d32eb5f3d2878fe640418af",
+        "platform": "linux/amd64"
+      },
+      "proxy": {
+        "tag": "asic-testbench-proxy:0.1.0-dev.5-87f9e78c",
+        "config_id": "sha256:a4e4ae807e2b78f4ca88365395fedfb77941c66857d7a3019b2c70dcbabe3656",
+        "platform": "linux/amd64"
+      },
+      "observation": {
+        "tag": "asic-testbench-observation:0.1.0-dev.5-87f9e78c",
+        "config_id": "sha256:8d88161e4022660945e2ab34ea7d0e604b2a5e39b10a48b75773fff29218929c",
+        "platform": "linux/amd64"
+      },
+      "database": {
+        "tag": "asic-testbench-database:0.1.0-dev.5-87f9e78c",
+        "config_id": "sha256:ccf68bdce396467df7a3a31616c7d186e55f8e48ab4e82e4963c1b2f4bd33076",
+        "platform": "linux/amd64"
+      }
+    },
+    "source_archive": {
+      "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source.tar",
+      "bytes": 14714880,
+      "sha256": "5fce46d83cd03bbe755265cec9f075adf2f7175d207a2de4a2144a1148d4b834"
+    },
+    "debian_rootfs": {
+      "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/debian/rootfs.tar",
+      "bytes": 732938240,
+      "sha256": "4a6569de3143a31ed7f6d56d553f3ec85806518f049c1aa1b3b876cdf8c3748a"
+    },
+    "retained_bootloader_inputs": [
+      {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/boot-sector.bin",
+        "bytes": 1048576,
+        "sha256": "b6c638094e1d591f10e859e446341fb542abd2d33ff3e25edf4aa4ba7d760596"
+      },
+      {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/boot-files/grub/grub.cfg",
+        "bytes": 6130,
+        "sha256": "e4239277fbed04efa90fa00ef58253351f2afc080ca88ef87bfcc84d695f3444"
+      }
+    ],
+    "kernel_matches_retained_bootloader_package": true,
+    "new_packaging_vm_boot_performed": false,
+    "commands": [
+      {
+        "name": "image-web",
+        "argv": [
+          "docker",
+          "build",
+          "--platform",
+          "linux/amd64",
+          "--label",
+          "org.opencontainers.image.revision=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "--build-arg",
+          "APP_REVISION=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "-t",
+          "asic-testbench-web:0.1.0-dev.5-87f9e78c",
+          "-f",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source/Dockerfile",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source"
+        ],
+        "started_at_utc": "2026-11-22T06:36:58.162901+00:00",
+        "exit_code": 0,
+        "duration_seconds": 13.333
+      },
+      {
+        "name": "image-proxy",
+        "argv": [
+          "docker",
+          "build",
+          "--platform",
+          "linux/amd64",
+          "--label",
+          "org.opencontainers.image.revision=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "--build-arg",
+          "APP_REVISION=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "-t",
+          "asic-testbench-proxy:0.1.0-dev.5-87f9e78c",
+          "-f",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source/Dockerfile.proxy",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source"
+        ],
+        "started_at_utc": "2026-11-22T06:37:11.543828+00:00",
+        "exit_code": 0,
+        "duration_seconds": 1.21
+      },
+      {
+        "name": "image-observation",
+        "argv": [
+          "docker",
+          "build",
+          "--platform",
+          "linux/amd64",
+          "--label",
+          "org.opencontainers.image.revision=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "--build-arg",
+          "APP_REVISION=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "-t",
+          "asic-testbench-observation:0.1.0-dev.5-87f9e78c",
+          "-f",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source/Dockerfile.observation",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source"
+        ],
+        "started_at_utc": "2026-11-22T06:37:12.799907+00:00",
+        "exit_code": 0,
+        "duration_seconds": 1.38
+      },
+      {
+        "name": "image-database",
+        "argv": [
+          "docker",
+          "build",
+          "--platform",
+          "linux/amd64",
+          "--label",
+          "org.opencontainers.image.revision=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "--build-arg",
+          "APP_REVISION=87f9e78c784002844d5b14864fb266ac3779ba16",
+          "-t",
+          "asic-testbench-database:0.1.0-dev.5-87f9e78c",
+          "-f",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source/Dockerfile.appliance-database",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source"
+        ],
+        "started_at_utc": "2026-11-22T06:37:14.301339+00:00",
+        "exit_code": 0,
+        "duration_seconds": 1.195
+      },
+      {
+        "name": "debian-rootfs",
+        "argv": [
+          "python3",
+          "/opt/t3code/worktrees/asic-testbench/t3-54634c1d/scripts/appliance/build-rootfs.py",
+          "--output",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/debian"
+        ],
+        "started_at_utc": "2026-11-22T06:37:15.620306+00:00",
+        "exit_code": 0,
+        "duration_seconds": 618.466
+      },
+      {
+        "name": "appliance-build",
+        "argv": [
+          "python3",
+          "/opt/t3code/worktrees/asic-testbench/t3-54634c1d/scripts/appliance/build-mvp.py",
+          "--rootfs",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/debian/rootfs.tar",
+          "--output",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance",
+          "--boot-files",
+          "/opt/t3code/artifacts/asic-testbench-mvp/boot-files/grub",
+          "--boot-sector",
+          "/opt/t3code/artifacts/asic-testbench-mvp/boot-sector.bin",
+          "--web-image",
+          "sha256:36e603e0744559596bbda3838d2b8f0bb4d0f66e3d32eb5f3d2878fe640418af",
+          "--proxy-image",
+          "sha256:a4e4ae807e2b78f4ca88365395fedfb77941c66857d7a3019b2c70dcbabe3656",
+          "--observation-image",
+          "sha256:8d88161e4022660945e2ab34ea7d0e604b2a5e39b10a48b75773fff29218929c",
+          "--database-image",
+          "sha256:ccf68bdce396467df7a3a31616c7d186e55f8e48ab4e82e4963c1b2f4bd33076"
+        ],
+        "exit_code": 0,
+        "seconds": 186.664
+      },
+      {
+        "name": "ova-package",
+        "argv": [
+          "python3",
+          "/opt/t3code/worktrees/asic-testbench/t3-54634c1d/scripts/appliance/build-mvp.py",
+          "--package",
+          "--output",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance"
+        ],
+        "exit_code": 0,
+        "seconds": 215.984
+      },
+      {
+        "name": "ova-validate",
+        "argv": [
+          "python3",
+          "/opt/t3code/worktrees/asic-testbench/t3-54634c1d/scripts/appliance/build-mvp.py",
+          "--validate",
+          "--output",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/asic-testbench-0.1.0-dev.5-amd64.ova"
+        ],
+        "exit_code": 0,
+        "seconds": 5.564
+      },
+      {
+        "name": "disk-equivalence",
+        "argv": [
+          "qemu-img",
+          "compare",
+          "-f",
+          "raw",
+          "-F",
+          "vmdk",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.raw",
+          "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.vmdk"
+        ],
+        "exit_code": 0,
+        "seconds": 22.12
+      }
+    ],
+    "reproducibility_tested": false,
+    "bundled_images_development_exception": true
+  },
+  "artifact_validation": {
+    "archive_valid": true,
+    "raw_vmdk_equivalent": true,
+    "files": {
+      "build.json": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/build.json",
+        "bytes": 570,
+        "sha256": "6079543374e65ae4712186503053e15660591f0ba913df859799bae46a9cf201"
+      },
+      "testbench.raw": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.raw",
+        "bytes": 21474836480,
+        "sha256": "d9f99a337eda41d1b8697019f0b613d49b46f9ff915e851412e6fe8ccd727612"
+      },
+      "testbench.vmdk": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.vmdk",
+        "bytes": 554015744,
+        "sha256": "0510d9e0f793452c38d6ca46cce739d78d6df16bf1cfbc0471d476e43638b623"
+      },
+      "testbench.ovf": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.ovf",
+        "bytes": 2683,
+        "sha256": "82341ca865bc95c21f67848ac51b992a74d01b7b4d85a8cc384a96d9d82219fd"
+      },
+      "testbench.mf": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/testbench.mf",
+        "bytes": 177,
+        "sha256": "00a9454d1385343c83f097fb39c790888ef1a228697ad1d285183a6cc6956e68"
+      },
+      "asic-testbench-0.1.0-dev.5-amd64.ova": {
+        "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/asic-testbench-0.1.0-dev.5-amd64.ova",
+        "bytes": 554024960,
+        "sha256": "a2f3c71b95efa5e9ae86f90991c5f85de557020aea5f30d77cbbac244f33cb1f"
+      }
+    },
+    "read_only_filesystem_checks_passed": true,
+    "uninitialized_data_partition": true,
+    "first_boot_conditions_on_disk": {
+      "version": "0.1.0-dev.5",
+      "machine_id_uninitialized": true,
+      "all_os_passwords_locked": true,
+      "port_80": true,
+      "persistent_data_mount": true,
+      "all_six_service_images_exact": true,
+      "appliance_mode_forwarded": true,
+      "source_helpers_exact": true
+    },
+    "all_bundled_image_config_ids_exact": true,
+    "bundled_image_archive_sha256": "3a4cab6b83d39333e0ea7da833603c4588f8ad9e89ad04c8baccd3b0bfb1ecc7",
+    "boot_tested": false,
+    "virtualbox_import_tested": false
+  },
+  "exact_image_proof": {
+    "at_utc": "2026-11-22T06:46:57.027545+00:00",
+    "source_sha": "87f9e78c784002844d5b14864fb266ac3779ba16",
+    "source_archive": {
+      "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/source.tar",
+      "bytes": 14714880,
+      "sha256": "5fce46d83cd03bbe755265cec9f075adf2f7175d207a2de4a2144a1148d4b834"
+    },
+    "web_image_config_id": "sha256:36e603e0744559596bbda3838d2b8f0bb4d0f66e3d32eb5f3d2878fe640418af",
+    "docker_archive": {
+      "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/application.docker.tar",
+      "bytes": 167736320,
+      "sha256": "c47d4c491a68d17321b3d870940de94d1be0ad46e122afd9d6f9c5c4f1420305"
+    },
+    "archive_config_digest_equals_actual_runtime_image": true,
+    "exactly_one_baked_revision": "87f9e78c784002844d5b14864fb266ac3779ba16",
+    "actual_runtime_version": {
+      "php": "8.5.12",
+      "laravel": "v13.40.0",
+      "symfony_http_foundation": "v8.1.11"
+    },
+    "rendered_footer": "RUNTIME.json binds effective Laravel revision and actual HTTP footer to the same config image, without a revision override or source mount.",
+    "identity_limits": "Docker image config ID and Docker archive SHA256 are separate identities. No OCI registry manifest, signed image evidence or authenticated release provenance is claimed.",
+    "duration_seconds": 71.15
+  },
+  "native_runtime": {
+    "scope": "Native exact-image fixture, no guest or miner access. Internal network, no published ports, fresh disposable volumes. No source mount or revision override.",
+    "web_image_config_id": "sha256:36e603e0744559596bbda3838d2b8f0bb4d0f66e3d32eb5f3d2878fe640418af",
+    "fresh_page": {
+      "status": 200,
+      "path": "/observe",
+      "full_revision": "87f9e78c784002844d5b14864fb266ac3779ba16",
+      "short_revision": "87f9e78c7840",
+      "footer_html": "Build <code title=\"87f9e78c784002844d5b14864fb266ac3779ba16\">87f9e78c7840</code>",
+      "setup_required": false
+    },
+    "before_restart": {
+      "revision": "87f9e78c784002844d5b14864fb266ac3779ba16",
+      "version": "0.1.0-dev.5",
+      "operator": [
+        {
+          "id": 1,
+          "appliance_local": 1
+        }
+      ],
+      "migrations": 38
+    },
+    "after_restart_page": {
+      "status": 200,
+      "path": "/observe",
+      "full_revision": "87f9e78c784002844d5b14864fb266ac3779ba16",
+      "short_revision": "87f9e78c7840",
+      "footer_html": "Build <code title=\"87f9e78c784002844d5b14864fb266ac3779ba16\">87f9e78c7840</code>",
+      "setup_required": false
+    },
+    "after_restart": {
+      "revision": "87f9e78c784002844d5b14864fb266ac3779ba16",
+      "version": "0.1.0-dev.5",
+      "operator": [
+        {
+          "id": 1,
+          "appliance_local": 1
+        }
+      ],
+      "migrations": 38
+    },
+    "cleanup_passed": true,
+    "temporary_secrets_removed": true,
+    "duration_seconds": 194.444,
+    "commands": [
+      {
+        "name": "source-compose",
+        "exit_code": 0,
+        "seconds": 0.288
+      },
+      {
+        "name": "start",
+        "exit_code": 0,
+        "seconds": 76.172
+      },
+      {
+        "name": "migrate",
+        "exit_code": 0,
+        "seconds": 67.736
+      },
+      {
+        "name": "web-id",
+        "exit_code": 0,
+        "seconds": 0.309
+      },
+      {
+        "name": "web-inspect",
+        "exit_code": 0,
+        "seconds": 0.042
+      },
+      {
+        "name": "fresh-page",
+        "exit_code": 0,
+        "seconds": 20.207
+      },
+      {
+        "name": "state-before",
+        "exit_code": 0,
+        "seconds": 0.933
+      },
+      {
+        "name": "restart",
+        "exit_code": 0,
+        "seconds": 5.163
+      },
+      {
+        "name": "restart-ready",
+        "exit_code": 0,
+        "seconds": 13.289
+      },
+      {
+        "name": "restart-page",
+        "exit_code": 0,
+        "seconds": 5.579
+      },
+      {
+        "name": "state-after",
+        "exit_code": 0,
+        "seconds": 1.204
+      },
+      {
+        "name": "cleanup-container",
+        "exit_code": 0,
+        "seconds": 0.04
+      },
+      {
+        "name": "cleanup-network",
+        "exit_code": 0,
+        "seconds": 0.046
+      },
+      {
+        "name": "cleanup-volume",
+        "exit_code": 0,
+        "seconds": 0.044
+      }
+    ]
+  },
+  "runtime_limits": "Native fixture has no published host ports, no source mount, no revision override and no physical-miner egress. It proves fresh automatic access, actual full/short footer identity and local-operator/migration persistence across application/database restart. It did not start an observation, export reports, enable optional protection, boot a guest or prove a guest reboot. Existing exact-source CI covers those source regressions within its own scope.",
+  "updater_kit": {
+    "source_sha": "87f9e78c784002844d5b14864fb266ac3779ba16",
+    "path": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/testbench-updater-kit-dev5-87f9e78c.tar.gz",
+    "bytes": 31381,
+    "sha256": "dc52b8e2a22fb8afade6b904ddfcf269200692a1b7c60f436334ced80891e80f",
+    "checked_payloads": 10,
+    "payload_hashes": {
+      "appliance/start.sh": "fd2b13bf8cd642e053db0d8ef82cd37138471b986ed6da3fb06f7f4f32dbeadb",
+      "appliance/console.sh": "8b74d402cd1b075221396983f9376c4bb7d8b92485c71359e1eebc9364ecabb9",
+      "appliance/update.py": "eb2ba954bb2ec56c5e4f43f6ce7e4bf4c0f105627f7df2bf6d308589e2f13439",
+      "appliance/feed.py": "0cac9b0450b791085f23f2cd06bed7273542ffdb930e0ebd2f139f93ca0d646f",
+      "release/contract.py": "d7864130ac52f25c2d47fff282166c0d8a1a28a366a5113433f69fb51df60ed5",
+      "release/build.py": "6cfc30b42ca38c3e3ad23fc59ec40ecb8e716e8f8dcf284ae9cf6602c5fd8768",
+      "release/candidate.py": "fa5486b87b954e8708bc4ee1e582e641efefc14c7d1e42de365b9c55aae46875",
+      "release/build-lock.json": "e97f45ffa19b7b9ecc199e258d4346d5c5434d745760ea10f6e5db411dfea9bc",
+      "appliance/testbench-update.service": "0c61c3b8f310f330fb83f38f549d4df0e2e060930c3b980549c686fb22992918",
+      "appliance/testbench-update.timer": "ba654f6b914492b1bc17421c71352429c377fb7977470443e4c97fce8534cff4"
+    },
+    "installer_exact_accepted_source": true,
+    "archive_regular_members_only": true,
+    "install_performed": false,
+    "signing_authority_trust_feed_credential_configured": false,
+    "scope": "Packaging and hash validation only. Existing source CI/review covers these helper bytes. Historical HTTPS/version-change/rollback fixtures keep their original scope. No new guest or live-release proof."
+  },
+  "update_release_limits": {
+    "automatic_feed_state": "unconfigured",
+    "live_signing_authority_created": false,
+    "trusted_keys_or_read_credential_supplied": false,
+    "signed_release_published": false,
+    "new_guest_update_or_rollback_proof": false,
+    "historical_fixture_evidence": "automatic-update-proof.json retains its original source/signature/HTTPS/container limitations. New artifact packaging does not extend it."
+  },
+  "assigned_guest": {
+    "vmid": 261110,
+    "modified": false,
+    "installed_version_unverified": true,
+    "retained": true,
+    "ready_for_deletion": false,
+    "custody_released": false,
+    "proxmox_access_requested": false
+  },
+  "historical_artifact": {
+    "dev4_ova_sha256": "598a8cfb9d01d6c71f21f54b25a5640310a5c88d8b35811b31b4914d68f8eaa8",
+    "bytes_preserved": true,
+    "not_relabeled_as_dev5": true
+  },
+  "remaining_acceptance": "User-operated exact dev5 appliance boot, replay/report/export/reboot acceptance and any VirtualBox import proof remain. No original261110 disk replacement or maintenance operation is authorized by this record. Live release/trust/feed/read-credential provisioning remains separately explicit.",
+  "delivery_directory": "/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c",
+  "created_at_utc": "2026-11-22T07:05:31.917975+00:00"
+}

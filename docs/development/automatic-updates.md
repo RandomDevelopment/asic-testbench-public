@@ -90,6 +90,12 @@ journalctl -u testbench-update.service --no-pager -n 30
 
 The detailed root-owned state is `/var/lib/testbench/instance/update-status.json`. The application receives a read-only, filtered status file with no token. Disconnecting or breaking the feed does not stop the application. Normal checks retry after 15 minutes; the application must remain idle before activation.
 
+## Current dev.5 kit
+
+Fresh dev.5 appliances already include the current updater helpers. The separately packaged kit is `/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/testbench-updater-kit-dev5-87f9e78c.tar.gz`, 31,381 bytes, SHA-256 `dc52b8e2a22fb8afade6b904ddfcf269200692a1b7c60f436334ced80891e80f`. Its installer and ten payloads match accepted source `87f9e78c784002844d5b14864fb266ac3779ba16`; archive members and payload checksums passed validation. The [dev.5 record](evidence/mvp/artifact-verification-dev5.json) binds those actual bytes.
+
+This was packaging and hash validation, without an installation or new connection proof. Use the existing installation procedure only from an already authorized maintenance shell in an initialized appliance. The kit creates no maintenance access. It preserves previous helpers and application data and does not replace application images or restart the application. Real signing trust, release assets and repository-read credentials remain separate approved inputs. No live release, guest update or rollback is claimed. Historical fixture proofs below retain their original scope.
+
 ## Verification limits
 
 [The recorded integration proof](evidence/mvp/automatic-update-proof.json) distinguishes an actual HTTPS fixture download and Docker version change from a live GitHub publication or guest/VirtualBox test. Disposable test-only Ed25519 signatures exercise authentication, while unused role, scan and reproducibility metadata remain synthetic. They establish no production release authority. The assigned guest and physical miner are outside this local proof.
