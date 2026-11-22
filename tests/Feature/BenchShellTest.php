@@ -10,6 +10,22 @@ use Tests\TestCase;
 
 class BenchShellTest extends TestCase
 {
+    public function test_layout_shows_the_image_revision_in_the_footer(): void
+    {
+        $revision = '0123456789abcdef0123456789abcdef01234567';
+        config(['app.revision' => $revision]);
+
+        $this->get('/login')->assertOk()
+            ->assertSeeInOrder(['</main>', '<footer>', 'Build', '0123456789ab', '</footer>'], false)
+            ->assertSeeHtml('title="'.$revision.'"');
+    }
+
+    public function test_unversioned_layout_identifies_a_development_build(): void
+    {
+        $this->get('/login')->assertOk()
+            ->assertSeeInOrder(['<footer>', 'Build', 'development', '</footer>'], false);
+    }
+
     public function test_dhcp_default_is_editable_and_refresh_does_not_replace_the_override(): void
     {
         config(['discovery.dhcp_lease_directory' => base_path('tests/Fixtures/dhcp-leases')]);

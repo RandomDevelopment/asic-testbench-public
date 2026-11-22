@@ -5,6 +5,7 @@ for (const width of [1280, 375]) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/login');
+    await expect(page.getByRole('contentinfo')).toContainText('Build development');
     await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
     await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -27,6 +28,7 @@ for (const width of [1280, 375]) {
     if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
     for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
       await page.getByRole('link', { name: label, exact: true }).click();
+      await expect(page.getByRole('contentinfo')).toContainText('Build development');
       if (label === 'Profiles') {
         await expect(page.getByRole('heading', { name: 'Profiles', exact: true })).toBeVisible();
       } else if (label === 'Inventory') {

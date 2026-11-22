@@ -8,6 +8,12 @@ The bench renders configured physical slots with their assigned reviewed miners,
 
 The layout wraps navigation and long identifiers on narrow screens, marks the current page, labels inputs, and renders validation errors and flash messages with accessible roles. The skip link stays hidden until it receives keyboard focus. Status text names the actual state without depending on color. Operator controls only record replay discovery, identity/fact review, bench associations and authorized workflow actions. Printer controls require explicit submission and keep acceptance separate from completion. Miner controls remain replay-only.
 
+Every page, including login, shows a build footer with the first 12 characters of
+the application's source commit. Hover over the identifier to see the full commit.
+The revision comes from `APP_REVISION` baked into the application image. Builds
+without revision metadata show `Build development`. See
+[container builds](containers.md) for supplying the revision when building locally.
+
 The discovery range defaults to the appliance's DHCP subnet when its supported lease is available. Operators can edit it before starting discovery. Status polling preserves edits; reloading the page recalculates the default. Without a usable lease, enter an IPv4 address, a CIDR subnet from /0 through /32, or an inclusive dash range. The /24 through /32 limit applies only to automatic DHCP inference. The replay sample remains available at `192.0.2.0/30`. See [discovery](discovery.md) for lease support and container configuration.
 
 Run `./scripts/testing/run.sh test --filter 'BenchShellTest|BenchRenderingTest|BenchAssignmentTest|ReportTest'` for rendering and interaction contracts and `./scripts/testing/run.sh browser` for desktop navigation and the populated 375-pixel operator journey. Browser coverage includes administrator setup, empty/populated slots, identity review, assignment, workflow retest creation and abort, refresh, independent safety display and blocked removal of an incomplete workflow. It also covers pagination beyond 50 issued workflows, report corrections, pending exports, unchanged original downloads and customer-history redaction. The replay fixture's completed historical attempt and issued reports are explicitly synthetic.

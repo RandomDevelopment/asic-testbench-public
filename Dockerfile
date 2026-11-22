@@ -22,6 +22,8 @@ COPY routes routes
 COPY resources resources
 COPY public public
 COPY tests/fixtures/s21/healthy-pass.json tests/fixtures/s21/healthy-pass.json
+ARG APP_REVISION=development
+ENV APP_REVISION=$APP_REVISION
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-testbench.conf
 COPY docker/uploads.ini /usr/local/etc/php/conf.d/zz-testbench-uploads.ini
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
