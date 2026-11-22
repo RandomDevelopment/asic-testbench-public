@@ -14,6 +14,8 @@ The prerequisite merges are complete. This combined source still needs matching 
 
 The delivered dev.4 OVA, updater kit, screenshots, signatures and runtime evidence retain their original source and artifact identities. No image or OVA was rebuilt for this reconciliation. Earlier dependency findings below describe those delivered artifacts and checks, not an audit of this combined source or proof of a repaired guest. A final artifact must be built and accepted separately from the reconciled, accepted source.
 
+The reconciled application version is `0.1.0-dev.5`. This distinguishes the next build from delivered dev.4 and lets the updater compare their versions. No dev.5 image, OVA or signed release exists yet. Its source, artifact checks and actual guest acceptance remain separate requirements.
+
 ## Run the browser application
 
 Use `compose.yaml` with `compose.development.yaml` and the `coordination` profile. Supply unique instance values for the existing Compose variables and `MINER_AGENT_TOKEN`. For a trusted local appliance preview, explicitly set `TESTBENCH_APPLIANCE_MODE=true`. Ordinary Compose defaults to protected mode. A protected fresh installation may instead supply a unique `TESTBENCH_SETUP_CODE` of at least 24 characters or bootstrap its administrator through the local console. Start the database and web service first, run `php artisan migrate --force` in web, then start the remaining services. This avoids simultaneous initialization of the shared application storage volume.
@@ -38,7 +40,7 @@ The root filesystem occupies 4 GiB. A separate persistent partition labeled `tes
 
 This development release bundles the initial application images because an approved signed distribution feed is not configured. That is a narrow exception to the intended thin appliance. The application remains a separate Compose deployment and can update without replacing the OVA. The OS/bootstrap lifecycle remains separate. The package is not claimed reproducible; the original reproducible bootstrap and release-candidate gates remain in place.
 
-## Current dev.4 candidate
+## Historical dev.4 candidate
 
 The consolidated candidate is `asic-testbench-0.1.0-dev.4-amd64.ova`, at `/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev4/appliance/asic-testbench-0.1.0-dev.4-amd64.ova`, 554,014,720 bytes. SHA-256: `598a8cfb9d01d6c71f21f54b25a5640310a5c88d8b35811b31b4914d68f8eaa8`.
 
