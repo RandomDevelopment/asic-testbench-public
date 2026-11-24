@@ -14,6 +14,9 @@ The maintainer will use the reply to agree on scope, communication, evidence han
 
 ## Scope
 
+The [threat model](docs/architecture/threat-model.md) covers Compose and the development
+appliance. Release-candidate review and appliance validation remain open under issue #60.
+
 Reports may cover the repository, published releases, release artifacts, authentication and authorization, secret handling, firmware provenance, exact-target checks, unsafe device mutation, final-pause behavior, and update or recovery paths.
 
-The repository contains replay-only miner and firmware adapters and does not contain production-safe live miner-control software. That status does not make exposed secrets or unsafe executable artifacts suitable for public reporting. Candidate signature checks and dependency inventories are described in [the release-tool documentation](docs/development/releases.md); they do not replace the release security review.
+Miner-control and vendor firmware workflows use replay. The development appliance also has a limited read-only S21 observation path. The [release-tool documentation](docs/development/releases.md) covers candidate signature checks and dependency inventories. The end-to-end security review remains open.

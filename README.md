@@ -88,6 +88,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Contributing](CONTRIBUTING.md)
 - [Support](SUPPORT.md)
 - [Security Policy](SECURITY.md)
+- [Compose and appliance threat model](docs/architecture/threat-model.md)
 
 ## License
 
