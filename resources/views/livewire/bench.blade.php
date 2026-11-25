@@ -86,7 +86,7 @@
     </section>
     @if($run)
         <section @if(in_array($run->state, ['pending', 'running'])) wire:poll.2s="refreshProgress" @endif aria-label="Discovery progress">
-            <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ (new \App\Domain\DiscoveryScope($run->scope, $run->timeout_ms))->count }} addresses checked.</p>
+            <p role="status">Discovery {{ $run->state }}. {{ $run->processed }} of {{ $total }} addresses checked. {{ $run->previously_found + $run->found }} found.</p>
             @if($run->failure_code === 'incompatible_version')
                 <p>The saved discovery versions are incompatible. Start a new discovery run.</p>
             @elseif($run->failure_code === 'internal_error')
@@ -100,12 +100,22 @@
                 @endif
             @endif
             @if(in_array($run->state, ['pending', 'running']))<button wire:click="cancelDiscovery">Cancel discovery</button>@endif
+            @if($remaining)
+                <p>Unchecked addresses</p>
+                <ul>
+                    @foreach($remaining as $range)
+                        <li>{{ $range['start'] === $range['end'] ? $range['start'] : $range['start'].' to '.$range['end'] }}</li>
+                    @endforeach
+                </ul>
+                <button wire:click="resumeDiscovery" wire:loading.attr="disabled">Resume discovery</button>
+                @error('resume') <p role="alert">{{ $message }}</p> @enderror
+            @endif
             @foreach($candidates as $candidate)
                 @php($observation = json_decode($candidate->observation, true))
                 <p>{{ $candidate->address }}: {{ $observation['model'] ?? 'Unknown model' }}. Identity awaits review.</p>
             @endforeach
-            @foreach($errors as $error)<p>{{ $error->address }}: {{ $error->code }}</p>@endforeach
-            @if($run->state === 'completed' && count($candidates) === 0)<p>No candidates found.</p>@endif
+            @foreach($discoveryErrors as $error)<p>{{ $error->address }}: {{ $error->code }}</p>@endforeach
+            @if($run->state === 'completed' && $run->previously_found + $run->found === 0)<p>No candidates found.</p>@endif
         </section>
     @endif
     <p wire:loading role="status">Loading bench...</p>

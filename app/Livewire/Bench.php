@@ -6,6 +6,7 @@ use App\Application\Discovery;
 use App\Application\MinerHistory;
 use App\Application\MinerIdentity;
 use App\Application\WorkflowLeases;
+use App\Domain\DiscoveryScope;
 use App\Domain\LeaseFailure;
 use App\Infrastructure\DhcpNetwork;
 use App\Models\User;
@@ -60,6 +61,12 @@ class Bench extends Component
     public function cancelDiscovery(Discovery $discovery): void
     {
         $discovery->cancel($this->actor(), $this->runId);
+    }
+
+    public function resumeDiscovery(Discovery $discovery): void
+    {
+        $this->resetErrorBag();
+        $this->runId = $discovery->resume($this->actor(), $this->runId);
     }
 
     public function loadDiscovery(): void
@@ -118,6 +125,16 @@ class Bench extends Component
             $slotRuns->put($slot->id, $workflows->firstWhere('current_target', true) ?? $workflows->first());
         }
 
-        return view('livewire.bench', ['benchSlots' => $benchSlots, 'slotRuns' => $slotRuns, 'history' => $history, 'run' => $this->runId === '' ? null : DB::table('discovery_runs')->where('id', $this->runId)->first(), 'candidates' => $this->runId === '' ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(), 'errors' => $this->runId === '' ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(), 'leases' => $leases]);
+        $run = $this->runId === '' ? null : DB::table('discovery_runs')->select('*')
+            ->selectSub(DB::table('discovery_candidates')->whereColumn('run_id', 'discovery_runs.id')->selectRaw('count(*)'), 'found')
+            ->where('id', $this->runId)->first();
+
+        return view('livewire.bench', [
+            'benchSlots' => $benchSlots, 'slotRuns' => $slotRuns, 'history' => $history, 'leases' => $leases, 'run' => $run,
+            'total' => $run === null ? 0 : (new DiscoveryScope($run->scope, $run->timeout_ms))->count,
+            'remaining' => $run === null ? [] : app(Discovery::class)->remainingRanges($run),
+            'candidates' => $run === null ? [] : DB::table('discovery_candidates')->where('run_id', $this->runId)->get(),
+            'discoveryErrors' => $run === null ? [] : DB::table('discovery_errors')->where('run_id', $this->runId)->get(),
+        ]);
     }
 }

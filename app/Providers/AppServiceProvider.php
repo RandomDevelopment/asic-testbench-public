@@ -65,7 +65,7 @@ class AppServiceProvider extends ServiceProvider
             $job = $payload['data']['command'] ?? null;
 
             return match (true) {
-                $job instanceof DiscoverAddress => ['discovery_run_id' => $job->runId],
+                $job instanceof DiscoverAddress => ['discovery_run_id' => $job->runId, 'discovery_lane' => $job->lane],
                 $job instanceof ExecuteWorkflowAction => ['workflow_action_id' => $job->actionId, 'workflow_action_attempt' => $job->expectedAttempt],
                 $job instanceof VerifyTerminalSafety => ['terminal_safety_id' => $job->workflowId, 'terminal_safety_attempt' => $job->expectedAttempt],
                 default => [],

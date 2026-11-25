@@ -130,7 +130,8 @@ class Updater:
         require(self.command('health')['version'] == expected)
 
     def restart(self):
-        execute(self.compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'web', 'worker', 'scheduler'])
+        document = json.loads((self.instance / 'compose.json').read_bytes())
+        execute(self.compose + ['up', '-d', '--wait', '--wait-timeout', '180', *application_services(document)])
         # Compiled views persist on the data volume and can be newer than the replacement image.
         execute(self.compose + ['exec', '-T', 'web', 'php', 'artisan', 'view:clear'])
 
@@ -223,7 +224,7 @@ class Updater:
             self.record(backup=backup)
             document = json.loads((self.instance / 'compose.json').read_bytes())
             shutil.copyfile(self.instance / 'compose.json', self.instance / 'previous-compose.json')
-            for role in ('web', 'worker', 'scheduler'):
+            for role in application_services(document):
                 document['services'][role]['image'] = image
                 document['services'][role]['pull_policy'] = 'never'
             self.record(state='activating')
@@ -239,6 +240,13 @@ class Updater:
                     self.finish('rejected', error='signature_schema_backup_or_package_verification_failed')
                 else:
                     self.record(state='rejected', error='signature_schema_backup_or_package_verification_failed')
+
+
+def application_services(document):
+    roles = ['web', 'worker', 'scheduler']
+    if 'discovery-worker' in document['services']:
+        roles.append('discovery-worker')
+    return roles
 
 
 def main():

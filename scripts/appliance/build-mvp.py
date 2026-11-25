@@ -139,6 +139,12 @@ def build(args):
                 service.pop(field, None)
             service['image'] = ids.get(name, ids['web'])
             service['pull_policy'] = 'never'
+        for role in ('web', 'worker', 'scheduler'):
+            services[role]['environment']['DISCOVERY_QUEUE'] = 'discovery'
+        services['discovery-worker'] = {
+            **services['worker'], 'scale': 4,
+            'command': ['php', 'artisan', 'queue:work', '--queue=discovery', '--sleep=1', '--tries=3', '--timeout=10'],
+        }
         services['web']['volumes'].append('/var/lib/testbench/instance/update-public:/run/testbench-update:ro')
         for role in ['web', 'proxy']:
             services[role]['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})

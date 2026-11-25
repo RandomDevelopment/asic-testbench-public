@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -205,7 +206,7 @@ class DiscoveryTest extends TestCase
         $actor = $this->actor();
         $component = Livewire::actingAs($actor)->test(Bench::class)->set('scope', '192.0.2.1')->call('startDiscovery')->assertHasNoErrors();
         $id = DB::table('discovery_runs')->value('id');
-        $component->assertSet('runId', $id)->assertSee('Discovery pending')->call('refreshProgress');
+        $component->assertSet('runId', $id)->assertSee('Discovery pending. 0 of 1 addresses checked. 0 found.')->call('refreshProgress');
         Queue::assertPushed(DiscoverAddress::class, 2);
         $component->call('cancelDiscovery')->assertSee('Discovery cancelled');
         $component->set('scope', '0.0.0.0/33')->call('startDiscovery')->assertHasErrors('scope');
@@ -390,7 +391,7 @@ class DiscoveryTest extends TestCase
         sort($codes);
         $this->assertSame([0, 3], $codes);
         $this->assertSame(1, DB::table('discovery_runs')->count());
-        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(4, DB::table('jobs')->count());
     }
 
     public function test_reopened_terminal_runs_display_their_persisted_duration(): void
@@ -481,18 +482,18 @@ class DiscoveryTest extends TestCase
         for ($index = 0; $index < 20; $index++) {
             $component->call('refreshProgress');
         }
-        $this->assertSame(1, DB::table('jobs')->count());
-        DB::table('jobs')->delete();
+        $this->assertSame(4, DB::table('jobs')->count());
+        DB::table('jobs')->orderBy('id')->limit(1)->delete();
         $component->call('refreshProgress');
-        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(4, DB::table('jobs')->count());
         $job = Queue::connection()->pop();
         $this->assertNotNull($job);
         for ($index = 0; $index < 20; $index++) {
             $component->call('refreshProgress');
         }
-        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(4, DB::table('jobs')->count());
         $job->fire();
-        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(3, DB::table('jobs')->count());
         $this->assertSame(1, DB::table('discovery_runs')->where('id', $run)->value('processed'));
         for ($index = 0; $index < 3; $index++) {
             $job = Queue::connection()->pop();
@@ -536,14 +537,14 @@ class DiscoveryTest extends TestCase
             // Exercise one cycle; a frozen clock cannot finish sub-minute repetition.
             $this->assertSame(0, Artisan::call('schedule:interrupt'));
             $this->assertSame(0, Artisan::call('schedule:run'));
-            $this->assertSame(2, DB::table('jobs')->count());
-            $this->assertEqualsCanonicalizing([$pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());
+            $this->assertSame(3, DB::table('jobs')->count());
+            $this->assertEqualsCanonicalizing([$pending, $pending, $running], DB::table('jobs')->get()->map(fn ($job) => json_decode($job->payload, true)['discovery_run_id'])->all());
             $this->assertEquals($before, DB::table('discovery_runs')->where('id', $running)->first());
             $this->assertEquals($candidate, DB::table('discovery_candidates')->where('run_id', $running)->first());
             $job = Queue::connection()->pop();
             $this->assertNotNull($job);
             $this->assertSame(0, Artisan::call('schedule:run'));
-            $this->assertSame(2, DB::table('jobs')->count());
+            $this->assertSame(3, DB::table('jobs')->count());
             $job->fire();
             for ($index = 0; $index < 2; $index++) {
                 $job = Queue::connection()->pop();
@@ -564,7 +565,7 @@ class DiscoveryTest extends TestCase
         }
     }
 
-    public function test_concurrent_queue_recovery_admits_only_one_database_job(): void
+    public function test_concurrent_queue_recovery_admits_only_one_database_job_per_lane(): void
     {
         config(['queue.default' => 'database']);
         Queue::swap($this->realQueue);
@@ -577,7 +578,172 @@ class DiscoveryTest extends TestCase
         foreach ($processes as $process) {
             $this->assertSame(0, $process->wait(), $process->getErrorOutput());
         }
-        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertEqualsCanonicalizing([0, 1, 2, 3], DB::table('jobs')->pluck('payload')->map(fn ($payload) => json_decode($payload, true)['discovery_lane'])->all());
+    }
+
+    public function test_concurrent_lanes_show_progress_and_resume_only_unchecked_addresses(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $input = [new InputStream, new InputStream];
+        $time = '2026-11-24 10:00:00.125';
+        $probes = [];
+        Carbon::setTestNow($time);
+        try {
+            $bench = Livewire::actingAs($actor)->test(Bench::class)->set('scope', '192.0.2.0/29')->set('timeoutMs', 1000)
+                ->call('startDiscovery')->assertSee('0 of 8 addresses checked. 0 found.');
+            $id = $bench->get('runId');
+            foreach (['192.0.2.0', '192.0.2.2'] as $lane => $address) {
+                $probes[$lane] = new Process([PHP_BINARY, base_path('tests/Fixtures/probe-discovery-lane.php'), $id, (string) $lane, $time], input: $input[$lane], timeout: 10);
+                $probes[$lane]->start();
+                $this->assertTrue($probes[$lane]->waitUntil(fn ($type, $output) => str_contains($output, $address)));
+            }
+            $input[1]->write("continue\n");
+            $input[1]->close();
+            $this->assertSame(0, $probes[1]->wait(), $probes[1]->getErrorOutput());
+            $bench->call('refreshProgress')->assertSee('Discovery running. 1 of 8 addresses checked. 1 found.');
+            $input[0]->write("continue\n");
+            $input[0]->close();
+            $this->assertSame(0, $probes[0]->wait(), $probes[0]->getErrorOutput());
+
+            Carbon::setTestNow(now()->addSecond());
+            $service->advance($id);
+            $timedOut = DB::table('discovery_runs')->where('id', $id)->first();
+            $bench->call('refreshProgress')->assertSee('Discovery timed_out. 2 of 8 addresses checked. 1 found.')
+                ->assertSee('Unchecked addresses')->assertSee('192.0.2.3')->assertSee('192.0.2.6 to 192.0.2.7')->assertSee('Resume discovery');
+            $this->assertSame([
+                ['start' => '192.0.2.1', 'end' => '192.0.2.1'],
+                ['start' => '192.0.2.3', 'end' => '192.0.2.3'],
+                ['start' => '192.0.2.4', 'end' => '192.0.2.5'],
+                ['start' => '192.0.2.6', 'end' => '192.0.2.7'],
+            ], $service->remainingRanges($timedOut));
+            $migration = require database_path('migrations/2026_11_24_000000_add_discovery_lanes.php');
+            try {
+                $migration->down();
+                $this->fail('The downgrade discarded out-of-order progress.');
+            } catch (\RuntimeException $failure) {
+                $this->assertStringContainsString('Discovery history requires the lane schema', $failure->getMessage());
+            }
+            $overlap = $service->start($actor, '192.0.2.6', 30000);
+            $bench->call('resumeDiscovery')->assertHasErrors('resume')->assertSet('runId', $id);
+            $service->cancel($actor, $overlap);
+
+            // The editable start form cannot replace the saved scope or deadline budget.
+            $bench->set('scope', '0.0.0.0/0')->set('timeoutMs', 30000)
+                ->call('resumeDiscovery')->assertHasNoErrors()->assertSee('Discovery pending. 2 of 8 addresses checked. 1 found.');
+            $resumed = $bench->get('runId');
+            $this->assertNotSame($id, $resumed);
+            $this->assertSame($resumed, $service->resume($actor, $id));
+            $run = DB::table('discovery_runs')->where('id', $resumed)->first();
+            $this->assertSame($id, $run->resumed_from);
+            $this->assertSame($timedOut->scope, $run->scope);
+            $this->assertSame($timedOut->timeout_ms, $run->timeout_ms);
+
+            $read = [];
+            $backend = \Mockery::mock(ReplayDiscovery::class);
+            $backend->shouldReceive('read')->andReturnUsing(function ($address, $correlation, $timeout, $cancelled) use (&$read) {
+                $read[] = $address;
+
+                return (new ReplayDiscovery)->read($address, $correlation, $timeout, $cancelled);
+            });
+            $discovery = new Discovery($backend);
+            for ($lane = 0; $lane < 4; $lane++) {
+                $discovery->advance($resumed, $lane, 32);
+            }
+            $this->assertSame(['192.0.2.1', '192.0.2.3', '192.0.2.4', '192.0.2.5', '192.0.2.6', '192.0.2.7'], $read);
+            $this->assertEquals($timedOut, DB::table('discovery_runs')->where('id', $id)->first());
+            $bench->call('refreshProgress')->assertSee('Discovery completed. 8 of 8 addresses checked. 2 found.')
+                ->assertDontSee('Resume discovery')->call('resumeDiscovery')->assertHasErrors('resume');
+        } finally {
+            foreach ($probes as $probe) {
+                if ($probe->isRunning()) {
+                    $probe->stop(0);
+                }
+            }
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_cancellation_drains_admitted_probes_without_starting_more(): void
+    {
+        $actor = $this->actor();
+        $service = app(Discovery::class);
+        $id = $service->start($actor, '192.0.2.0/29', 30000);
+        $script = base_path('tests/Fixtures/probe-discovery-lane.php');
+        $time = now()->format('Y-m-d H:i:s.v');
+        $input = [new InputStream, new InputStream];
+        $probes = [
+            new Process([PHP_BINARY, $script, $id, '0', $time], input: $input[0], timeout: 10),
+            new Process([PHP_BINARY, $script, $id, '1', $time, '2'], input: $input[1], timeout: 10),
+        ];
+        $cancel = new Process([PHP_BINARY, $script, $id, 'cancel', (string) $actor->getKey(), $time], timeout: 10);
+        try {
+            foreach (['192.0.2.0', '192.0.2.2'] as $lane => $address) {
+                $probes[$lane]->start();
+                $this->assertTrue($probes[$lane]->waitUntil(fn ($type, $output) => str_contains($output, $address)));
+            }
+            $cancel->start();
+            $this->assertTrue($cancel->waitUntil(fn ($type, $output) => str_contains($output, 'cancel requested')));
+            $migration = require database_path('migrations/2026_11_24_000000_add_discovery_lanes.php');
+            try {
+                $migration->down();
+                $this->fail('The downgrade discarded a pending cancellation.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('Finish the pending discovery cancellation before downgrading.', $failure->getMessage());
+            }
+            $input[1]->write("continue\n");
+            $input[1]->close();
+            $this->assertSame(0, $probes[1]->wait(), $probes[1]->getErrorOutput());
+            $draining = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame('running', $draining->state);
+            $this->assertSame(1, $draining->processed);
+            $this->assertNotNull($draining->cancelled_at);
+            $input[0]->write("continue\n");
+            $input[0]->close();
+            $this->assertSame(0, $probes[0]->wait(), $probes[0]->getErrorOutput());
+            $this->assertSame(0, $cancel->wait(), $cancel->getErrorOutput());
+            $run = DB::table('discovery_runs')->where('id', $id)->first();
+            $this->assertSame('cancelled', $run->state);
+            $this->assertSame(2, $run->processed);
+            $this->assertSame($actor->getKey(), $run->cancelled_by);
+        } finally {
+            foreach ([$cancel, ...$probes] as $process) {
+                if ($process->isRunning()) {
+                    $process->stop(0);
+                }
+            }
+        }
+    }
+
+    public function test_a_22_completes_on_the_discovery_queue_with_the_default_deadline(): void
+    {
+        config(['queue.default' => 'database', 'discovery.queue' => 'discovery']);
+        Queue::swap($this->realQueue);
+        $id = app(Discovery::class)->start($this->actor(), '10.0.0.1/22', 30000);
+        $this->assertSame(['discovery'], DB::table('jobs')->distinct()->pluck('queue')->all());
+        $workers = [];
+        try {
+            for ($lane = 0; $lane < 4; $lane++) {
+                $workers[$lane] = new Process([PHP_BINARY, base_path('artisan'), 'queue:work', 'database', '--queue=discovery', '--stop-when-empty', '--sleep=0'], base_path(), ['DISCOVERY_QUEUE' => 'discovery'], timeout: 40);
+                $workers[$lane]->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertSame(0, $worker->wait(), $worker->getErrorOutput().$worker->getOutput());
+            }
+        } finally {
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(0);
+                }
+            }
+        }
+        $run = DB::table('discovery_runs')->where('id', $id)->first();
+        $this->assertSame('completed', $run->state);
+        $this->assertSame(1024, $run->processed);
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+        $elapsed = Carbon::parse($run->started_at)->diffInMilliseconds(Carbon::parse($run->finished_at));
+        fwrite(STDOUT, sprintf("Replay /22 checked 1024 addresses in %.0f ms with four workers.\n", $elapsed));
     }
 
     public function test_incompatible_run_versions_fail_before_reading(): void

@@ -12,13 +12,16 @@ spec.loader.exec_module(update)
 
 class DevelopmentUpdateTest(unittest.TestCase):
     def test_image_restart_clears_persisted_views_before_health_checks(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            updater = update.Updater(root, root, 'http://127.0.0.1/health')
-            with patch.object(update, 'execute') as execute:
-                updater.restart()
-            self.assertEqual(execute.call_args_list[0].args[0], updater.compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'web', 'worker', 'scheduler'])
-            self.assertEqual(execute.call_args_list[1].args[0], updater.compose + ['exec', '-T', 'web', 'php', 'artisan', 'view:clear'])
+        for discovery in ([], ['discovery-worker']):
+            with self.subTest(discovery=bool(discovery)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                roles = ['web', 'worker', 'scheduler', *discovery]
+                (root / 'compose.json').write_text(json.dumps({'services': {role: {} for role in roles}}))
+                updater = update.Updater(root, root, 'http://127.0.0.1/health')
+                with patch.object(update, 'execute') as execute:
+                    updater.restart()
+                self.assertEqual(execute.call_args_list[0].args[0], updater.compose + ['up', '-d', '--wait', '--wait-timeout', '180', *roles])
+                self.assertEqual(execute.call_args_list[1].args[0], updater.compose + ['exec', '-T', 'web', 'php', 'artisan', 'view:clear'])
 
     def test_backup_and_release_failure_preserves_recovery_state(self):
         with tempfile.TemporaryDirectory() as directory:
