@@ -1,7 +1,7 @@
 {
   "capture_gaps": [
     "stock-full-response",
-    "megaminer-vnish-response",
+    "megaminer-asicrs-wrapper-response",
     "braiins-restore-success-and-failure",
     "hashcore-install-success-and-failure",
     "interrupted-and-ambiguous-vendor-output",
@@ -556,6 +556,153 @@
       "source_sha256": "58882d124f37e890a0fae18de98ba527c5091c34e2cdbf72ff385820fbbd4e67"
     },
     {
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "branding_confidence": "unknown",
+        "compatibility": "unverified",
+        "confidence": "unknown",
+        "control_board": null,
+        "distributor": null,
+        "family": null,
+        "model": "Antminer S21 (Vnish 1.3.6)",
+        "transition_authorized": false,
+        "version": "1.3.6"
+      },
+      "expected_stock": {
+        "compatibility": "unverified",
+        "confidence": "unsupported",
+        "family": null,
+        "parser_version": "stock-signatures-1.1",
+        "signatures": [],
+        "version": "1.3.6"
+      },
+      "format": "observation",
+      "hardware_validated": false,
+      "kind": "classification",
+      "name": "megaminer-s21-saved-observation",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"firmware_build\":\"2026-09-24 06:04:04\",\"firmware_version\":\"1.3.6\",\"model\":\"Antminer S21 (Vnish 1.3.6)\"}",
+      "provenance": {
+        "bench_control_board": null,
+        "bench_firmware": "MegaMiner VNish 1.3.6",
+        "bench_model": "Antminer S21 188T",
+        "events": [
+          {
+            "at": "2026-11-25T03:47:24.000000+00:00",
+            "event": "observation_started"
+          },
+          {
+            "at": "2026-11-25T03:47:31.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:47:41.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:47:51.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:48:01.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:48:10.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:48:21.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:48:31.000000+00:00",
+            "event": "sample_saved"
+          },
+          {
+            "at": "2026-11-25T03:48:31.000000+00:00",
+            "event": "observation_completed"
+          },
+          {
+            "at": "2026-11-25T03:49:34.000000+00:00",
+            "event": "diagnostics_exported"
+          }
+        ],
+        "original_source_sha256": "1efbfd96f468ace748c60f5450fce30e576724ff55a6bb50102960d8ffddd184",
+        "ref": "diagnostics/observations.json",
+        "sanitization": "Retained the model, firmware version, and firmware build fields of the first sample. Omitted identifiers, addresses, reports, and unrelated telemetry.",
+        "source": "Operator-supplied appliance diagnostics export",
+        "source_parser_version": "s21-cgminer-read-1.1",
+        "source_pointer": "/0/samples/0/data"
+      },
+      "raw_sha256": "bf0195379bba78896d2ef1108c42e43c465fa2a6b897200c3dedcacb7e763601",
+      "source_class": "sanitized-capture",
+      "source_sha256": "495128717a4f1751cb974e04646dc56ac6233cd0adba6e1470c7de4b8485b09d",
+      "tool_versions": {
+        "application": "0.1.0-dev.5",
+        "diagnostics_schema": "1",
+        "observation_adapter": "s21-cgminer-read-1.1"
+      }
+    },
+    {
+      "driver_version": "fake-firmware-1.0",
+      "expected": {
+        "branding_confidence": "confirmed",
+        "compatibility": "unverified",
+        "confidence": "confirmed",
+        "control_board": "aml",
+        "distributor": "megaminer",
+        "family": "vnish",
+        "model": "s21",
+        "transition_authorized": false,
+        "version": "1.3.6",
+        "warnings": []
+      },
+      "expected_stock": {
+        "compatibility": "unverified",
+        "confidence": "unsupported",
+        "family": null,
+        "parser_version": "stock-signatures-1.1",
+        "signatures": [
+          "aftermarket_label"
+        ]
+      },
+      "format": "vnish-info",
+      "hardware_validated": false,
+      "kind": "classification",
+      "name": "megaminer-s21-vnish-info",
+      "parser_version": "firmware-classifier-1.2",
+      "payload": "{\"build_name\":\"megaminer\",\"fw_name\":\"Vnish\",\"fw_version\":\"1.3.6\",\"model\":\"s21\",\"platform\":\"aml\"}",
+      "provenance": {
+        "bench_control_board": "aml",
+        "bench_firmware": "MegaMiner VNish 1.3.6",
+        "bench_model": "Antminer S21 188T",
+        "elapsed_seconds": 0.04194,
+        "events": [
+          {
+            "at": "2026-11-25T04:05:38.339220+00:00",
+            "event": "vnish_info_get_started"
+          },
+          {
+            "at": "2026-11-25T04:05:38.420133+00:00",
+            "event": "vnish_info_http_200_saved"
+          }
+        ],
+        "original_source_sha256": "65248b3d6e8d249e7209f72de06b3550f71a2ee41d27089e58977f532ee0ceaa",
+        "ref": "miner/vnish-info.json",
+        "sanitization": "Kept fw_name, fw_version, build_name, model, and platform with their original values. Omitted serial, system details, build UUID, and other fields outside the classifier contract.",
+        "source": "Operator-authorized direct read-only GET /api/v1/info outside hardware-in-the-loop",
+        "source_parser_version": "curl-8.14.1"
+      },
+      "raw_sha256": "55181af8142da8a3de2a06c66b8fc68dbc3b6887f83b8f99bc2861528f8e42a8",
+      "source_class": "sanitized-capture",
+      "source_sha256": "76d986d3169c4fce2950ef5723e8eab0e6ef9fc9a9c9d7c0fbf4f8ff79b3c2be",
+      "tool_versions": {
+        "http_client": "curl 8.14.1",
+        "miner_firmware": "1.3.6"
+      }
+    },
+    {
       "expected": {
         "compatibility": "unverified",
         "confidence": "probable",
@@ -1107,5 +1254,5 @@
   ],
   "hardware_validated": false,
   "schema_version": "firmware-replay-1.0",
-  "source_class": "synthetic"
+  "source_class": "mixed"
 }

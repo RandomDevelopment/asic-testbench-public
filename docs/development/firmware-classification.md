@@ -41,7 +41,9 @@ This change supplies source context for the existing profile-plan review. The fi
 
 ## Validation and support limits
 
-Golden tests cover all named families, MegaMiner and other distributors, partial responses, false fields, spoofed brands, contradictory labels, malformed/unsupported versions, hash failures, and duplicate JSON members. Integration tests cover immutable candidate provenance, legacy replay projection, missing firmware, profile-plan display and damaged hashes. All scenarios are synthetic. No miner model, control board, firmware release, or transition gains production support here. Reviewed captures and separately authorized hardware tests remain required.
+Synthetic golden tests cover the named families, distributors, partial responses, false fields, spoofed brands, contradictory labels, malformed and unsupported versions, hash failures, and duplicate JSON members. The Antminer S21 188T running MegaMiner VNish 1.3.6 is fixture-backed for read-only classification. Its saved `vnish-info` response confirms the VNish family and MegaMiner brand claim, and preserves the reported platform `aml`. The separate diagnostics sample preserves its reported model and version, with family, distributor, and board unknown. Neither fixture has a hardware-in-the-loop validation record. Other model and firmware combinations and all transition outcomes still need source-backed evidence. [Replay inventory](firmware-replay.md)
+
+Integration tests cover immutable candidate provenance, the legacy replay projection, missing firmware, profile-plan display, and damaged hashes. Production compatibility requires separately authorized hardware validation.
 
 ```sh
 ./scripts/testing/run.sh unit --filter 'FirmwareClassifierTest|StockFirmwareDetectionTest'

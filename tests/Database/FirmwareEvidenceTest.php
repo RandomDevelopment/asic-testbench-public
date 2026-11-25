@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\Support\WorkflowFixtures;
 use Tests\TestCase;
@@ -27,19 +28,43 @@ class FirmwareEvidenceTest extends TestCase
         Queue::fake();
     }
 
-    public function test_saved_candidate_evidence_is_advisory_and_preserves_source_provenance(): void
+    public static function savedObservations(): iterable
+    {
+        $synthetic = '{"firmware_family":"vnish","firmware_version":"1.2.3","build_name":"MegaMiner"}';
+        yield 'explicit family' => [$synthetic, ['ref' => 'inventory-test', 'sha256' => hash('sha256', $synthetic), 'source_class' => 'synthetic', 'parser_version' => 'inventory-test-1.0'], 'vnish', 'confirmed', '1.2.3'];
+
+        $manifest = CanonicalJson::decode(file_get_contents(__DIR__.'/../firmware-replay/manifest.json'));
+        foreach ($manifest['cases'] as $case) {
+            if ($case['kind'] === 'classification' && $case['format'] === 'observation' && $case['source_class'] === 'sanitized-capture') {
+                $artifact = ['ref' => 'sanitized-capture/'.$case['name'], 'sha256' => $case['raw_sha256'], 'source_class' => $case['source_class'], 'parser_version' => $case['provenance']['source_parser_version']];
+                yield $case['name'] => [$case['payload'], $artifact, $case['expected']['family'], $case['expected']['confidence'], $case['expected']['version']];
+            }
+        }
+    }
+
+    #[DataProvider('savedObservations')]
+    public function test_saved_candidate_evidence_is_advisory_and_preserves_source_provenance(string $payload, array $artifact, ?string $family, string $confidence, string $version): void
     {
         $actor = $this->operator();
-        $candidate = $this->observation($actor, ['firmware_family' => 'vnish', 'firmware_version' => '1.2.3', 'build_name' => 'MegaMiner']);
+        $original = $this->observation($actor);
+        $row = DB::table('discovery_candidates')->where('id', $original)->first();
+        $candidate = (string) Str::ulid();
+        DB::table('discovery_candidates')->insert(array_replace((array) $row, [
+            'id' => $candidate,
+            'address' => '192.0.2.2',
+            'correlation_id' => (string) Str::uuid(),
+            'observation' => $payload,
+            'artifact' => CanonicalJson::encode($artifact),
+        ]));
         $before = DB::table('discovery_candidates')->where('id', $candidate)->first();
         $result = app(FirmwareEvidence::class)->candidate($candidate);
-        $this->assertSame('vnish', $result['family']);
-        $this->assertSame('confirmed', $result['confidence']);
+        $this->assertSame($family, $result['family']);
+        $this->assertSame($confidence, $result['confidence']);
+        $this->assertSame($version, $result['version']);
         $this->assertNull($result['distributor']);
         $this->assertSame('$.firmware_family', $result['fields']['family']['path']);
-        $this->assertSame('discovery-candidates/'.$candidate, $result['evidence']['ref']);
-        $this->assertSame(hash('sha256', $before->observation), $result['evidence']['sha256']);
-        $this->assertSame(json_decode($before->artifact, true), $result['source_artifact']);
+        $this->assertEquals(array_replace($artifact, ['ref' => 'discovery-candidates/'.$candidate]), $result['evidence']);
+        $this->assertEquals($artifact, $result['source_artifact']);
         $this->assertFalse($result['transition_authorized']);
         $this->assertEquals($before, DB::table('discovery_candidates')->where('id', $candidate)->first());
         $this->assertSame(0, DB::table('target_manifests')->count());
