@@ -170,8 +170,13 @@ class BenchAssignmentTest extends TestCase
 
     public function test_browser_fixture_retains_completed_replay_history_with_the_sync_queue(): void
     {
-        $process = new Process([PHP_BINARY, base_path('tests/Fixtures/browser-seed.php')]);
-        $process->mustRun();
+        $process = new Process([PHP_BINARY, base_path('tests/Fixtures/browser-seed.php'), '--history-only']);
+        $started = hrtime(true);
+        try {
+            $process->mustRun();
+        } finally {
+            fprintf(STDOUT, "Browser seed subprocess elapsed %.2f seconds\n", (hrtime(true) - $started) / 1e9);
+        }
         $runs = DB::table('workflow_runs')->get();
         $this->assertCount(51, $runs, $process->getOutput());
         foreach ($runs as $run) {

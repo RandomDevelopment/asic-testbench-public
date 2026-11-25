@@ -5,21 +5,17 @@ namespace Tests\Database;
 use App\Application\Accounts;
 use App\Application\Observations;
 use App\Models\User;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
 class ApplianceAccessTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Artisan::call('migrate:fresh', ['--force' => true]);
-    }
+    use ReusesDatabaseSchema;
 
     public function test_fresh_appliance_opens_the_application_without_setup_or_credentials(): void
     {
