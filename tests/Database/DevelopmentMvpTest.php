@@ -9,6 +9,8 @@ use App\Domain\ObservationText;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use PharData;
 use Tests\TestCase;
 
 class DevelopmentMvpTest extends TestCase
@@ -49,7 +51,43 @@ class DevelopmentMvpTest extends TestCase
         $this->get('/observe/'.$id.'/report?format=text')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertContent($document['text_report']['content']);
         $this->get('/observe/'.$id.'/report?format=html')->assertOk()->assertSee('MINER TEST REPORT')->assertSee('SAMPLE REPLAY')->assertDontSee('Status: PASS');
         self::assertSame($run->report, DB::table('observation_runs')->where('id', $id)->value('report'));
-        $this->get('/observe/diagnostics?runs[]='.$id)->assertOk()->assertHeader('Content-Type', 'application/gzip');
+        $service->start($actor, 'replay', '', 1, true);
+        $response = $this->get('/observe/diagnostics?runs[]='.$id)
+            ->assertOk()
+            ->assertDownload('asic-testbench-diagnostics.tar.gz')
+            ->assertHeader('Content-Type', 'application/gzip');
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $archive = new PharData($path);
+            $files = [];
+            foreach ($archive as $file) {
+                $files[] = $file->getFilename();
+            }
+            self::assertEqualsCanonicalizing(['manifest.json', 'version.json', 'observations.json', 'errors.json'], $files);
+            $manifest = json_decode($archive['manifest.json']->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            $observations = json_decode($archive['observations.json']->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(1, $manifest['included_run_count']);
+            self::assertSame([$id], array_column($observations, 'id'));
+        } finally {
+            unset($archive);
+            unlink($path);
+        }
+    }
+
+    public function test_diagnostics_rejects_requests_without_any_exportable_run(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        app(Observations::class)->start($actor, 'replay', '', 1, true);
+        $this->actingAs($actor)->get('/observe/diagnostics')
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Select at least one run.')
+            ->assertJsonPath('included_run_count', 0);
+        $this->call('GET', '/observe/diagnostics', ['runs' => []])
+            ->assertUnprocessable()
+            ->assertJsonPath('included_run_count', 0);
+        $this->get('/observe/diagnostics?runs[]='.Str::ulid())
+            ->assertUnprocessable()
+            ->assertJsonPath('included_run_count', 0);
     }
 
     public function test_live_failure_is_unavailable_without_replay_fallback_and_blocks_maintenance(): void

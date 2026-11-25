@@ -16,13 +16,14 @@
 </form>
 <p>Samples are retained about every 10 seconds while the appliance is running. Live failure records unavailable data and never switches to replay. A restarted appliance records gaps in the timestamps. Observation reports do not issue PASS.</p>
 <h3>Saved observations</h3>
-<form method="get" action="/observe/diagnostics">
+<form method="get" action="/observe/diagnostics" x-data="{ selectedRuns: [] }">
+<p>Select at least one run to download diagnostics.</p>
 <p>Diagnostics include only the selected observation runs and their safe sample responses. Device identifiers and network addresses may remain. Review the local archive before sharing it. Nothing is uploaded.</p>
-<button type="submit">Download diagnostics</button>
+<button type="submit" x-bind:disabled="selectedRuns.length === 0">Download diagnostics</button>
 @forelse($runs as $run)
 <article wire:key="observation-{{ $run->id }}">
 <h4>{{ strtoupper($run->mode) }} {{ $run->address ?? 'Synthetic S21 sample' }}</h4>
-<label><input type="checkbox" name="runs[]" value="{{ $run->id }}"> Include {{ $run->id }} in diagnostics</label>
+<label><input type="checkbox" name="runs[]" value="{{ $run->id }}" x-model="selectedRuns"> Include {{ $run->id }} in diagnostics</label>
 <p>State: {{ $run->state }}. Started {{ $run->started_at }} UTC. Requested {{ $run->duration_seconds / 60 }} minutes.</p>
 @if($latest[$run->id])
 <p>Last sample {{ $latest[$run->id]['at'] }} UTC. Source: {{ strtoupper($latest[$run->id]['mode']) }}.</p>
