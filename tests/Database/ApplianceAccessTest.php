@@ -20,7 +20,11 @@ class ApplianceAccessTest extends TestCase
     public function test_fresh_appliance_opens_the_application_without_setup_or_credentials(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk()->assertSee('Appliance access is open');
+        $this->get('/observe')->assertOk()->assertSee('Appliance access is open')->assertSee('First-run setup');
+        $this->from('/observe')->post('/setup/target-firmware', ['target_firmware' => 'stock'])->assertRedirect('/observe');
+        $this->get('/observe')->assertDontSee('First-run setup')->assertSee('Use saved preference (Stock Bitmain)');
+        $this->post('/setup/target-firmware', ['target_firmware' => 'braiins'])->assertConflict();
+        self::assertSame('stock', DB::table('appliance_control')->value('target_firmware'));
         $user = User::query()->sole();
         $this->assertAuthenticatedAs($user);
         self::assertTrue($user->administrator);

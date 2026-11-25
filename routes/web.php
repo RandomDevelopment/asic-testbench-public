@@ -10,6 +10,7 @@ use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\ReportHistoryController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\TargetFirmwareController;
 use App\Livewire\Administration;
 use App\Livewire\Appliance;
 use App\Livewire\Bench;
@@ -34,6 +35,8 @@ Route::view('/login', 'login')->middleware('guest')->name('login');
 Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware('auth')->group(function () {
+    Route::post('/setup/target-firmware', [TargetFirmwareController::class, 'store'])->middleware('can:administrative-configuration')->name('target-firmware.setup');
+    Route::post('/administration/target-firmware', [TargetFirmwareController::class, 'store'])->middleware('can:administrative-configuration')->name('target-firmware.settings');
     Route::post('/appliance/access', [ApplianceAccessController::class, 'store'])->middleware(['can:administrative-configuration', 'throttle:6,1']);
     Route::redirect('/', '/observe');
     Route::get('/observe', Observation::class)->name('observe');

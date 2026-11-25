@@ -51,6 +51,6 @@ class Administration extends Component
     {
         Gate::authorize('administrative-configuration');
 
-        return view('livewire.administration', ['sites' => DB::table('sites')->orderBy('name')->get(), 'benchSlots' => DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->select('bench_slots.*', 'sites.name as site_name')->orderBy('sites.name')->orderBy('bench_slots.name')->get()]);
+        return view('livewire.administration', ['targetFirmware' => DB::table('appliance_control')->where('id', 1)->value('target_firmware'), 'sites' => DB::table('sites')->orderBy('name')->get(), 'benchSlots' => DB::table('bench_slots')->join('sites', 'sites.id', '=', 'bench_slots.site_id')->select('bench_slots.*', 'sites.name as site_name')->orderBy('sites.name')->orderBy('bench_slots.name')->get()]);
     }
 }

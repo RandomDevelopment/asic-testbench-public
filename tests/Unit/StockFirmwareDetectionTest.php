@@ -27,6 +27,7 @@ final class StockFirmwareDetectionTest extends TestCase
         yield 'archived ASIC.rs wrapper payload' => ['{"make":"Bitmain","model":"Antminer S21","firmware":"Stock","firmware_version":"FR-1.12(251009-S21)","control_board":"synthetic-board"}', 'asicrs', 'confirmed', 'stock'];
         yield 'wrapper product version without family' => ['{"make":"Bitmain","model":"Antminer S21","firmware":null,"firmware_version":"FR-1.12(251009-S21)","control_board":null}', 'asicrs', 'probable', 'stock'];
         yield 'system info explicit stock' => ['{"fw_name":"Bitmain","minertype":"Antminer S21","system_filesystem_version":"FR-1.12(251009-S21)"}', 'bitmain-system-info', 'confirmed', 'stock'];
+        yield 'system info stock S19j Pro display name' => ['{"fw_name":"Bitmain","minertype":"Antminer S19j Pro","system_filesystem_version":"FR-1.12(251009-S19jPro)"}', 'bitmain-system-info', 'confirmed', 'stock'];
         yield 'stock label without version' => ['{"firmware":"Stock"}', 'asicrs', 'probable', 'stock'];
         yield 'stock product version without family' => ['{"manufacturer":"Bitmain","minertype":"Antminer S21","system_filesystem_version":"FR-1.12(251009-S21)"}', 'bitmain-system-info', 'probable', 'stock'];
         yield 'hardware identity alone' => ['{"make":"Bitmain","model":"Antminer S21"}', 'asicrs', 'unknown', null];

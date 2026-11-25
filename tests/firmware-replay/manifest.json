@@ -572,7 +572,7 @@
         "compatibility": "unverified",
         "confidence": "unsupported",
         "family": null,
-        "parser_version": "stock-signatures-1.1",
+        "parser_version": "stock-signatures-1.2",
         "signatures": [],
         "version": "1.3.6"
       },
@@ -637,7 +637,7 @@
       },
       "raw_sha256": "bf0195379bba78896d2ef1108c42e43c465fa2a6b897200c3dedcacb7e763601",
       "source_class": "sanitized-capture",
-      "source_sha256": "495128717a4f1751cb974e04646dc56ac6233cd0adba6e1470c7de4b8485b09d",
+      "source_sha256": "0ef65c52cc79fe49805e6d1268950f22fd1e539df3162640da08fa10aa941c53",
       "tool_versions": {
         "application": "0.1.0-dev.5",
         "diagnostics_schema": "1",
@@ -662,7 +662,7 @@
         "compatibility": "unverified",
         "confidence": "unsupported",
         "family": null,
-        "parser_version": "stock-signatures-1.1",
+        "parser_version": "stock-signatures-1.2",
         "signatures": [
           "aftermarket_label"
         ]
@@ -696,7 +696,7 @@
       },
       "raw_sha256": "55181af8142da8a3de2a06c66b8fc68dbc3b6887f83b8f99bc2861528f8e42a8",
       "source_class": "sanitized-capture",
-      "source_sha256": "76d986d3169c4fce2950ef5723e8eab0e6ef9fc9a9c9d7c0fbf4f8ff79b3c2be",
+      "source_sha256": "c41e636e213d4bf22c04453c94915e4631f4e3bcb752b281535f567b7265603c",
       "tool_versions": {
         "http_client": "curl 8.14.1",
         "miner_firmware": "1.3.6"

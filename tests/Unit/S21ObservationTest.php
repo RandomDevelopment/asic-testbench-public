@@ -71,7 +71,7 @@ class S21ObservationTest extends TestCase
     {
         foreach (['127.0.0.1', '169.254.169.254', '10.0.0.1:4028', 'localhost', '0.0.0.0'] as $address) {
             try {
-                S21Observation::admission($address, 1000);
+                (new S21Observation)->readFirmware($address);
                 self::fail('Unsafe target was accepted.');
             } catch (DestinationDenied|RuntimeException) {
                 self::assertTrue(true);

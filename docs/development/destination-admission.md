@@ -40,6 +40,8 @@ It is an in-process decision, not a signed capability or proof of authorization.
   within the limit and an unexpired budget. All redirects and error statuses fail closed. A future
   raw TCP adapter may supply status 200 only after validating its native successful response frame.
 
+The [read-only firmware planner](../firmware-transitions.md) uses libcurl with an admitted literal IPv4, fixed ports and paths, and proxy and redirect handling disabled. It sends no credentials. The literal URL pins the address and port before connection, and the adapter checks the observed peer and deadline before returning the response.
+
 Malformed configuration raises `InvalidArgumentException` with `invalid_destination_policy`.
 Neither policy error attaches a previous exception or echoes input. Adapters must separately replace
 resolver, TLS and transport exceptions with an allowlisted error without an exception chain. Never

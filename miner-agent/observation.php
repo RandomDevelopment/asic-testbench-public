@@ -13,7 +13,8 @@ try {
     if (strlen($configured) < 32 || ! hash_equals('Bearer '.$configured, $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
         throw new RuntimeException;
     }
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['REQUEST_URI'] ?? '') !== '/v1/observe'
+    $path = $_SERVER['REQUEST_URI'] ?? '';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ! in_array($path, ['/v1/observe', '/v1/firmware'], true)
         || ($_SERVER['CONTENT_TYPE'] ?? '') !== 'application/json') {
         throw new RuntimeException;
     }
@@ -21,7 +22,9 @@ try {
     if (! is_array($input) || array_keys($input) !== ['address'] || ! is_string($input['address'])) {
         throw new RuntimeException;
     }
-    echo json_encode(['mode' => 'live', 'data' => (new S21Observation)->read($input['address']), 'error' => null], JSON_THROW_ON_ERROR);
+    $reader = new S21Observation;
+    $data = $path === '/v1/firmware' ? $reader->readFirmware($input['address']) : $reader->read($input['address']);
+    echo json_encode(['mode' => 'live', 'data' => $data, 'error' => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 } catch (Throwable $failure) {
     http_response_code(422);
     $unsupported = $failure instanceof JsonException || in_array($failure->getMessage(), ['unsupported_model', 'unsupported_response'], true);

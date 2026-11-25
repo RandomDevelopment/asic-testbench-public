@@ -34,6 +34,10 @@ This is a single-context repository. Treat `PROJECT_SPEC.md`, `FEATURES.md`, and
 - Treat this as an engineering habit, not a gate. Use judgment about detail and overhead, and improve coverage as work is touched. Missing timings must not block good work or require timing thresholds, extra test runs, a new logging system, blanket instrumentation, or a retroactive instrumentation sweep.
 
 
+## Firmware transitions
+
+Before code uses a new firmware path, add its model, source, destination, procedure and verification status to both [the firmware transition guide](docs/firmware-transitions.md) and [the application map](config/firmware-transitions.json).
+
 ## Documentation impact
 
 - Always assess documentation impact when working on an issue, preparing a commit, or creating, updating, or reviewing a PR. Repeat the assessment if the scope changes.

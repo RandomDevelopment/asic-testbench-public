@@ -126,6 +126,51 @@ class FirmwareCatalog
         return $stored;
     }
 
+    /** @return array{model: string, board: string, version: string, sha256: string}|null */
+    public function latestMegaMinerRelease(string $model, string $board): ?array
+    {
+        return DB::transaction(function () use ($model, $board): ?array {
+            $candidates = [];
+            $rows = DB::table('firmware_artifacts')->where('document->manifest->kind', 'firmware')
+                ->where('document->manifest->source_class', 'user-supplied')
+                ->whereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(document, '$.manifest.distributor'))) = ?", ['megaminer'])
+                ->where('document->manifest->family', 'vnish')
+                ->whereNotExists(fn ($query) => $query->from('firmware_artifact_revocations')->whereColumn('firmware_artifact_revocations.artifact_id', 'firmware_artifacts.id'))
+                ->get(['id', 'document']);
+            foreach ($rows as $row) {
+                try {
+                    $manifest = CanonicalJson::decode($row->document)['manifest'] ?? null;
+                    if (! is_array($manifest)) {
+                        throw new WorkflowFailure('invalid_destination');
+                    }
+                    FirmwareArtifact::validate($manifest);
+                } catch (\JsonException) {
+                    throw new WorkflowFailure('invalid_destination');
+                }
+                if (! in_array($model, array_map(FirmwareTransitionPlanner::model(...), $manifest['models']), true)
+                    || ! in_array($board, array_map(FirmwareTransitionPlanner::board(...), $manifest['control_boards']), true)
+                    || ! in_array('stock', $manifest['transition_requirements']['source_families'], true)
+                    || preg_match('/^[0-9]+\.[0-9]+\.[0-9]+$/D', $manifest['version']) !== 1) {
+                    continue;
+                }
+                $candidates[$manifest['version']][$row->id] = $manifest['sha256'];
+            }
+            if ($candidates === []) {
+                return null;
+            }
+
+            uksort($candidates, static fn (string $a, string $b): int => version_compare($b, $a));
+            $version = array_key_first($candidates);
+            $latest = $candidates[$version];
+            if (count(array_unique($latest)) !== 1) {
+                throw new WorkflowFailure('invalid_destination');
+            }
+            $manifest = $this->revision(array_key_first($latest))['manifest'];
+
+            return ['model' => $model, 'board' => $board, 'version' => $version, 'sha256' => $manifest['sha256']];
+        });
+    }
+
     /** @return array<string, mixed> */
     public function revision(string $manifestId): array
     {

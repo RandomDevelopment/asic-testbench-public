@@ -2,6 +2,7 @@
 
 namespace App\Application;
 
+use App\Domain\FirmwareTarget;
 use App\Models\User;
 use Illuminate\Cache\DatabaseLock;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +15,12 @@ use RuntimeException;
 
 class Accounts
 {
-    public function bootstrap(string $email, string $name, string $password): User
+    public function bootstrap(string $email, string $name, string $password, ?FirmwareTarget $firmware = null): User
     {
         Validator::make(compact('email', 'name', 'password'), ['email' => 'required|email|max:255', 'name' => 'required|string|max:255', 'password' => 'required|string|min:16|max:255'])->validate();
         self::validatePasswordLength($password);
 
-        return $this->createFirst($email, $name, $password, false) ?? throw new RuntimeException('Administrator bootstrap is disabled after the first account.');
+        return $this->createFirst($email, $name, $password, false, $firmware) ?? throw new RuntimeException('Administrator bootstrap is disabled after the first account.');
     }
 
     public function applianceOperator(): ?User
@@ -35,12 +36,12 @@ class Accounts
         return $this->createFirst('appliance@localhost.invalid', 'Appliance operator', Str::random(64), true);
     }
 
-    private function createFirst(string $email, string $name, string $password, bool $local): ?User
+    private function createFirst(string $email, string $name, string $password, bool $local, ?FirmwareTarget $firmware = null): ?User
     {
         $lock = new DatabaseLock(DB::connection(), 'cache_locks', 'administrator-bootstrap', 30);
 
-        return $lock->block(5, function () use ($email, $name, $password, $lock, $local) {
-            return DB::transaction(function () use ($email, $name, $password, $lock, $local) {
+        return $lock->block(5, function () use ($email, $name, $password, $lock, $local, $firmware) {
+            return DB::transaction(function () use ($email, $name, $password, $lock, $local, $firmware) {
                 $claim = DB::table('cache_locks')->where('key', 'administrator-bootstrap')->lockForUpdate()->first();
                 if ($claim === null || $claim->owner !== $lock->owner()) {
                     throw new RuntimeException('Administrator bootstrap lost its lock before the transaction.');
@@ -51,6 +52,9 @@ class Accounts
                 $user = new User(['email' => strtolower($email), 'name' => $name, 'password' => Hash::make($password), 'administrator' => true]);
                 $user->forceFill(['appliance_local' => $local])->save();
                 self::record($user, $local ? 'appliance-local-bootstrap' : 'administrator-bootstrap');
+                if ($firmware !== null) {
+                    DB::table('appliance_control')->where('id', 1)->update(['target_firmware' => $firmware->value]);
+                }
 
                 return $user;
             });

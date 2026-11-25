@@ -8,6 +8,7 @@
     <x-field name="email" label="Email" type="email" autocomplete="username" required />
     <x-field name="password" label="New password, at least 16 characters" type="password" autocomplete="new-password" required />
     <x-field name="password_confirmation" label="Confirm password" type="password" autocomplete="new-password" required />
+    <x-target-firmware name="target_firmware" :selected="old('target_firmware', \App\Domain\FirmwareTarget::DEFAULT->value)" required />
     <button type="submit">Create administrator</button>
 </form>
 </x-layouts.app>

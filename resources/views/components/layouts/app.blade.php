@@ -36,7 +36,7 @@
 @endif
 @endauth
 </header>
-@unless(request()->routeIs('bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
+@unless(request()->routeIs('observe', 'bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 <footer>Build <code title="{{ config('app.revision') }}">{{ substr(config('app.revision'), 0, 12) }}</code></footer>
 @livewireScripts

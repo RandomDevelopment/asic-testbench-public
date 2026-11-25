@@ -6,7 +6,7 @@ The classifier follows accepted ADRs [0004](../adr/ADR-0004-typed-versioned-agen
 
 ## Saved response formats
 
-Call `FirmwareClassifier::parse($json, $artifact, $format)`. The artifact has exactly `ref`, `sha256`, `source_class`, and `parser_version`, following the [stock detector](stock-firmware-detection.md). Only `synthetic` and `sanitized-capture` are accepted. A hash mismatch or unsupported format throws `InvalidArgumentException`. Malformed JSON, duplicate members, arrays in place of objects, and payloads over 65,536 bytes produce unknown classification. False and zero values are not coerced to missing strings.
+Call `FirmwareClassifier::parse($json, $artifact, $format)`. The artifact has exactly `ref`, `sha256`, `source_class`, and `parser_version`, following the [stock detector](stock-firmware-detection.md). The parser accepts `synthetic`, `sanitized-capture` and `live-read`. Firmware planning uses `live-read` for bounded identity responses returned by the authenticated observation agent. Saved discovery and replay retain their existing provenance. A hash mismatch or unsupported format throws `InvalidArgumentException`. Malformed JSON, duplicate members, arrays in place of objects, and payloads over 65,536 bytes produce unknown classification. False and zero values are not coerced to missing strings.
 
 | Format | Family | Version | Model | Board |
 | --- | --- | --- | --- | --- |

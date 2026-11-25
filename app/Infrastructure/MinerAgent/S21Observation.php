@@ -3,12 +3,15 @@
 namespace App\Infrastructure\MinerAgent;
 
 use App\Domain\DestinationAdmission;
+use App\Domain\DestinationDenied;
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
 use RuntimeException;
 
 final class S21Observation
 {
+    public const FIRMWARE_PARSER = 'firmware-identity-read-1.0';
+
     public static function admission(string $address, int $now): DestinationAdmission
     {
         if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
@@ -67,6 +70,75 @@ final class S21Observation
         }
 
         return self::normalize($responses);
+    }
+
+    /** @return array<string, array{observed_at: string, elapsed_ms: int, status: int, evidence: string|null}> */
+    public function readFirmware(string $address): array
+    {
+        self::admission($address, self::clock());
+        $reads = [];
+        foreach ([
+            'vnish-info' => [80, '/api/v1/info'],
+            'bitmain-system-info' => [80, '/cgi-bin/get_system_info.cgi'],
+            'braiins' => [80, '/api/v1/version/'],
+            'luxos' => [8080, '/api'],
+        ] as $format => [$port, $path]) {
+            $started = hrtime(true);
+            try {
+                $response = $this->firmwareResponse($address, $port, $path);
+            } catch (DestinationDenied) {
+                $response = ['status' => 0, 'evidence' => null];
+            }
+            $reads[$format] = $response + [
+                'observed_at' => gmdate(DATE_ATOM),
+                'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),
+            ];
+        }
+
+        return $reads;
+    }
+
+    /** @return array{status: int, evidence: string|null} */
+    private function firmwareResponse(string $address, int $port, string $path): array
+    {
+        $uri = "http://$address:$port$path";
+        $now = self::clock();
+        $admission = (new DestinationPolicy([[
+            'purpose' => DestinationPurpose::MinerRead, 'host' => $address, 'networks' => [$address.'/32'],
+            'scheme' => 'http', 'port' => $port, 'timeout_ms' => 1500, 'max_response_bytes' => 6144,
+        ]]))->admit(DestinationPurpose::MinerRead, $uri, [$address], $now, $now + 1500);
+        $body = '';
+        $request = curl_init($uri);
+        curl_setopt_array($request, [
+            CURLOPT_PROXY => '',
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT_MS => 750,
+            CURLOPT_TIMEOUT_MS => 1300,
+            CURLOPT_WRITEFUNCTION => static function (\CurlHandle $handle, string $chunk) use (&$body, $admission): int {
+                if (strlen($body) + strlen($chunk) > $admission->maxResponseBytes) {
+                    return 0;
+                }
+                $body .= $chunk;
+
+                return strlen($chunk);
+            },
+        ]);
+        if ($path === '/api') {
+            curl_setopt($request, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+            curl_setopt($request, CURLOPT_POSTFIELDS, '{"command":"version"}');
+        }
+        if (curl_exec($request) === false) {
+            return ['status' => 0, 'evidence' => null];
+        }
+        $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+        $now = self::clock();
+        $admission->assertPeer(curl_getinfo($request, CURLINFO_PRIMARY_IP), curl_getinfo($request, CURLINFO_PRIMARY_PORT), $now);
+        if ($status !== 200) {
+            return ['status' => $status, 'evidence' => null];
+        }
+        $admission->assertResponse($status, strlen($body), $now);
+
+        return ['status' => $status, 'evidence' => json_decode($body) instanceof \stdClass ? $body : null];
     }
 
     /** @param array<string, mixed> $responses

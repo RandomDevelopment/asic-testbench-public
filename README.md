@@ -63,6 +63,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Frozen report data, history and text/PDF exports](docs/architecture/reporting.md)
 - [Stock firmware detection](docs/development/stock-firmware-detection.md)
 - [Firmware-family classification](docs/development/firmware-classification.md)
+- [Target firmware and model-specific transitions](docs/firmware-transitions.md)
 - [Firmware catalogs and artifact verification](docs/development/firmware-catalog.md)
 - [Firmware replay coverage](docs/development/firmware-replay.md)
 - [Vendor replay adapters](docs/development/firmware-vendor-adapters.md)

@@ -8,7 +8,7 @@ final class StockFirmwareDetection
 {
     public const VERSION = 'stock-detection-1.0';
 
-    public const PARSER = 'stock-signatures-1.1';
+    public const PARSER = 'stock-signatures-1.2';
 
     /** @param array<string, mixed> $artifact
      * @return array<string, mixed>
@@ -77,7 +77,7 @@ final class StockFirmwareDetection
         if ($aftermarket) {
             $signatures[] = 'aftermarket_label';
         }
-        $modelMatch = ! $productVersion || $model === null || in_array(strtolower($model), [strtolower($versionParts[1]), 'antminer '.strtolower($versionParts[1])], true);
+        $modelMatch = ! $productVersion || $model === null || self::model($model) === self::model($versionParts[1]);
         $make = strtolower($fields['make']['value'] ?? '');
         if (($stock && ($aftermarket || $otherFamily)) || ($stock && $make !== '' && $make !== 'bitmain') || ! $modelMatch) {
             $confidence = 'conflicting';
@@ -112,6 +112,18 @@ final class StockFirmwareDetection
         ];
     }
 
+    private static function model(string $name): string
+    {
+        $model = strtolower($name);
+        $model = str_starts_with($model, 'antminer ') ? substr($model, 9) : $model;
+
+        return match ($model) {
+            's19j pro' => 's19jpro',
+            's21 pro' => 's21pro',
+            default => $model,
+        };
+    }
+
     /** @param array<string, mixed> $artifact */
     private static function artifact(string $json, array $artifact): void
     {
@@ -119,7 +131,7 @@ final class StockFirmwareDetection
         if (array_diff(array_keys($artifact), $keys) || array_diff($keys, array_keys($artifact))
             || ! is_string($artifact['ref']) || ! preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._\/-]{0,159}$/D', $artifact['ref'])
             || ! is_string($artifact['sha256']) || ! hash_equals(hash('sha256', $json), $artifact['sha256'])
-            || ! in_array($artifact['source_class'], ['synthetic', 'sanitized-capture'], true)
+            || ! in_array($artifact['source_class'], ['synthetic', 'sanitized-capture', 'live-read'], true)
             || ! is_string($artifact['parser_version']) || ! preg_match('/^[a-zA-Z0-9._-]{1,80}$/D', $artifact['parser_version'])) {
             throw new InvalidArgumentException('Invalid firmware evidence reference.');
         }

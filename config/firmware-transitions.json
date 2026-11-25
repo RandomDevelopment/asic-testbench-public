@@ -1,0 +1,514 @@
+{
+  "Antminer S21": {
+    "stock:stock": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:megaminer": {
+      "status": "verified",
+      "procedure": "Run the OpenClaw S21 HashCore flow. Verify the pinned stock production bridge, then install the selected MegaMiner image with HashCore Toolkit.",
+      "package": "Pinned S21 stock bridge and latest compatible MegaMiner S21 install archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "braiins:stock": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:luxos": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:megaminer": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:stock": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:braiins": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:megaminer": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:stock": {
+      "status": "unverified",
+      "procedure": "Stop. The VNish removal and Bitmain production bridge are documented as stages of the S21 HashCore flow. Standalone restore and stock settings are unverified.",
+      "package": "Embedded stock and pinned S21 stock production bridge",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:megaminer": {
+      "status": "verified",
+      "procedure": "Run the OpenClaw S21 HashCore flow. Verify removal back to embedded stock, verify the pinned production bridge, then install the selected MegaMiner image.",
+      "package": "Pinned S21 stock bridge and latest compatible MegaMiner S21 install archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "other-vnish:megaminer": {
+      "status": "verified",
+      "procedure": "Run the OpenClaw S21 HashCore flow. Verify removal back to embedded stock, verify the pinned production bridge, then install the selected MegaMiner image.",
+      "package": "Pinned S21 stock bridge and latest compatible MegaMiner S21 install archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "unknown:megaminer": {
+      "status": "refused",
+      "procedure": "Stop. Establish an exact source identity before choosing a tool.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    }
+  },
+  "Antminer S19j Pro": {
+    "stock:stock": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:megaminer": {
+      "status": "verified",
+      "procedure": "Run OpenClaw S19j Pro preparation. Use HashCore Toolkit to install from Bitmain for the single confirmed target.",
+      "package": "Latest compatible MegaMiner S19j Pro NAND install archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "braiins:stock": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:luxos": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:megaminer": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:stock": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:braiins": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:megaminer": {
+      "status": "refused",
+      "procedure": "Stop before vendor removal or HashCore. The source identity response shape and stock recovery readback are unverified.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:stock": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. No reviewed procedure or tool invocation.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:megaminer": {
+      "status": "verified",
+      "procedure": "Run OpenClaw S19j Pro preparation. Use HashCore Toolkit to update from old VNish for the single confirmed target.",
+      "package": "Latest compatible MegaMiner S19j Pro NAND update archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "other-vnish:megaminer": {
+      "status": "verified",
+      "procedure": "Run OpenClaw S19j Pro preparation. Use HashCore Toolkit to update from old VNish for the single confirmed target.",
+      "package": "Latest compatible MegaMiner S19j Pro NAND update archive",
+      "checks": "Standard checks and MegaMiner readback",
+      "recovery": "HashCore recovery"
+    },
+    "unknown:megaminer": {
+      "status": "refused",
+      "procedure": "Stop. Establish an exact source identity before choosing a tool.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    }
+  },
+  "Antminer S21 Pro": {
+    "stock:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "other-vnish:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "unknown:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    }
+  },
+  "Antminer S19 family": {
+    "stock:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "stock:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "braiins:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "luxos:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:stock": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:braiins": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:luxos": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "megaminer:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "other-vnish:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    },
+    "unknown:megaminer": {
+      "status": "unverified",
+      "procedure": "Stop. Model support is a placeholder.",
+      "package": "Exact destination package and recovery image pending",
+      "checks": "Standard checks; vendor readback pending",
+      "recovery": "Stop and identify a vendor-supported recovery procedure"
+    }
+  }
+}

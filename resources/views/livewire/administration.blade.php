@@ -18,7 +18,13 @@
         @endif
     </section>
     <p>Configure sites and physical positions for replay testing. This setup does not enable hardware access.</p>
-    <h3>Add a site</h3>
+    <h3>Firmware settings</h3>
+<form method="post" action="{{ route('target-firmware.settings') }}">
+    @csrf
+    <x-target-firmware name="target_firmware" :selected="old('target_firmware', $targetFirmware ?? \App\Domain\FirmwareTarget::DEFAULT->value)" required />
+    <button type="submit">Save target firmware</button>
+</form>
+<h3>Add a site</h3>
     <form wire:submit="createSite">
         <label for="site-name">Site name</label><input id="site-name" wire:model="siteName" maxlength="255" required>
         <label for="site-timezone">Site timezone</label><input id="site-timezone" wire:model="timezone" maxlength="255" required aria-describedby="timezone-help">

@@ -22,7 +22,7 @@ Use `compose.yaml` with `compose.development.yaml` and the `coordination` profil
 
 The appliance and development preview use HTTP port 80 by default. Open `http://APPLIANCE_IP/` without a port suffix. The proxy runs as an unprivileged user on port 8080 inside its container; Docker maps host port 80 to it. For a development preview on a host where port 80 is already in use, set `TESTBENCH_HTTP_PORT` to another available host port and include that port in `APP_URL` and the browser URL. The packaged appliance uses port 80.
 
-In fresh appliance mode, open `/` and use the application immediately. There is no setup code, mandatory account form or shared default password. Anyone who can reach the unprotected appliance can use administration and saved results. Optional protection is under **Administration > Access protection**. Choose an email and a unique password of at least 16 characters to end automatic access on every browser. This preserves results and remains enabled after restart. Existing protected installations still require login. See [authentication](authentication.md) for recovery and hosted deployment behavior. Use HTTP only on a trusted local network.
+In fresh appliance mode, open `/` and use the application immediately. Current source offers a one-time [target firmware preference](../firmware-transitions.md) on Observe. Older bundled images keep the acceptance flows recorded below. There is no setup code, mandatory account form or shared default password. Anyone who can reach the unprotected appliance can use administration and saved results. Optional protection is under **Administration > Access protection**. Choose an email and a unique password of at least 16 characters to end automatic access on every browser. This preserves results and remains enabled after restart. Existing protected installations still require login. See [authentication](authentication.md) for recovery and hosted deployment behavior. Use HTTP only on a trusted local network.
 
 ## Import the appliance
 
@@ -68,6 +68,8 @@ This is an unapproved development candidate with its original Symfony 8.1.8 depe
 
 ## User-operated guest acceptance
 
+These steps describe the bundled dev.5 candidate and its original replay UI. Current source uses the [live-only Observe workflow](../firmware-transitions.md).
+
 This procedure is for the final candidate after its source and artifact checks. It does not authorize replacing the retained guest's disk or operating a VM now. No Proxmox access is requested.
 
 1. Open the address displayed by the appliance. Record its URL and displayed version. A fresh appliance should open **Observe a miner** immediately. An existing protected installation should retain login. If a supposedly fresh appliance shows the old administrator setup page, report that page and version rather than creating an account to bypass the failure.
@@ -107,9 +109,9 @@ Open `/observe` again in a fresh browser session. An unconfigured appliance shou
 
 ## Miner observations
 
-Select **Live**, enter one exact IPv4 address, choose 1 to 120 minutes and explicitly authorize read-only access. No scan occurs. At most two observations run together. The scheduler retains samples about every ten seconds independently of the browser. Closing the browser does not stop collection. Host interruption leaves a timestamp gap; this is not continuous healthy test evidence.
+Enter one exact IPv4 address and explicitly authorize read-only access. Choose 1 to 120 minutes and select **Start observation**. **Start** separately shows the [firmware plan](../firmware-transitions.md) and never starts sample collection. No scan occurs. At most two observations run together. The scheduler retains samples about every ten seconds independently of the browser. Closing the browser does not stop collection. Host interruption leaves a timestamp gap; this is not continuous healthy test evidence.
 
-The development transport is a dedicated internal agent with only three fixed CGMiner-compatible TCP commands on port 4028: `version`, `summary`, and `stats`. It uses the existing destination-admission policy, validates the connected peer, bounds response sizes and the total deadline, and exports only an allowlisted projection. ASIC.rs and Hashcore are not installed in this MVP. Stock S21 and S21 VNish are intended targets of this experimental read path, not hardware-validated compatibility claims. Firmware builds with a disabled or incompatible port 4028 API remain unavailable or unsupported. No claim covers every firmware version.
+The development transport is a dedicated internal agent. Observation uses three fixed CGMiner-compatible TCP commands on port 4028: `version`, `summary`, and `stats`. It uses the existing destination-admission policy, validates the connected peer, bounds response sizes and the total deadline, and exports only an allowlisted telemetry projection. Firmware planning calls the dedicated firmware read endpoint on the same agent. ASIC.rs and Hashcore are not installed in this MVP. Stock S21 and S21 VNish are intended targets of this experimental read path, not hardware-validated compatibility claims. Firmware builds with a disabled or incompatible port 4028 API remain unavailable or unsupported. No claim covers every firmware version.
 
 Available evidence includes reported model, firmware compile/build version when supplied, MAC/serial when supplied, hashrate, accepted/rejected shares, uptime, per-chain chips/temperatures, fans and power when supplied. Missing power is unknown, not zero. An API version alone is not a firmware build. Live failures retain an unavailable sample and never substitute replay. Replay uses the existing hash-verified synthetic S21 fixture through the existing replay contract.
 

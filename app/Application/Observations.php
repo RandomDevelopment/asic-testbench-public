@@ -3,6 +3,8 @@
 namespace App\Application;
 
 use App\Domain\CanonicalJson;
+use App\Domain\DestinationDenied;
+use App\Domain\FirmwareTarget;
 use App\Domain\ObservationText;
 use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
@@ -11,12 +13,15 @@ use App\Infrastructure\MinerAgent\S21Observation;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class Observations
@@ -42,6 +47,56 @@ class Observations
 
             return $id;
         });
+    }
+
+    /** @return array<string, mixed> */
+    public function planFirmware(User $actor, string $address, string $override, bool $authorized): array
+    {
+        Gate::forUser($actor)->authorize('workflow-approval');
+        Validator::make(compact('address', 'override', 'authorized'), [
+            'address' => 'required|ipv4',
+            'override' => ['nullable', Rule::enum(FirmwareTarget::class)],
+            'authorized' => 'accepted',
+        ], ['authorized.accepted' => 'Authorize read-only access to the exact miner.'])->validate();
+
+        $target = FirmwareTarget::from($override !== '' ? $override : (
+            DB::table('appliance_control')->where('id', 1)->value('target_firmware') ?? FirmwareTarget::DEFAULT->value
+        ));
+        $run = (string) Str::ulid();
+        $started = hrtime(true);
+        $audit = app(ApplianceEvidence::class);
+        $start = ['run_id' => $run, 'operator_id' => $actor->getKey(), 'target' => $target->value];
+        $audit->record($run, 'firmware_plan_started', $start + [
+            'miner_address_hash' => hash_hmac('sha256', $address, (string) config('app.key')),
+        ]);
+        Log::info('Firmware planning started', $start);
+
+        try {
+            if (! config('development.live_enabled')) {
+                throw new RuntimeException('live_disabled');
+            }
+            S21Observation::admission($address, (int) floor(microtime(true) * 1000));
+            $reads = $this->live($address, firmware: true);
+            $plan = app(FirmwareTransitionPlanner::class)->plan($run, $target, $reads);
+        } catch (ConnectionException|DestinationDenied|RuntimeException $failure) {
+            $reason = match (true) {
+                $failure instanceof DestinationDenied => 'The exact miner address is outside the allowed read destinations.',
+                $failure->getMessage() === 'live_disabled' => 'Live miner access is disabled in this deployment.',
+                default => 'The live firmware identity read failed. Check miner reachability and observation agent setup.',
+            };
+            $plan = ['status' => 'refused', 'message' => $reason];
+        }
+        $plan += ['run' => $run, 'target' => $target->value, 'address' => $address, 'recorded_at' => now()->utc()->toIso8601String()];
+        $outcome = [
+            'run_id' => $run, 'target' => $target->value, 'status' => $plan['status'], 'model' => $plan['model'] ?? null,
+            'source' => $plan['source'] ?? null, 'source_version' => $plan['version'] ?? null,
+            'package' => $plan['package'] ?? null, 'result' => $plan['message'],
+            'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),
+        ];
+        $audit->record($run, 'firmware_plan_finished', $outcome);
+        Log::info('Firmware planning finished', $outcome);
+
+        return $plan;
     }
 
     public function stop(User $actor, string $id): void
@@ -87,7 +142,7 @@ class Observations
     }
 
     /** @return array<string, mixed> */
-    private function live(string $address): array
+    private function live(string $address, bool $firmware = false): array
     {
         $token = (string) config('development.observation_token');
         if (strlen($token) < 32) {
@@ -103,7 +158,7 @@ class Observations
         }]);
         try {
             $response = Http::withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(10)
-                ->withOptions(['proxy' => '', 'sink' => $sink])->post('http://observation-agent:8082/v1/observe', ['address' => $address]);
+                ->withOptions(['proxy' => '', 'sink' => $sink])->post('http://observation-agent:8082/v1/'.($firmware ? 'firmware' : 'observe'), ['address' => $address]);
             $result = $response->json();
             if (is_array($result) && ($result['mode'] ?? null) === 'unsupported') {
                 throw new Failure('unsupported');
