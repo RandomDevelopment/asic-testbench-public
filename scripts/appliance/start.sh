@@ -4,6 +4,7 @@ cd /opt/testbench
 umask 077
 mkdir -p /var/lib/testbench/instance
 instance=/var/lib/testbench/instance
+if [[ ! -f "$instance/compose.json" ]]; then cp /opt/testbench/compose.json "$instance/compose.json"; fi
 python3 - <<'PY'
 import base64, json, re, secrets, pathlib
 p=pathlib.Path('/var/lib/testbench/instance')
@@ -27,6 +28,11 @@ if compose.exists():
         if 'TESTBENCH_APPLIANCE_MODE' not in application:
             application['TESTBENCH_APPLIANCE_MODE']='${TESTBENCH_APPLIANCE_MODE:-false}'
             changed=True
+    web_volumes=document['services']['web'].setdefault('volumes', [])
+    debug_mount='/run/testbench-debug:/run/testbench-debug:ro'
+    if debug_mount not in web_volumes:
+        web_volumes.append(debug_mount)
+        changed=True
     if changed:
         replace(compose, json.dumps(document, indent=2)+'\n')
 PY
@@ -35,7 +41,6 @@ if [[ ! -f "$instance/images-loaded" ]]; then
   docker load -i /opt/testbench/initial-images.tar
   touch "$instance/images-loaded"
 fi
-if [[ ! -f "$instance/compose.json" ]]; then cp /opt/testbench/compose.json "$instance/compose.json"; fi
 if [[ ! -f "$instance/update-status.json" ]]; then
   printf '{"version":"%s","sequence":0,"state":"unconfigured","available_version":null,"error":"approved_signing_keys_and_feed_missing"}\n' "$(cat /opt/testbench/version)" > "$instance/update-status.json"
 fi

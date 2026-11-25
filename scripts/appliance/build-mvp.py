@@ -78,6 +78,24 @@ def package(directory):
     print(path)
 
 
+def install_debug_logs(root):
+    source = ROOT / 'scripts/appliance'
+    config = root / 'etc/systemd/journald.conf.d'
+    config.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source / 'journald.conf', config / 'testbench.conf')
+    (root / 'var/log/journal').mkdir(parents=True, exist_ok=True)
+    units = root / 'etc/systemd/system'
+    flush = units / 'systemd-journal-flush.service.d'
+    flush.mkdir()
+    (flush / 'testbench.conf').write_text('[Unit]\nConditionPathIsMountPoint=/var/log/journal\n')
+    with (root / 'etc/fstab').open('a') as fstab:
+        fstab.write('/var/lib/testbench/journal /var/log/journal none bind,nofail,x-systemd.requires-mounts-for=/var/lib/testbench 0 0\n')
+    shutil.copyfile(source / 'debug-logs.py', root / 'usr/lib/testbench-release/debug-logs.py')
+    for name in ['testbench-debug-logs.service', 'testbench-debug-logs.timer']:
+        shutil.copyfile(source / name, units / name)
+    (units / 'timers.target.wants/testbench-debug-logs.timer').symlink_to('../testbench-debug-logs.timer')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--rootfs', type=Path)
@@ -134,7 +152,9 @@ def build(args):
         image_version = subprocess.check_output(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', ids['web'], '-r', "require 'vendor/autoload.php'; echo (require 'config/development.php')['version'];"]).decode().strip()
         if image_version != version:
             raise ValueError('Web image version does not match appliance source version')
+        metadata = {'version': version, 'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids}
         (app / 'version').write_text(version)
+        (app / 'build.json').write_text(json.dumps(metadata, indent=2))
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
@@ -162,6 +182,7 @@ def build(args):
             shutil.copytree(args.boot_files, root / 'boot/grub', dirs_exist_ok=True)
         (root / 'etc/default/grub').write_text('GRUB_TIMEOUT=1\nGRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"\n')
         (root / 'etc/fstab').write_text('LABEL=testbench-root / ext4 defaults 0 1\nLABEL=testbench-data /var/lib/testbench ext4 defaults,nodev,nosuid 0 2\n')
+        install_debug_logs(root)
         # Matching Docker veth interfaces makes networkd detach them from their bridges.
         (root / 'etc/systemd/network/20-wired.network').write_text('[Match]\nName=en* eth*\nType=ether\n\n[Network]\nDHCP=yes\n')
         firewall = root / 'etc/nftables.conf'
@@ -200,7 +221,7 @@ def build(args):
                 target.write(content[:440])
                 target.seek(512)
                 target.write(content[512:])
-        (destination / 'build.json').write_text(json.dumps({'version': version, 'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids, 'boot_tested': False, 'bundled_images_development_exception': True}, indent=2))
+        (destination / 'build.json').write_text(json.dumps({**metadata, 'boot_tested': False, 'bundled_images_development_exception': True}, indent=2))
     print(disk)
 
 

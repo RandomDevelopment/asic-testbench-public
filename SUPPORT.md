@@ -16,6 +16,8 @@ Include the commit or release version, installation mode, operating system, fail
 
 ## Safe diagnostic bundles
 
+On a development appliance, select **Appliance status > Download debug logs** for a local snapshot of testbench application and host logs, including retained previous-boot journals. Use **Observe a miner > Download diagnostics** for selected observation runs. Open the downloaded archive locally and share only the relevant, reviewed excerpt. See the [appliance diagnostic guide](docs/development/mvp.md#local-diagnostics) for contents and redaction limits.
+
 Build the smallest bundle that reproduces the problem. Prefer a short redacted log excerpt and synthetic or already-approved replay fixture over a raw archive. Include only files needed to explain the failure, plus timestamps and hashes when they matter.
 
 Before sharing, remove credentials, authentication material, API keys, tokens, passwords, secrets, connection strings, private firmware URLs, device identifiers, customer data, pool and worker values, real IP or MAC addresses, hostnames, physical addresses, and private infrastructure evidence. Check filenames, URLs, command lines, environment output, screenshots, metadata, and nested archives too. Do not attach raw environment dumps, databases, private previous-work archives, or complete device logs. Keep the original evidence private and unchanged if later review may need it.

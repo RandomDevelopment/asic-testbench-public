@@ -33,6 +33,7 @@ class AppliancePackageTest(unittest.TestCase):
             upgraded = json.loads((instance / 'compose.json').read_bytes())
             for role in ['web', 'worker', 'scheduler']:
                 self.assertEqual(upgraded['services'][role]['environment'].pop('TESTBENCH_APPLIANCE_MODE'), '${TESTBENCH_APPLIANCE_MODE:-false}')
+            self.assertEqual(upgraded['services']['web'].pop('volumes'), ['/run/testbench-debug:/run/testbench-debug:ro'])
             self.assertEqual(upgraded, document)
             before = {name: (instance / name).read_bytes() for name in ['instance.env', 'compose.json']}
             self.prepare_instance(instance)
@@ -47,7 +48,22 @@ class AppliancePackageTest(unittest.TestCase):
             (instance / 'compose.json').write_text(json.dumps(document))
             self.prepare_instance(instance)
             self.assertEqual((instance / 'instance.env').read_text(), original)
+            document['services']['web']['volumes'] = ['/run/testbench-debug:/run/testbench-debug:ro']
             self.assertEqual(json.loads((instance / 'compose.json').read_bytes()), document)
+
+    def test_packager_installs_bounded_persistent_journal_and_debug_timer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            units = root / 'etc/systemd/system'
+            (units / 'timers.target.wants').mkdir(parents=True)
+            (root / 'usr/lib/testbench-release').mkdir(parents=True)
+            mvp.install_debug_logs(root)
+            self.assertIn('/var/lib/testbench/journal /var/log/journal', (root / 'etc/fstab').read_text())
+            self.assertIn('x-systemd.requires-mounts-for=/var/lib/testbench', (root / 'etc/fstab').read_text())
+            journal = (root / 'etc/systemd/journald.conf.d/testbench.conf').read_text()
+            self.assertIn('Storage=persistent', journal)
+            self.assertIn('SystemMaxUse=128M', journal)
+            self.assertTrue((units / 'timers.target.wants/testbench-debug-logs.timer').is_file())
 
     def test_descriptor_has_disk_and_resources_but_no_fixed_mac(self):
         source = mvp.descriptor(100)

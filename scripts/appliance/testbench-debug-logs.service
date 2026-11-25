@@ -1,0 +1,15 @@
+[Unit]
+Description=Collect redacted ASIC Testbench application and host debug logs
+After=systemd-journal-flush.service docker.service
+RequiresMountsFor=/var/lib/testbench
+ConditionPathExists=/var/lib/testbench/instance/compose.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/lib/testbench-release/debug-logs.py
+RuntimeDirectory=testbench-debug
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0077
+Nice=10
+TimeoutStartSec=150s

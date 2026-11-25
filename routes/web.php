@@ -4,6 +4,7 @@ use App\Application\FirmwareTransitions;
 use App\Application\Printing;
 use App\Application\ReportArtifacts;
 use App\Http\Controllers\ApplianceAccessController;
+use App\Http\Controllers\ApplianceDebugLogsController;
 use App\Http\Controllers\ObservationExportController;
 use App\Http\Controllers\ReportDownloadController;
 use App\Http\Controllers\ReportHistoryController;
@@ -83,5 +84,6 @@ Route::middleware('auth')->group(function () {
     })->whereUlid(['workflow', 'sample'])->name('workflow.sample.raw');
     Route::get('/printers', Printers::class)->name('printers');
     Route::get('/appliance', Appliance::class)->middleware('can:administrative-configuration')->name('appliance');
+    Route::get('/appliance/debug-logs', ApplianceDebugLogsController::class)->middleware('can:administrative-configuration')->name('appliance.debug-logs');
 
 });

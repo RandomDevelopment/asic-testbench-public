@@ -1,6 +1,16 @@
 <div wire:poll.10s>
     <x-feedback />
     <h2>Appliance status</h2>
+    @if(is_dir(dirname(config('appliance.debug_archive'))))
+        <h3>Testbench application and host debug logs</h3>
+        @php($debugSnapshot = @filemtime(config('appliance.debug_archive')))
+        @if($debugSnapshot !== false)
+            <p><a href="{{ route('appliance.debug-logs') }}">Download debug logs</a></p>
+            <p>Snapshot collected at {{ gmdate('Y-m-d H:i:s', $debugSnapshot) }} UTC. Review before sharing.</p>
+        @else
+            <p>The debug log snapshot is being prepared. Check again in a few minutes.</p>
+        @endif
+    @endif
     <h3>Application updates</h3>
     <p>Installed application {{ config('development.version') }}. Available version {{ $developmentUpdate['available_version'] ?? 'unavailable' }}. Status {{ $developmentUpdate['state'] }}.</p>
     @if(!empty($developmentUpdate['error']))<p>{{ str_replace('_', ' ', $developmentUpdate['error']) }}</p>@endif

@@ -81,12 +81,46 @@ class ApplianceAccessTest extends TestCase
         self::assertSame($user->id, DB::table('account_events')->where('action', 'appliance-protection-enabled')->sole()->actor_user_id);
         $this->withSession([$loginKey => $user->id, 'appliance_local_user' => $user->id, 'password_hash_web' => $oldHash]);
         Auth::forgetGuards();
-        $this->get('/observe')->assertRedirect('/login');
+        $this->get('/appliance/debug-logs')->assertRedirect('/login');
         $this->assertGuest();
-        $this->post('/login', $this->credentials())->assertRedirect('/observe');
+        $this->post('/login', $this->credentials())->assertRedirect('/appliance/debug-logs');
         $this->get('/observe/'.$run.'/report')->assertOk();
         $this->post('/logout')->assertRedirect('/login');
         $this->get('/observe')->assertRedirect('/login');
+    }
+
+    public function test_debug_log_download_requires_an_administrator_when_access_is_protected(): void
+    {
+        $archive = tempnam(sys_get_temp_dir(), 'testbench-debug-');
+        self::assertNotFalse($archive);
+        try {
+            file_put_contents($archive, 'redacted archive fixture');
+            config(['appliance.debug_archive' => $archive, 'development.appliance_mode' => true]);
+            $admin = app(Accounts::class)->bootstrap('protected@example.invalid', 'Administrator', 'unique-protected-password-123');
+            $operator = User::query()->create(['name' => 'Operator', 'email' => 'operator@example.invalid', 'password' => Hash::make('unique-operator-password-123')]);
+
+            $this->get('/appliance/debug-logs')->assertRedirect('/login');
+            $this->post('/login', ['email' => $operator->email, 'password' => 'unique-operator-password-123'])->assertRedirect('/appliance/debug-logs');
+            $this->get('/appliance/debug-logs')->assertForbidden();
+            $this->post('/logout')->assertRedirect('/login');
+
+            $this->post('/login', ['email' => $admin->email, 'password' => 'unique-protected-password-123'])->assertRedirect('/bench');
+            $download = $this->get('/appliance/debug-logs');
+            $download->assertOk()->assertDownload('testbench-debug-logs.tar.gz');
+            $download->assertHeader('Cache-Control', 'no-store, private');
+            file_put_contents($archive.'.new', 'refreshed archive fixture');
+            rename($archive.'.new', $archive);
+            self::assertSame('redacted archive fixture', $download->streamedContent());
+            self::assertSame('refreshed archive fixture', $this->get('/appliance/debug-logs')->streamedContent());
+            unlink($archive);
+            $this->get('/appliance/debug-logs')->assertNotFound();
+        } finally {
+            foreach ([$archive, $archive.'.new'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
     }
 
     public function test_protection_validation_does_not_accidentally_lock_the_appliance(): void

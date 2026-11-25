@@ -43,6 +43,7 @@ flowchart TB
         storage["Database and application volumes / instance secrets"]
         init["Appliance bootstrap and console"]
         updater["Host update service / release trust"]
+        debug["Host debug log collector"]
         backups["Local backup and isolated restore"]
     end
     browser -->|"appliance / development ingress"| proxy
@@ -69,6 +70,8 @@ flowchart TB
     updater -.->|"configured HTTPS acquisition"| feed
     updater -->|"verified images / idle activation"| storage
     updater --> backups
+    storage -->|"host journals and application logs"| debug
+    debug -->|"read-only redacted snapshot"| web
     storage --> backups
     backups -.-> external
 ```
@@ -76,6 +79,8 @@ flowchart TB
 The base [Compose layout](../../compose.yaml) keeps the application network internal and publishes no ports. The [development override](../../compose.development.yaml) and [MVP appliance renderer](../../scripts/appliance/build-mvp.py) add ingress and a separate miner-read network. The proxy is the only service with a published appliance port. PHP-FPM uses a Unix socket shared only by web and proxy. MariaDB remains reachable from internal network peers, and web, worker and scheduler share database credentials. The container runtime, the guest data partition and its backups carry broad authority.
 
 The optional replay HTTP agent accepts fixture reads at a fixed internal destination with bearer authentication. Normal discovery, exact-target mutations and vendor firmware workflows use replay. The separate MVP observation agent queries an explicitly selected IPv4 address when enabled and recognizes S21 observations. The packaged fresh appliance enables that capability and requires the operator to authorize each live observation run. The internal observation request uses a bearer token and bounded time and response size. These internal HTTP connections use plaintext.
+
+The appliance keeps raw system journals on the data partition under host permissions. A host timer reads fixed local log sources and replaces a redacted archive under `/run/testbench-debug`. Only web mounts that directory, read-only and outside the document root. Laravel serves the archive through the same administrator gate as Appliance status. See [archive contents and redaction limits](../development/mvp.md#local-diagnostics).
 
 ## Threats, controls, and remaining risk
 
@@ -95,7 +100,7 @@ The optional replay HTTP agent accepts fixture reads at a fixed internal destina
 | T05. Unsafe running, failed pause and leave-running | Terminal workflows persist an independent safety request. The workflow requires fresh stopped-state evidence and handles deadlines, ambiguous effects and recovery separately from reports and printing. See E5. | Software and replay evidence cannot establish a physical stopped state. Loss of the database, worker, network or telemetry requires escalation and operator verification. Recheck power, cooling and recorded leave-running authorization before live use. |
 | T06. Replay, races and stale executors | Durable state, ownership fences, bounded attempts and scheduler reconciliation protect dispatch after duplicate jobs, restart and authority loss. Unknown effects require reconciliation. See E3 through E5. | Review concurrent failures, gaps between persisted intent and observed effect, and stale authority after restore at the selected candidate. |
 | T07. Forged telemetry, replayed evidence and false pass | Timing, telemetry, component evidence and frozen evaluation profiles bind retained evidence to a workflow. MVP observations remain diagnostic and distinguish replay, live, unsupported and unavailable results. See E6 and E12. | A hostile miner can fabricate readings. Require source-backed captures, fresh target-bound evidence and independent stop proof for physical acceptance. |
-| T08. Secrets, customer data and artifact disclosure | Access checks protect exports. Reports render immutable versions and separate internal evidence from customer output. Print records restrict raw data and encrypt validated raw replies. See E1, E7, E10 and E11. | Observation diagnostics, private logs, paper, environment files and backups can expose identifiers or credentials. Review each export and restrict custody. Release-wide sanitization remains open under #61. |
+| T08. Secrets, customer data and artifact disclosure | Access checks protect exports. The appliance collector bounds and redacts application and host logs before publishing the snapshot to web. Reports render immutable versions and separate internal evidence from customer output. Print records restrict raw data and encrypt validated raw replies. See E1, E7, E10, E11 and E12. | Observation diagnostics, private logs, paper, environment files and backups can expose identifiers or credentials. The debug archive can retain identifiers and unrecognized secrets. Review each export and restrict custody. Release-wide sanitization remains open under #61. |
 
 ### External code, printing, updates, and recovery
 

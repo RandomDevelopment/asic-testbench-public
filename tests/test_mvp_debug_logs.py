@@ -1,0 +1,111 @@
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.parse import quote
+
+scripts = Path(__file__).resolve().parents[1] / 'scripts/appliance'
+spec = importlib.util.spec_from_file_location('feed', scripts / 'feed.py')
+feed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(feed)
+spec = importlib.util.spec_from_file_location('debug_logs', scripts / 'debug-logs.py')
+debug_logs = importlib.util.module_from_spec(spec)
+with patch.dict(sys.modules, {'feed': feed}):
+    spec.loader.exec_module(debug_logs)
+
+
+class DebugLogsTest(unittest.TestCase):
+    def test_archive_covers_fixed_sources_and_excludes_credentials(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / debug_logs.ARCHIVE
+            app_key = 'base64:Fixture+Application/Key='
+            escaped_key = app_key[7:].replace('/', r'\/')
+            db_password = 'synthetic database password'
+            feed_token = 'synthetic-unprefixed-feed-token'
+            (root / 'instance.env').write_text(f'APP_KEY={app_key}\nDB_PASSWORD="{db_password}"')
+            token_file = root / 'github-read-token'
+            token_file.write_text(feed_token)
+            token_file.chmod(0o600)
+            (root / 'feed.json').write_text(json.dumps({'token_file': str(token_file)}))
+            (root / 'update-status.json').write_text(json.dumps({
+                'version': '0.1.0-dev.5', 'state': 'download_failed',
+                'error': f'Download failed for {feed_token}', 'owner': 'maintenance-owner-fixture',
+            }))
+            build = root / 'build.json'
+            build.write_text(json.dumps({'version': '0.1.0-dev.5', 'source_sha': 'a' * 40}))
+            previous_id = 'b' * 32
+            image_id = 'sha256:' + 'c' * 64
+            roles = ('web', 'worker', 'scheduler', 'database', 'proxy', 'observation-agent')
+
+            def capture(command, limit, **kwargs):
+                if 'config' in command:
+                    self.assertIn(str(root / 'instance.env'), command)
+                    return json.dumps({'services': {'web': {
+                        'image': image_id,
+                        'environment': {'APP_KEY': app_key, 'DB_PASSWORD': db_password},
+                    }}}).encode(), 'collected'
+                if '--list-boots' in command:
+                    return f'-1 {previous_id} prior range\n0 {"d" * 32} current range\n'.encode(), 'collected'
+                if '--boot=0' in command:
+                    return f'Current boot marker\nConnection rejected: {db_password}\n'.encode(), 'collected'
+                if '_BOOT_ID=' + previous_id in command:
+                    return b'Previous boot marker\nAuthorization: Bearer unrelated-header-secret\n', 'collected'
+                if '--unit=testbench*' in command:
+                    units = ('testbench', 'testbench-console', 'testbench-update', 'docker')
+                    self.assertTrue(all(f'--unit={unit}.service' in command for unit in units))
+                    return b'testbench-update.service marker\n', 'collected'
+                if 'logs' in command:
+                    self.assertEqual(command[:4], ['docker', 'compose', '-p', 'asic-testbench'])
+                    self.assertTrue(kwargs['include_stderr'])
+                    role = command[-1]
+                    self.assertIn(role, roles)
+                    return (f'{role} marker\nexport RANDOM_ENV=environment-value-fixture\n'
+                            f'key seen as {quote(app_key, safe="")}\nformatted {escaped_key}\n'
+                            '{"password":"quoted multi word secret"}\nhttps://user:url-secret@fixture.invalid/\n'
+                            '-----BEGIN PRIVATE KEY-----\nprivate-key-material\n-----END PRIVATE KEY-----\n').encode(), 'collected'
+                self.assertIn('65534:65534', command)
+                self.assertEqual(command[-1], '/workspace/storage/logs/laravel.log')
+                return (b'truncated partial credential\nLaravel marker\nCookie: session=unrelated-cookie-secret\n'
+                        b'#2 /app/Test.php(1): login("stack-password-fixture")\n'), 'truncated'
+
+            with patch.object(debug_logs, 'capture', side_effect=capture):
+                debug_logs.collect(root, build, destination, root)
+
+            with tarfile.open(destination) as archive:
+                expected = {'journal/current-boot.log', 'journal/previous-boots.log', 'journal/units.log',
+                            'laravel.log', 'update-status.json', 'version.json', 'manifest.json',
+                            *(f'compose/{role}.log' for role in roles)}
+                self.assertEqual(set(archive.getnames()), expected)
+                self.assertTrue(all(member.isfile() for member in archive.getmembers()))
+                contents = {name: archive.extractfile(name).read().decode() for name in expected}
+            self.assertIn('Current boot marker', contents['journal/current-boot.log'])
+            self.assertIn('Previous boot marker', contents['journal/previous-boots.log'])
+            self.assertIn('testbench-update.service marker', contents['journal/units.log'])
+            for role in roles:
+                self.assertIn(f'{role} marker', contents[f'compose/{role}.log'])
+            self.assertIn('Laravel marker', contents['laravel.log'])
+            self.assertEqual(json.loads(contents['update-status.json'])['state'], 'download_failed')
+            self.assertEqual(json.loads(contents['version.json'])['configured_images'], {'web': image_id})
+            self.assertEqual(json.loads(contents['manifest.json'])['sources']['laravel.log'], 'truncated')
+            for secret in (app_key, db_password, feed_token, 'maintenance-owner-fixture', quote(app_key, safe=''),
+                           escaped_key, 'environment-value-fixture', 'quoted multi word secret',
+                           'unrelated-header-secret', 'url-secret', 'private-key-material', 'unrelated-cookie-secret',
+                           'truncated partial credential', 'stack-password-fixture'):
+                self.assertNotIn(secret, '\n'.join(contents.values()))
+
+            original = destination.read_bytes()
+            with patch.object(debug_logs, 'capture', return_value=(b'synthetic secret output', 'truncated')):
+                with self.assertRaisesRegex(ValueError, 'Could not resolve environment'):
+                    debug_logs.collect(root, build, destination, root)
+            self.assertEqual(destination.read_bytes(), original)
+
+    def test_capture_bounds_stdout_and_drops_failed_command_output(self):
+        command = [sys.executable, '-c']
+        self.assertEqual(debug_logs.capture([*command, 'print("x" * 10000)'], 100), (b'x' * 101, 'truncated'))
+        self.assertEqual(debug_logs.capture([*command, 'print("sensitive output"); raise SystemExit(1)'], 100),
+                         (b'', 'unavailable'))
