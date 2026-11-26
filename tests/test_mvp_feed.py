@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -67,7 +68,8 @@ class GithubUpdateFeedTest(unittest.TestCase):
             verified = []
             def verify(path):
                 self.assertTrue((path / 'envelope.json').is_file()); verified.append(path)
-            selected = client.fetch(root / 'incoming', lambda _: {'version': '0.1.0-dev.4', 'sequence': 4}, verify, lambda **_: None)
+            with patch.object(feed.shutil, 'disk_usage', return_value=SimpleNamespace(free=4 * 1024**3)):
+                selected = client.fetch(root / 'incoming', lambda _: {'version': '0.1.0-dev.4', 'sequence': 4}, verify, lambda **_: None)
             self.assertTrue(selected.is_dir()); self.assertEqual(len(verified), 1)
             self.assertFalse(list((root / 'incoming').glob('.download-*')))
             calls.clear()
