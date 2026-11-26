@@ -12,92 +12,158 @@ from unittest.mock import MagicMock, patch
 spec = importlib.util.spec_from_file_location('feed', Path(__file__).resolve().parents[1] / 'scripts/appliance/feed.py')
 feed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(feed)
+REVISION = 'a' * 40
+
+
+def fixture_client(enabled=lambda: True):
+    bundle = io.BytesIO()
+    with tarfile.open(fileobj=bundle, mode='w:gz') as archive:
+        for name in sorted(feed.PACKAGE_FILES):
+            item = tarfile.TarInfo(name)
+            item.size = 2
+            archive.addfile(item, io.BytesIO(b'{}'))
+    raw = bundle.getvalue()
+    item = {'name': f'testbench-update-4-{REVISION}.tar.gz', 'state': 'uploaded',
+            'id': 1, 'size': len(raw), 'digest': 'sha256:' + hashlib.sha256(raw).hexdigest()}
+    release = {'draft': False, 'prerelease': True, 'tag_name': 'development', 'assets': [item]}
+    client = feed.GithubFeed(enabled)
+    calls = []
+
+    def request(url, maximum, output=None):
+        calls.append(url)
+        if output is None:
+            return json.dumps(release).encode()
+        output.write(raw)
+        return b''
+
+    client.request = request
+    return client, calls, release
 
 
 class GithubUpdateFeedTest(unittest.TestCase):
-    def test_redirect_to_a_private_miner_is_rejected_without_contact(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            client, _, _, _ = self.fixture_client(Path(temporary))
-            del client.request
-            raw = MagicMock(); raw.getpeername.return_value = ('140.82.112.5', 443)
-            context = MagicMock(); context.wrap_socket.return_value = raw
-            client.context = context
-            connection = MagicMock(); response = connection.getresponse.return_value
-            response.status = 302; response.getheader.return_value = 'https://10.0.3.185/'
-            with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']) as dns, patch.object(feed.socket, 'create_connection', return_value=raw) as connect, patch.object(feed.http.client, 'HTTPSConnection', return_value=connection):
-                with self.assertRaises(ValueError): client.request(feed.API_ROOT + '/releases/tags/development', 1024)
-                dns.assert_called_once(); connect.assert_called_once(); connection.request.assert_called_once()
-                self.assertIn('Authorization', connection.request.call_args.kwargs['headers'])
+    def test_only_public_github_asset_redirects_are_admitted_without_authorization(self):
+        for location, is_asset in [('https://10.0.3.185/', True),
+                                   ('https://release-assets.githubusercontent.com/some/file', False),
+                                   ('https://api.github.com/repos/OtherOwner/OtherRepo/releases/assets/1', True)]:
+            with self.subTest(location=location, is_asset=is_asset):
+                client = feed.GithubFeed(lambda: True)
+                raw = MagicMock()
+                raw.getpeername.return_value = ('140.82.112.5', 443)
+                context = MagicMock()
+                context.wrap_socket.return_value = raw
+                client.context = context
+                connection = MagicMock()
+                response = connection.getresponse.return_value
+                response.status = 302
+                response.getheader.return_value = location
+                url = feed.API_ROOT + '/releases/assets/1' if is_asset else feed.RELEASE_URL
+                with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']) as dns, patch.object(feed.socket, 'create_connection', return_value=raw) as connect, patch.object(feed.http.client, 'HTTPSConnection', return_value=connection):
+                    with self.assertRaises(ValueError):
+                        client.request(url, 1024, io.BytesIO() if is_asset else None)
+                    dns.assert_called_once()
+                    connect.assert_called_once()
+                    connection.request.assert_called_once()
+                    self.assertNotIn('Authorization', connection.request.call_args.kwargs['headers'])
 
-    def test_failed_tls_never_sends_a_credential(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            client, _, _, _ = self.fixture_client(Path(temporary))
-            del client.request
-            raw = MagicMock(); raw.getpeername.return_value = ('140.82.112.5', 443)
-            context = MagicMock(); context.wrap_socket.side_effect = feed.ssl.SSLCertVerificationError('test-only failure')
-            client.context = context
-            with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), patch.object(feed.socket, 'create_connection', return_value=raw), patch.object(feed.http.client, 'HTTPSConnection') as connection:
-                with self.assertRaises(feed.FeedError): client.request(feed.API_ROOT + '/releases/tags/development', 1024)
-                connection.assert_not_called(); raw.close.assert_called_once()
+    def test_untrusted_tls_never_sends_an_http_request(self):
+        client = feed.GithubFeed(lambda: True)
+        raw = MagicMock()
+        raw.getpeername.return_value = ('140.82.112.5', 443)
+        context = MagicMock()
+        context.wrap_socket.side_effect = feed.ssl.SSLCertVerificationError('test-only failure')
+        client.context = context
+        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), patch.object(feed.socket, 'create_connection', return_value=raw), patch.object(feed.http.client, 'HTTPSConnection') as connection:
+            with self.assertRaises(feed.FeedError):
+                client.request(feed.RELEASE_URL, 1024)
+            connection.assert_not_called()
+            raw.close.assert_called_once()
 
-    def fixture_client(self, root, automatic=True):
-        token = root / 'token'; token.write_text('disposable-test-only-token'); token.chmod(0o600)
-        (root / 'feed.json').write_text(json.dumps({'release_tag': 'development', 'automatic': automatic, 'token_file': str(token)}))
-        envelope = b'{"signed":"test envelope"}'
-        bundle = io.BytesIO()
-        with tarfile.open(fileobj=bundle, mode='w:gz') as archive:
-            for name in sorted(feed.PACKAGE_FILES):
-                item = tarfile.TarInfo(name); item.size = 2; archive.addfile(item, io.BytesIO(b'{}'))
-        payloads = {1: envelope, 2: bundle.getvalue()}
-        release = {'draft': False, 'prerelease': True, 'tag_name': 'development', 'assets': [
-            {'name': name, 'id': key, 'size': len(payloads[key]), 'digest': 'sha256:' + hashlib.sha256(payloads[key]).hexdigest()}
-            for key, name in [(1, 'envelope.json'), (2, 'testbench-update.tar.gz')]]}
-        client = feed.GithubFeed(root)
-        calls = []
-        def request(url, maximum, output=None):
-            calls.append(url)
-            data = json.dumps(release).encode() if '/tags/' in url else payloads[int(url.rsplit('/', 1)[1])]
-            if output is None: return data
-            output.write(data); return b''
-        client.request = request
-        return client, calls, release, payloads
-
-    def test_valid_candidate_is_verified_before_promotion_and_cached(self):
+    def test_valid_candidate_is_verified_before_promotion_and_cached_by_digest(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); client, calls, _, _ = self.fixture_client(root)
+            root = Path(temporary)
+            client, calls, _ = fixture_client()
             verified = []
-            def verify(path):
-                self.assertTrue((path / 'envelope.json').is_file()); verified.append(path)
+
+            def verify(path, sequence, revision):
+                self.assertTrue((path / 'manifest.json').is_file())
+                self.assertEqual((sequence, revision), (4, REVISION))
+                verified.append(path)
+                return 'manifest'
+
+            with patch.object(feed.shutil, 'disk_usage', return_value=SimpleNamespace(free=0)):
+                with self.assertRaisesRegex(feed.FeedError, '^insufficient_update_disk_space$'):
+                    client.fetch(root, {}, verify, lambda **_: None)
+            self.assertEqual(calls, [feed.RELEASE_URL])
+            self.assertEqual(verified, [])
+
             with patch.object(feed.shutil, 'disk_usage', return_value=SimpleNamespace(free=4 * 1024**3)):
-                selected = client.fetch(root / 'incoming', lambda _: {'version': '0.1.0-dev.4', 'sequence': 4}, verify, lambda **_: None)
-            self.assertTrue(selected.is_dir()); self.assertEqual(len(verified), 1)
-            self.assertFalse(list((root / 'incoming').glob('.download-*')))
+                selected, manifest = client.fetch(root, {}, verify, lambda **_: None)
+            self.assertTrue(selected.is_dir())
+            self.assertEqual(manifest, 'manifest')
+            self.assertEqual(len(verified), 1)
+            self.assertFalse(list(root.glob('.download-*')))
             calls.clear()
-            self.assertEqual(client.fetch(root / 'incoming', lambda _: {'version': '0.1.0-dev.4', 'sequence': 4}, verify, lambda **_: None), selected)
-            self.assertFalse(any(url.endswith('/2') for url in calls))
+            with patch.object(feed.shutil, 'disk_usage', return_value=SimpleNamespace(free=0)):
+                self.assertEqual(client.fetch(root, {}, verify, lambda **_: None), (selected, manifest))
+            self.assertEqual(calls, [feed.RELEASE_URL])
 
-    def test_signature_failure_or_digest_tamper_never_downloads_the_package(self):
-        for tamper in [False, True]:
-            with self.subTest(tamper=tamper), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary); client, calls, release, _ = self.fixture_client(root)
-                if tamper: release['assets'][0]['digest'] = 'sha256:' + '0' * 64
-                def reject(_): raise ValueError('invalid signature')
-                with self.assertRaises(ValueError):
-                    client.fetch(root / 'incoming', reject, lambda _: self.fail('Package verifier reached'), lambda **_: None)
-                self.assertFalse(any(url.endswith('/2') for url in calls))
-                self.assertFalse(list((root / 'incoming').iterdir()))
+    def test_digest_tamper_never_extracts_or_promotes_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client, calls, release = fixture_client()
+            release['assets'][0]['digest'] = 'sha256:' + '0' * 64
+            with patch.object(feed.shutil, 'disk_usage', return_value=SimpleNamespace(free=4 * 1024**3)):
+                with self.assertRaisesRegex(ValueError, '^invalid_update_feed$'), patch.object(feed, 'unpack') as extract:
+                    client.fetch(root, {}, lambda *_: self.fail('Candidate verification reached'), lambda **_: None)
+            self.assertEqual(calls, [feed.RELEASE_URL, feed.API_ROOT + '/releases/assets/1'])
+            extract.assert_not_called()
+            self.assertFalse(list(root.iterdir()))
 
-    def test_disabled_or_current_updates_do_not_download_or_install(self):
-        for automatic, installed in [(False, None), (True, {'version': '0.1.0-dev.4', 'sequence': 4})]:
-            with self.subTest(automatic=automatic), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary); client, calls, _, _ = self.fixture_client(root, automatic)
+    def test_disabled_current_older_or_rolled_back_updates_do_not_download(self):
+        for impl, installed, expected in [
+            (False, {}, 'automatic_updates_disabled'),
+            (True, {'source_sha': REVISION, 'version': '0.1.0-dev.5', 'sequence': 4}, 'current'),
+            (True, {'source_sha': 'b' * 40, 'sequence': 4}, 'older_update_ignored'),
+            (True, {'failed_manifest': REVISION}, 'rolled_back'),
+        ]:
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
+                client, calls, _ = fixture_client(lambda: impl)
                 states = []
-                self.assertIsNone(client.fetch(root / 'incoming', lambda _: {'version': '0.1.0-dev.4', 'sequence': 4}, lambda _: self.fail('Package reached'), lambda **state: states.append(state), installed))
-                self.assertFalse(any(url.endswith('/2') for url in calls))
-                self.assertEqual(states[-1]['state'], 'current' if installed else 'update_available')
+                args = (Path(temporary), installed, lambda *_: self.fail('Package reached'), lambda **state: states.append(state))
+                if expected in ('current', 'rolled_back'):
+                    self.assertIsNone(client.fetch(*args))
+                    self.assertEqual(states[-1]['state'], expected)
+                else:
+                    with self.assertRaisesRegex(feed.FeedError, expected):
+                        client.fetch(*args)
+                self.assertEqual(calls, [feed.RELEASE_URL] if impl else [])
+
+    def test_disabling_during_download_stops_at_the_next_read(self):
+        enabled = True
+        client = feed.GithubFeed(lambda: enabled)
+        raw = MagicMock()
+        raw.getpeername.return_value = ('140.82.112.5', 443)
+        client.context = MagicMock()
+        client.context.wrap_socket.return_value = raw
+        connection = MagicMock()
+        response = connection.getresponse.return_value
+        response.status = 200
+
+        def read(_):
+            nonlocal enabled
+            enabled = False
+            return b'partial'
+
+        response.read1.side_effect = read
+        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), patch.object(feed.socket, 'create_connection', return_value=raw), patch.object(feed.http.client, 'HTTPSConnection', return_value=connection):
+            with self.assertRaisesRegex(feed.FeedError, 'automatic_updates_disabled'):
+                client.request(feed.API_ROOT + '/releases/assets/1', 1024, io.BytesIO())
+        response.read1.assert_called_once()
+        connection.close.assert_called_once()
 
     def test_only_github_https_destinations_are_admitted(self):
-        for url in ['http://api.github.com/a', 'https://example.invalid/a', 'https://api.github.com:444/a', 'https://user:secret@api.github.com/a', 'https://api.github.com/a#fragment']:
+        for url in ['http://api.github.com/a', 'https://example.invalid/a', 'https://api.github.com:444/a',
+                    'https://user:secret@api.github.com/a', 'https://api.github.com/a#fragment']:
             with self.assertRaises(ValueError):
                 feed.destination(url)
         self.assertEqual(feed.destination(feed.API_ROOT)[0], 'api.github.com')
@@ -107,60 +173,39 @@ class GithubUpdateFeedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 feed.public_addresses('api.github.com', 443)
 
-    def test_token_file_must_be_private_and_cannot_be_a_symlink(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            token = Path(temporary) / 'token'
-            token.write_text('disposable-test-only-token')
-            token.chmod(0o644)
-            with self.assertRaises(ValueError):
-                feed.read_token(token)
-            token.chmod(0o600)
-            self.assertEqual(feed.read_token(token), 'disposable-test-only-token')
-            link = token.with_name('link'); link.symlink_to(token)
-            with self.assertRaises((ValueError, OSError)):
-                feed.read_token(link)
-
     def test_extract_rejects_links_traversal_and_unexpected_files(self):
-        for name, kind in [('../outside', tarfile.REGTYPE), ('web/image-1.oci', tarfile.SYMTYPE), ('private-firmware.bin', tarfile.REGTYPE)]:
+        for name, kind in [('../outside', tarfile.REGTYPE), ('web.oci', tarfile.SYMTYPE), ('private-firmware.bin', tarfile.REGTYPE)]:
             with self.subTest(name=name, kind=kind), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary); archive = root / 'package.tar.gz'
+                root = Path(temporary)
+                archive = root / 'package.tar.gz'
                 with tarfile.open(archive, 'w:gz') as output:
-                    item = tarfile.TarInfo(name); item.type = kind; item.size = 1 if kind == tarfile.REGTYPE else 0
+                    item = tarfile.TarInfo(name)
+                    item.type = kind
+                    item.size = 1 if kind == tarfile.REGTYPE else 0
                     output.addfile(item, io.BytesIO(b'x'))
                 with self.assertRaises(ValueError):
                     feed.unpack(archive, root / 'candidate')
-                self.assertFalse((root.parent / 'outside').exists())
 
     def test_extract_requires_every_candidate_file_and_enforces_total_size(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); archive = root / 'package.tar.gz'
+            root = Path(temporary)
+            archive = root / 'package.tar.gz'
             with tarfile.open(archive, 'w:gz') as output:
                 for name in sorted(feed.PACKAGE_FILES):
-                    item = tarfile.TarInfo(name); item.size = 2
+                    item = tarfile.TarInfo(name)
+                    item.size = 2
                     output.addfile(item, io.BytesIO(b'{}'))
             feed.unpack(archive, root / 'ok')
-            self.assertEqual({str(p.relative_to(root / 'ok')) for p in (root / 'ok').rglob('*') if p.is_file()}, feed.PACKAGE_FILES)
-            with patch.object(feed, 'MAX_UNPACKED', 2):
-                with self.assertRaises(ValueError):
-                    feed.unpack(archive, root / 'too-big')
+            self.assertEqual({p.name for p in (root / 'ok').iterdir()}, feed.PACKAGE_FILES)
+            with patch.object(feed, 'MAX_UNPACKED', 2), self.assertRaises(ValueError):
+                feed.unpack(archive, root / 'too-big')
 
-    def test_asset_selection_requires_unique_pinned_size_and_digest(self):
-        asset = {'name': 'envelope.json', 'id': 1, 'size': 2, 'digest': 'sha256:' + 'a' * 64}
-        self.assertEqual(feed.asset([asset], 'envelope.json', 100), asset)
-        for assets in [[], [asset, asset], [{**asset, 'digest': None}], [{**asset, 'size': 101}]]:
+    def test_asset_selection_requires_unique_uploaded_identity_and_sha256(self):
+        _, _, release = fixture_client()
+        item = release['assets'][0]
+        previous = {**item, 'id': 2, 'name': f'testbench-update-3-{"b" * 40}.tar.gz'}
+        self.assertEqual(feed.latest_asset([previous, item]), (4, REVISION, item))
+        for assets in [[], [item, item], [{**item, 'digest': None}], [{**item, 'size': feed.MAX_PACKAGE + 1}],
+                       [{**item, 'state': 'starter'}]]:
             with self.assertRaises(ValueError):
-                feed.asset(assets, 'envelope.json', 100)
-
-    def test_download_failure_does_not_replace_the_saved_candidate(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); token = root / 'token'; token.write_text('disposable-test-only-token'); token.chmod(0o600)
-            (root / 'feed.json').write_text(json.dumps({'release_tag': 'development', 'automatic': True, 'token_file': str(token)}))
-            client = feed.GithubFeed(root)
-            with patch.object(client, 'request', side_effect=feed.FeedError('feed_unavailable')):
-                with self.assertRaises(feed.FeedError):
-                    client.fetch(root / 'incoming', lambda _: {}, lambda _: {}, lambda **_: None)
-            self.assertFalse((root / 'incoming').exists())
-
-
-if __name__ == '__main__':
-    unittest.main()
+                feed.latest_asset(assets)

@@ -1,5 +1,5 @@
 [Unit]
-Description=Check signed ASIC Testbench development application updates
+Description=Check ASIC Testbench development application updates
 After=testbench.service network-online.target
 RequiresMountsFor=/var/lib/testbench
 ConditionPathExists=/var/lib/testbench/instance/compose.json

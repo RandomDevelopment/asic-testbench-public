@@ -29,28 +29,33 @@ class DevelopmentUpdate extends Command
         }
         if ($action === 'health') {
             DB::select('SELECT 1');
-            $this->line(json_encode(['version' => config('development.version'), 'database' => 'ok'], JSON_THROW_ON_ERROR));
+            $this->line(json_encode(['version' => config('development.version'), 'revision' => config('app.revision'), 'database' => 'ok'], JSON_THROW_ON_ERROR));
 
             return self::SUCCESS;
         }
         $control = DB::table('appliance_control')->where('id', 1)->first();
-        if ($control === null || $control->state !== 'maintenance' || $control->owner_id !== $owner || $control->fence !== $fence) {
-            return self::FAILURE;
+        if ($action === 'lease') {
+            $fence = $control?->state === 'maintenance' && $control->owner_id === $owner ? $control->fence : 0;
+            $this->line(json_encode(['fence' => $fence], JSON_THROW_ON_ERROR));
+
+            return self::SUCCESS;
         }
-        if ($action === 'backup') {
+        $holdsLease = $control?->state === 'maintenance' && $control->owner_id === $owner && $control->fence === $fence;
+        $alreadyReleased = $fence > 0 && $control?->state === 'idle' && $control->owner_id === null && $control->fence === $fence;
+        if ($action === 'release' && ($holdsLease || $alreadyReleased)) {
+            app(Maintenance::class)->release($owner, $fence);
+            $this->line('{"released":true}');
+
+            return self::SUCCESS;
+        }
+        if ($action === 'backup' && $holdsLease) {
             /** @var User|null $actor */
             $actor = User::query()->where('administrator', true)->orderBy('id')->first();
             if (! $actor instanceof User) {
                 return self::FAILURE;
             }
-            $id = app(Backups::class)->create($actor, 'Automatic signed development application update', $owner, $fence);
+            $id = app(Backups::class)->create($actor, 'Automatic development application update', $owner, $fence);
             $this->line(json_encode(['backup' => $id], JSON_THROW_ON_ERROR));
-
-            return self::SUCCESS;
-        }
-        if ($action === 'release') {
-            app(Maintenance::class)->release($owner, $fence);
-            $this->line('{"released":true}');
 
             return self::SUCCESS;
         }

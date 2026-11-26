@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""Download and apply signed, schema-compatible application images while idle."""
+"""Apply GitHub development releases while the appliance is idle."""
 import argparse
 import fcntl
 import gzip
-import hashlib
 import io
 import json
+import logging
+import re
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import stat
 import sys
 import tarfile
 import tempfile
 import time
 import urllib.request
 import uuid
+from contextlib import contextmanager
 
 sys.path.insert(0, str(Path('/usr/lib/testbench-release') if Path('/usr/lib/testbench-release').is_dir() else Path(__file__).resolve().parents[1] / 'release'))
-from contract import canonical, decode, require, verify_signed
-from build import normalized_oci, verify_local_images, read_lock
+from contract import canonical, decode, digest, exact, integer, require, version_order
+from build import normalized_oci
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feed import GithubFeed, FeedError
+from feed import GithubFeed, FeedError, MAX_DOCUMENT
 
+LOG = logging.getLogger(__name__)
+PUBLIC_STATUS = ('version', 'source_sha', 'available_version', 'available_revision', 'state', 'error', 'checked_at', 'post_update_pending')
 SCHEMA_PROBE = "echo hash('sha256', implode('', array_map(fn($p) => basename($p).hash_file('sha256', $p), glob('/workspace/database/migrations/*.php'))));"
 
 
@@ -30,10 +35,10 @@ def execute(args, **kwargs):
     return subprocess.check_output(args, timeout=240, stderr=subprocess.DEVNULL, **kwargs)
 
 
-def save(path, value):
+def save(path, value, mode=0o600):
     temporary = path.with_suffix('.tmp')
     with temporary.open('wb') as stream:
-        os.chmod(temporary, 0o600)
+        os.chmod(temporary, mode)
         stream.write(canonical(value))
         stream.flush()
         os.fsync(stream.fileno())
@@ -45,31 +50,21 @@ def save(path, value):
         os.close(descriptor)
 
 
-def verify_manifest(raw, trust, installed, now):
-    keys = decode((trust / 'trusted-keys.json').read_bytes())
-    configuration = decode((trust / 'policy.json').read_bytes())
-    policy = {'channel': 'beta', 'minimum_sequence': max(1, installed.get('sequence', 0)),
-              'minimum_version': installed.get('version', '0.0.0'), 'bootstrap_version': '1.0.0',
-              'schema_version': 1, 'revoked_digests': configuration['revoked_digests']}
-    return verify_signed(decode(raw), keys, now, policy)
-
-
-def verify_candidate(folder, trust, installed, now):
-    require(folder.is_dir() and not folder.is_symlink())
-    keys = decode((trust / 'trusted-keys.json').read_bytes())
-    configuration = decode((trust / 'policy.json').read_bytes())
-    manifest = verify_manifest((folder / 'envelope.json').read_bytes(), trust, installed, now)
-    evidence = verify_local_images(decode((folder / 'image-envelope.json').read_bytes()), keys, now, folder,
-                                   manifest['source_sha'], read_lock(trust / 'build-lock.json'), configuration['builder_id'])
-    for role, item in evidence['images'].items():
-        require(manifest['images'][role]['reference'].endswith('@sha256:' + item['digest']))
-    require(manifest['sequence'] >= installed.get('sequence', 0))
-    require(manifest['images']['web']['platform'] == 'linux/amd64')
+def verify_manifest(raw):
+    manifest = decode(raw)
+    exact(manifest, {'schema_version', 'version', 'sequence', 'source_sha', 'image_sha256', 'migrations_sha256'})
+    integer(manifest['schema_version'], minimum=1, maximum=1)
+    integer(manifest['sequence'], minimum=1, maximum=999_999_999_999_999)
+    source = manifest['source_sha']
+    require(isinstance(source, str) and re.fullmatch(r'[0-9a-f]{40}', source))
+    digest(manifest['image_sha256'])
+    digest(manifest['migrations_sha256'])
+    version_order(manifest['version'])
     return manifest
 
 
 def load_image(path, expected_digest):
-    # The signed OCI digest authenticates every config and layer before Docker sees them.
+    # Check the digest of every config and layer before Docker sees them.
     with tempfile.TemporaryDirectory(prefix='testbench-image-') as temporary:
         folder = Path(temporary)
         cached = folder / 'verified.oci'
@@ -105,31 +100,69 @@ def _load_cached_image(path, folder):
 
 
 class Updater:
-    def __init__(self, instance, trust, health_url):
-        self.instance, self.trust, self.health_url = instance, trust, health_url
+    def __init__(self, instance, health_url):
+        self.instance, self.health_url = instance, health_url
         self.path = instance / 'update-status.json'
         self.compose = ['docker', 'compose', '--env-file', str(instance / 'instance.env'), '-f', str(instance / 'compose.json')]
-        self.state = decode(self.path.read_bytes()) if self.path.exists() else {'version': '0.1.0-dev.1', 'sequence': 0, 'state': 'unconfigured'}
+        self.state = decode(self.path.read_bytes()) if self.path.exists() else {'version': '0.1.0-dev.1', 'sequence': 0, 'state': 'disabled'}
 
     def record(self, **values):
         self.state.update(values)
-        self.state['checked_at'] = int(time.time())
         save(self.path, self.state)
         public = self.instance / 'update-public'
-        public.mkdir(mode=0o755, exist_ok=True)
-        save(public / 'status.json', {key: self.state.get(key) for key in ('version', 'available_version', 'state', 'error', 'checked_at', 'automatic', 'channel')})
-        os.chmod(public / 'status.json', 0o644)
+        public.mkdir(exist_ok=True)
+        public.chmod(0o755)
+        status = {key: self.state.get(key) for key in PUBLIC_STATUS}
+        if self.state['state'] in ('release_pending', 'recovery_required'):
+            status['post_update_pending'] = None
+        save(public / 'status.json', status, mode=0o644)
+        if 'state' in values or 'error' in values:
+            LOG.info('State %s. Detail %s', self.state['state'], self.state.get('error') or 'none')
+
+    @contextmanager
+    def preferences(self):
+        path = self.instance / 'update-preferences' / 'preferences.json'
+        try:
+            stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb')
+        except OSError:
+            yield {}
+            return
+        with stream:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode))
+                raw = stream.read(4097)
+                require(len(raw) <= 4096)
+                preferences = json.loads(raw)
+            except (OSError, ValueError):
+                preferences = {}
+            yield preferences if isinstance(preferences, dict) else {}
+
+    def enabled(self):
+        with self.preferences() as preferences:
+            return preferences.get('automatic') is True
+
+    def verify_candidate(self, folder, sequence, source_sha):
+        LOG.info('Verifying bundle manifest for revision %s', source_sha)
+        with (folder / 'manifest.json').open('rb') as stream:
+            manifest = verify_manifest(stream.read(MAX_DOCUMENT + 1))
+        require(manifest['source_sha'] == source_sha and manifest['sequence'] == sequence)
+        require(version_order(manifest['version']) >= version_order(self.state['version']))
+        return manifest
 
     def command(self, action):
         result = execute(self.compose + ['exec', '-T', 'web', 'php', 'artisan', 'app:development-update', action, self.state['owner'], str(self.state.get('fence', 0))])
         return json.loads(result)
 
-    def health(self, expected):
+    def health(self, expected, revision=None):
+        LOG.info('Checking HTTP, database and application identity')
         with urllib.request.urlopen(self.health_url, timeout=15) as response:
             require(response.status == 200)
-        require(self.command('health')['version'] == expected)
+        health = self.command('health')
+        require(health['version'] == expected and (revision is None or health.get('revision') == revision))
 
     def restart(self):
+        LOG.info('Starting application services and clearing compiled views')
         document = json.loads((self.instance / 'compose.json').read_bytes())
         execute(self.compose + ['up', '-d', '--wait', '--wait-timeout', '180', *application_services(document)])
         # Compiled views persist on the data volume and can be newer than the replacement image.
@@ -147,45 +180,22 @@ class Updater:
     def rollback(self):
         self.record(state='rolling_back')
         try:
-            shutil.copyfile(self.instance / 'previous-compose.json', self.instance / 'compose.json')
+            save(self.instance / 'compose.json', json.loads((self.instance / 'previous-compose.json').read_bytes()))
             self.restart()
-            self.health(self.state['version'])
+            self.health(self.state['version'], self.state.get('source_sha'))
             self.finish('rolled_back', error='candidate_activation_failed', failed_manifest=self.state.get('candidate_manifest'))
         except Exception:
             self.record(state='recovery_required', error='rollback_failed_maintenance_held')
 
-    def run(self, candidate=None):
-        local = self.instance.parent / 'updates/incoming/current'
+    def run(self):
+        with self.preferences() as preferences:
+            pending = self.state.get('post_update_pending')
+            if pending and preferences.get('acknowledged_revision') == pending:
+                self.record(post_update_pending=None)
+                LOG.info('Cleared acknowledged post-update wizard flag for %s', pending)
         if self.state['state'] == 'backing_up':
             self.record(state='recovery_required', error='interrupted_backup_maintenance_held')
             return
-        if candidate is not None or self.state['state'] in ('release_pending', 'activating', 'rolling_back', 'recovery_required'):
-            self.check(candidate or local)
-            return
-        if not (self.trust / 'feed.json').is_file():
-            if local.is_dir():
-                self.check(local)
-            else:
-                self.record(state='unconfigured', automatic=False, error='feed_configuration_missing')
-            return
-        if not all((self.trust / name).is_file() for name in ('trusted-keys.json', 'policy.json', 'build-lock.json')):
-            self.record(state='unconfigured', automatic=False, error='trusted_release_configuration_missing')
-            return
-        try:
-            self.record(state='checking', error=None)
-            client = GithubFeed(self.trust)
-            selected = client.fetch(self.instance.parent / 'updates/incoming',
-                                    lambda raw: verify_manifest(raw, self.trust, self.state, int(time.time())),
-                                    lambda path: verify_candidate(path, self.trust, self.state, int(time.time())),
-                                    self.record, installed=self.state)
-            if selected is not None:
-                self.check(selected)
-        except FeedError as error:
-            self.record(state='download_failed', error=str(error))
-        except Exception:
-            self.record(state='download_failed', error='feed_signature_package_or_configuration_invalid')
-
-    def check(self, candidate):
         if self.state['state'] == 'release_pending':
             self.finish(self.state['completion_state'])
             return
@@ -194,52 +204,96 @@ class Updater:
             return
         if self.state['state'] == 'recovery_required':
             return
-        if not (self.trust / 'trusted-keys.json').is_file():
-            self.record(state='unconfigured', error='approved_signing_keys_and_feed_missing', available_version=None)
+        if self.state['state'] == 'acquiring':
+            fence = self.command('lease')['fence']
+            if fence:
+                self.record(fence=fence)
+                self.finish('waiting_idle', error=None)
+            else:
+                self.record(state='waiting_idle', error=None)
             return
-        if not candidate.is_dir():
-            self.record(state='waiting_for_signed_package', available_version=None)
+        if not self.enabled():
+            self.record(state='disabled', error=None, available_version=None, available_revision=None)
             return
+
+        self.record(state='checking', error=None, checked_at=int(time.time()))
         try:
-            manifest = verify_candidate(candidate, self.trust, self.state, int(time.time()))
-            if manifest['sequence'] == self.state.get('sequence', 0):
-                self.record(state='current', error=None)
-                return
-            self.record(available_version=manifest['version'], owner=self.state.get('owner', '01' + uuid.uuid4().hex[:24].upper()))
-            candidate_hash = hashlib.sha256(canonical(manifest)).hexdigest()
-            if self.state.get('failed_manifest') == candidate_hash:
-                self.record(state='rolled_back', error='candidate_activation_failed')
-                return
-            self.record(candidate_manifest=candidate_hash)
-            image = load_image(candidate / 'web/image-1.oci', manifest['images']['web']['reference'].split('@')[1])
+            selected = GithubFeed(self.enabled).fetch(self.instance.parent / 'updates/incoming',
+                                                     self.state, self.verify_candidate, self.record)
+        except FeedError as error:
+            if error.args == ('automatic_updates_disabled',):
+                self.record(state='disabled', error=None)
+            elif error.args == ('older_update_ignored',):
+                self.record(state='current', available_version=None, available_revision=None, error=str(error))
+            else:
+                self.record(state='download_failed', error=str(error))
+            return
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError, EOFError) as error:
+            LOG.warning('Feed check failed (%s)', type(error).__name__)
+            self.record(state='download_failed', error='github_release_or_bundle_verification_failed')
+            return
+        if selected is not None:
+            self.check(*selected)
+
+    def check(self, candidate, manifest):
+        if not self.enabled():
+            self.record(state='disabled', error=None)
+            return
+        self.record(available_version=manifest['version'], available_revision=manifest['source_sha'],
+                    owner=self.state.get('owner', '01' + uuid.uuid4().hex[:24].upper()),
+                    candidate_manifest=manifest['source_sha'])
+        failure = 'image_or_schema_verification_failed'
+        try:
+            LOG.info('Checking installed migration files')
             current = execute(self.compose + ['exec', '-T', 'web', 'php', '-r', SCHEMA_PROBE])
+            if current != manifest['migrations_sha256'].encode('ascii'):
+                self.record(state='rejected', error='schema_migration_required')
+                return
+            LOG.info('Verifying and loading application OCI image')
+            image = load_image(candidate / 'web.oci', 'sha256:' + manifest['image_sha256'])
             incoming = execute(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', image, '-r', SCHEMA_PROBE])
             require(current == incoming)
-            self.record(state='waiting_idle')
+            if not self.enabled():
+                self.record(state='disabled', error=None)
+                return
+            self.record(state='acquiring', error=None)
+            LOG.info('Checking sustained idle and acquiring the maintenance lease')
             fence = self.command('acquire')['fence']
             if not fence:
+                self.record(state='waiting_idle')
                 return
             self.record(fence=fence, state='backing_up')
+            failure = 'verified_backup_failed'
+            LOG.info('Creating and verifying the database backup')
             backup = self.command('backup')['backup']
             self.record(backup=backup)
+            failure = 'candidate_preparation_failed'
             document = json.loads((self.instance / 'compose.json').read_bytes())
-            shutil.copyfile(self.instance / 'compose.json', self.instance / 'previous-compose.json')
+            save(self.instance / 'previous-compose.json', document)
             for role in application_services(document):
                 document['services'][role]['image'] = image
                 document['services'][role]['pull_policy'] = 'never'
-            self.record(state='activating')
-            save(self.instance / 'compose.json', document)
+            with self.preferences() as preferences:
+                if preferences.get('automatic') is not True:
+                    self.finish('disabled', error=None)
+                    return
+                self.record(state='activating')
+                save(self.instance / 'compose.json', document)
             self.restart()
-            self.health(manifest['version'])
-            self.finish('current', version=manifest['version'], sequence=manifest['sequence'], error=None)
-        except Exception:
+            self.health(manifest['version'], manifest['source_sha'])
+            self.finish('current', version=manifest['version'], sequence=manifest['sequence'],
+                        source_sha=manifest['source_sha'], error=None, post_update_pending=manifest['source_sha'])
+            LOG.info('Persisted post-update wizard flag for %s', manifest['source_sha'])
+        except Exception as error:
+            LOG.warning('Update step failed (%s)', type(error).__name__)
             if self.state['state'] == 'activating':
                 self.rollback()
+            elif self.state['state'] == 'backing_up':
+                self.finish('rejected', error=failure)
+            elif self.state['state'] == 'acquiring':
+                self.record(error='maintenance_acquisition_requires_reconciliation')
             else:
-                if self.state.get('fence') and self.state['state'] == 'backing_up':
-                    self.finish('rejected', error='signature_schema_backup_or_package_verification_failed')
-                else:
-                    self.record(state='rejected', error='signature_schema_backup_or_package_verification_failed')
+                self.record(state='rejected', error=failure)
 
 
 def application_services(document):
@@ -252,13 +306,13 @@ def application_services(document):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--instance', type=Path, default=Path('/var/lib/testbench/instance'))
-    parser.add_argument('--trust', type=Path, default=Path('/etc/testbench-release'))
-    parser.add_argument('--candidate', type=Path, help='Explicit local signed package instead of automatic acquisition')
     parser.add_argument('--health-url', default='http://127.0.0.1/health')
     args = parser.parse_args()
+    logging.Formatter.converter = time.gmtime
+    logging.basicConfig(level=logging.INFO, format='%(asctime)sZ %(levelname)s %(message)s', datefmt='%Y-%m-%dT%H:%M:%S')
     with (args.instance / 'updater.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        Updater(args.instance, args.trust, args.health_url).run(args.candidate)
+        Updater(args.instance, args.health_url).run()
 
 
 if __name__ == '__main__':

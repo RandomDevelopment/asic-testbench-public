@@ -1,11 +1,9 @@
 # Release, backup and update operations
 
-The [development MVP guide](mvp.md) describes the separate host executor for signed, schema-compatible application images. The [automatic-update guide](automatic-updates.md) covers its private GitHub downloader and one-time guest installation. The existing application controls below remain replay tools.
+The [automatic-update guide](automatic-updates.md) describes the development appliance's live GitHub updater. **Appliance status** displays its opt-in control and local backups. The signed candidate and replay operations below remain available to the test suite and release tooling.
 
 Issues #55, #57 and #56 share a persisted maintenance gate. The application page at
-`/appliance` requires administrator authorization. Release execution uses replay
-services. It does not pull images, migrate a deployed database, restart services
-or activate a deployed release.
+`/appliance` requires administrator authorization.
 
 ## Signed local candidates
 
@@ -17,15 +15,15 @@ ID and bootstrap version in `config/appliance.php` through reviewed installation
 configuration. Keys and policy come from outside the candidate. A candidate cannot
 supply its own trust root, clock, installed version or sequence floor.
 
-Use **Verify local candidate** to check the signature, key lifetime/revocation,
+Candidate admission checks the signature, key lifetime/revocation,
 channel, semantic version, sequence, schema compatibility, artifact bytes, image
 pins and provenance bindings. A verified candidate and its original signed
 envelope are immutable records. The updater repeats verification before each
 step. Deleting or changing staged files blocks progress.
 
 The installed sequence and version floors advance only at commit. Changing the
-channel requires an attributed administrator action. **Authorize exact replay
-recovery** requires a reason and an already retained candidate. It permits only
+channel requires an attributed administrator action. Exact replay recovery
+requires a reason and an already retained candidate. It permits only
 that candidate to cross a version or channel floor. Current signature, key,
 revocation, artifact and compatibility checks still apply. Recovery does not
 lower the general acceptance floors or authorize publication or deployment.

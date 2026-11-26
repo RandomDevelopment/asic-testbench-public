@@ -71,3 +71,12 @@ Adapted from [T3 Code's testing guidance](https://github.com/pingdotgg/t3code/bl
 - In review, request a test only when it would catch a concrete regression. Do not demand one assertion per constant, label, or branch. For redundant tests, name the useful correction: extend an existing case, remove duplication, keep one layer, or move browser-independent assertions into unit tests.
 
 These rules guide test design and review. They do not authorize skipping required checks, weakening safety assertions, or deleting existing coverage without assessing its purpose.
+
+
+## Development appliance updates
+
+- GitHub is the trust root for the development channel. Keep release pulls anonymous over HTTPS, pin the repository and prerelease, and verify the SHA-256 in GitHub asset metadata before applying a bundle.
+- Default automatic updates to off. Use the same opt-in control on Appliance status and in setup. Wait for sustained idle and a verified backup before changing application images. Preserve recovery from interrupted activation when updates are off.
+- Persist the successful revision for the post-update wizard and acknowledge that exact revision. Use real appliance status in the UI. Keep synthetic, replay and sample update data in tests.
+- Log each update step and failure with UTC timestamps. Include those logs in the existing [#191 debug-log export](https://github.com/RandomDevelopment/asic-testbench/issues/191). Keep credentials and request URLs out of update logs.
+- See the [development updater contract](docs/development/automatic-updates.md) for publishing, installer compatibility and live OVA acceptance.

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Package a verified signed candidate or a one-time updater kit. No signing or publication."""
+"""Package a development OCI image or the one-time appliance updater kit."""
 import argparse
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import shutil
+import re
+import subprocess
 import sys
 import tarfile
-import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,7 +30,11 @@ def kit(output):
         shutil.copyfile(ROOT / 'scripts' / name, target)
     shutil.copyfile(ROOT / 'scripts/appliance/install-updater.py', output / 'install.py')
     (output / 'checksums.json').write_text(json.dumps({name: checksum(output / name) for name in installer.FILES}, indent=2) + '\n')
-    (output / 'INSTALL.txt').write_text('Run only inside the assigned ASIC Testbench guest after confirming its identity and dev.3-or-later installation.\nVerify the externally supplied archive checksum, extract into a private directory, then run: python3 install.py\nExisting application/data/trust files are preserved. Timer checks every 15 minutes.\nFor the first release connection, use: python3 install.py --connect /root/approved-update-access\nThat separately supplied, owner-approved directory must be private and contain only trusted-keys.json, policy.json and github-read-token. The token must be a private, regular owner-only file. Public key fingerprints, lifetimes, builder policy, revocations and the kit build lock are checked before installation. Existing release configuration is never overwritten. The kit supplies feed.json and the reviewed build lock. It contains no keys or credential. No private signing key belongs on the VM. This validates configuration only, not publication or credential scope.\nThe kit includes the corrected startup helper. It does not restart the application or upgrade its images. After the current dev.3-or-later upgrade and guest identity/idle/safety checks, the guest operator can restart testbench.service to apply missing appliance configuration and clear caches. Existing protected accounts remain protected.\nSee the automatic-update guide for approved release publication, independent trust and the required private-repository read credential.\n')
+    (output / 'INSTALL.txt').write_text(
+        'Confirm the assigned appliance and verify the supplied archive checksum before extraction.\n'
+        'Run python3 install.py as root in an initialized appliance. This installs the helpers and timer.\n'
+        'See the automatic-update guide for the compatible application baseline and opt-in control.\n'
+    )
     archive = output.with_suffix('.tar.gz')
     with tarfile.open(archive, 'w:gz', dereference=True) as target:
         for path in sorted(output.rglob('*')):
@@ -38,34 +43,52 @@ def kit(output):
     return archive
 
 
-def release(candidate, trust, output, installed_version):
-    from update import verify_candidate
-    from feed import PACKAGE_FILES
-    manifest = verify_candidate(candidate, trust, {'version': installed_version, 'sequence': 0}, int(time.time()))
+def release(image, output, revision, sequence, source=ROOT):
+    from update import canonical, normalized_oci, verify_manifest
+    from build import inspect_payload
+    from feed import MAX_PACKAGE, MAX_UNPACKED, ASSET_NAME, require
+
+    version = re.search(r"'version' => '([^']+)'", (source / 'config/development.php').read_text())[1]
+    migrations = hashlib.sha256()
+    for path in sorted((source / 'database/migrations').glob('*.php')):
+        migrations.update((path.name + checksum(path)).encode())
+    require(image.stat().st_size <= MAX_UNPACKED - 1024 * 1024)
+    image_digest = normalized_oci(image)
+    inspect_payload(image)
+    manifest = canonical({'schema_version': 1, 'source_sha': revision, 'sequence': sequence, 'version': version,
+                          'image_sha256': image_digest.removeprefix('sha256:'),
+                          'migrations_sha256': migrations.hexdigest()})
+    verify_manifest(manifest)
+    name = f'testbench-update-{sequence}-{revision}.tar.gz'
+    require(ASSET_NAME.fullmatch(name))
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    shutil.copyfile(candidate / 'envelope.json', output / 'envelope.json')
-    with tarfile.open(output / 'testbench-update.tar.gz', 'w:gz', dereference=True) as target:
-        for name in sorted(PACKAGE_FILES):
-            target.add(candidate / name, arcname=name)
-    (output / 'SHA256SUMS').write_text(''.join(checksum(output / name) + '  ' + name + '\n' for name in ('envelope.json', 'testbench-update.tar.gz')))
-    (output / 'PUBLICATION.txt').write_text('Prepared destination: private RandomDevelopment/asic-testbench GitHub release, tag development, prerelease.\nVersion: ' + manifest['version'] + '\nSource: ' + manifest['source_sha'] + '\nAssets: envelope.json and testbench-update.tar.gz. Publish both as a complete release.\nPublication/signing/source/CI approval is still required. Successful packaging does not approve any release or synthetic test evidence.\n')
-    return output
+    (output / 'manifest.json').write_bytes(manifest)
+    bundle = output / name
+    with tarfile.open(bundle, 'w:gz', compresslevel=1) as target:
+        target.add(output / 'manifest.json', arcname='manifest.json')
+        target.add(image, arcname='web.oci')
+    (output / 'manifest.json').unlink()
+    require(bundle.stat().st_size <= MAX_PACKAGE)
+    print(f'Packaged {revision} as {name}, SHA-256 {checksum(bundle)}')
+    return bundle
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--kit', action='store_true')
-    parser.add_argument('--candidate', type=Path)
-    parser.add_argument('--trust', type=Path)
-    parser.add_argument('--installed-version')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--kit', action='store_true')
+    mode.add_argument('--image', type=Path)
+    parser.add_argument('--revision')
     args = parser.parse_args()
     if args.kit:
         print(kit(args.output))
     else:
-        if not all((args.candidate, args.trust, args.installed_version)):
-            parser.error('release packaging requires candidate, trust and installed-version')
-        print(release(args.candidate, args.trust, args.output, args.installed_version))
+        head = subprocess.check_output(['git', '-C', ROOT, 'rev-parse', 'HEAD'], text=True).strip()
+        if head != args.revision:
+            parser.error('release packaging requires the exact checked-out revision')
+        sequence = int(subprocess.check_output(['git', '-C', ROOT, 'rev-list', '--first-parent', '--count', head]))
+        print(release(args.image, args.output, head, sequence))
 
 
 if __name__ == '__main__':

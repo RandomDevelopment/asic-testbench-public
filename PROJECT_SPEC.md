@@ -904,7 +904,7 @@ Optional smart-plug recovery may be added later. It must use a configured printe
 
 The OVA is a convenience distribution, not a separate product fork.
 
-The [development MVP](docs/development/mvp.md) may bundle its initial application images while the approved signed feed is unavailable. This exception does not change the intended thin architecture or the independent application-update requirement.
+The [development MVP](docs/development/mvp.md) can bundle its initial application images. Its [opt-in development updater](docs/development/automatic-updates.md) trusts GitHub release metadata, uses anonymous HTTPS and applies same-schema application updates only while idle. Stable distribution follows the signed release contract below.
 
 ### What the OVA contains
 

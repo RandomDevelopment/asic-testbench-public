@@ -21,6 +21,13 @@ class AppliancePackageTest(unittest.TestCase):
         configuration = configuration.replace('/var/lib/testbench/instance', str(instance))
         subprocess.run(['bash', '-e'], input=configuration, text=True, check=True)
 
+    def web_mounts(self, instance):
+        return [
+            '/run/testbench-debug:/run/testbench-debug:ro',
+            f'{instance}/update-public:/run/testbench-update:ro',
+            f'{instance}/update-preferences:/run/testbench-update-preferences:rw',
+        ]
+
     def test_legacy_instance_gains_appliance_mode_without_replacing_secrets_or_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             instance = Path(temporary) / 'instance'; instance.mkdir()
@@ -33,11 +40,20 @@ class AppliancePackageTest(unittest.TestCase):
             upgraded = json.loads((instance / 'compose.json').read_bytes())
             for role in ['web', 'worker', 'scheduler']:
                 self.assertEqual(upgraded['services'][role]['environment'].pop('TESTBENCH_APPLIANCE_MODE'), '${TESTBENCH_APPLIANCE_MODE:-false}')
-            self.assertEqual(upgraded['services']['web'].pop('volumes'), ['/run/testbench-debug:/run/testbench-debug:ro'])
+            self.assertEqual(upgraded['services']['web'].pop('volumes'), self.web_mounts(instance))
             self.assertEqual(upgraded, document)
+            preferences = instance / 'update-preferences/preferences.json'
+            self.assertEqual(json.loads(preferences.read_bytes()), {'automatic': False})
+            self.assertEqual(preferences.stat().st_mode & 0o777, 0o660)
+            self.assertEqual(preferences.parent.stat().st_mode & 0o777, 0o755)
+            self.assertEqual((instance / 'update-public').stat().st_mode & 0o777, 0o755)
+            preferences.write_text('{"automatic":true}')
+            (instance / 'update-status.json').write_text('{"state":"current","owner":"root-only","checked_at":123}')
             before = {name: (instance / name).read_bytes() for name in ['instance.env', 'compose.json']}
             self.prepare_instance(instance)
             self.assertEqual(before, {name: (instance / name).read_bytes() for name in before})
+            self.assertEqual(json.loads(preferences.read_bytes()), {'automatic': True})
+            self.assertEqual(json.loads((instance / 'update-public/status.json').read_bytes()), {'state': 'current', 'checked_at': 123})
 
     def test_existing_explicit_protection_settings_are_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -48,7 +64,7 @@ class AppliancePackageTest(unittest.TestCase):
             (instance / 'compose.json').write_text(json.dumps(document))
             self.prepare_instance(instance)
             self.assertEqual((instance / 'instance.env').read_text(), original)
-            document['services']['web']['volumes'] = ['/run/testbench-debug:/run/testbench-debug:ro']
+            document['services']['web']['volumes'] = self.web_mounts(instance)
             self.assertEqual(json.loads((instance / 'compose.json').read_bytes()), document)
 
     def test_packager_installs_bounded_persistent_journal_and_debug_timer(self):

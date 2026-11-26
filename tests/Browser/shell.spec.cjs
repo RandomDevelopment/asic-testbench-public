@@ -43,7 +43,7 @@ for (const width of [1280, 375]) {
         await expect(page.getByRole('button', { name: 'Create site', exact: true })).toBeVisible();
       } else if (label === 'Appliance status') {
         await expect(page.getByRole('heading', { name: 'Appliance status', exact: true })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Verify local candidate', exact: true })).toBeVisible();
+        await expect(page.getByText('The appliance updater is unavailable.', { exact: true })).toBeVisible();
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

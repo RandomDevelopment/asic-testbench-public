@@ -50,7 +50,7 @@ class ObservationExportController
         }
         $files = [
             'manifest.json' => json_encode(['schema_version' => 1, 'created_at' => now()->toIso8601String(), 'included_run_count' => $runs->count(), 'included' => ['version.json', 'observations.json', 'errors.json'], 'policy' => 'Only selected observation results, allowlisted telemetry responses and error codes. No environment files, passwords, tokens, pool settings, private firmware or general logs. Device identifiers and network addresses may remain. No uploads.'], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
-            'version.json' => json_encode(['application' => config('development.version'), 'appliance' => 'development-ova-1', 'configuration' => ['sample_interval_seconds' => 10, 'live_enabled' => config('development.live_enabled'), 'controls' => 'unsupported', 'update_channel' => 'development, feed unconfigured']], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
+            'version.json' => json_encode(['application' => config('development.version'), 'appliance' => 'development-ova-1', 'configuration' => ['sample_interval_seconds' => 10, 'live_enabled' => config('development.live_enabled'), 'controls' => 'unsupported', 'update_channel' => 'development']], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
         ];
         $records = [];
         $errors = [];

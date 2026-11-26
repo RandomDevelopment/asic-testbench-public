@@ -31,7 +31,7 @@ assert "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]" not in workfl
 assert "nickfost/ci-fleet-plan-action" not in workflow
 assert "actions/upload-artifact" not in workflow
 assert "actions/download-artifact" not in workflow
-assert "pull_request:" in workflow and "push:" not in workflow
+assert "pull_request:" in workflow and "\n  push:\n    branches: [main]\n" in workflow
 assert "'Full CI gate'" in workflow
 assert "needs: [plan, test]" in workflow
 assert "if: ${{ !cancelled() &&" in workflow

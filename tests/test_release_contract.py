@@ -88,6 +88,20 @@ class ReleaseContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             contract.validate_manifest(data)
 
+    def test_development_bundle_manifest_has_its_own_strict_unsigned_contract(self):
+        spec = importlib.util.spec_from_file_location('development_update', ROOT / 'scripts/appliance/update.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        data = {'schema_version': 1, 'version': '0.1.0-dev.5', 'sequence': 10, 'source_sha': 'a' * 40,
+                'image_sha256': 'b' * 64, 'migrations_sha256': 'c' * 64}
+        self.assertEqual(module.verify_manifest(contract.canonical(data)), data)
+        for field, value in [('source_sha', 'main'), ('image_sha256', 'a'), ('migrations_sha256', None),
+                             ('version', '0.1.0-dev.05'), ('sequence', False), ('signature', 'unused')]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                module.verify_manifest(contract.canonical({**data, field: value}))
+        with self.assertRaises(ValueError):
+            contract.validate_manifest(data)
+
     def test_json_rejects_duplicate_members_constants_floats_and_oversize_input(self):
         for raw in [b'{"a":1,"a":2}', b'{"a":{"b":1,"b":2}}', b'{"a":NaN}', b'{"a":1.5}',
                     b'\xff', b' ' * (contract.MAX_DOCUMENT_BYTES + 1)]:

@@ -145,7 +145,6 @@ def build(args):
             **services['worker'], 'scale': 4,
             'command': ['php', 'artisan', 'queue:work', '--queue=discovery', '--sleep=1', '--tries=3', '--timeout=10'],
         }
-        services['web']['volumes'].append('/var/lib/testbench/instance/update-public:/run/testbench-update:ro')
         for role in ['web', 'proxy']:
             services[role]['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})
         services['database']['healthcheck'].update({'interval': '10s', 'timeout': '30s', 'start_period': '120s', 'retries': 60})
@@ -155,17 +154,18 @@ def build(args):
         services['observation-agent'] = {'image': ids['observation-agent'], 'pull_policy': 'never', 'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}'}, 'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'restart': 'unless-stopped', 'networks': ['application', 'miner-read']}
         compose = {'name': 'asic-testbench', 'services': services, 'volumes': {key: {} for key in base['volumes']}, 'networks': {'application': {'internal': True}, 'ingress': {}, 'miner-read': {}}}
         version = re.search(r"'version' => '([^']+)'", (ROOT / 'config/development.php').read_text()).group(1)
-        image_version = subprocess.check_output(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', ids['web'], '-r', "require 'vendor/autoload.php'; echo (require 'config/development.php')['version'];"]).decode().strip()
+        image_version, image_revision = subprocess.check_output(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', ids['web'], '-r', "require 'vendor/autoload.php'; echo (require 'config/development.php')['version'], PHP_EOL, getenv('APP_REVISION');"]).decode().split('\n', 1)
         if image_version != version:
             raise ValueError('Web image version does not match appliance source version')
         metadata = {'version': version, 'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids}
+        if not metadata['source_dirty'] and image_revision.strip() == metadata['source_sha']:
+            metadata['sequence'] = int(subprocess.check_output(['git', '-C', str(ROOT), 'rev-list', '--first-parent', '--count', metadata['source_sha']]))
         (app / 'version').write_text(version)
         (app / 'build.json').write_text(json.dumps(metadata, indent=2))
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
         shutil.copyfile(ROOT / 'scripts/appliance/feed.py', root / 'usr/lib/testbench-release/feed.py')
-        shutil.copyfile(ROOT / 'scripts/release/build-lock.json', root / 'usr/lib/testbench-release/build-lock.json')
         (app / 'image-ids.json').write_text(json.dumps(ids, indent=2))
         for source, target in [('start.sh', 'testbench-start'), ('console.sh', 'testbench-console')]:
             path = root / 'usr/local/sbin' / target

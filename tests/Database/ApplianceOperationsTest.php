@@ -15,6 +15,7 @@ use App\Domain\WorkflowFailure;
 use App\Infrastructure\Appliance\ReplayRuntime;
 use App\Livewire\Appliance;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -451,6 +452,21 @@ class ApplianceOperationsTest extends TestCase
             }
         }
         $this->assertSame(0, DB::table('release_candidates')->count());
+    }
+
+    public function test_development_update_release_reconciles_the_same_fence_after_interruption(): void
+    {
+        $owner = (string) Str::ulid();
+        $fence = app(Maintenance::class)->acquire($owner, 0);
+        $this->assertGreaterThan(0, $fence);
+
+        $release = ['action' => 'release', 'owner' => $owner, 'fence' => $fence];
+        $this->assertSame(0, Artisan::call('app:development-update', $release));
+        $this->assertSame(0, Artisan::call('app:development-update', $release));
+        $newOwner = (string) Str::ulid();
+        $this->assertGreaterThan($fence, app(Maintenance::class)->acquire($newOwner, 0));
+        $this->assertSame(1, Artisan::call('app:development-update', $release));
+        $this->assertSame($newOwner, DB::table('appliance_control')->where('id', 1)->value('owner_id'));
     }
 
     public function test_appliance_page_requires_administration_and_displays_retained_backup_status(): void

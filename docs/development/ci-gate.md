@@ -87,6 +87,14 @@ Manual dispatches are accepted only on the default branch. The plan and final ga
 reject other branches and tags before checking out or executing repository code.
 The default-branch commit at dispatch time is the immutable trust root for that run.
 
+A push to `main` runs Full CI on its exact commit. The separate
+[development release workflow](../../.github/workflows/development-release.yml)
+starts after Full CI succeeds on a main push to the public repository. It fetches
+the exact source revision anonymously and passes one bundle to a separate publisher job.
+The publisher verifies the successful gate for the same run and revision
+before using the Actions token to update the development prerelease. A successful
+newer publication supersedes queued older publications.
+
 ## Temporary evidence and verified statuses
 
 Full CI and conventional-commit validation do not upload or download GitHub

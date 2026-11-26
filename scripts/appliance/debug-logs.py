@@ -5,12 +5,11 @@ import os
 from pathlib import Path
 import re
 import signal
+import stat
 import subprocess
 import tarfile
 import time
 from urllib.parse import quote, quote_plus
-
-from feed import read_token
 
 MIB = 1024 * 1024
 ARCHIVE = 'testbench-debug-logs.tar.gz'
@@ -19,7 +18,8 @@ UNITS = ('testbench*', 'testbench.service', 'testbench-console.service', 'testbe
 PUBLIC_ENV = {'APP_ENV', 'APP_REVISION', 'DB_CONNECTION', 'DB_HOST', 'DB_DATABASE', 'DB_USERNAME',
               'MARIADB_DATABASE', 'MARIADB_USER'}
 STATUS_FIELDS = ('version', 'sequence', 'state', 'available_version', 'error', 'checked_at', 'automatic',
-                 'channel', 'completion_state', 'candidate_manifest', 'failed_manifest', 'backup')
+                 'channel', 'completion_state', 'candidate_manifest', 'failed_manifest', 'backup',
+                 'source_sha', 'available_revision', 'post_update_pending')
 REDACTED = '[redacted]'
 PRIVATE_KEY = re.compile(r'-----BEGIN [^\r\n-]*PRIVATE KEY-----.*?(?:-----END [^\r\n-]*PRIVATE KEY-----|$)', re.DOTALL)
 # ponytail: Drop recognizable credential lines. Add a source-specific parser if logs need multiline redaction.
@@ -64,9 +64,16 @@ def secret_values(compose_config, trust):
     values = {value for service in compose_config['services'].values()
               for key, value in service.get('environment', {}).items()
               if key not in PUBLIC_ENV and isinstance(value, str) and len(value) >= 8}
-    feed = trust / 'feed.json'
-    if feed.is_file():
-        values.add(read_token(Path(read_json(feed)['token_file'])))
+    legacy = trust / 'github-read-token'
+    if legacy.exists() or legacy.is_symlink():
+        # Redact historical journal entries from guests that installed the retired private feed.
+        with os.fdopen(os.open(legacy, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as source:
+            metadata = os.fstat(source.fileno())
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077 or metadata.st_size > 4096:
+                raise ValueError('Invalid legacy credential file')
+            token = source.read(4097).decode('ascii').strip()
+            if token:
+                values.add(token)
     values.update(value.removeprefix('base64:') for value in tuple(values) if value.startswith('base64:'))
     variants = {encoded for value in values for encoded in (
         value, quote(value, safe=''), quote_plus(value, safe=''),

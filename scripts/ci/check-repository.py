@@ -93,8 +93,8 @@ if [line.strip() for line in workflow.splitlines() if line.strip().startswith("r
     "'ubuntu-latest' || 'docker-ci' }}",
 ]:
     errors.append("workflow runners must request docker-ci alone except hosted fork rejection")
-if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  schedule:", "    - cron: '17 5 * * 1'", "  pull_request:", "    types: [opened, reopened, synchronize, edited]"]:
-    errors.append("workflow must validate dispatched runs and every eligible PR head")
+if top_level_block(workflow, "on:") != ["on:", "  workflow_dispatch:", "  schedule:", "    - cron: '17 5 * * 1'", "  pull_request:", "    types: [opened, reopened, synchronize, edited]", "  push:", "    branches: [main]"]:
+    errors.append("workflow must validate dispatched runs, eligible PR heads and exact main pushes")
 if top_level_block(workflow, "permissions:") != ["permissions:", "  contents: read"]:
     errors.append("workflow permissions must be exactly contents: read")
 for required in [
@@ -107,7 +107,7 @@ for required in [
 for forbidden in [
     "nickfost/ci-fleet-plan-action", "max-parallel",
     "actions/upload-artifact", "actions/download-artifact",
-    "pull_request_target:", "push:", "repository_dispatch:", "workflow_call:",
+    "pull_request_target:", "repository_dispatch:", "workflow_call:",
     "runs-on: [self-hosted, linux, x64, ci-fleet-experimental]",
 ]:
     if forbidden in workflow:

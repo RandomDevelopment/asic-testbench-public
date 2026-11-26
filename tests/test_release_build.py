@@ -58,6 +58,58 @@ class ReleaseBuildTest(unittest.TestCase):
             service['platform'] = manifest['images'][role]['platform']
         self.assertEqual(template, candidate.compose(manifest))
 
+    def test_development_package_binds_actual_oci_and_schema_to_the_named_revision(self):
+        import hashlib
+        import io
+        import json
+        import tarfile
+        import tempfile
+        import build
+
+        spec = importlib.util.spec_from_file_location('package_update', ROOT / 'scripts/appliance/package-update.py')
+        package = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(package)
+        from feed import unpack
+
+        def add(archive, name, raw):
+            item = tarfile.TarInfo(name)
+            item.size = len(raw)
+            archive.addfile(item, io.BytesIO(raw))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            (source / 'config').mkdir(parents=True)
+            (source / 'config/development.php').write_text("<?php return ['version' => '0.1.0-dev.7'];\n")
+            migrations = source / 'database/migrations'
+            migrations.mkdir(parents=True)
+            first = b'<?php // first migration\n'
+            second = b'<?php // second migration\n'
+            (migrations / '002_second.php').write_bytes(second)
+            (migrations / '001_first.php').write_bytes(first)
+            oci = root / 'web.oci'
+            with tarfile.open(oci, 'w') as archive:
+                config = build.canonical({'config': {'User': '65534:65534'}})
+                config_hash = hashlib.sha256(config).hexdigest()
+                add(archive, 'blobs/sha256/' + config_hash, config)
+                image = build.canonical({'config': {'digest': 'sha256:' + config_hash, 'size': len(config)}, 'layers': []})
+                image_hash = hashlib.sha256(image).hexdigest()
+                add(archive, 'blobs/sha256/' + image_hash, image)
+                add(archive, 'index.json', build.canonical({'manifests': [{'digest': 'sha256:' + image_hash}]}))
+            revision = 'a' * 40
+            bundle = package.release(oci, root / 'output', revision, 3, source=source)
+            self.assertEqual(bundle.name, f'testbench-update-3-{revision}.tar.gz')
+            unpack(bundle, root / 'extracted')
+            manifest = json.loads((root / 'extracted/manifest.json').read_text())
+            self.assertEqual(manifest['image_sha256'], image_hash)
+            self.assertEqual(manifest['source_sha'], revision)
+            self.assertEqual(manifest['sequence'], 3)
+            self.assertEqual(manifest['version'], '0.1.0-dev.7')
+            self.assertEqual((root / 'extracted/web.oci').read_bytes(), oci.read_bytes())
+            schema = (b'001_first.php' + hashlib.sha256(first).hexdigest().encode()
+                      + b'002_second.php' + hashlib.sha256(second).hexdigest().encode())
+            self.assertEqual(manifest['migrations_sha256'], hashlib.sha256(schema).hexdigest())
+
     def test_unsigned_mismatched_and_revoked_image_evidence_is_rejected(self):
         import build
         with self.assertRaises(ValueError):
