@@ -8,6 +8,8 @@ The bench renders configured physical slots with their assigned reviewed miners,
 
 The layout wraps navigation and long identifiers on narrow screens, marks the current page, labels inputs, and renders validation errors and flash messages with accessible roles. The skip link stays hidden until it receives keyboard focus. Status text names the actual state without depending on color. Operator controls only record replay discovery, identity/fact review, bench associations and authorized workflow actions. Printer controls require explicit submission and keep acceptance separate from completion. Miner controls remain replay-only.
 
+If the server rejects a Livewire update because the page's session expired, the page pauses updates and shows **Reload page**. Copy any unsaved inputs before selecting it. On a password-protected appliance, sign in again if prompted. The scheduler continues collecting samples for active observations while the page waits for a reload.
+
 Every page, including login, shows a build footer with the first 12 characters of
 the application's source commit. Hover over the identifier to see the full commit.
 The revision comes from `APP_REVISION` baked into the application image. Builds

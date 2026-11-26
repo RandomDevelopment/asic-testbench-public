@@ -15,11 +15,16 @@
         pre { white-space: pre-wrap; overflow-wrap: anywhere; }
         .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
         .state { border: 1px solid #ccd2d8; padding: .25rem .5rem; display: inline-block; }
+        #expired-session { position: sticky; top: 0; z-index: 1; background: Canvas; border: 1px solid #ccd2d8; padding: .5rem; }
         [wire\:loading] { display: none; }
     </style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
+<div id="expired-session" hidden>
+    <span role="alert">This page's session has expired. Copy any unsaved changes before reloading.</span>
+    <button type="button">Reload page</button>
+</div>
 <header><h1>ASIC Testbench</h1>
 <nav aria-label="Application">
 @foreach (['observe' => 'Observe a miner', 'bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
@@ -39,6 +44,24 @@
 @unless(request()->routeIs('observe', 'bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 <footer>Build <code title="{{ config('app.revision') }}">{{ substr(config('app.revision'), 0, 12) }}</code></footer>
+<script>
+    document.addEventListener('livewire:init', () => {
+        const notice = document.getElementById('expired-session');
+        notice.querySelector('button').addEventListener('click', () => window.location.reload());
+
+        Livewire.interceptRequest(({ onError }) => {
+            onError(({ response, preventDefault }) => {
+                if (response.status !== 419) return;
+                preventDefault();
+                notice.hidden = false;
+            });
+        });
+
+        Livewire.interceptAction(({ action }) => {
+            if (!notice.hidden) action.cancel();
+        });
+    });
+</script>
 @livewireScripts
 </body>
 </html>

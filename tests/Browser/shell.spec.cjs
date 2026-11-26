@@ -55,6 +55,45 @@ for (const width of [1280, 375]) {
   });
 }
 
+test('an expired Observe session pauses updates and offers a reload without a dialog', async ({ page }) => {
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page).toHaveURL(/\/bench$/);
+
+  await page.clock.install();
+  await page.goto('/observe');
+  const address = page.getByLabel('Exact miner IPv4 address');
+  const isUpdate = request => request.method() === 'POST' && request.headers()['x-livewire'] !== undefined;
+  const initialPoll = page.waitForResponse(response => isUpdate(response.request()));
+  await page.clock.runFor(10_000);
+  expect((await initialPoll).status()).toBe(200);
+
+  await address.fill('192.0.2.21');
+  await page.context().clearCookies();
+  const expiredPoll = page.waitForResponse(response => isUpdate(response.request()));
+  await page.clock.runFor(10_000);
+  expect((await expiredPoll).status()).toBe(419);
+  await expect(page.getByRole('alert')).toContainText("This page's session has expired");
+  await expect(address).toHaveValue('192.0.2.21');
+  expect(dialogs).toEqual([]);
+
+  const furtherUpdates = [];
+  page.on('request', request => {
+    if (isUpdate(request)) furtherUpdates.push(request);
+  });
+  await page.clock.runFor(20_000);
+  expect(furtherUpdates).toHaveLength(0);
+  await page.getByRole('button', { name: 'Reload page', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test('administrator can publish and clone an independent profile version', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
