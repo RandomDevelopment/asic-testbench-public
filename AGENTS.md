@@ -22,6 +22,7 @@ This is a single-context repository. Treat `PROJECT_SPEC.md`, `FEATURES.md`, and
 
 ### Reviews and CI evidence
 
+- Public repo: fork PRs never run on self-hosted runners; secrets scan must pass.
 - Check a review finding against its reviewed commit and the current tree. Verify cited paths, callers, and documented commands before dismissing it. Fix broken documentation links.
 - Read task exit codes, result metadata, and artifacts at the exact PR head. Intentional failure fixtures pass their lifecycle contract only when the expected failure and cleanup are verified. An automated review's all-clear does not prove CI passed.
 - Count payload and cleanup deadlines, both termination grace periods, checkout, and artifact upload against the five-minute job limit before changing timeouts.
