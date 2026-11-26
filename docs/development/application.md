@@ -8,9 +8,10 @@ The selected framework is Laravel 13.40.0. [Laravel 13 release requirements](htt
 
 Laravel 13.40.0 is the first fixed 13.x release for [CVE-2026-128083](https://github.com/advisories/GHSA-63hm-g96r-2m2q), a task-output injection issue in the process concurrency driver. The dependency audit includes both production and development packages; passing it does not replace application or database checks.
 
-The lockfile pins Symfony HTTP Foundation, HTTP Kernel and Routing to 8.1.11
-to address six advisories published on November 4. The [security correction record](ci-budget-investigation.md#november-5-security-correction)
-preserves that earlier three-package correction and its evidence. PR #161 later
+The lockfile pins Symfony HTTP Foundation, HTTP Kernel, Mailer and Routing
+to 8.1.12. This addresses five advisories published on November 25.
+The [security correction record](ci-budget-investigation.md#november-5-security-correction)
+preserves the earlier 8.1.11 correction and its evidence. PR #161 later
 integrated Laravel 13.40.0 and passed complete CI before merging. That accepted
 base does not replace final acceptance for later application changes or deployment.
 
