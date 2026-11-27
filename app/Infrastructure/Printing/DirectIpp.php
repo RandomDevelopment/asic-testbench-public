@@ -8,12 +8,19 @@ use Throwable;
 
 class DirectIpp
 {
+    public static function enabled(): bool
+    {
+        $denied = config('printing.denied_networks');
+
+        return config('printing.live_enabled') === true && config('printing.topology_reviewed') === true && is_array($denied) && $denied !== [];
+    }
+
     /** @param array<string, mixed> $printer */
     public function exchange(array $printer, string $body): string
     {
         $socket = null;
         try {
-            if (config('printing.live_enabled') !== true || config('printing.topology_reviewed') !== true || ! is_array(config('printing.denied_networks')) || config('printing.denied_networks') === []) {
+            if (! self::enabled()) {
                 throw new PrintFailure('live_printing_disabled');
             }
             $parts = parse_url($printer['uri']);

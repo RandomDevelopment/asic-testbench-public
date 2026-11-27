@@ -32,6 +32,6 @@ class SetupController
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect('/observe');
+        return redirect('/bench');
     }
 }

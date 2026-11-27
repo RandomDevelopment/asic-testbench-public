@@ -22,8 +22,12 @@ try {
     if (! is_array($input) || array_keys($input) !== ['address'] || ! is_string($input['address'])) {
         throw new RuntimeException;
     }
+    $run = $_SERVER['HTTP_X_TESTBENCH_RUN'] ?? '';
+    $log = preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D', $run) === 1
+        ? static fn (string $action, array $detail) => error_log(json_encode(['at' => gmdate(DATE_ATOM), 'run_id' => $run, 'miner_action' => $action] + $detail, JSON_THROW_ON_ERROR))
+        : null;
     $reader = new S21Observation;
-    $data = $path === '/v1/firmware' ? $reader->readFirmware($input['address']) : $reader->read($input['address']);
+    $data = $path === '/v1/firmware' ? $reader->readFirmware($input['address'], $log) : $reader->read($input['address'], $log);
     echo json_encode(['mode' => 'live', 'data' => $data, 'error' => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 } catch (Throwable $failure) {
     http_response_code(422);

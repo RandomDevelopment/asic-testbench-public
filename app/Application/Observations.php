@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class Observations
@@ -29,24 +30,44 @@ class Observations
     public function start(User $actor, string $mode, string $address, int $minutes, bool $authorized): string
     {
         Gate::forUser($actor)->authorize('workflow-approval');
-        Validator::make(compact('mode', 'minutes', 'authorized'), ['mode' => 'required|in:live,replay', 'minutes' => 'required|integer|min:1|max:120', 'authorized' => 'accepted'])->validate();
+        $id = (string) Str::ulid();
         if ($mode === 'live') {
-            if (! config('development.live_enabled')) {
-                throw new RuntimeException('Live observation is disabled in this deployment.');
-            }
-            S21Observation::admission($address, (int) floor(microtime(true) * 1000));
+            BenchLog::record('Start clicked', $id, ['operator_id' => $actor->getKey(), 'address' => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: null, 'minutes' => $minutes, 'authorized' => $authorized]);
         }
-
-        return DB::transaction(function () use ($actor, $mode, $address, $minutes): string {
-            app(Maintenance::class)->assertAvailable();
-            if (DB::table('observation_runs')->where('state', 'active')->count() >= 2) {
-                throw new RuntimeException('Finish an active observation before starting another.');
+        try {
+            abort_if($mode === 'replay' && ! app()->environment('testing'), 404);
+            Validator::make(compact('mode', 'minutes', 'authorized'), ['mode' => 'required|in:live,replay', 'minutes' => 'required|integer|min:1|max:120', 'authorized' => 'accepted'])->validate();
+            if ($mode === 'live') {
+                if (! config('development.live_enabled')) {
+                    throw new RuntimeException('Live observation is disabled in this deployment.');
+                }
+                S21Observation::admission($address, (int) floor(microtime(true) * 1000));
             }
-            $id = (string) Str::ulid();
-            DB::table('observation_runs')->insert(['id' => $id, 'user_id' => $actor->getKey(), 'mode' => $mode, 'address' => $mode === 'live' ? $address : null, 'duration_seconds' => $minutes * 60, 'state' => 'active', 'started_at' => now()]);
 
-            return $id;
-        });
+            return DB::transaction(function () use ($actor, $id, $mode, $address, $minutes): string {
+                app(Maintenance::class)->assertAvailable();
+                if ($mode === 'live') {
+                    app(OperatorSetup::class)->validateAddress($address);
+                    if (DB::table('observation_runs')->where(['mode' => 'live', 'address' => $address, 'state' => 'active'])->exists()) {
+                        throw ValidationException::withMessages(['address' => 'An observation is already running for this address.']);
+                    }
+                }
+                if (DB::table('observation_runs')->where('state', 'active')->count() >= 2) {
+                    throw new RuntimeException('Finish an active observation before starting another.');
+                }
+                DB::table('observation_runs')->insert(['id' => $id, 'user_id' => $actor->getKey(), 'mode' => $mode, 'address' => $mode === 'live' ? $address : null, 'duration_seconds' => $minutes * 60, 'state' => 'active', 'started_at' => now()]);
+                if ($mode === 'live') {
+                    DB::afterCommit(fn () => BenchLog::record('observation scheduled', $id, ['duration_seconds' => $minutes * 60]));
+                }
+
+                return $id;
+            });
+        } catch (\Throwable $failure) {
+            if ($mode === 'live') {
+                BenchLog::record('Start failed', $id, ['error_type' => $failure::class, 'fields' => $failure instanceof ValidationException ? array_keys($failure->errors()) : []]);
+            }
+            throw $failure;
+        }
     }
 
     /** @return array<string, mixed> */
@@ -59,6 +80,7 @@ class Observations
             'authorized' => 'accepted',
         ], ['authorized.accepted' => 'Authorize read-only access to the exact miner.'])->validate();
 
+        app(OperatorSetup::class)->validateAddress($address);
         $target = FirmwareTarget::from($override !== '' ? $override : (
             DB::table('appliance_control')->where('id', 1)->value('target_firmware') ?? FirmwareTarget::DEFAULT->value
         ));
@@ -76,7 +98,7 @@ class Observations
                 throw new RuntimeException('live_disabled');
             }
             S21Observation::admission($address, (int) floor(microtime(true) * 1000));
-            $reads = $this->live($address, firmware: true);
+            $reads = $this->live($address, $run, firmware: true);
             $plan = app(FirmwareTransitionPlanner::class)->plan($run, $target, $reads);
         } catch (ConnectionException|DestinationDenied|RuntimeException $failure) {
             $reason = match (true) {
@@ -102,10 +124,13 @@ class Observations
     public function stop(User $actor, string $id): void
     {
         Gate::forUser($actor)->authorize('workflow-approval');
-        DB::transaction(function () use ($id): void {
+        DB::transaction(function () use ($actor, $id): void {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $run = DB::table('observation_runs')->where('id', $id)->lockForUpdate()->first();
             if ($run !== null && $run->state === 'active') {
+                if ($run->mode === 'live') {
+                    BenchLog::record('Stop observation clicked', $run->id, ['operator_id' => $actor->getKey()]);
+                }
                 $this->finish($run, 'stopped');
             }
         });
@@ -120,6 +145,11 @@ class Observations
                 if ($run === null || $run->state !== 'active') {
                     return;
                 }
+                if ($run->mode === 'replay' && ! app()->environment('testing')) {
+                    $this->finish($run, 'stopped');
+
+                    return;
+                }
                 $last = DB::table('observation_samples')->where('run_id', $run->id)->orderByDesc('id')->first();
                 if ($last !== null && Carbon::parse($last->observed_at)->greaterThan(now()->subSeconds(9))) {
                     return;
@@ -128,12 +158,16 @@ class Observations
                 $mode = $run->mode;
                 $error = null;
                 try {
-                    $data = $mode === 'replay' ? $this->replay() : $this->live($run->address);
+                    $data = $mode === 'replay' ? $this->replay() : $this->live($run->address, $run->id);
                 } catch (\Throwable $failure) {
                     $mode = $failure instanceof Failure && $failure->getMessage() === 'unsupported' ? 'unsupported' : 'unavailable';
                     $error = $mode;
                 }
-                DB::table('observation_samples')->insert(['id' => (string) Str::ulid(), 'run_id' => $run->id, 'observed_at' => now(), 'mode' => $mode, 'data' => $data === null ? null : CanonicalJson::encode($data), 'error' => $error]);
+                $sampleId = (string) Str::ulid();
+                DB::table('observation_samples')->insert(['id' => $sampleId, 'run_id' => $run->id, 'observed_at' => now(), 'mode' => $mode, 'data' => $data === null ? null : CanonicalJson::encode($data), 'error' => $error]);
+                if ($run->mode === 'live') {
+                    DB::afterCommit(fn () => BenchLog::record('observation reading saved', $run->id, ['reading_id' => $sampleId, 'status' => $mode, 'error_code' => $error]));
+                }
                 if (now()->greaterThanOrEqualTo(Carbon::parse($run->started_at)->addSeconds($run->duration_seconds))) {
                     $this->finish($run, 'complete');
                 }
@@ -142,10 +176,14 @@ class Observations
     }
 
     /** @return array<string, mixed> */
-    private function live(string $address, bool $firmware = false): array
+    private function live(string $address, string $run, bool $firmware = false): array
     {
+        $operation = $firmware ? 'firmware' : 'observe';
+        $started = hrtime(true);
+        BenchLog::record('miner read requested', $run, ['operation' => $operation, 'address' => $address]);
         $token = (string) config('development.observation_token');
         if (strlen($token) < 32) {
+            BenchLog::record('miner read failed', $run, ['operation' => $operation, 'error_code' => 'agent_unconfigured']);
             throw new RuntimeException;
         }
         $buffer = Utils::streamFor('');
@@ -158,8 +196,15 @@ class Observations
         }]);
         try {
             $response = Http::withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(10)
-                ->withOptions(['proxy' => '', 'sink' => $sink])->post('http://observation-agent:8082/v1/'.($firmware ? 'firmware' : 'observe'), ['address' => $address]);
+                ->withOptions(['proxy' => '', 'sink' => $sink])->withHeaders(['X-Testbench-Run' => $run])->post('http://observation-agent:8082/v1/'.$operation, ['address' => $address]);
             $result = $response->json();
+            BenchLog::record('miner read response', $run, [
+                'operation' => $operation, 'http_status' => $response->status(), 'response_bytes' => strlen($response->body()),
+                'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),
+                'result' => match ($result['mode'] ?? null) {
+                    'live' => 'live', 'unsupported' => 'unsupported', default => 'unavailable'
+                },
+            ]);
             if (is_array($result) && ($result['mode'] ?? null) === 'unsupported') {
                 throw new Failure('unsupported');
             }
@@ -167,7 +212,18 @@ class Observations
                 throw new RuntimeException;
             }
 
+            if (! $firmware) {
+                BenchLog::record('miner telemetry received', $run, [
+                    'hashrate_ths' => is_numeric($result['data']['hashrate_ths'] ?? null) ? (float) $result['data']['hashrate_ths'] : null,
+                    'power_w' => is_numeric($result['data']['power_w'] ?? null) ? (float) $result['data']['power_w'] : null,
+                    'boards' => is_array($result['data']['boards'] ?? null) ? count($result['data']['boards']) : null,
+                ]);
+            }
+
             return $result['data'];
+        } catch (\Throwable $failure) {
+            BenchLog::record('miner read failed', $run, ['operation' => $operation, 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+            throw $failure;
         } finally {
             $sink->close();
         }
@@ -200,5 +256,11 @@ class Observations
             'samples' => $samples->map(fn ($sample) => ['at' => $sample->observed_at, 'mode' => $sample->mode, 'data' => $sample->data === null ? null : json_decode($sample->data, true), 'error' => $sample->error])->all()];
         $report['text_report'] = ObservationText::freeze($report);
         DB::table('observation_runs')->where('id', $run->id)->update(['state' => $state, 'ended_at' => now(), 'report' => CanonicalJson::encode($report)]);
+        if ($run->mode === 'live') {
+            DB::afterCommit(fn () => BenchLog::record('observation report saved', $run->id, [
+                'state' => $state, 'outcome' => $outcome, 'elapsed_seconds' => $elapsed, 'readings' => $samples->count(),
+                'report_sha256' => $report['text_report']['sha256'],
+            ]));
+        }
     }
 }

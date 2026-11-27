@@ -28,7 +28,7 @@ The systemd journal records UTC timestamps for checks, downloads, verification, 
 
 The UI overhaul can include `appliance.automatic-updates` in its setup wizard, with the same values and `setAutomaticUpdates` action used by the Appliance page. `DevelopmentUpdatePreferences` reads the opt-in and offers the administrator-authorized update action. Missing preferences mean off.
 
-After a healthy activation, the updater durably records `post_update_pending` as the installed commit SHA. The application reads that flag through `DevelopmentUpdatePreferences::postUpdateRevision()`. Show the post-update wizard once for that revision and call `acknowledge($revision)` when the operator completes it. Acknowledging the matching revision hides the wizard immediately, and the next timer run clears the host flag even when automatic updates are off. Acknowledging an older revision leaves a newer flag pending. The Appliance page uses live updater state. Tests use disposable release records.
+After a healthy activation, the updater durably records `post_update_pending` as the installed commit SHA. The application reads that flag through `DevelopmentUpdatePreferences::postUpdateRevision()`. The [post-update wizard](operator-setup.md) appears on Bench for administrators and calls `acknowledge($revision)` when the operator completes it. Acknowledging the matching revision hides the wizard immediately, and the next timer run clears the host flag even when automatic updates are off. Acknowledging an older revision leaves a newer flag pending. The Appliance page uses live updater state. Tests use disposable release records.
 
 ## Install the updater kit into an existing appliance
 

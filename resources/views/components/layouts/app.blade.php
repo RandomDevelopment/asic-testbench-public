@@ -16,6 +16,13 @@
         .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
         .state { border: 1px solid #ccd2d8; padding: .25rem .5rem; display: inline-block; }
         #expired-session { position: sticky; top: 0; z-index: 1; background: Canvas; border: 1px solid #ccd2d8; padding: .5rem; }
+        .setup-panel { max-width: 43rem; }
+        .setup-panel form > button, .setup-panel form > label, .setup-panel details { margin-top: .75rem; }
+        .setup-panel dt { font-weight: 600; }
+        .setup-panel dd { margin: 0 0 .5rem; }
+        .bench-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+        .bench-run { border-top: 1px solid #ccd2d8; padding: .75rem 0; }
+        [x-cloak] { display: none !important; }
         [wire\:loading] { display: none; }
     </style>
 </head>
@@ -26,22 +33,19 @@
     <button type="button">Reload page</button>
 </div>
 <header><h1>ASIC Testbench</h1>
-<nav aria-label="Application">
-@foreach (['observe' => 'Observe a miner', 'bench' => 'Bench', 'inventory' => 'Inventory', 'workflows' => 'Workflows', 'profiles' => 'Profiles', 'firmware-catalog' => 'Firmware catalog', 'reports' => 'Reports', 'printers' => 'Printers', 'appliance' => 'Appliance status', 'administration' => 'Administration'] as $path => $label)
-    @if($path !== 'appliance' || auth()->user()?->administrator)
-    <a href="/{{ $path }}" @if(request()->is($path)) aria-current="page" @endif>{{ $label }}</a>
-    @endif
-@endforeach
-</nav>
 @auth
-@if(config('development.appliance_mode') && auth()->user()->appliance_local)
-<p>Appliance access is open. Anyone who can reach this address can use the application, including administration and saved results. Use a trusted LAN. <a href="/administration#access-protection">Enable password protection</a> if needed.</p>
-@else
-<form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>
-@endif
+@unless(request()->routeIs('operator-setup', 'operator-setup.post-update'))
+    <nav aria-label="Application">
+        <a href="{{ route('bench') }}" @if(request()->routeIs('bench', 'observe')) aria-current="page" @endif>Bench</a>
+        <a href="{{ auth()->user()->administrator ? route('operator-settings') : route('firmware-planning') }}" @if(request()->routeIs('operator-settings', 'firmware-planning')) aria-current="page" @endif>Settings</a>
+    </nav>
+@endunless
+@unless(auth()->user()->appliance_local)
+    <form method="post" action="/logout">@csrf<button type="submit">Log out</button></form>
+@endunless
 @endauth
 </header>
-@unless(request()->routeIs('observe', 'bench', 'profiles', 'inventory', 'firmware-catalog', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
+@unless(request()->routeIs('observe', 'bench', 'bench.replay', 'profiles', 'inventory', 'firmware-catalog', 'firmware-planning', 'administration', 'reports', 'printers', 'appliance'))<x-feedback />@endunless
 <main id="main">{{ $slot }}</main>
 <footer>Build <code title="{{ config('app.revision') }}">{{ substr(config('app.revision'), 0, 12) }}</code></footer>
 <script>

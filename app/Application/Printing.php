@@ -5,11 +5,14 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
+use App\Domain\ObservationText;
 use App\Infrastructure\Printing\PrinterBackend;
 use App\Infrastructure\Printing\PrintFailure;
+use App\Infrastructure\Reporting\PdfReport;
 use App\Jobs\CheckPrint;
 use App\Jobs\SubmitPrint;
 use App\Models\User;
+use Dompdf\Dompdf;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +27,18 @@ class Printing
     public function configure(User $actor, array $configuration): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
+        $data = $this->configuration($configuration);
+        $id = (string) Str::ulid();
+        DB::table('printers')->insert($data + ['id' => $id, 'created_by' => $actor->getKey(), 'created_at' => $this->timestamp()]);
+
+        return $id;
+    }
+
+    /** @param array<string, mixed> $configuration
+     * @return array<string, mixed>
+     */
+    public function configuration(array $configuration): array
+    {
         $data = Validator::make($configuration, ['name' => 'required|string|max:255', 'backend' => 'required|in:replay,direct_ipp', 'uri' => 'required|string|max:1024', 'credential_ref' => 'nullable|in:primary', 'replay_scenario' => 'required|in:ready,unavailable,rejected,malformed,timeout,stalled,processing,canceled,aborted,missing,restarted'])->validate();
         $data['credential_ref'] ??= null;
         try {
@@ -37,10 +52,8 @@ class Printing
         } catch (Throwable) {
             throw ValidationException::withMessages(['uri' => 'Use an allowed literal IP, explicit IPP port and absolute path. Credentials require IPPS.']);
         }
-        $id = (string) Str::ulid();
-        DB::table('printers')->insert($data + ['id' => $id, 'created_by' => $actor->getKey(), 'created_at' => $this->timestamp()]);
 
-        return $id;
+        return $data;
     }
 
     /** @return array<string, mixed> */
@@ -51,10 +64,11 @@ class Printing
         return $this->observe($this->printer($printerId));
     }
 
-    public function request(User $actor, string $printerId, ?string $artifactId, int $copies = 1, string $policy = 'explicit-pdf-1.0', ?string $parentId = null, ?string $intent = null, string $reason = 'operator_requested'): string
+    public function request(User $actor, string $printerId, ?string $artifactId, int $copies = 1, string $policy = 'explicit-pdf-1.0', ?string $parentId = null, ?string $intent = null, string $reason = 'operator_requested', ?string $observationRun = null): string
     {
         Gate::forUser($actor)->authorize('print-submit');
-        if ($artifactId === null) {
+        abort_if($artifactId !== null && $observationRun !== null, 422);
+        if ($artifactId === null && $observationRun === null) {
             Gate::forUser($actor)->authorize('administrative-configuration');
         } else {
             Gate::forUser($actor)->authorize('report-export');
@@ -62,31 +76,41 @@ class Printing
         Validator::make(['copies' => $copies, 'policy' => $policy, 'intent' => $intent, 'reason' => $reason], ['copies' => 'integer|min:1|max:20', 'policy' => 'required|in:explicit-pdf-1.0,automatic-pdf-1.0', 'intent' => 'nullable|uuid', 'reason' => 'required|string|max:1000'])->validate();
         if ($parentId !== null) {
             $parent = DB::table('print_jobs')->where('id', $parentId)->first();
-            abort_unless($parent !== null && $parent->artifact_id === $artifactId && $intent !== null && $reason !== 'operator_requested', 422);
+            abort_unless($parent !== null && $parent->artifact_id === $artifactId && $parent->observation_run_id === $observationRun && $intent !== null && $reason !== 'operator_requested', 422);
         } else {
             abort_unless($intent === null, 422);
         }
         $printer = $this->printer($printerId);
-        $bytes = $this->bytes($artifactId);
+        if ($observationRun !== null) {
+            abort_unless($printer->backend === 'direct_ipp', 404);
+            $this->freezeObservationPdf($observationRun);
+        }
+        $bytes = $this->bytes($artifactId, $observationRun);
         $hash = hash('sha256', $bytes);
-        $key = hash('sha256', CanonicalJson::encode(['printer' => $printerId, 'artifact' => $artifactId, 'document_hash' => $hash, 'copies' => $copies, 'policy' => $policy]));
+        $key = hash('sha256', CanonicalJson::encode(['printer' => $printerId, 'artifact' => $artifactId, 'document_hash' => $hash, 'copies' => $copies, 'policy' => $policy] + ($observationRun === null ? [] : ['observation_run_id' => $observationRun])));
 
         if ($intent !== null) {
             $key = hash('sha256', 'reprint:'.$actor->getKey().':'.$parentId.':'.$intent);
         }
 
-        return DB::transaction(function () use ($actor, $printer, $artifactId, $bytes, $hash, $key, $parentId, $copies, $policy, $reason): string {
+        return DB::transaction(function () use ($actor, $printer, $artifactId, $observationRun, $bytes, $hash, $key, $parentId, $copies, $policy, $reason): string {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
+            if ($observationRun !== null && $parentId === null) {
+                $previous = DB::table('print_jobs')->where('observation_run_id', $observationRun)->whereNull('parent_id')->value('id');
+                if ($previous !== null) {
+                    return $previous;
+                }
+            }
             $row = DB::table('print_jobs')->where('request_key', $key)->first();
             $created = 0;
             if ($row === null) {
                 app(Maintenance::class)->assertAvailable();
                 $id = (string) Str::ulid();
                 $at = $this->timestamp();
-                $created = DB::table('print_jobs')->insertOrIgnore(['id' => $id, 'printer_id' => $printer->id, 'artifact_id' => $artifactId, 'document_hash' => $hash, 'byte_count' => strlen($bytes), 'request_key' => $key, 'parent_id' => $parentId, 'copies' => $copies, 'policy' => $policy, 'kind' => $parentId !== null ? ($printer->id !== DB::table('print_jobs')->where('id', $parentId)->value('printer_id') ? 'recovery_print' : 'reprint') : ($artifactId === null ? 'test_page' : ($policy === 'automatic-pdf-1.0' ? 'automatic_report' : 'manual_report')), 'state' => 'requested', 'reason' => $parentId === null ? 'operator_requested' : 'authorized_reprint', 'requested_by' => $actor->getKey(), 'requested_at' => $at, 'updated_at' => $at]);
+                $created = DB::table('print_jobs')->insertOrIgnore(['id' => $id, 'printer_id' => $printer->id, 'artifact_id' => $artifactId, 'observation_run_id' => $observationRun, 'document_hash' => $hash, 'byte_count' => strlen($bytes), 'request_key' => $key, 'parent_id' => $parentId, 'copies' => $copies, 'policy' => $policy, 'kind' => $parentId !== null ? ($printer->id !== DB::table('print_jobs')->where('id', $parentId)->value('printer_id') ? 'recovery_print' : 'reprint') : ($artifactId === null && $observationRun === null ? 'test_page' : ($policy === 'automatic-pdf-1.0' ? 'automatic_report' : 'manual_report')), 'state' => 'requested', 'reason' => $parentId === null ? 'operator_requested' : 'authorized_reprint', 'requested_by' => $actor->getKey(), 'requested_at' => $at, 'updated_at' => $at]);
                 $row = DB::table('print_jobs')->where('request_key', $key)->first();
             }
-            abort_unless($row->printer_id === $printer->id && $row->artifact_id === $artifactId && $row->parent_id === $parentId && $row->copies === $copies && $row->policy === $policy && $row->document_hash === $hash, 409);
+            abort_unless($row->printer_id === $printer->id && $row->artifact_id === $artifactId && $row->observation_run_id === $observationRun && $row->parent_id === $parentId && $row->copies === $copies && $row->policy === $policy && $row->document_hash === $hash, 409);
             if ($parentId !== null && $created !== 1) {
                 $initial = DB::table('print_events')->where('print_job_id', $row->id)->orderBy('id')->first();
                 abort_unless($initial !== null && (CanonicalJson::decode($initial->document)['detail']['operator_reason'] ?? null) === $reason, 409);
@@ -137,7 +161,7 @@ class Printing
         $writing = false;
         try {
             $printer = $this->printer($job->printer_id);
-            $bytes = $this->bytes($job->artifact_id);
+            $bytes = $this->bytes($job->artifact_id, $job->observation_run_id);
             if (strlen($bytes) !== $job->byte_count || ! hash_equals($job->document_hash, hash('sha256', $bytes))) {
                 throw new PrintFailure('document_integrity_failed');
             }
@@ -246,7 +270,7 @@ class Printing
         $job = DB::table('print_jobs')->where('id', $id)->first();
         abort_unless($job !== null, 404);
 
-        return $this->request($actor, $printerId, $job->artifact_id, $job->copies, $job->policy, $id, $intent, $reason);
+        return $this->request($actor, $printerId, $job->artifact_id, $job->copies, $job->policy, $id, $intent, $reason, $job->observation_run_id);
     }
 
     /** @return array<string, mixed> */
@@ -256,7 +280,7 @@ class Printing
         $job = DB::table('print_jobs')->where('id', $id)->first();
         abort_unless($job !== null, 404);
 
-        return ['schema_version' => 'print-diagnostics-1.0', 'job_id' => $id, 'printer_id' => $job->printer_id, 'artifact_id' => $job->artifact_id, 'document_hash' => $job->document_hash, 'external_job_id' => $job->external_job_id, 'state' => $job->state, 'events' => DB::table('print_events')->where('print_job_id', $id)->orderBy('id')->get(['document', 'content_hash'])->map(function ($row) {
+        return ['schema_version' => 'print-diagnostics-1.0', 'job_id' => $id, 'printer_id' => $job->printer_id, 'artifact_id' => $job->artifact_id, 'observation_run_id' => $job->observation_run_id, 'document_hash' => $job->document_hash, 'external_job_id' => $job->external_job_id, 'state' => $job->state, 'events' => DB::table('print_events')->where('print_job_id', $id)->orderBy('id')->get(['document', 'content_hash'])->map(function ($row) {
             $value = CanonicalJson::decode($row->document);
 
             return ['state' => $value['state'], 'reason' => preg_match('/^[a-z_]{1,80}$/D', $value['reason']) ? $value['reason'] : 'operator_recorded_reason', 'at' => $value['at'], 'actor_id' => $value['detail']['actor_id'] ?? $value['detail']['actor']['id'] ?? null, 'source_content_hash' => $row->content_hash];
@@ -329,8 +353,14 @@ class Printing
     private function event(\stdClass $job, array $detail = []): void
     {
         $at = $this->timestamp();
-        $document = CanonicalJson::encode(['schema_version' => 'print-event-1.0', 'job_id' => $job->id, 'printer_id' => $job->printer_id, 'artifact_id' => $job->artifact_id, 'document_hash' => $job->document_hash, 'byte_count' => $job->byte_count, 'state' => $job->state, 'reason' => $job->reason, 'at' => $at, 'detail' => $detail]);
+        $document = CanonicalJson::encode(['schema_version' => 'print-event-1.0', 'job_id' => $job->id, 'printer_id' => $job->printer_id, 'artifact_id' => $job->artifact_id, 'observation_run_id' => $job->observation_run_id, 'document_hash' => $job->document_hash, 'byte_count' => $job->byte_count, 'state' => $job->state, 'reason' => $job->reason, 'at' => $at, 'detail' => $detail]);
         DB::table('print_events')->insert(['id' => (string) Str::ulid(), 'print_job_id' => $job->id, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => $at]);
+        if ($job->observation_run_id !== null) {
+            DB::afterCommit(fn () => BenchLog::record('print job', $job->observation_run_id, [
+                'job_id' => $job->id, 'printer_id' => $job->printer_id, 'state' => $job->state,
+                'reason' => $job->reason, 'external_job_id' => $job->external_job_id,
+            ]));
+        }
     }
 
     private function printer(string $id): \stdClass
@@ -341,9 +371,45 @@ class Printing
         return $row;
     }
 
-    private function bytes(?string $artifactId): string
+    private function freezeObservationPdf(string $run): void
     {
-        if ($artifactId === null) {
+        $row = DB::table('observation_runs')->where('id', $run)->where('mode', 'live')->first(['report', 'print_pdf']);
+        abort_unless($row !== null && is_string($row->report), 404);
+        if ($row->print_pdf !== null) {
+            return;
+        }
+        $report = json_decode($row->report, true, 32, JSON_THROW_ON_ERROR);
+        $text = htmlspecialchars(ObservationText::read($report), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $pdf = new Dompdf(app(PdfReport::class)->options());
+        $pdf->setPaper('A4');
+        $pdf->loadHtml('<meta charset="UTF-8"><style>body{font-family:DejaVu Sans;font-size:9pt}div{white-space:pre-wrap;word-wrap:break-word}</style><div>'.$text.'</div>');
+        $pdf->render();
+        DB::table('observation_runs')->where('id', $run)->whereNull('print_pdf')->update(['print_pdf' => base64_encode($pdf->output())]);
+    }
+
+    public function visibleJob(string $id): ?\stdClass
+    {
+        return DB::table('print_jobs')->join('printers', 'printers.id', '=', 'print_jobs.printer_id')
+            ->where('print_jobs.id', $id)
+            ->when(! app()->environment('testing'), fn ($query) => $query->where('printers.backend', 'direct_ipp')->whereNull('print_jobs.artifact_id'))
+            ->first(['print_jobs.*']);
+    }
+
+    public function jobArtifact(\stdClass $job): string
+    {
+        abort_if($job->artifact_id === null && $job->observation_run_id === null, 404);
+        $bytes = $this->bytes($job->artifact_id, $job->observation_run_id);
+        abort_unless(hash_equals($job->document_hash, hash('sha256', $bytes)), 409);
+
+        return $bytes;
+    }
+
+    private function bytes(?string $artifactId, ?string $observationRun): string
+    {
+        if ($observationRun !== null) {
+            $payload = DB::table('observation_runs')->where('id', $observationRun)->where('mode', 'live')->value('print_pdf');
+            $bytes = is_string($payload) ? base64_decode($payload, true) : false;
+        } elseif ($artifactId === null) {
             $bytes = file_get_contents(resource_path('printing/test-page.pdf'));
         } else {
             $artifact = DB::table('report_artifacts')->where('id', $artifactId)->first();

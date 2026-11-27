@@ -1,17 +1,21 @@
 <div>
     <x-feedback />
     <h2>Printers</h2>
-    <p>Printing uses a saved PDF version. Accepted means the printer returned a job ID. It does not prove that a page printed. Replay printers simulate responses and never print.</p>
+    <p>Printing uses a saved PDF version. Accepted means the printer returned a job ID. It does not prove that a page printed.</p>
     @can('administrative-configuration')
         <form wire:submit="save">
             <h3>Add printer configuration</h3>
             <p>Saved configurations retain their original destination. Add a new configuration when a destination changes.</p>
             <label for="printer-name">Name</label><input id="printer-name" wire:model="name" maxlength="255" required>
+            @if(app()->environment('testing'))
             <label for="printer-backend">Backend</label><select id="printer-backend" wire:model="backend"><option value="replay">Replay, synthetic</option><option value="direct_ipp">Direct IPP</option></select>
+            @endif
             <label for="printer-uri">Printer URI with explicit IP address and port</label><input id="printer-uri" wire:model="uri" maxlength="1024" required>
             <label for="printer-credential">Credential reference</label><select id="printer-credential" wire:model="credentialRef"><option value="">None</option><option value="primary">Primary IPPS credential</option></select>
+            @if(app()->environment('testing'))
             <label for="printer-scenario">Replay response</label><select id="printer-scenario" wire:model="replayScenario">@foreach(['ready', 'unavailable', 'rejected', 'malformed', 'timeout', 'stalled', 'processing', 'canceled', 'aborted', 'missing', 'restarted'] as $scenario)<option value="{{ $scenario }}">{{ $scenario }}</option>@endforeach</select>
-            <p>Live printing requires installation configuration. Enter no password in this form. Direct IPP uses the ready scenario.</p>
+            @endif
+            <p>Live printing requires installation configuration. Use the managed credential for a printer that requires authentication.</p>
             <button type="submit">Save printer</button>
         </form>
     @endcan
@@ -46,12 +50,12 @@
             @if(in_array($job->state, ['unknown', 'timed_out']))<p>Inspect the output tray and the exact printer queue before requesting another copy. Retry status when an external job ID is available. An empty queue does not prove completion.</p>@endif
             @if($job->reason === 'document_integrity_failed')<p>The saved document failed integrity verification. Preserve the history and restore verified storage before printing.</p>@elseif($job->state === 'failed')<p>Check printer power, paper, toner and queue status. Resolve the fault before authorizing a linked reprint.</p>@endif
             @if($job->state === 'manually_confirmed')<p>An operator confirmed physical printing. Prior automated observations are retained.</p>@endif
-            <p>Artifact {{ $job->artifact_id ?? 'fixed test page' }}. SHA256 {{ $job->document_hash }}. {{ $job->byte_count }} bytes.</p>
+            <p>Artifact {{ $job->observation_run_id ?? $job->artifact_id ?? 'fixed test page' }}. SHA256 {{ $job->document_hash }}. {{ $job->byte_count }} bytes.</p>
             @if($job->external_job_id !== null)<p>External job {{ $job->external_job_id }}. {{ $job->state === 'completed' ? 'Completion was reported by this exact printer job.' : 'See the recorded state and physical printer.' }}</p>@endif
             @if($job->parent_id)<p>Linked prior attempt {{ $job->parent_id }}.</p>@endif
             <p>{{ $job->copies }} copies. Policy {{ $job->policy }}.</p>
             <a href="{{ route('printing.diagnostics', ['job' => $job->id]) }}">Download redacted print diagnostics</a>
-            @if($job->artifact_id)
+            @if($job->artifact_id || $job->observation_run_id)
                 <a href="{{ route('printing.artifact', ['job' => $job->id]) }}">Download the exact PDF</a>
             @endif
             @if(in_array($job->state, ['accepted','processing','unknown','timed_out']))

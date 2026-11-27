@@ -47,7 +47,7 @@ class BenchShellTest extends TestCase
     {
         $this->actingAs(User::create(['name' => 'Synthetic', 'email' => 'bench-shell@example.invalid', 'password' => 'synthetic-password-42']));
         $response = $this->get('/bench');
-        $response->assertOk()->assertSee('Bench')->assertSee('No slots configured');
+        $response->assertOk()->assertSee('Bench')->assertSee('No observations recorded.')->assertDontSee('Replay mode');
         $this->get('/inventory')->assertOk()->assertSee('No miners recorded.');
         $this->get('/workflows')->assertOk()->assertSee('No workflows recorded.');
         $this->get('/reports')->assertOk()->assertSee('No reports have been issued.');

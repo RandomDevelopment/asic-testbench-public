@@ -77,7 +77,7 @@
 - Signed OCI images.
 - VirtualBox OVA.
 - Bridged-network validation.
-- Immediate fresh-appliance access, with optional browser-based password protection and configuration.
+- Resumable browser setup, with optional password protection and post-update review.
 - Stable and beta release channels.
 - Safe idle-only updates.
 - Database backup and application rollback.

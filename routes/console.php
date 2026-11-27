@@ -3,10 +3,12 @@
 use App\Application\Backups;
 use App\Application\Discovery;
 use App\Application\Observations;
+use App\Application\OperatorSetup;
 use App\Application\Printing;
 use App\Application\Reports;
 use App\Application\Updates;
 use App\Application\WorkflowScheduler;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
@@ -30,3 +32,7 @@ Schedule::call(function (Updates $updates, Backups $backups): void {
 })->name('appliance:reconcile')->everyMinute();
 
 Schedule::call(fn (Observations $observations) => $observations->tick())->name('observations:sample')->everyTenSeconds();
+
+Artisan::command('app:setup-status', function (OperatorSetup $setup): void {
+    $this->line($setup->pending() ? 'Setup incomplete. Open the browser wizard.' : 'Setup complete.');
+})->purpose('Show whether appliance browser setup is complete');

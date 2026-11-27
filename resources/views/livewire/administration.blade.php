@@ -17,7 +17,10 @@
         <p>Password protection is enabled. Automatic appliance access is disabled. Account recovery requires authorized local console access.</p>
         @endif
     </section>
-    <p>Configure sites and physical positions for replay testing. This setup does not enable hardware access.</p>
+    @unless(app()->environment('testing'))
+        <p><a href="{{ route('operator-settings', ['step' => 'slots']) }}">Manage bench slots in Settings</a>.</p>
+    @else
+        <p>Configure sites and physical positions for replay testing.</p>
     <h3>Firmware settings</h3>
 <form method="post" action="{{ route('target-firmware.settings') }}">
     @csrf
@@ -43,5 +46,6 @@
     </form>
     <h3>Configured slots</h3>
     @forelse($benchSlots as $slot)<p>{{ $slot->site_name }}. {{ $slot->name }}. {{ $slot->active_miner_id === null ? 'Empty' : 'Assigned' }}.</p>@empty<p>No slots configured.</p>@endforelse
-    <p><a href="/bench">View bench</a>. Review and assign miners in <a href="/inventory">Inventory</a>.</p>
+    <p><a href="/bench/replay">View bench</a>. Review and assign miners in <a href="/inventory">Inventory</a>.</p>
+    @endunless
 </div>

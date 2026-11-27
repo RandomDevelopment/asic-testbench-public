@@ -8,9 +8,11 @@ test('administrator admits, selects and revokes a private synthetic artifact', a
   await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Profiles', exact: true }).click();
   await page.getByRole('button', { name: 'Install defaults', exact: true }).click();
   await expect(page.locator('#profile-version')).toContainText('Generic/custom version 1');
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Firmware catalog', exact: true }).click();
   await page.setViewportSize({ width: 375, height: 800 });
   const bytes = Buffer.from('Harmless synthetic browser fixture.\n'.repeat(90000));

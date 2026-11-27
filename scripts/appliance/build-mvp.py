@@ -127,7 +127,11 @@ def build(args):
             archive.extractall(root, filter='fully_trusted')
         app = root / 'opt/testbench'
         app.mkdir(parents=True)
-        base = json.loads(subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', '-f', str(ROOT / 'compose.yaml'), 'config', '--no-interpolate', '--format', 'json'], env={**os.environ, 'COMPOSE_PROJECT_NAME': 'asic-testbench'}))
+        base = json.loads(subprocess.check_output(
+            ['docker', 'compose', '--env-file', '/dev/null', '-f', str(ROOT / 'compose.yaml'),
+             '-f', str(ROOT / 'compose.dhcp.yaml'), 'config', '--no-interpolate', '--format', 'json'],
+            env={**os.environ, 'COMPOSE_PROJECT_NAME': 'asic-testbench'},
+        ))
         ids = {}
         sources = {'web': args.web_image, 'proxy': args.proxy_image, 'observation-agent': args.observation_image,
                    'database': args.database_image or 'mariadb:11.4@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6'}

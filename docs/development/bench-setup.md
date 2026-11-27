@@ -1,5 +1,7 @@
 # Replay bench setup and assignment
 
+Use the [operator setup and Bench guide](operator-setup.md) for a development appliance. The workflow intake and assignment below describe the replay exercise in the developer test suite.
+
 Issue [#107](https://github.com/RandomDevelopment/asic-testbench/issues/107) connects authenticated inventory intake to named bench positions. Administrators open **Administration**, enter a site name and IANA timezone, then add named slots to that site. Slot names are unique within a site. New slots are empty. This is a narrow setup page, not the appliance onboarding flow from issue #54. It does not configure networks, printers, secrets, firmware tools or updates.
 
 Operators open **Inventory**, select a discovery candidate and choose **Review identity**. A discovered address alone cannot authorize assignment. A current reviewed identity with a usable normalized MAC and no unresolved conflict is required. The raw observation and canonical reviewed identity remain distinct. IP addresses describe recorded locations.

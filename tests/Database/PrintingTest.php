@@ -2,6 +2,7 @@
 
 namespace Tests\Database;
 
+use App\Application\Observations;
 use App\Application\Printing;
 use App\Application\ReportArtifacts;
 use App\Application\Reports;
@@ -11,6 +12,7 @@ use App\Infrastructure\Printing\Ipp;
 use App\Infrastructure\Printing\PrinterBackend;
 use App\Infrastructure\Printing\ReplayIpp;
 use App\Jobs\SubmitPrint;
+use App\Livewire\Observation;
 use App\Livewire\Printers;
 use App\Livewire\ReportIndex;
 use App\Models\User;
@@ -136,6 +138,53 @@ class PrintingTest extends TestCase
         $this->assertSame(91, DB::table('print_jobs')->where('id', $id)->value('external_job_id'));
         $receipt = CanonicalJson::decode(DB::table('print_events')->where('print_job_id', $id)->orderByDesc('id')->value('document'));
         $this->assertSame(9, $receipt['detail']['initial_job_state']);
+    }
+
+    public function test_bench_prints_only_a_frozen_live_observation_and_waits_for_completion(): void
+    {
+        config(['development.live_enabled' => true, 'printing.live_enabled' => true, 'printing.topology_reviewed' => true, 'printing.denied_networks' => ['127.0.0.0/8']]);
+        $actor = $this->operator(true);
+        $observations = app(Observations::class);
+        $run = $observations->start($actor, 'live', '192.0.2.21', 1, true);
+        $observations->stop($actor, $run);
+        $printing = app(Printing::class);
+        $configuration = ['backend' => 'direct_ipp', 'credential_ref' => null, 'replay_scenario' => 'ready'];
+        $printer = $printing->configure($actor, $configuration + ['name' => 'First printer', 'uri' => 'ipp://192.0.2.10:631/ipp/print']);
+        $alternate = $printing->configure($actor, $configuration + ['name' => 'Alternate printer', 'uri' => 'ipp://192.0.2.11:631/ipp/print']);
+        DB::table('appliance_control')->where('id', 1)->update(['bench_printer_id' => $printer]);
+        $backend = new class extends PrinterBackend
+        {
+            public string $printed = '';
+
+            public function check(array $printer): array
+            {
+                return ['ready' => true];
+            }
+
+            public function submit(array $printer, string $name, string $bytes): array
+            {
+                $this->printed = $bytes;
+
+                return ['external_job_id' => 42, 'initial_job_state' => 9];
+            }
+
+            public function status(array $printer, int $jobId, string $name): array
+            {
+                return ['external_job_id' => $jobId, 'job_state' => 9];
+            }
+        };
+        $this->app->instance(PrinterBackend::class, $backend);
+        $bench = Livewire::actingAs($actor)->test(Observation::class)->call('printReport', $run)->assertHasNoErrors();
+        $job = DB::table('print_jobs')->sole();
+        self::assertSame($run, $job->observation_run_id);
+        self::assertSame($job->id, $printing->request($actor, $alternate, null, observationRun: $run));
+        Queue::assertPushed(SubmitPrint::class, 1);
+        $printing->submit($job->id);
+        self::assertStringStartsWith('%PDF-', $backend->printed);
+        self::assertSame($backend->printed, $printing->jobArtifact($job));
+        $bench->call('$refresh')->assertSee('Print job accepted')->assertDontSee('The printer confirmed job completion.');
+        $printing->poll($job->id);
+        $bench->call('$refresh')->assertSee('The printer confirmed job completion.');
     }
 
     public function test_live_backend_is_disabled_by_default_and_does_not_claim_a_submission(): void

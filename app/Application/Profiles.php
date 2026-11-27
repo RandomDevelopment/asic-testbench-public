@@ -222,11 +222,14 @@ class Profiles
         $configuration = $this->configuration($version);
         abort_unless(DB::table('sites')->where('id', $site)->exists(), 404);
         DB::transaction(function () use ($actor, $site, $version, $configuration) {
+            $bench = DB::table('appliance_control')->where('id', 1);
+            $bench->lockForUpdate()->first(['id']);
             $previous = DB::table('sites')->where('id', $site)->lockForUpdate()->first();
             abort_unless($previous !== null, 404);
             app(FirmwareCatalog::class)->validateSelection($configuration['firmware_catalog']);
             DB::table('sites')->where('id', $site)->update(['profile_version_id' => $version, 'updated_at' => now()]);
             DB::table('profile_selection_events')->insert(['id' => (string) Str::ulid(), 'site_id' => $site, 'from_version_id' => $previous->profile_version_id, 'to_version_id' => $version, 'actor_user_id' => $actor->getKey(), 'created_at' => now()]);
+            $bench->where('bench_site_id', $site)->increment('settings_revision');
         });
     }
 }

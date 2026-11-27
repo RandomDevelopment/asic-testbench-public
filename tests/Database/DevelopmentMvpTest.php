@@ -6,11 +6,12 @@ use App\Application\Accounts;
 use App\Application\Maintenance;
 use App\Application\Observations;
 use App\Domain\ObservationText;
-use App\Livewire\Observation;
+use App\Livewire\FirmwarePlanning;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PharData;
@@ -37,16 +38,16 @@ class DevelopmentMvpTest extends TestCase
         $input['setup_code'] = str_repeat('x', 32);
         $this->get('/setup')->assertSee('Target firmware');
         $this->post('/setup', $input + ['target_firmware' => 'public-vnish'])->assertSessionHasErrors('target_firmware');
-        $this->post('/setup', $input + ['target_firmware' => 'luxos'])->assertRedirect('/observe');
+        $this->post('/setup', $input + ['target_firmware' => 'luxos'])->assertRedirect('/bench');
         self::assertSame('luxos', DB::table('appliance_control')->value('target_firmware'));
-        $this->get('/observe')->assertSee('Use saved preference (LuxOS)')->assertDontSee('sample replay');
+        $this->get('/settings/firmware-planning')->assertSee('Use saved preference (LuxOS)')->assertDontSee('sample replay');
         $this->post('/administration/target-firmware', ['target_firmware' => 'braiins'])->assertSessionHasNoErrors();
         self::assertSame('braiins', DB::table('appliance_control')->value('target_firmware'));
         $this->post('/logout');
         $this->post('/setup', $input)->assertNotFound();
     }
 
-    public function test_start_plans_only_from_live_evidence_and_an_exact_megaminer_package(): void
+    public function test_firmware_planning_reads_only_from_live_evidence_and_an_exact_megaminer_package(): void
     {
         config(['development.live_enabled' => true, 'development.observation_token' => str_repeat('x', 32)]);
         $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
@@ -100,9 +101,9 @@ class DevelopmentMvpTest extends TestCase
             ->push(['mode' => 'live', 'data' => ['vnish-info' => $read(array_replace($s19, ['fw_version' => '1.9.0']))]])
             ->pushFailedConnection(),
         ]);
-        $start = Livewire::actingAs($actor)->test(Observation::class)
+        $start = Livewire::actingAs($actor)->test(FirmwarePlanning::class)
             ->set('address', '192.0.2.21')->set('authorized', true);
-        $start->call('start')->assertSet('firmwarePlan.status', 'planned')->assertSee('HashCore Toolkit')
+        $start->call('plan')->assertSet('firmwarePlan.status', 'planned')->assertSee('HashCore Toolkit')
             ->assertSet('firmwarePlan.package.version', '1.10.0');
         $run = $start->get('firmwarePlan')['run'];
         $events = DB::table('appliance_events')->where('operation_id', $run)->get();
@@ -117,23 +118,23 @@ class DevelopmentMvpTest extends TestCase
         self::assertSame('[redacted]', $evidence['response_fields']['$.build_name']);
         self::assertStringNotContainsString('must-not-retain', $events->pluck('document')->implode(''));
         self::assertSame(['path' => '$.minertype', 'state' => 'present', 'value' => 'Antminer S21'], $fact['facts']['model']);
-        $start->call('start')->assertSet('firmwarePlan.status', 'keep')->assertSee('Apply and verify the approved settings and pools');
-        $start->call('start')->assertSet('firmwarePlan.status', 'planned')->assertSet('firmwarePlan.source', 'other-vnish')
+        $start->call('plan')->assertSet('firmwarePlan.status', 'keep')->assertSee('Apply and verify the approved settings and pools');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'planned')->assertSet('firmwarePlan.source', 'other-vnish')
             ->assertSet('firmwarePlan.version', null);
         $untrustedVersionRun = $start->get('firmwarePlan')['run'];
         self::assertStringNotContainsString('must-not-retain', DB::table('appliance_events')->where('operation_id', $untrustedVersionRun)->pluck('document')->implode(''));
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('Stop before vendor removal or HashCore');
-        $start->set('targetOverride', 'luxos')->call('start')->assertSet('firmwarePlan.status', 'unverified');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('responses conflict');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('Bitmain system information requires authentication');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('unverified response shape');
-        $start->set('targetOverride', '')->call('start')->assertSet('firmwarePlan.status', 'keep')->assertSet('firmwarePlan.package.version', '1.10.0');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('newer than the latest compatible catalog release');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSet('firmwarePlan.path.status', 'verified')
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Stop before vendor removal or HashCore');
+        $start->set('targetOverride', 'luxos')->call('plan')->assertSet('firmwarePlan.status', 'unverified');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('responses conflict');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Bitmain system information requires authentication');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('unverified response shape');
+        $start->set('targetOverride', '')->call('plan')->assertSet('firmwarePlan.status', 'keep')->assertSet('firmwarePlan.package.version', '1.10.0');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('newer than the latest compatible catalog release');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSet('firmwarePlan.path.status', 'verified')
             ->assertSee('Confirm the control board');
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('Target release 1.10.0')
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Target release 1.10.0')
             ->assertSee('separate NAND archive')->assertSet('firmwarePlan.package', null);
-        $start->call('start')->assertSet('firmwarePlan.status', 'refused')->assertSee('identity read failed');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('identity read failed');
         self::assertNull(DB::table('appliance_control')->value('target_firmware'));
         self::assertSame(0, DB::table('observation_runs')->count());
         Http::assertSentCount(13);
@@ -200,12 +201,22 @@ class DevelopmentMvpTest extends TestCase
     {
         config(['development.live_enabled' => true, 'development.observation_token' => str_repeat('x', 32)]);
         $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        DB::table('appliance_control')->where('id', 1)->update(['miner_scope' => '192.0.2.16/28']);
+        Log::spy();
+        Http::preventStrayRequests();
         Http::fake(['observation-agent:8082/*' => Http::response([], 422)]);
         $id = app(Observations::class)->start($actor, 'live', '192.0.2.21', 30, true);
         app(Observations::class)->tick();
         self::assertSame('unavailable', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
         self::assertContains('observation_active', app(Maintenance::class)->blockers());
         Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->hasHeader('X-Testbench-Run', $id));
+        Log::shouldHaveReceived('info')->with('Bench miner read response', \Mockery::on(
+            fn ($context) => $context['run_id'] === $id && $context['http_status'] === 422 && str_ends_with($context['at'], 'Z')
+        ))->once();
+        Log::shouldHaveReceived('info')->with('Bench observation reading saved', \Mockery::on(
+            fn ($context) => $context['run_id'] === $id && $context['error_code'] === 'unavailable'
+        ))->once();
     }
 
     public function test_unsupported_is_distinct_from_unavailable(): void

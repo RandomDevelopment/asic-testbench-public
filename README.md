@@ -72,6 +72,7 @@ No production-safe release exists until these safeguards are implemented and tes
 - [Local OCI builds and pinned release bundles](docs/development/release-builds.md)
 - [Release, backup and replay update operations](docs/development/appliance-operations.md)
 - [Debian bootstrap appliance definition](docs/development/bootstrap-appliance.md)
+- [First-run setup and operator bench](docs/development/operator-setup.md)
 - [Development appliance release status](docs/development/release-program.md)
 - [Synthetic network-readiness snapshots](docs/development/network-readiness.md)
 - [Project Specification](PROJECT_SPEC.md)

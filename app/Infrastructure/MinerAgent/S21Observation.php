@@ -6,6 +6,7 @@ use App\Domain\DestinationAdmission;
 use App\Domain\DestinationDenied;
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
+use Closure;
 use RuntimeException;
 
 final class S21Observation
@@ -25,14 +26,17 @@ final class S21Observation
     }
 
     /** @return array<string, mixed> */
-    public function read(string $address): array
+    public function read(string $address, ?Closure $log = null): array
     {
         $admission = self::admission($address, self::clock());
         $responses = [];
         foreach (['version', 'summary', 'stats'] as $command) {
+            $started = hrtime(true);
+            $log?->__invoke('request', ['command' => $command, 'address' => $address]);
             $remaining = $admission->remainingMs(self::clock());
             $socket = @stream_socket_client('tcp://'.$address.':4028', $errno, $error, min(2, $remaining / 1000));
             if ($socket === false) {
+                $log?->__invoke('error', ['command' => $command, 'error_code' => 'connect_failed', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
                 throw new RuntimeException('unavailable');
             }
             try {
@@ -60,10 +64,14 @@ final class S21Observation
                         break;
                     }
                 }
+                $log?->__invoke('response', ['command' => $command, 'bytes' => strlen($body), 'sha256' => hash('sha256', $body), 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
                 $responses[$command] = json_decode(rtrim($body, "\0\r\n "), true, 16, JSON_THROW_ON_ERROR);
                 if (! is_array($responses[$command])) {
                     throw new RuntimeException('unsupported_response');
                 }
+            } catch (\Throwable $failure) {
+                $log?->__invoke('error', ['command' => $command, 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+                throw $failure;
             } finally {
                 fclose($socket);
             }
@@ -73,7 +81,7 @@ final class S21Observation
     }
 
     /** @return array<string, array{observed_at: string, elapsed_ms: int, status: int, evidence: string|null}> */
-    public function readFirmware(string $address): array
+    public function readFirmware(string $address, ?Closure $log = null): array
     {
         self::admission($address, self::clock());
         $reads = [];
@@ -84,11 +92,13 @@ final class S21Observation
             'luxos' => [8080, '/api'],
         ] as $format => [$port, $path]) {
             $started = hrtime(true);
+            $log?->__invoke('request', ['command' => $format, 'address' => $address, 'port' => $port]);
             try {
                 $response = $this->firmwareResponse($address, $port, $path);
             } catch (DestinationDenied) {
                 $response = ['status' => 0, 'evidence' => null];
             }
+            $log?->__invoke('response', ['command' => $format, 'status' => $response['status'], 'bytes' => strlen($response['evidence'] ?? ''), 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
             $reads[$format] = $response + [
                 'observed_at' => gmdate(DATE_ATOM),
                 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),

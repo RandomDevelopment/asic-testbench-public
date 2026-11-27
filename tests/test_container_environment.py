@@ -126,10 +126,9 @@ exit 0
         dockerfile = (ROOT / 'Dockerfile').read_text()
         runtime = dockerfile.split(' AS runtime\n', 1)[1]
         for forbidden in ('COPY . .', 'apk add', 'composer install', 'COPY scripts', 'COPY docs',
-                          'COPY tests/Unit', 'COPY tests/Database', '/usr/local/bin/composer'):
+                          'COPY tests/', '/usr/local/bin/composer'):
             self.assertNotIn(forbidden, runtime)
         self.assertIn('COPY --from=build /workspace/vendor', runtime)
-        self.assertIn('COPY tests/fixtures/s21/healthy-pass.json', runtime)
         self.assertNotIn('scripts/testing', (ROOT / 'Dockerfile.agent').read_text())
 
     def test_php_security_baseline_covers_every_runtime_and_composer_metadata(self):

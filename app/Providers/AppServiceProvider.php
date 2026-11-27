@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\OperatorBenchReady;
 use App\Infrastructure\MinerAgent\Client;
 use App\Infrastructure\MinerAgent\Failure;
 use App\Infrastructure\TestDatabaseGuard;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
@@ -61,6 +63,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(Application $app): void
     {
+        Livewire::addPersistentMiddleware([OperatorBenchReady::class]);
         Queue::createPayloadUsing(function ($connection, $queue, $payload): array {
             $job = $payload['data']['command'] ?? null;
 

@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Application\DevelopmentUpdatePreferences;
+use App\Application\OperatorSetup;
+use App\Domain\FirmwareTarget;
+use App\Infrastructure\Printing\DirectIpp;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class OperatorSetupController
+{
+    public function show(Request $request, OperatorSetup $setup, DevelopmentUpdatePreferences $updates, ?string $step = null): mixed
+    {
+        $settings = $request->routeIs('operator-settings');
+        $control = $setup->control()->first();
+        if (! $settings) {
+            abort_unless($setup->pending(), 404);
+        } elseif ($setup->pending()) {
+            return to_route('operator-setup');
+        }
+        $oldInput = $request->old();
+        if ($settings && $oldInput !== []
+            && ! $setup->settingsMatch($control, $oldInput['settings_revision'] ?? null, $oldInput['expected_site'] ?? null)) {
+            $request->session()->forget(['_old_input', 'errors']);
+            abort(409, 'Bench settings changed. Reload before editing again.');
+        }
+        $draft = $setup->draft($control);
+        $step = $settings ? ($step ?? 'site') : $draft['step'];
+        abort_unless(! $settings || in_array($step, OperatorSetup::SETTINGS, true), 404);
+        $sites = DB::table('sites')->orderBy('name')->get()->keyBy('id');
+        $site = isset($draft['site'])
+            ? $sites->get($draft['site']['site_id'] ?? '')
+            : ($sites->get($control->bench_site_id ?? '') ?? ($settings ? null : $sites->first()));
+        $slots = $site === null ? collect() : DB::table('bench_slots')->where('site_id', $site->id)->orderBy('name')->get();
+        $defaults = match ($step) {
+            'site' => ['site_id' => $site->id ?? '', 'site_name' => $site->name ?? '', 'timezone' => $site->timezone ?? 'UTC'],
+            'network' => ['miner_scope' => $control->miner_scope ?? ''],
+            'slots' => ['slot_names' => ! $settings && ($draft['site']['site_id'] ?? null) === null ? 'Slot 1' : ''],
+            'profile' => ['profile_version' => $site->profile_version_id ?? '', 'target_firmware' => $control->target_firmware ?? FirmwareTarget::DEFAULT->value],
+            'printer' => ['printer_id' => $control->bench_printer_id],
+            'updates' => ['automatic' => $updates->automatic()],
+            default => [],
+        };
+
+        return view('operator-setup', [
+            'settings' => $settings, 'settingsRevision' => $control->settings_revision, 'expectedSite' => $control->bench_site_id, 'step' => $step, 'steps' => OperatorSetup::STEPS, 'sections' => OperatorSetup::SETTINGS,
+            'draft' => $draft, 'values' => ($draft[$step] ?? []) + $defaults, 'sites' => $sites, 'slots' => $slots,
+            'dhcp' => $setup->dhcpScope(), 'printerAvailable' => DirectIpp::enabled(), 'updatePreferencesAvailable' => $updates->available(),
+            'profiles' => DB::table('profile_versions')->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profiles.name', 'profile_versions.version')->orderBy('profiles.name')->orderByDesc('profile_versions.version')->get()->keyBy('id'),
+            'printers' => DB::table('printers')->where('backend', 'direct_ipp')->orderBy('name')->get()->keyBy('id'),
+        ]);
+    }
+
+    public function store(Request $request, OperatorSetup $setup, string $step): RedirectResponse
+    {
+        $settings = $request->routeIs('operator-settings.save');
+        abort_unless($settings ? in_array($step, OperatorSetup::SETTINGS, true) : config('development.appliance_mode') && isset(OperatorSetup::STEPS[$step]), 404);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $protect = $setup->save($actor, $step, $request->all(), $settings);
+        if ($protect) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->guest(route('login'))->with('url.intended', route('operator-setup'))
+                ->with('status', 'Password protection enabled. Log in to continue setup.');
+        }
+        if ($settings) {
+            return to_route('operator-settings', ['step' => $step])->with('status', 'Settings saved.');
+        }
+
+        return to_route($step === 'review' ? 'bench' : 'operator-setup');
+    }
+
+    public function reset(Request $request, OperatorSetup $setup): RedirectResponse
+    {
+        abort_unless($setup->pending(), 404);
+        $input = $request->validate(['revision' => 'required|string|max:26']);
+        $setup->reset($input['revision']);
+
+        return to_route('operator-setup')->with('status', 'Setup restarted.');
+    }
+
+    public function postUpdate(OperatorSetup $setup, DevelopmentUpdatePreferences $updates): mixed
+    {
+        if ($setup->pending()) {
+            return to_route('operator-setup');
+        }
+        $revision = $updates->postUpdateRevision();
+        abort_if($revision === null, 404);
+
+        return view('post-update-setup', ['revision' => $revision, 'automatic' => $updates->automatic()]);
+    }
+
+    public function acknowledge(Request $request, DevelopmentUpdatePreferences $updates): RedirectResponse
+    {
+        $input = $request->validate(['revision' => 'required|regex:/^[a-f0-9]{40}$/D', 'reviewed' => 'accepted']);
+        $updates->acknowledge($input['revision']);
+
+        return to_route('bench');
+    }
+}

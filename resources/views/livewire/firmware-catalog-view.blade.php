@@ -1,6 +1,6 @@
 <div>
     <h2>Firmware catalog</h2>
-    <p>Admit an operator-supplied file with reviewed metadata. No vendor downloads or hardware operations occur here. Driver support is limited to synthetic test artifacts.</p>
+    <p>Admit an operator-supplied file with reviewed metadata. No vendor downloads or hardware operations occur here. The catalog stores reviewed metadata and private files for firmware planning.</p>
     <p>Metadata must use the firmware-catalog-1.0 schema. Record exact version, SHA-256, byte size, source and notices references, notice text, license, acquisition and release times, compatible models and control boards, transition requirements and verification policy. References identify private records and cannot contain URLs or credentials.</p>
     @if($errors->any())<div role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif

@@ -102,7 +102,7 @@ Miner LAN: reachable
 Release channel: stable
 ```
 
-Fresh appliances open directly into a persistent local operator session. No console setup code, account form or shared default password blocks first use. Anyone who can reach an unprotected appliance can use its administration and saved results. Password protection is optional in Administration. Existing protected installations and hosted deployments retain login requirements. See the [development access contract](docs/development/authentication.md). Miner access still requires explicit target authorization.
+Fresh appliances open [first-run setup](docs/development/operator-setup.md) through a persistent local operator session. The wizard explains open access and offers password protection. Protected installations retain their login requirements. Miner access requires explicit authorization for the requested read.
 
 Configuration remains available as needed:
 

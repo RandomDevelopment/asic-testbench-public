@@ -9,7 +9,7 @@ IPP contract can be the configured endpoint.
 
 ## Operator use
 
-1. Open **Printers** as an administrator. Enter a name, backend and URI with a
+1. Open **Settings > Printers** as an administrator. Enter a name and URI with a
    literal IP, explicit port and absolute path, such as
    `ipp://192.0.2.10:631/ipp/print`. This address is synthetic documentation data.
    Saved configurations are immutable. Add a new configuration when settings change.
@@ -22,8 +22,8 @@ IPP contract can be the configured endpoint.
    Checks retain normalized results, hashes and timestamps. PDF submission still
    requires exact success with attribute fidelity; query handling does not relax it.
 3. **Submit test page** requests the fixed repository PDF, with no report/customer
-   data. For a report, open **Reports**, select **View versions**, choose a printer
-   and submit the customer or internal PDF of the exact historical version.
+   data. For a completed observation, select **Print** beside the saved report on Bench.
+   The replay backend and the **Reports** page for profile-based runs are for the developer test suite.
 4. Read **Printers** submission history and refresh after the queue worker runs.
    Requests record the artifact ID, SHA256, byte length, actor and request time.
    Internal reports include diagnostic data. Choose the audience deliberately.
@@ -48,6 +48,12 @@ versions have separate keys.
 Matching retries also reuse the record during maintenance without queuing another
 submission. The scheduler recovers missing deliveries for requested jobs. New
 request keys and reprint intents remain subject to the maintenance gate.
+
+Bench can also print an existing live observation report. The first request
+retains the PDF and binds the print job to the observation run. Repeated Bench
+requests reuse that job even if the default printer changes. Use the printer
+recovery page for an explicitly linked reprint. See the [operator bench
+guide](operator-setup.md#bench).
 
 Completion uses a fresh Get-Job-Attributes query for the exact external job ID.
 The returned job ID, opaque application job name and printer URI must match.
@@ -154,7 +160,7 @@ history is separate and cannot change the result, evaluation or terminal safety.
 
 ## Live configuration and credentials
 
-Replay is the default UI backend and never opens a connection. Live IPP remains
+The operator UI uses direct IPP. Replay is available only in the developer test suite. Live IPP remains
 disabled unless the installation supplies `PRINT_LIVE_ENABLED=true` and explicitly
 records its topology review with `PRINT_TOPOLOGY_REVIEWED=true`. Configure
 `PRINT_DENIED_NETWORKS` and `PRINT_DENIED_HOSTS` as comma-separated canonical site
@@ -166,7 +172,7 @@ forward host `PRINT_*` values to the application containers. Editing the project
 `.env` file alone cannot enable live printing. A separately reviewed deployment
 override must supply these application environment settings to web, worker and
 scheduler services and configure printer egress. Keep that deployment change
-separate from replay feature setup and follow the
+separate from browser printer setup and follow the
 [protected-producer review procedure](ci-gate.md) for Compose changes.
 Do not broaden the database or web container's network as an incidental print fix.
 

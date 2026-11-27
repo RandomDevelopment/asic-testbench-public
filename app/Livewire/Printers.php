@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Application\Printing;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -30,6 +31,10 @@ class Printers extends Component
     public function mount(): void
     {
         $this->reprintIntent = (string) Str::uuid();
+        if (! app()->environment('testing')) {
+            $this->backend = 'direct_ipp';
+            $this->uri = '';
+        }
     }
 
     public string $name = '';
@@ -44,44 +49,51 @@ class Printers extends Component
 
     public function save(): void
     {
-        app(Printing::class)->configure($this->actor(), ['name' => $this->name, 'backend' => $this->backend, 'uri' => $this->uri, 'credential_ref' => $this->credentialRef === '' ? null : $this->credentialRef, 'replay_scenario' => $this->replayScenario]);
+        app(Printing::class)->configure($this->actor(), ['name' => $this->name, 'backend' => app()->environment('testing') ? $this->backend : 'direct_ipp', 'uri' => $this->uri, 'credential_ref' => $this->credentialRef === '' ? null : $this->credentialRef, 'replay_scenario' => app()->environment('testing') ? $this->replayScenario : 'ready']);
         $this->name = '';
         session()->flash('status', 'Printer configuration saved. Check its capabilities before printing.');
     }
 
     public function check(string $printer): void
     {
+        abort_unless($this->printers()->where('id', $printer)->exists(), 404);
         $result = app(Printing::class)->check($this->actor(), $printer);
         session()->flash('status', 'Printer check: '.$result['reason'].'.');
     }
 
     public function testPage(string $printer): void
     {
+        abort_unless($this->printers()->where('id', $printer)->exists(), 404);
         $id = app(Printing::class)->request($this->actor(), $printer, null);
         session()->flash('status', 'Test-page request '.$id.' recorded. Acceptance does not prove printing.');
     }
 
     public function retryStatus(string $id): void
     {
+        abort_unless($this->jobs()->where('print_jobs.id', $id)->exists(), 404);
         app(Printing::class)->retryStatus($this->actor(), $id);
         session()->flash('status', 'Status check requested. No document was resubmitted.');
     }
 
     public function cancel(string $id): void
     {
+        abort_unless($this->jobs()->where('print_jobs.id', $id)->exists(), 404);
         app(Printing::class)->cancel($this->actor(), $id, $this->reason);
         session()->flash('status', 'Cancellation requested. Check the exact job status.');
     }
 
     public function confirm(string $id): void
     {
+        abort_unless($this->jobs()->where('print_jobs.id', $id)->exists(), 404);
         app(Printing::class)->confirm($this->actor(), $id, $this->reason);
         session()->flash('status', 'Physical printing was manually confirmed. Automated history is retained.');
     }
 
     public function reprint(string $id): void
     {
+        abort_unless($this->jobs()->where('print_jobs.id', $id)->exists(), 404);
         $printer = $this->alternatePrinter ?: DB::table('print_jobs')->where('id', $id)->value('printer_id');
+        abort_unless($this->printers()->where('id', $printer)->exists(), 404);
         $copy = app(Printing::class)->reprint($this->actor(), $id, $printer, $this->reason, $this->reprintIntent);
         session()->flash('status', 'Explicit linked reprint '.$copy.' recorded.');
     }
@@ -100,6 +112,21 @@ class Printers extends Component
     {
         Gate::authorize('print-submit');
 
-        return view('livewire.printers', ['printers' => DB::table('printers')->orderBy('name')->get(), 'jobs' => DB::table('print_jobs')->join('printers', 'printers.id', '=', 'print_jobs.printer_id')->select('print_jobs.*', 'printers.name as printer_name', 'printers.backend')->orderByDesc('print_jobs.id')->simplePaginate(50), 'checks' => DB::table('printer_checks')->whereIn('id', DB::table('printer_checks')->selectRaw('MAX(id)')->groupBy('printer_id'))->get()->keyBy('printer_id')]);
+        return view('livewire.printers', [
+            'printers' => $this->printers()->orderBy('name')->get(),
+            'jobs' => $this->jobs()->select('print_jobs.*', 'printers.name as printer_name', 'printers.backend')->orderByDesc('print_jobs.id')->simplePaginate(50),
+            'checks' => DB::table('printer_checks')->whereIn('id', DB::table('printer_checks')->selectRaw('MAX(id)')->groupBy('printer_id'))->get()->keyBy('printer_id'),
+        ]);
+    }
+
+    private function printers(): Builder
+    {
+        return DB::table('printers')->when(! app()->environment('testing'), fn ($query) => $query->where('backend', 'direct_ipp'));
+    }
+
+    private function jobs(): Builder
+    {
+        return DB::table('print_jobs')->join('printers', 'printers.id', '=', 'print_jobs.printer_id')
+            ->when(! app()->environment('testing'), fn ($query) => $query->where('printers.backend', 'direct_ipp')->whereNull('print_jobs.artifact_id'));
     }
 }

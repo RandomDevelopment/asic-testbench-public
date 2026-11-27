@@ -17,28 +17,25 @@ class ApplianceAccessTest extends TestCase
 {
     use ReusesDatabaseSchema;
 
-    public function test_fresh_appliance_opens_the_application_without_setup_or_credentials(): void
+    public function test_fresh_appliance_starts_setup_with_a_persistent_local_administrator(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk()->assertSee('Appliance access is open')->assertSee('First-run setup');
-        $this->from('/observe')->post('/setup/target-firmware', ['target_firmware' => 'stock'])->assertRedirect('/observe');
-        $this->get('/observe')->assertDontSee('First-run setup')->assertSee('Use saved preference (Stock Bitmain)');
-        $this->post('/setup/target-firmware', ['target_firmware' => 'braiins'])->assertConflict();
-        self::assertSame('stock', DB::table('appliance_control')->value('target_firmware'));
+        $this->get('/bench')->assertRedirect('/onboarding');
+        $this->get('/onboarding')->assertOk()->assertSee('Open access gives anyone');
         $user = User::query()->sole();
         $this->assertAuthenticatedAs($user);
         self::assertTrue($user->administrator);
         self::assertTrue($user->appliance_local);
         self::assertSame('appliance-local-bootstrap', DB::table('account_events')->sole()->action);
-        $this->get('/setup')->assertRedirect('/observe');
-        $this->get('/login')->assertRedirect('/observe');
+        $this->get('/setup')->assertRedirect('/bench');
+        $this->get('/login')->assertRedirect('/bench');
         $this->get('/administration')->assertOk()->assertSee('Enable password protection');
     }
 
     public function test_a_new_session_reuses_the_persisted_actor_and_saved_results(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $user = User::query()->sole();
         $run = app(Observations::class)->start($user, 'replay', '', 1, true);
         app(Observations::class)->stop($user, $run);
@@ -46,7 +43,7 @@ class ApplianceAccessTest extends TestCase
         Auth::logout();
         session()->invalidate();
         Auth::forgetGuards();
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $this->assertAuthenticatedAs($user);
         self::assertSame(1, User::query()->count());
         self::assertSame($report, DB::table('observation_runs')->where('id', $run)->value('report'));
@@ -69,7 +66,7 @@ class ApplianceAccessTest extends TestCase
     public function test_optional_protection_preserves_actor_history_and_revokes_open_sessions(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $user = User::query()->sole();
         $run = app(Observations::class)->start($user, 'replay', '', 1, true);
         app(Observations::class)->stop($user, $run);
@@ -130,18 +127,18 @@ class ApplianceAccessTest extends TestCase
     public function test_protection_validation_does_not_accidentally_lock_the_appliance(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $input = $this->credentials();
         $input['password_confirmation'] = 'different';
         $this->post('/appliance/access', $input)->assertSessionHasErrors('password');
         self::assertTrue(User::query()->sole()->appliance_local);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
     }
 
     public function test_open_access_does_not_authorize_hardware_or_live_telemetry(): void
     {
         config(['development.appliance_mode' => true, 'development.live_enabled' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $user = User::query()->sole();
         self::assertFalse(Gate::forUser($user)->allows('safety-mutation'));
         $this->expectException(ValidationException::class);
@@ -151,7 +148,7 @@ class ApplianceAccessTest extends TestCase
     public function test_disabling_appliance_mode_revokes_automatic_access(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         config(['development.appliance_mode' => false]);
         $this->get('/observe')->assertRedirect('/login');
         $this->assertGuest();
@@ -160,7 +157,7 @@ class ApplianceAccessTest extends TestCase
     public function test_automatic_access_keeps_csrf_protection_on_account_changes(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $this->app['env'] = 'production';
         try {
             $this->post('/appliance/access', $this->credentials())->assertStatus(419);
@@ -173,7 +170,7 @@ class ApplianceAccessTest extends TestCase
     public function test_console_recovery_cannot_leave_automatic_access_enabled(): void
     {
         config(['development.appliance_mode' => true]);
-        $this->get('/observe')->assertOk();
+        $this->get('/observe')->assertRedirect('/onboarding');
         $user = User::query()->sole();
         $this->artisan('app:recover-account', ['email' => $user->email, '--actor' => $user->email])
             ->expectsQuestion('New password, at least 16 characters', 'unique-recovered-password-123')

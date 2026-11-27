@@ -61,7 +61,7 @@ class FirmwareCatalogView extends Component
             }
             $this->manifestId = $catalog->intake($actor, $manifest, $this->upload->getRealPath(), $this->authorized);
             $this->metadata = '';
-            session()->flash('status', 'Artifact admitted after metadata and SHA-256 verification. Driver support remains synthetic only.');
+            session()->flash('status', 'Artifact admitted after metadata and SHA-256 verification.');
         } finally {
             if ($this->upload instanceof TemporaryUploadedFile) {
                 FileUploadConfiguration::storage()->delete([

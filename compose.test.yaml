@@ -44,6 +44,7 @@ services:
       SESSION_DRIVER: database
       QUEUE_CONNECTION: database
       DISCOVERY_DHCP_LEASE_DIRECTORY: /workspace/tests/Fixtures/dhcp-leases
+      TESTBENCH_APPLIANCE_MODE: "true"
     command: [artisan, serve, --host=0.0.0.0, --port=8000]
     healthcheck:
       test: [CMD, php, -r, "exit(file_get_contents('http://127.0.0.1:8000/health') === '{\"status\":\"ok\"}' ? 0 : 1);"]

@@ -14,9 +14,13 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
+    await expect(page.getByText('No observations recorded.')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Application' }).getByRole('link')).toHaveText(['Bench', 'Settings']);
+    await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Firmware planning', { exact: true })).toHaveCount(0);
+    await page.goto('/bench/replay');
     await expect(page.getByLabel('Discovery address or range')).toHaveValue('192.0.2.0/24');
     await page.getByLabel('Discovery address or range').fill('198.51.100.0/28');
-    await expect(page.getByText('No slots configured')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Replay history. Historical position', exact: true })).toBeVisible();
     const refresh = page.waitForResponse(response => response.request().headers()['x-livewire'] !== undefined && response.request().method() === 'POST');
     await expect(page.getByRole('region', { name: 'Workflow leases', exact: true })).toContainText('released');
@@ -24,28 +28,13 @@ for (const width of [1280, 375]) {
     await expect(page.getByLabel('Discovery address or range')).toHaveValue('198.51.100.0/28');
     await page.reload();
     await expect(page.getByLabel('Discovery address or range')).toHaveValue('192.0.2.0/24');
-    await expect(page).toHaveTitle('Bench | ASIC Testbench');
-    if (width === 375) await page.screenshot({ path: '/artifacts/browser/bench-mobile.png', fullPage: true });
-    for (const label of ['Inventory', 'Workflows', 'Profiles', 'Reports', 'Printers', 'Appliance status', 'Administration']) {
-      await page.getByRole('link', { name: label, exact: true }).click();
-      await expect(page.getByRole('contentinfo')).toContainText('Build development');
-      if (label === 'Profiles') {
-        await expect(page.getByRole('heading', { name: 'Profiles', exact: true })).toBeVisible();
-      } else if (label === 'Inventory') {
-        await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible();
-      } else if (label === 'Workflows') {
-        await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
-      } else if (label === 'Reports') {
-        await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
-      } else if (label === 'Printers') {
-        await expect(page.getByRole('heading', { name: 'Printers', exact: true })).toBeVisible();
-      } else if (label === 'Administration') {
-        await expect(page.getByRole('button', { name: 'Create site', exact: true })).toBeVisible();
-      } else if (label === 'Appliance status') {
-        await expect(page.getByRole('heading', { name: 'Appliance status', exact: true })).toBeVisible();
-        await expect(page.getByText('The appliance updater is unavailable.', { exact: true })).toBeVisible();
-      }
-    }
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('link', { name: 'Firmware planning', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Firmware planning', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('link', { name: 'Appliance status', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Appliance status', exact: true })).toBeVisible();
+    await expect(page.getByText('The appliance updater is unavailable.', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -193,6 +182,7 @@ test('operator can validate, cancel, and reopen a persisted replay discovery', a
   await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.goto('/bench/replay');
   await page.getByLabel('Discovery address or range').fill('10.0.0.1/33');
   await page.getByRole('button', { name: 'Start read-only discovery', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('CIDR prefix from /0 through /32');
@@ -271,7 +261,7 @@ test('operator configures slots, assigns a reviewed miner, retests and aborts ac
   await expect(page.getByRole('status')).toContainText('Empty bench slot created');
   await page.reload();
   await expect(page.getByText('Replay intake. Position 107. Empty.', { exact: true })).toBeVisible();
-  await page.goto('/bench');
+  await page.goto('/bench/replay');
   const emptySlot = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Replay intake. Position 107', exact: true }) });
   await expect(emptySlot).toContainText('No miner assigned');
   await expect(emptySlot).toContainText('Stopped state is unknown');
@@ -305,7 +295,7 @@ test('operator configures slots, assigns a reviewed miner, retests and aborts ac
   await expect(page.getByRole('region', { name: 'Workflow progress', exact: true })).toContainText('Result ABORTED. Safety pending.');
   await page.reload();
   await expect(page.getByRole('region', { name: 'Workflow progress', exact: true })).toContainText('operator_abort');
-  await page.goto('/bench');
+  await page.goto('/bench/replay');
   const occupied = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Replay intake. Position 107', exact: true }) });
   await expect(occupied).toContainText('ABORTED');
   await expect(occupied).toContainText('Safety pending');

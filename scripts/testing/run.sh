@@ -110,7 +110,7 @@ if [[ "$task" == browser ]]; then
   "${compose[@]}" up -d --wait --wait-timeout 90 web > "$TEST_ARTIFACT_DIR/web-up.log" 2>&1 &
   web_up_pid=$!
   "${compose[@]}" run --rm --no-deps -T test artisan migrate --force
-  "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php
+  "${compose[@]}" run --rm --no-deps -T test tests/Fixtures/browser-seed.php --onboarding
   web_up_status=0
   wait "$web_up_pid" || web_up_status=$?
   web_up_pid=

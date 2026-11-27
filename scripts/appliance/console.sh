@@ -2,6 +2,7 @@
 set -eu
 {
   echo 'ASIC Testbench development appliance'
+  echo "Appliance host name: $(hostname)"
   echo 'Open a browser on the same trusted LAN:'
   addresses=$(python3 - <<'PYADDR'
 import fcntl, socket, struct
@@ -16,20 +17,23 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
             pass
 PYADDR
 )
-  if [[ -z "$addresses" ]]; then echo 'Waiting for a DHCP IPv4 address.'; fi
+  if [[ -z "$addresses" ]]; then echo 'Network: waiting for an IPv4 address.'; else echo 'Network: IPv4 address available.'; fi
   for address in $addresses; do
     echo "  http://$address/"
   done
   echo 'Use bridged networking in VirtualBox for access to your miner LAN.'
-  echo 'Fresh appliances open immediately. No setup code or default password.'
-  echo 'Anyone on the reachable network can use an unprotected appliance.'
-  echo 'Optional password protection: Administration > Access protection.'
-  echo 'Existing protected installations still require login.'
-  if [[ ! -f /var/lib/testbench/instance/instance.env ]]; then
+  instance=/var/lib/testbench/instance
+  if [[ -f "$instance/instance.env" && -f "$instance/compose.json" ]]; then
+    if status=$(timeout 5s docker compose --env-file "$instance/instance.env" -f "$instance/compose.json" exec -T web php artisan app:setup-status --no-ansi 2>/dev/null); then
+      echo 'Service: application and database available.'
+      echo "$status"
+    else
+      echo 'Service: setup status unavailable. Check the web address.'
+    fi
+  else
     echo 'Application initialization is still in progress.'
   fi
-  echo 'Observation only. Configure, resume and stop miners manually.'
-  echo 'Updates unavailable until an approved signed development feed is configured.'
+  echo 'Open the browser to configure access or sign in.'
 } > /etc/issue
 cat /etc/issue > /dev/tty1
 cat /etc/issue > /dev/ttyS0

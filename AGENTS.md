@@ -80,3 +80,10 @@ These rules guide test design and review. They do not authorize skipping require
 - Persist the successful revision for the post-update wizard and acknowledge that exact revision. Use real appliance status in the UI. Keep synthetic, replay and sample update data in tests.
 - Log each update step and failure with UTC timestamps. Include those logs in the existing [#191 debug-log export](https://github.com/RandomDevelopment/asic-testbench/issues/191). Keep credentials and request URLs out of update logs.
 - See the [development updater contract](docs/development/automatic-updates.md) for publishing, installer compatibility and live OVA acceptance.
+
+
+## Operator bench
+
+- Keep the operator bench flow at launch, Start, and Print. Put setup and secondary tools in Settings.
+- Keep replay, fixture, sample, and synthetic miner data in the developer test suite. Never display it in the operator UI or include it in PR screenshots.
+- Log each operator action, test step, miner request and response, error, and print job verbosely with a UTC timestamp and the associated run ID. Use bounded, redacted evidence and omit credentials and raw sensitive payloads. Include these logs in the existing appliance debug-log export.

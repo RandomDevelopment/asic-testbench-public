@@ -1,5 +1,7 @@
 # Development MVP
 
+For current source behavior, see [appliance setup and the operator bench](operator-setup.md). The candidate records below describe the images and source revisions they name.
+
 This preview adds immediate fresh-appliance access and an observation-only path to the existing Laravel application. It is not the full release candidate from #66. No broad issue is closed by this narrower delivery.
 
 ## Source reconciliation after PR161
@@ -68,7 +70,7 @@ This is an unapproved development candidate with its original Symfony 8.1.8 depe
 
 ## User-operated guest acceptance
 
-These steps describe the bundled dev.5 candidate and its original replay UI. Current source uses the [live-only Observe workflow](../firmware-transitions.md).
+These steps describe the bundled dev.5 candidate and its original replay UI. Current source uses the [operator bench](operator-setup.md).
 
 This procedure is for the final candidate after its source and artifact checks. It does not authorize replacing the retained guest's disk or operating a VM now. No Proxmox access is requested.
 
@@ -105,11 +107,11 @@ python3 /root/testbench-updater-kit/install.py
 systemctl restart testbench.service
 ```
 
-Open `/observe` again in a fresh browser session. An unconfigured appliance should open directly. No administrator account or setup code is needed. A previously protected installation should still require login. If login persists, the guest operator should inspect only the installed version, middleware availability, effective appliance-mode flag, migration presence and whether any account exists. Do not paste environment files or secrets into chat. This helper cannot add automatic-access code to a pre-dev.3 application image.
+Open `/bench` again in a fresh browser session. An unconfigured appliance should open the setup wizard. No administrator account or setup code is needed. A previously protected installation should still require login. If login persists, the guest operator should inspect only the installed version, middleware availability, effective appliance-mode flag, migration presence and whether any account exists. Do not paste environment files or secrets into chat. This helper cannot add automatic-access code to a pre-dev.3 application image.
 
 ## Miner observations
 
-Enter one exact IPv4 address and explicitly authorize read-only access. Choose 1 to 120 minutes and select **Start observation**. **Start** separately shows the [firmware plan](../firmware-transitions.md) and never starts sample collection. No scan occurs. At most two observations run together. The scheduler retains samples about every ten seconds independently of the browser. Closing the browser does not stop collection. Host interruption leaves a timestamp gap; this is not continuous healthy test evidence.
+On Bench, enter one exact IPv4 address, authorize read-only access, and select **Start**. Choose 1 to 120 minutes. Open **Settings > Firmware planning** to review the [firmware plan](../firmware-transitions.md) separately. At most two observations run together. The scheduler retains samples about every ten seconds independently of the browser. Closing the browser does not stop collection. Host interruption leaves a timestamp gap; this is not continuous healthy test evidence.
 
 The development transport is a dedicated internal agent. Observation uses three fixed CGMiner-compatible TCP commands on port 4028: `version`, `summary`, and `stats`. It uses the existing destination-admission policy, validates the connected peer, bounds response sizes and the total deadline, and exports only an allowlisted telemetry projection. Firmware planning calls the dedicated firmware read endpoint on the same agent. ASIC.rs and Hashcore are not installed in this MVP. Stock S21 and S21 VNish are intended targets of this experimental read path, not hardware-validated compatibility claims. Firmware builds with a disabled or incompatible port 4028 API remain unavailable or unsupported. No claim covers every firmware version.
 
@@ -117,7 +119,7 @@ Available evidence includes reported model, firmware compile/build version when 
 
 A separately authorized live read on 2026-11-09 identified one Antminer S21 running VNish 1.3.6, build `2026-09-24 06:04:04`. This firmware rejects the `version` command but supplies identity in `stats`. Adapter `s21-cgminer-read-1.1` accepts its parenthesized model label, retains the VNish version separately from the build timestamp, and includes firmware-reported overall/chain states and chain fault text. On this unit, chain 2 reported zero chips and `Failed to detect ASIC chips`; chains 1 and 3 each reported 108 chips. These are observed API reports, not verified physical stopped-state evidence or broad firmware support. The original unsupported run remains saved separately. The native preview agent is updated independently; the previously produced dev.3 OVA contains adapter 1.0 and is not relabeled as containing this correction.
 
-Configure pools/settings, resume mining and stop the miner yourself in its own interface. **Stop collecting samples** ends observation only. Miner stopped state remains unverified. Flashing, configuration, resume, pause and stop verification are unsupported in this path.
+Configure pools/settings, resume mining and stop the miner yourself in its own interface. **Stop observation** ends collection. Miner stopped state remains unverified. Flashing, configuration, resume, pause and stop verification are unsupported in this path.
 
 Completed runs offer **View report**, **Download text report** and **Download JSON evidence**. The internal plain-text report follows a compact miner-test layout with identity, firmware, timing, hashrate/power, board states/faults, temperatures, fans and explicit missing fields. Date/time is UTC. A short observation with an explicit firmware/board fault freezes a diagnostic `FAIL`; a healthy-looking observation remains diagnostic only, even after 30 minutes. This is separate from the full profile evaluator. Zero chips or an inactive board alone do not establish a bad board. Missing power stays unavailable, and efficiency is calculated only when the same sample contains power and a positive hashrate. Owner, sticker rating, target, control-board type and firmware branding remain unavailable in this observation path. A MAC-derived worker suffix is labeled as derived, not configured worker readback. Warm-up and physical stopped state remain unverified.
 

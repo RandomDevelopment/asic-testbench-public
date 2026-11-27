@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Application\BenchLog;
 use App\Domain\ObservationText;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,11 +15,12 @@ class ObservationExportController
 {
     public function report(Request $request, string $run): mixed
     {
-        $report = DB::table('observation_runs')->where('id', $run)->value('report');
+        $report = $this->runs()->where('id', $run)->value('report');
         abort_unless(is_string($report), 404);
 
         $format = $request->query('format', 'json');
         abort_unless(in_array($format, ['json', 'text', 'html'], true), 404);
+        BenchLog::record('report opened', $run, ['operator_id' => $request->user()?->getAuthIdentifier(), 'format' => $format]);
         if ($format !== 'json') {
             try {
                 $text = ObservationText::read(json_decode($report, true, 32, JSON_THROW_ON_ERROR));
@@ -41,10 +44,10 @@ class ObservationExportController
         }
         $input = $request->validate(['runs' => 'required|array|max:20', 'runs.*' => 'required|ulid|distinct']);
         $ids = $input['runs'];
-        $reportBytes = DB::table('observation_runs')->whereIn('id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(report)), 0) AS bytes')->value('bytes');
-        $sampleBytes = DB::table('observation_samples')->whereIn('run_id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(data)), 0) AS bytes')->value('bytes');
+        $reportBytes = $this->runs()->whereIn('id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(report)), 0) AS bytes')->value('bytes');
+        $sampleBytes = DB::table('observation_samples')->whereIn('run_id', $this->runs()->whereIn('id', $ids)->select('id'))->selectRaw('COALESCE(SUM(OCTET_LENGTH(data)), 0) AS bytes')->value('bytes');
         abort_if((int) $reportBytes + (int) $sampleBytes > 16777216, 413, 'Select fewer or shorter observations for this diagnostics export.');
-        $runs = DB::table('observation_runs')->whereIn('id', $ids)->orderBy('id')->get();
+        $runs = $this->runs()->whereIn('id', $ids)->orderBy('id')->get(['id', 'mode', 'address', 'state', 'started_at', 'ended_at', 'report']);
         if ($runs->isEmpty()) {
             return response()->json(['message' => 'No selected runs are available. Select at least one saved run.', 'included_run_count' => 0], 422);
         }
@@ -55,6 +58,7 @@ class ObservationExportController
         $records = [];
         $errors = [];
         foreach ($runs as $run) {
+            BenchLog::record('observation diagnostics requested', $run->id, ['operator_id' => $request->user()?->getAuthIdentifier()]);
             $samples = DB::table('observation_samples')->where('run_id', $run->id)->orderBy('id')->get(['observed_at', 'mode', 'data', 'error']);
             $records[] = ['id' => $run->id, 'mode' => $run->mode, 'address' => $run->address, 'state' => $run->state, 'started_at' => $run->started_at, 'ended_at' => $run->ended_at, 'report' => $run->report === null ? null : json_decode($run->report, true), 'samples' => $samples->map(fn ($sample) => ['at' => $sample->observed_at, 'mode' => $sample->mode, 'data' => $sample->data === null ? null : json_decode($sample->data, true), 'error' => $sample->error])->all()];
             foreach ($samples as $sample) {
@@ -86,5 +90,10 @@ class ObservationExportController
         }
 
         return response()->download($path.'.gz', 'asic-testbench-diagnostics.tar.gz', ['Content-Type' => 'application/gzip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'])->deleteFileAfterSend();
+    }
+
+    private function runs(): Builder
+    {
+        return DB::table('observation_runs')->when(! app()->environment('testing'), fn ($query) => $query->where('mode', 'live'));
     }
 }

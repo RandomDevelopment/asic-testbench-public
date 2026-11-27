@@ -23,7 +23,13 @@ if (! $app->environment('testing')) {
 TestDatabaseGuard::assertSafe($app['config']->get('database.connections.'.DB::getDefaultConnection()), (string) getenv('TEST_RUN_TOKEN'));
 // Avoid a server-side prepare round trip for each statement in the synthetic seed.
 DB::connection()->getPdo()->setAttribute(PDO::ATTR_EMULATE_PREPARES, true);
-$actor = $app->make(Accounts::class)->bootstrap('browser@example.invalid', 'Synthetic browser administrator', 'synthetic-browser-password-42');
+$accounts = $app->make(Accounts::class);
+if (in_array('--onboarding', $argv, true)) {
+    config(['development.appliance_mode' => true]);
+    $actor = $accounts->applianceOperator();
+} else {
+    $actor = $accounts->bootstrap('browser@example.invalid', 'Synthetic browser administrator', 'synthetic-browser-password-42');
+}
 $app->make(Discovery::class)->start($actor, '192.0.2.0/30', 30000);
 
 // Retained synthetic history lets the browser exercise a retest without inventing a live stop.
