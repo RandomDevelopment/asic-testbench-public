@@ -49,7 +49,7 @@ Matching retries also reuse the record during maintenance without queuing anothe
 submission. The scheduler recovers missing deliveries for requested jobs. New
 request keys and reprint intents remain subject to the maintenance gate.
 
-Bench can also print an existing live observation report. The first request
+Bench can print a frozen MegaMiner test sheet or an existing live observation report. For timed tests the first request requires serial, sticker rating, owner, and completed closeout. It uses the selected CUPS IPP printer or the configured `HP_DeskJet_2700` queue. The first request
 retains the PDF and binds the print job to the observation run. Repeated Bench
 requests reuse that job even if the default printer changes. Use the printer
 recovery page for an explicitly linked reprint. See the [operator bench

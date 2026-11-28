@@ -127,7 +127,7 @@ class Observations
         DB::transaction(function () use ($actor, $id): void {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $run = DB::table('observation_runs')->where('id', $id)->lockForUpdate()->first();
-            if ($run !== null && $run->state === 'active') {
+            if ($run !== null && $run->bench_slot_id === null && $run->state === 'active') {
                 if ($run->mode === 'live') {
                     BenchLog::record('Stop observation clicked', $run->id, ['operator_id' => $actor->getKey()]);
                 }
@@ -138,7 +138,7 @@ class Observations
 
     public function tick(): void
     {
-        foreach (DB::table('observation_runs')->where('state', 'active')->orderBy('id')->limit(2)->get() as $candidate) {
+        foreach (DB::table('observation_runs')->whereNull('bench_slot_id')->where('state', 'active')->orderBy('id')->limit(2)->get() as $candidate) {
             DB::transaction(function () use ($candidate): void {
                 DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
                 $run = DB::table('observation_runs')->where('id', $candidate->id)->lockForUpdate()->first();

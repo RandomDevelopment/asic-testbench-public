@@ -91,3 +91,8 @@ The shared tests exercise the same service and client schemas in process. Larave
 ```
 
 The existing application task automatically discovers unit and feature tests. The runtime container shard builds the isolated agent image and streams `scripts/testing/agent-probe.php` into `php /dev/stdin` at `/workspace` to run all six reads without a network transport. The probe is not shipped in the agent image and checks that executable test probes are absent. Existing project cleanup owns the image and container. Syntax, formatter, static analysis and source policy include the router and contract code. CI needs no live token, hardware, firmware binary, runner configuration change or LAN.
+
+
+## Live MegaMiner bench agent
+
+The appliance observation agent offers a separate `POST /v1/bench` contract for the [MegaMiner bench](../operations/megaminer-bench.md). Its envelope authenticates the body, run ID and deadline. Commands are limited to identity and measurements, three-pool replacement, the approved sensor setting, required restart, resume and final pause. A write checks the expected identity again before using its exact IPv4 address. The application commits the fenced slot and MAC claim and the attempt record first. It reconciles interrupted attempts through fresh reads and the persisted final pause path. The agent reads its VNish and pool secrets from the private instance environment and logs bounded metadata for every exchange.

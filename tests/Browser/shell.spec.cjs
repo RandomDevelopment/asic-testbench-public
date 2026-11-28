@@ -14,7 +14,7 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/bench');
     await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
-    await expect(page.getByText('No observations recorded.')).toBeVisible();
+    await expect(page.getByText('No runs recorded.')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Application' }).getByRole('link')).toHaveText(['Bench', 'Settings']);
     await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toHaveCount(0);
     await expect(page.getByText('Firmware planning', { exact: true })).toHaveCount(0);

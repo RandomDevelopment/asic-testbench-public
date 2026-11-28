@@ -356,10 +356,10 @@ class Printing
         $document = CanonicalJson::encode(['schema_version' => 'print-event-1.0', 'job_id' => $job->id, 'printer_id' => $job->printer_id, 'artifact_id' => $job->artifact_id, 'observation_run_id' => $job->observation_run_id, 'document_hash' => $job->document_hash, 'byte_count' => $job->byte_count, 'state' => $job->state, 'reason' => $job->reason, 'at' => $at, 'detail' => $detail]);
         DB::table('print_events')->insert(['id' => (string) Str::ulid(), 'print_job_id' => $job->id, 'document' => $document, 'content_hash' => hash('sha256', $document), 'recorded_at' => $at]);
         if ($job->observation_run_id !== null) {
-            DB::afterCommit(fn () => BenchLog::record('print job', $job->observation_run_id, [
+            app(VnishBenchAgent::class)->event('print job', $job->observation_run_id, [
                 'job_id' => $job->id, 'printer_id' => $job->printer_id, 'state' => $job->state,
                 'reason' => $job->reason, 'external_job_id' => $job->external_job_id,
-            ]));
+            ]);
         }
     }
 
@@ -373,8 +373,11 @@ class Printing
 
     private function freezeObservationPdf(string $run): void
     {
-        $row = DB::table('observation_runs')->where('id', $run)->where('mode', 'live')->first(['report', 'print_pdf']);
+        $row = DB::table('observation_runs')->where('id', $run)->where('mode', 'live')->first(['report', 'print_pdf', 'bench_slot_id', 'print_ready']);
         abort_unless($row !== null && is_string($row->report), 404);
+        if ($row->bench_slot_id !== null && ! $row->print_ready) {
+            throw ValidationException::withMessages(['print' => 'A bench sheet requires serial, sticker rating, owner, and verified closeout before printing.']);
+        }
         if ($row->print_pdf !== null) {
             return;
         }

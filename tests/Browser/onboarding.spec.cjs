@@ -71,8 +71,10 @@ test('first-run setup validates, survives a new browser session, and locks after
   await page.getByRole('button', { name: 'Launch bench' }).click();
   await expect(page).toHaveURL(/\/bench$/);
   await expect(page.getByRole('heading', { name: 'Bench', exact: true })).toBeVisible();
-  await expect(page.getByText('No observations recorded.')).toBeVisible();
-  await expect(page.getByText('Bench slots: Position 1, Position 2.')).toBeVisible();
+  await expect(page.getByText('No runs recorded.')).toBeVisible();
+  await expect(page.getByLabel('Physical bench slot').locator('option')).toHaveText(['Select a slot', 'Position 1', 'Position 2']);
+  await expect(page.getByLabel('Duration in minutes')).toHaveValue('30');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
   await expect(page.getByText(/Open access gives anyone/)).toHaveCount(0);
   expect((await page.request.get('/onboarding')).status()).toBe(404);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();

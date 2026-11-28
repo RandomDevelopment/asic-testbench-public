@@ -115,6 +115,7 @@
                         @endforeach
                     </select>
                 @endif
+                <p>For CUPS, use the queue name HP_DeskJet_2700 with the CUPS server IP and its queue path.</p>
                 <x-field name="printer_name" label="New printer name" :value="old('printer_name')" maxlength="255" />
                 <x-field name="uri" label="Printer URI" :value="old('uri')" maxlength="1024" />
                 <label for="credential_ref">Printer credential</label>

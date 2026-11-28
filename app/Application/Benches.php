@@ -93,7 +93,8 @@ class Benches
         }
         $links = $links->get();
         $macs = $links->map(fn ($link) => json_decode($link->facts, true, flags: JSON_THROW_ON_ERROR)['mac_address'] ?? null)->filter()->unique()->all();
-        if (app(WorkflowLeases::class)->incompleteRuns([$minerId], [$slotId])->lockForUpdate()->first() !== null) {
+        if (app(WorkflowLeases::class)->incompleteRuns([$minerId], [$slotId])->lockForUpdate()->first() !== null
+            || app(WorkflowLeases::class)->liveConflicts([$slotId], array_values($macs))->exists()) {
             throw new WorkflowFailure('active_workflow');
         }
         // Both lease resources share the registry lock with workflow creation and workers.

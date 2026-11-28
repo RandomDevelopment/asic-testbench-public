@@ -13,7 +13,7 @@ final class S21Observation
 {
     public const FIRMWARE_PARSER = 'firmware-identity-read-1.0';
 
-    public static function admission(string $address, int $now): DestinationAdmission
+    public static function admission(string $address, int $now, ?int $deadline = null): DestinationAdmission
     {
         if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
             throw new RuntimeException('invalid_address');
@@ -22,15 +22,31 @@ final class S21Observation
         return (new DestinationPolicy([[
             'purpose' => DestinationPurpose::MinerRead, 'host' => $address, 'networks' => [$address.'/32'],
             'scheme' => 'tcp', 'port' => 4028, 'timeout_ms' => 8000, 'max_response_bytes' => 262144,
-        ]]))->admit(DestinationPurpose::MinerRead, 'tcp://'.$address.':4028', [$address], $now, $now + 8000);
+        ]]))->admit(DestinationPurpose::MinerRead, 'tcp://'.$address.':4028', [$address], $now, min($deadline ?? PHP_INT_MAX, $now + 8000));
     }
 
     /** @return array<string, mixed> */
     public function read(string $address, ?Closure $log = null): array
     {
-        $admission = self::admission($address, self::clock());
+        return self::normalize($this->commands($address, ['version', 'summary', 'stats'], $log));
+    }
+
+    public function readHashrate(string $address, int $deadline, Closure $log): ?float
+    {
+        $responses = $this->commands($address, ['summary'], $log, $deadline);
+        $summary = $responses['summary']['SUMMARY'][0] ?? [];
+
+        return self::hashrate($summary);
+    }
+
+    /** @param list<string> $commands
+     * @return array<string,mixed>
+     */
+    private function commands(string $address, array $commands, ?Closure $log, ?int $deadline = null): array
+    {
+        $admission = self::admission($address, self::clock(), $deadline);
         $responses = [];
-        foreach (['version', 'summary', 'stats'] as $command) {
+        foreach ($commands as $command) {
             $started = hrtime(true);
             $log?->__invoke('request', ['command' => $command, 'address' => $address]);
             $remaining = $admission->remainingMs(self::clock());
@@ -77,7 +93,7 @@ final class S21Observation
             }
         }
 
-        return self::normalize($responses);
+        return $responses;
     }
 
     /** @return array<string, array{observed_at: string, elapsed_ms: int, status: int, evidence: string|null}> */
@@ -170,8 +186,6 @@ final class S21Observation
         }
         $build = self::text($version['CompileTime'] ?? $stats['CompileTime'] ?? null);
         $firmware = preg_match('/\(Vnish ([0-9]+\.[0-9]+\.[0-9]+)\)$/iD', $model, $matches) ? $matches[1] : $build;
-        $rate = self::number($summary['GHS 5s'] ?? $stats['GHS 5s'] ?? null);
-        $mhs = self::number($summary['MHS 5s'] ?? null);
         $boards = [];
         $fans = [];
         for ($i = 1; $i <= 16; $i++) {
@@ -191,13 +205,24 @@ final class S21Observation
             'model' => $model, 'firmware_version' => $firmware, 'firmware_build' => $build,
             'reported_state' => self::text($stats['state'] ?? null),
             'mac' => self::text($version['MAC'] ?? $stats['MAC'] ?? null), 'serial' => self::text($version['Serial'] ?? $stats['Serial'] ?? null),
-            'hashrate_ths' => $rate !== null ? $rate / 1000 : ($mhs !== null ? $mhs / 1000000 : null),
+            'hashrate_ths' => self::hashrate($summary, $stats),
             'power_w' => self::number($stats['Power'] ?? $summary['Power'] ?? null),
             'accepted' => self::number($summary['Accepted'] ?? null), 'rejected' => self::number($summary['Rejected'] ?? null),
             'uptime_seconds' => self::number($summary['Elapsed'] ?? $stats['Elapsed'] ?? null),
             'boards' => $boards, 'fans_rpm' => $fans,
             'adapter' => 's21-cgminer-read-1.1', 'compatibility' => 'experimental read-only telemetry, no safety-state verification',
         ];
+    }
+
+    /** @param array<string,mixed> $summary
+     * @param  array<string,mixed>  $stats
+     */
+    private static function hashrate(array $summary, array $stats = []): ?float
+    {
+        $rate = self::number($summary['GHS 5s'] ?? $stats['GHS 5s'] ?? null);
+        $mhs = self::number($summary['MHS 5s'] ?? null);
+
+        return $rate !== null ? $rate / 1000 : ($mhs !== null ? $mhs / 1000000 : null);
     }
 
     private static function number(mixed $value): ?float

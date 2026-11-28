@@ -24,6 +24,79 @@ final class ObservationText
         return ['template' => self::VERSION, 'status' => $status, 'content' => $content, 'sha256' => hash('sha256', $content), 'source_sha256' => hash('sha256', CanonicalJson::encode($report))];
     }
 
+    /** @param array<string,mixed> $report
+     * @return array<string,string>
+     */
+    public static function freezeBench(array $report): array
+    {
+        $identity = $report['identity'];
+        $reading = $report['readback'] ?? [];
+        $boards = $reading['boards'] ?? [];
+        $active = count(array_filter($boards, fn ($board) => $board['active']));
+        $counts = $hashrates = [];
+        foreach ($boards as $board) {
+            $label = 'HB'.$board['id'];
+            $counts[] = $label.' '.self::number($board['chips'], 0).'/'.self::number($board['expected_chips'], 0);
+            $hashrates[] = $label.' '.self::measure($board['hashrate_ths'], 'TH/s');
+        }
+        $ranges = [];
+        foreach (['pcb' => 'PCB', 'chip' => 'chip'] as $key => $label) {
+            $values = array_filter(array_column($boards, $key), is_array(...));
+            if ($values !== []) {
+                $ranges[] = $label.' '.min(array_column($values, 'min')).'-'.max(array_column($values, 'max')).' C';
+            }
+        }
+        $fans = array_filter(array_column($reading['fans'] ?? [], 'rpm'), is_int(...));
+        $status = match ($report['outcome']) {
+            'BLOCKED' => $report['measured_samples'] === 0 ? 'BLOCKED - TEST NOT RUN' : 'BLOCKED - TEST INCOMPLETE',
+            'UNRATED' => 'UNRATED - STICKER RATING REQUIRED',
+            default => $report['outcome'],
+        };
+        $platform = match ($identity['board']) {
+            'aml' => 'AMLogic', 'bb' => 'BeagleBone', 'cv' => 'Cvitek', 'stm' => 'STM', 'xil' => 'Xilinx',
+            default => $identity['board'],
+        };
+        $date = (new DateTimeImmutable($report['started_at'], new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone($report['timezone']))->format('Y-m-d H:i T');
+        $errors = array_values(array_unique(array_merge($report['errors'], $reading['messages'] ?? [])));
+        $lines = [
+            'MINER TEST REPORT',
+            'Date: '.$date,
+            'Unit: '.$identity['label'].($report['rating'] === null ? '' : ' '.self::rating($report['rating']).'T'),
+            'IP: '.$identity['address'],
+            'MAC: '.strtoupper($identity['mac']),
+            'Serial: '.self::text($identity['serial']),
+            'Firmware: MegaMiner VNish '.$identity['version'],
+            'Owner: '.self::text($report['owner']),
+            'Control board: '.$platform,
+            'Worker suffix: '.str_replace(':', '', $identity['mac']),
+            'Runtime: '.intdiv($report['elapsed_seconds'], 60).' min',
+            'Status: '.$status,
+            'Hashrate: '.self::measure($reading['hashrate_ths'] ?? null, 'TH/s').' current / '.self::measure($report['rating'], 'TH/s').' target',
+            'Power: '.(($identity['power_metering'] ?? null) === false ? 'not metered by miner API' : self::measure($reading['power_w'] ?? null, 'W', 0)),
+            'Efficiency: '.self::measure($reading['efficiency'] ?? null, 'J/TH'),
+            'Boards: '.$active.'/'.$identity['expected_boards'].' active'.($counts === [] ? '' : ', chips '.implode('; ', $counts)),
+            'Board hash: '.($hashrates === [] ? 'unavailable' : implode(', ', $hashrates)),
+            'Temps: '.($ranges === [] ? 'unavailable' : implode(', ', $ranges)),
+            'Fans: '.($fans === [] ? 'unavailable' : implode(' / ', $fans).' RPM'),
+            'Errors: '.($errors === [] ? 'none reported' : implode('; ', $errors)),
+            'Fault light: not available from API',
+        ];
+        if ($status === 'FAIL') {
+            $lines[] = 'Result: '.$report['reason'];
+        }
+
+        $content = implode("\n", $lines)."\n";
+
+        return ['template' => 'megaminer-test-sheet-1.0', 'status' => $status, 'content' => $content, 'sha256' => hash('sha256', $content),
+            'source_sha256' => hash('sha256', CanonicalJson::encode($report))];
+    }
+
+    private static function rating(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+    }
+
     /** @param array<string, mixed> $report */
     public static function read(array $report): string
     {

@@ -68,9 +68,10 @@ class DuplicateDetection
         $runs = DB::table('workflow_runs')->where(function ($query) use ($ids, $chassis): void {
             $query->whereIn('miner_id', $ids)->orWhereIn('chassis_id', $chassis);
         })->orderByDesc('created_at')->orderByDesc('id')->get();
-        $active = app(WorkflowLeases::class)->incompleteRuns($ids, $slots)->exists() || DB::table('workflow_lease_claims')->where('state', 'active')->where('expires_at', '>', now())->where(function ($query) use ($ids, $macs, $slots): void {
-            $query->whereIn('miner_id', $ids)->orWhereIn('mac_address', $macs)->orWhereIn('slot_id', $slots);
-        })->exists();
+        $active = app(WorkflowLeases::class)->incompleteRuns($ids, $slots)->exists()
+            || app(WorkflowLeases::class)->liveConflicts(array_values($slots), array_values($macs))->exists() || DB::table('workflow_lease_claims')->where('state', 'active')->where('expires_at', '>', now())->where(function ($query) use ($ids, $macs, $slots): void {
+                $query->whereIn('miner_id', $ids)->orWhereIn('mac_address', $macs)->orWhereIn('slot_id', $slots);
+            })->exists();
         $kind = self::classify($decision->outcome, count($ids), $runs->count(), $active, $stale);
         $latest = $decision->miner_id === null ? null : $runs->whereNotNull('result_at')->sortByDesc('result_at')->first();
         $snapshot = $latest === null ? [] : json_decode($latest->target_snapshot, true, flags: JSON_THROW_ON_ERROR);

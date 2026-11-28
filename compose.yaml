@@ -39,6 +39,7 @@ x-application: &application
     TESTBENCH_SETUP_CODE: "${TESTBENCH_SETUP_CODE:-}"
     TESTBENCH_APPLIANCE_MODE: "${TESTBENCH_APPLIANCE_MODE:-false}"
     TESTBENCH_LIVE_ENABLED: "${TESTBENCH_LIVE_ENABLED:-false}"
+    TESTBENCH_BENCH_ENABLED: "${TESTBENCH_BENCH_ENABLED:-false}"
   volumes:
     - application-storage:/workspace/storage
   cap_drop: [ALL]

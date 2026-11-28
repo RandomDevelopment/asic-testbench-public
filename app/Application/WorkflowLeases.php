@@ -17,7 +17,7 @@ use InvalidArgumentException;
 class WorkflowLeases
 {
     /** @return array<string, mixed> */
-    public function acquire(User $actor, string $minerId, string $slotId, string $mac, string $workflowId, int $ttlSeconds): array
+    public function acquire(User $actor, ?string $minerId, string $slotId, string $mac, string $workflowId, int $ttlSeconds): array
     {
         Gate::forUser($actor)->authorize('workflow-approval');
         try {
@@ -26,12 +26,13 @@ class WorkflowLeases
             return DB::transaction(function () use ($actor, $minerId, $slotId, $target): array {
                 $this->lockRegistry();
                 app(Maintenance::class)->assertAvailable();
-                $this->identity($minerId, $slotId, $target->mac);
+                $this->identity($minerId, $slotId, $target->mac, $target->workflowId);
                 $run = DB::table('workflow_runs')->where('id', $target->workflowId)->first();
                 if ($run !== null && ($run->miner_id !== $minerId || $run->slot_id !== $slotId || (json_decode($run->target_snapshot, true, flags: JSON_THROW_ON_ERROR)['identity']['mac_address'] ?? null) !== $target->mac)) {
                     throw new LeaseFailure('workflow_target_conflict');
                 }
-                if ($this->incompleteRuns([$minerId], [$slotId])->where('id', '!=', $target->workflowId)->exists()) {
+                if ($this->incompleteRuns($minerId === null ? [] : [$minerId], [$slotId])->where('id', '!=', $target->workflowId)->exists()
+                    || $this->liveConflicts([$slotId], [$target->mac])->where('id', '!=', $target->workflowId)->exists()) {
                     throw new LeaseFailure('active_workflow');
                 }
                 $previous = DB::table('workflow_lease_claims')->where('workflow_id', $target->workflowId)->where('state', 'active')->first();
@@ -110,6 +111,15 @@ class WorkflowLeases
         });
     }
 
+    /** @param list<string> $slotIds
+     * @param  list<string>  $macs
+     */
+    public function liveConflicts(array $slotIds, array $macs): Builder
+    {
+        return DB::table('observation_runs')->whereIn('state', ['active', 'safety_attention'])->whereNotNull('bench_slot_id')
+            ->where(fn ($query) => $query->whereIn('bench_slot_id', $slotIds)->orWhereIn('mac', $macs));
+    }
+
     public function run(string $claimId, int $macFence, int $slotFence, Closure $stage, bool $allowPostStageLoss = false): mixed
     {
         $postStageFailure = null;
@@ -177,6 +187,9 @@ class WorkflowLeases
             if ($claim === null || $claim->state !== 'active' || Carbon::parse($claim->expires_at)->greaterThan(now())) {
                 throw new LeaseFailure('not_expired');
             }
+            if ($claim->miner_id === null && $this->liveConflicts([$claim->slot_id], [$claim->mac_address])->where('id', $claim->workflow_id)->exists()) {
+                throw new LeaseFailure('active_workflow');
+            }
             $this->expire($claim, 'recovered', $actor->getKey(), trim($reason));
         });
     }
@@ -197,14 +210,24 @@ class WorkflowLeases
                 throw new LeaseFailure('stale');
             }
         }
-        $this->identity($claim->miner_id, $claim->slot_id, $claim->mac_address);
+        $this->identity($claim->miner_id, $claim->slot_id, $claim->mac_address, $claim->workflow_id);
 
         return $claim;
     }
 
-    private function identity(string $minerId, string $slotId, string $mac): void
+    private function identity(?string $minerId, string $slotId, string $mac, string $runId): void
     {
         $slot = DB::table('bench_slots')->where('id', $slotId)->lockForUpdate()->first();
+        if ($minerId === null) {
+            $run = DB::table('observation_runs')->where('id', $runId)->first();
+            if ($run === null || $run->bench_slot_id !== $slotId || $run->mac !== $mac ||
+                ! in_array($run->state, ['active', 'safety_attention'], true) || $slot === null) {
+                throw new LeaseFailure('identity_conflict');
+            }
+            app(BenchTests::class)->verifyRegistry($run, $slot);
+
+            return;
+        }
         if ($slot === null || $slot->active_miner_id !== $minerId) {
             throw new LeaseFailure('slot_mismatch');
         }

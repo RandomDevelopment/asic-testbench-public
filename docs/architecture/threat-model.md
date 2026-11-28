@@ -35,7 +35,7 @@ flowchart TB
             scheduler["Scheduler"]
             db["MariaDB"]
             replay["Optional replay miner agent"]
-            observation["MVP read-only observation agent"]
+            observation["Observation and MegaMiner bench agent"]
             firmware["Disabled firmware worker"]
             ipp["Direct IPP backend, disabled by default"]
         end
@@ -60,7 +60,8 @@ flowchart TB
     web -->|"fixed internal HTTP"| replay
     scheduler -->|"fixed internal HTTP"| observation
     web -->|"fixed firmware read"| observation
-    observation -->|"exact IPv4 read"| lan
+    worker -->|"signed bench commands"| observation
+    observation -->|"exact IPv4, bounded operation"| lan
     worker --> ipp
     ipp -.-> printer
     firmware -.-> vendor
@@ -79,9 +80,9 @@ flowchart TB
 
 The base [Compose layout](../../compose.yaml) keeps the application network internal and publishes no ports. The [development override](../../compose.development.yaml) and [MVP appliance renderer](../../scripts/appliance/build-mvp.py) add ingress and a separate miner-read network. The proxy is the only service with a published appliance port. PHP-FPM uses a Unix socket shared only by web and proxy. MariaDB remains reachable from internal network peers, and web, worker and scheduler share database credentials. The container runtime, the guest data partition and its backups carry broad authority.
 
-The optional replay HTTP agent accepts fixture reads at a fixed internal destination with bearer authentication. Normal discovery, exact-target mutations and vendor firmware workflows use replay. The separate observation agent queries an explicitly selected IPv4 address when enabled. It recognizes S21 observations and also returns bounded JSON from fixed firmware identity endpoints for [read-only firmware planning](../firmware-transitions.md). Firmware planning never dispatches a vendor tool. The packaged appliance enables that capability. The [setup wizard](../development/operator-setup.md) sends no miner requests. Bench requires the operator to authorize each exact-address observation and enforces the saved range when configured. The internal observation request uses a bearer token and bounded time and response size. These internal HTTP connections use plaintext.
+The optional replay HTTP agent accepts fixture reads at a fixed internal destination with bearer authentication. The existing discovery and vendor firmware workflows use replay. The separate observation agent queries an explicitly selected IPv4 address when enabled. It recognizes S21 observations and also returns bounded JSON from fixed firmware identity endpoints for [read-only firmware planning](../firmware-transitions.md). Firmware planning never dispatches a vendor tool. The packaged appliance enables that capability. The [setup wizard](../development/operator-setup.md) sends no miner requests. The MegaMiner Bench requires a reviewed miner scope and a physical slot. The application reserves the MAC and slot, commits an operation intent, and signs a bounded command for the agent. The agent applies its own exact-address admission and site exclusions, confirms identity from the miner before each write, and limits commands to the approved VNish bench operations. Bench records stopped-state evidence independently of print completion. The internal and VNish HTTP connections use plaintext and require a restricted network. The [operator guide](../operations/megaminer-bench.md) records the configuration and physical verification limits.
 
-The appliance keeps raw system journals on the data partition under host permissions. A host timer reads fixed local log sources and replaces a redacted archive under `/run/testbench-debug`. Only web mounts that directory, read-only and outside the document root. Laravel serves the archive through the same administrator gate as Appliance status. See [archive contents and redaction limits](../development/mvp.md#local-diagnostics).
+The application retains redacted per-run bench events for an administrator to export. The appliance keeps raw system journals on the data partition under host permissions. A host timer reads fixed local log sources and replaces a redacted archive under `/run/testbench-debug`. Only web mounts that directory, read-only and outside the document root. Laravel serves the archive through the same administrator gate as Appliance status. See [archive contents and redaction limits](../development/mvp.md#local-diagnostics).
 
 ## Threats, controls, and remaining risk
 

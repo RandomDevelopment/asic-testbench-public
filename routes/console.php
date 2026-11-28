@@ -1,6 +1,7 @@
 <?php
 
 use App\Application\Backups;
+use App\Application\BenchTests;
 use App\Application\Discovery;
 use App\Application\Observations;
 use App\Application\OperatorSetup;
@@ -30,6 +31,8 @@ Schedule::call(function (Updates $updates, Backups $backups): void {
         $updates->advance($attempt->id);
     }
 })->name('appliance:reconcile')->everyMinute();
+
+Schedule::call(fn (BenchTests $tests) => $tests->enqueue())->name('megaminer-bench:reconcile')->everyTenSeconds();
 
 Schedule::call(fn (Observations $observations) => $observations->tick())->name('observations:sample')->everyTenSeconds();
 
