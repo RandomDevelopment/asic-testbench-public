@@ -112,3 +112,54 @@ python3 scripts/release/candidate.py readiness --manifest /private/candidate/man
 The evidence document binds `source_sha` and `manifest_sha256` to the manifest and lists every gate in `candidate.GATES`. Each gate has a `result` of `passed`, `failed` or `not_run`; passed statements require an evidence SHA-256, while other states require null. Missing, extra, failed or unexecuted gates cannot pass the completeness check. It does not authenticate statements, read referenced evidence, verify CI or reviews, or prove owner approval. Even a complete statement set returns `publication_authorized: false`. Use the existing [trusted CI verifier](ci-gate.md) for CI proof.
 
 All commands return exit 1 for rejected inputs. Readiness also returns 1 for incomplete statements. Errors do not print candidate contents or underlying crypto diagnostics. Keep generated artifacts, keys, raw scans and private operational data outside Git. No public release, registry publication, visibility change, deployment or live credential operation is authorized by a successful command.
+
+## Test source candidates
+
+Use a clean checkout of the reviewed commit. Use a new local directory for the
+candidate and a separate path for its test public-key policy. Both paths belong
+outside the checkout.
+
+```sh
+revision=$(git rev-parse HEAD)
+now=$(date -u +%s)
+work=$(mktemp -d)
+python3 -B scripts/release/attest.py build-test-source --source-sha "$revision" \
+  --directory "$work/source" --trusted-keys "$work/test-keys.json" --now "$now"
+python3 -B scripts/release/attest.py verify-source --source-sha "$revision" \
+  --directory "$work/source" --trusted-keys "$work/test-keys.json" --now "$now"
+(cd "$work/source" && sha256sum --check SHA256SUMS)
+```
+
+The build uses an allowlist of tracked application source, dependency locks,
+release inputs and license files. It excludes historical evidence, legacy
+archives and developer fixtures. Use the reviewed Git checkout to rebuild the
+optional replay image because its fixture is excluded from this export. SPDX 2.3
+describes the locked dependencies,
+including the Livewire frontend inventory. The in-toto statement hashes the
+workflow, locks and other build inputs from Git. The test envelope signs the
+exact checksums, including the provenance and notice files. Two builds of the
+same commit use different disposable keys and produce identical artifact bytes.
+
+Verification requires the expected commit, trusted time and a public-key policy
+from an independent source. It verifies the signature and reconstructs the
+expected artifact digests from that Git revision. For revocation, set the key's
+`revoked` field to `true` or pass `--revoked-digests` with a JSON array of lowercase
+SHA-256 digests of the manifest or artifacts. The same trust rules apply to image
+and bootstrap verification. Keep retired or compromised key IDs revoked when
+adding a new key. Install the replacement public key through the approved
+operator process. The disposable keys in these commands expire within one day
+and are suitable only for tests.
+
+The [Release evidence workflow](../../.github/workflows/release-evidence.yml)
+checks the exact workflow revision, generates twice, verifies the signatures and
+checksums, and scans the candidate with redaction enabled. Its run logs retain
+only the candidate digests, check outcomes and durations. The job removes its
+local files at exit. These test signatures provide no production builder trust
+or publication authorization.
+
+The complete release manifest still requires validated images, Compose,
+bootstrap and OVA. Historical OVA generation can consume boot files and a boot
+sector taken from a packaging guest. Those inputs lack an automated chain of
+provenance, so a locally packaged OVA or any manual rebuild cannot inherit signed
+release evidence. Record such a build as unsupported and keep it outside the
+verified candidate set. Publication remains operator-gated.

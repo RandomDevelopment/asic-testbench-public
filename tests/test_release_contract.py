@@ -225,7 +225,7 @@ class ReleaseContractTest(unittest.TestCase):
         npm = json.loads((ROOT / "package-lock.json").read_text())
         self.assertEqual(len(result["packages"]), len(composer["packages"]) + len(composer["packages-dev"]) + len(npm["packages"]) - 1)
         self.assertEqual(result["spdxVersion"], "SPDX-2.3")
-        self.assertIn("Not an OCI", result["documentComment"])
+        self.assertIn("Not an OCI", result["comment"])
 
     def test_manifest_generation_binds_existing_files_and_rejects_modified_compose(self):
         with tempfile.TemporaryDirectory() as directory:

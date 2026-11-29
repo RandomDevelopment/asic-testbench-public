@@ -171,20 +171,25 @@ def verify_signed(envelope, trusted_keys, now, policy):
     content_digests += [image["reference"].split("@sha256:")[1] for image in manifest["images"].values()]
     content_digests.append(hashlib.sha256(canonical(manifest)).hexdigest())
     require(not set(content_digests).intersection(policy["revoked_digests"]))
+    verify_signature(manifest, envelope["signature"], key["public_key"])
+    return manifest
+
+
+def verify_signature(payload, encoded, public_key):
+    """Verify a detached Ed25519 signature over canonical JSON."""
     try:
-        require(isinstance(envelope["signature"], str) and len(envelope["signature"]) == 88)
-        signature = base64.b64decode(envelope["signature"], validate=True)
-        require(len(signature) == 64 and base64.b64encode(signature).decode() == envelope["signature"])
+        require(isinstance(encoded, str) and len(encoded) == 88)
+        signature = base64.b64decode(encoded, validate=True)
+        require(len(signature) == 64 and base64.b64encode(signature).decode() == encoded)
     except (ValueError, TypeError):
         raise ValueError("invalid_release_candidate") from None
     with tempfile.TemporaryDirectory(prefix="asic-release-verify-") as directory:
         files = {name: Path(directory) / name for name in ("public.pem", "manifest.json", "signature.bin")}
-        files["public.pem"].write_text(key["public_key"], encoding="ascii")
-        files["manifest.json"].write_bytes(canonical(manifest))
+        files["public.pem"].write_text(public_key, encoding="ascii")
+        files["manifest.json"].write_bytes(canonical(payload))
         files["signature.bin"].write_bytes(signature)
         _openssl(["pkeyutl", "-verify", "-pubin", "-inkey", str(files["public.pem"]), "-rawin",
                   "-in", str(files["manifest.json"]), "-sigfile", str(files["signature.bin"])])
-    return manifest
 
 
 def verify_artifacts(manifest, directory):

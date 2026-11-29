@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -255,17 +256,24 @@ def inventory(root):
             'name': 'asic-testbench-debian-bootstrap',
             'documentNamespace': 'https://spdx.org/spdxdocs/testbench-bootstrap-' + hashlib.sha256(canonical(packages)).hexdigest(),
             'creationInfo': {'created': '1970-01-01T00:00:00Z', 'creators': ['Tool: asic-testbench-bootstrap-v1']},
-            'documentComment': 'Installed Debian package inventory. Redistribution notice review remains required.', 'packages': packages,
+            'comment': 'Installed Debian package inventory. Redistribution notice review remains required.', 'packages': packages,
             'relationships': [{'spdxElementId': 'SPDXRef-DOCUMENT', 'relationshipType': 'DESCRIBES', 'relatedSpdxElement': item['SPDXID']} for item in packages]}
 
 
-def build_image(root, definition, output):
+def build_image(root, definition, output, test_trust_output=None):
+    from attest import (bootstrap_evidence, bootstrap_manifest, bootstrap_provenance, checksums, commit,
+                        git, sha256, test_envelope, verify_envelope)
     from build import run, source_archive
     require(not output.exists())
+    sha = git(root, 'rev-parse', 'HEAD').decode().strip()
+    commit(root, sha, clean=True)
+    require(definition == decode(git(root, 'show', sha + ':scripts/release/bootstrap.json')))
+    if test_trust_output is not None:
+        require(not test_trust_output.exists() and output.resolve() not in test_trust_output.resolve().parents
+                and root.resolve() not in test_trust_output.resolve().parents)
     output.mkdir(mode=0o700, parents=True)
     with tempfile.TemporaryDirectory(prefix='asic-bootstrap-build-') as temporary:
         context = Path(temporary)
-        sha = run(['git', '-C', str(root), 'rev-parse', 'HEAD']).decode().strip()
         source_hash = source_archive(root, sha, context, paths=('scripts/release',))
         (context / 'Dockerfile').write_text(build_definition(definition))
         hashes = []
@@ -274,18 +282,31 @@ def build_image(root, definition, output):
             run(['docker', 'buildx', 'build', '--no-cache', '--platform', 'linux/amd64', '--output',
                  'type=local,dest=' + str(target.resolve()), str(context)], timeout=3600)
             path = target / 'bootstrap.raw'
-            hashes.append(hashlib.file_digest(path.open('rb'), 'sha256').hexdigest())
+            with path.open('rb') as stream:
+                hashes.append(hashlib.file_digest(stream, 'sha256').hexdigest())
         require(hashes[0] == hashes[1])
+        sbom = (output / '1/bootstrap.spdx.json').read_bytes()
+        require(sbom == (output / '2/bootstrap.spdx.json').read_bytes())
+        sbom_hash = sha256(sbom)
+        provenance = canonical(bootstrap_provenance(root, sha, definition, source_hash, hashes[0], sbom_hash, decode(sbom)))
         os.replace(output / '1/bootstrap.raw', output / 'bootstrap.raw')
         os.replace(output / '1/bootstrap.spdx.json', output / 'bootstrap.spdx.json')
         shutil.rmtree(output / '1')
         shutil.rmtree(output / '2')
-        (output / 'bootstrap-evidence.json').write_bytes(canonical({'definition': definition, 'sha256': hashes[0],
-                                                                   'reproducible': True, 'vm_booted': False,
-                                                                   'sbom_sha256': hashlib.sha256((output / 'bootstrap.spdx.json').read_bytes()).hexdigest(),
-                                                                   'definition_sha256': hashlib.sha256(canonical(definition)).hexdigest(),
-                                                                   'source_sha': sha, 'source_archive_sha256': source_hash,
-                                                                   'format': definition['format'], 'publication_authorized': False}))
+        (output / 'bootstrap-provenance.json').write_bytes(provenance)
+        evidence = bootstrap_evidence(sha, definition, source_hash, hashes[0], sbom_hash)
+        (output / 'bootstrap-evidence.json').write_bytes(evidence)
+        (output / 'SHA256SUMS').write_bytes(checksums({'bootstrap.raw': hashes[0], 'bootstrap.spdx.json': sbom_hash,
+                                                       'bootstrap-provenance.json': sha256(provenance),
+                                                       'bootstrap-evidence.json': sha256(evidence)}))
+        if test_trust_output is not None:
+            now = int(time.time())
+            manifest = bootstrap_manifest(root, sha, output)
+            envelope, keys = test_envelope(manifest, now)
+            (output / 'bootstrap-envelope.json').write_bytes(envelope)
+            require(verify_envelope(output / 'bootstrap-envelope.json', keys, now, sha, ()) == manifest)
+            with test_trust_output.open('xb') as stream:
+                stream.write(canonical(keys))
 
 
 def main():
@@ -298,6 +319,7 @@ def main():
     build = commands.add_parser('build')
     build.add_argument('--output', type=Path, required=True)
     build.add_argument('--definition', type=Path, default=ROOT / 'scripts/release/bootstrap.json')
+    build.add_argument('--test-trust-output', type=Path, help='write a disposable test public key policy outside the candidate')
     for name in ['plan', 'recover']:
         command = commands.add_parser(name)
         command.add_argument('--envelope', type=Path, required=True)
@@ -325,7 +347,7 @@ def main():
         elif args.command == 'inventory':
             args.output.write_bytes(canonical(inventory(args.root)))
         elif args.command == 'build':
-            build_image(ROOT, load_definition(args.definition), args.output)
+            build_image(ROOT, load_definition(args.definition), args.output, args.test_trust_output)
         elif args.command in ('plan', 'recover'):
             plan = first_boot_plan(decode(args.envelope.read_bytes()), decode(args.trusted_keys.read_bytes()), decode(args.policy.read_bytes()), args.artifacts, args.now, args.builder_id)
             state = BootstrapState(args.state)

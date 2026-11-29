@@ -52,12 +52,16 @@ against the notice generated from the exact source archive. The MariaDB release 
 user and removes the root-only `gosu` launcher. The entrypoint calls that launcher
 only when running as root; the release image does not use that path. This requires the isolated lifecycle checks before release acceptance.
 
-Pinned Syft produces an image SPDX inventory. Pinned Trivy scans vulnerabilities
-and secrets; high/critical findings or scanner failures reject the candidate.
+Pinned Syft produces an SPDX 2.3 inventory for each image. The builder compares
+installed OS packages with the pinned base observations and runtime APKs. For web,
+it checks production Composer versions and adds the reviewed Livewire frontend
+inventory. Pinned Trivy scans vulnerabilities and secrets. High or critical
+findings, any secret finding and scanner failures reject the candidate.
 Secret findings retain only rule/category/severity, line numbers and a fingerprint,
 never the matching credential text. SBOM and scan hashes are bound into image
-evidence. Per-image in-toto/SLSA provenance binds the source archive, reviewed
-build lock, image inputs and declared builder ID. Matching that public identifier
+evidence. Per-image in-toto/SLSA provenance binds the OCI manifest and archive digests,
+source SHA, workflow definitions, dependency locks, role-specific base and tool
+digests, source archive and reproducible timestamp to the declared builder ID. Matching that public identifier
 is not authentication of the actual builder; independent CI/builder verification
 remains required. Complete redistribution decisions and notice text remain #63 requirements.
 Passing local image checks does not replace exact-head canonical CI, provenance
@@ -68,14 +72,21 @@ review, complete notices, the security review or the release-readiness gate.
 Image evidence binds the source SHA, build-lock hash and each OCI image, SPDX
 inventory, scan and reproducibility result. An Ed25519 signature over its canonical
 bytes authenticates those exact image digests. The portable detached envelope is
-separate from a release-manifest signature. Verification checks current trust-key
-lifetime/revocation and all local image, SBOM and scan bytes.
+separate from a release-manifest signature. Verification checks trust-key lifetime, revocation, the reviewed Git inputs and
+all local image, SBOM, scan and Compose files, plus `build-inputs.json` and
+`SHA256SUMS`. It expects the Git commit
+timestamp unless you supply the separately trusted `--epoch` used by the
+build. Historical image evidence lacks these bindings and requires a rebuild
+to pass the local verifier.
 
-Tests may sign with an existing disposable test key:
+Add `--test-trust-output /private/tests/image-keys.json` to the build command
+above to create `image-envelope.json` with a disposable signing key. The build
+signs only after every image and Compose file passes. The key policy lives
+outside the candidate directory, and the private key is deleted after signing.
 
 ```sh
-python3 scripts/release/build.py sign-test-images --evidence /private/candidate-images/image-evidence.json --test-private-key /private/tests/disposable-ed25519.pem > /private/candidate-images/image-envelope.json
-python3 scripts/release/build.py verify-images --envelope /private/candidate-images/image-envelope.json --trusted-keys /private/tests/trusted-keys.json --directory /private/candidate-images --source-sha SOURCE_SHA --builder-id EXPECTED_BUILDER_HTTPS_ID --now TRUSTED_UNIX_SECONDS
+python3 scripts/release/build.py verify-images --envelope /private/candidate-images/image-envelope.json --trusted-keys /private/tests/image-keys.json --directory /private/candidate-images --source-sha SOURCE_SHA --builder-id EXPECTED_BUILDER_HTTPS_ID --now TRUSTED_UNIX_SECONDS
+(cd /private/candidate-images && sha256sum --check SHA256SUMS)
 ```
 
 No command generates a live signing credential. A production signer must use the
@@ -92,6 +103,15 @@ immutable digests, verify those identities again from a clean consumer, then bui
 the signed release manifest. A mutable tag is never the only release identity.
 
 ## Versioned Compose bundle
+
+When every image passes, the image build writes `compose.json`,
+`compose.spdx.json` and `compose-provenance.json`. The Compose bundle refers to
+reserved `candidate.invalid` image locations and is for offline verification.
+The SPDX document links each image inventory by its SHA-256. The detached image
+envelope signs the three Compose digests alongside the image evidence. The local
+verifier re-renders Compose from the verified image identities and checks each
+file. Registry publication and the deployable release manifest remain operator
+actions.
 
 The candidate renderer includes web, worker, scheduler, proxy, MariaDB, replay
 miner agent, a disabled firmware worker and an optional print queue worker. Every

@@ -32,6 +32,23 @@ required. Snapshot package transport uses Debian's signed HTTP repository path,
 which also permits initial package installation before a CA store exists.
 No candidate or credential-bearing network source is contacted.
 
+The build compares both filesystem and SPDX inventory bytes, checks the installed
+versions against the Debian pins and writes `SHA256SUMS` and
+`bootstrap-evidence.json` and `bootstrap-provenance.json`. The test envelope
+covers both records and the checksums. To exercise signature verification, add
+`--test-trust-output /private/bootstrap-test-keys.json` when building. The command
+creates an expiring disposable key and retains only the public policy outside
+the candidate. Use the same reviewed checkout to verify a downloaded copy.
+
+```sh
+python3 -B scripts/release/attest.py verify-bootstrap \
+  --source-sha SOURCE_SHA --directory /private/bootstrap-candidate \
+  --trusted-keys /private/bootstrap-test-keys.json --now TRUSTED_UNIX_SECONDS
+```
+
+Keep the test policy separate from the artifact. See [source candidate
+verification](releases.md#test-source-candidates) for rotation and revocation.
+
 The image enables nftables with default-drop input and forwarding. Input permits
 loopback, established traffic, DHCP replies, ICMP and HTTP/HTTPS. Docker manages
 its own forwarding rules; deployed ingress and container isolation still need the

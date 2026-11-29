@@ -89,6 +89,19 @@ Database run 38544971260 at 26fa0455b2c8d233cb8eef7b528eb08dc988f641 showed all 
 
 The disposable test, browser web and advisory-audit services share the application image built by the test service under `${COMPOSE_PROJECT_NAME}-test`. Browser startup reuses that image after guards and migrations instead of building a separate web image. Service environments remain separate, and each invocation retains its unique project tag, containers, network, credentials and artifact volume. Canonical cleanup removes the owned tag after stopping containers. The payload, cleanup and five-minute job budgets are unchanged.
 
+## Offline release evidence
+
+The separate [Release evidence workflow](../../.github/workflows/release-evidence.yml)
+runs on GitHub-hosted runners. It tests signed source, OCI, Compose and bootstrap
+verification using offline fixtures, including missing files, tampered bytes,
+mismatched inputs, invalid signatures and revocation. It also builds the
+checked-out source candidate twice, verifies both test envelopes and compares
+checksums before running the redacted candidate secret scan. The job retains
+digests and timings in its log and removes local outputs and keys at exit.
+The canonical repository test shards discover the same offline tests. Neither
+path asserts that a complete OCI or appliance build passed. See the [release
+build guide](release-builds.md) for full candidate gates.
+
 ## Secrets scan
 
 `Scan new commits for secrets` runs in the separate [Secrets scan workflow](../../.github/workflows/secrets-scan.yml)
