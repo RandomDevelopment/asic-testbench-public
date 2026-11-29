@@ -1,8 +1,10 @@
 import copy
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts/release'))
@@ -21,6 +23,26 @@ class ReleaseBuildTest(unittest.TestCase):
         wrong['packages']['build'] = ['autoconf']
         with self.assertRaises(ValueError):
             build.validate_lock(wrong)
+
+        wrong_base = copy.deepcopy(lock)
+        wrong_base['images']['database']['base'] = 'mariadb:11.4@sha256:' + 'a' * 64
+        wrong_type = {**lock, 'schema_version': True}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock_file = root / 'scripts/release/build-lock.json'
+            lock_file.parent.mkdir(parents=True)
+            lock_file.write_bytes(build.canonical(lock))
+
+            def archive_lock(source, revision, output):
+                target = output / lock_file.relative_to(source)
+                target.parent.mkdir(parents=True)
+                target.write_bytes(lock_file.read_bytes())
+
+            for label, wrong in [('base', wrong_base), ('schema-type', wrong_type)]:
+                with self.subTest(label=label), patch.object(build, 'source_archive', side_effect=archive_lock):
+                    with patch.object(build, 'fetch_apks') as fetch, self.assertRaises(ValueError):
+                        build.build_images(root, 'b' * 40, root / label, wrong, 100, 'https://example.invalid/builder')
+                    fetch.assert_not_called()
 
     def test_runtime_patch_is_offline_hashed_and_limited_to_the_matching_alpine_base(self):
         import build
@@ -63,7 +85,6 @@ class ReleaseBuildTest(unittest.TestCase):
         import io
         import json
         import tarfile
-        import tempfile
         import build
 
         spec = importlib.util.spec_from_file_location('package_update', ROOT / 'scripts/appliance/package-update.py')
@@ -88,14 +109,27 @@ class ReleaseBuildTest(unittest.TestCase):
             (migrations / '002_second.php').write_bytes(second)
             (migrations / '001_first.php').write_bytes(first)
             oci = root / 'web.oci'
+            expected_notices = b'Test notice bytes\n'
+            layer = io.BytesIO()
+            with tarfile.open(fileobj=layer, mode='w') as archive:
+                add(archive, build.IMAGE_PATH, expected_notices)
             with tarfile.open(oci, 'w') as archive:
                 config = build.canonical({'config': {'User': '65534:65534'}})
                 config_hash = hashlib.sha256(config).hexdigest()
                 add(archive, 'blobs/sha256/' + config_hash, config)
-                image = build.canonical({'config': {'digest': 'sha256:' + config_hash, 'size': len(config)}, 'layers': []})
+                layer_bytes = layer.getvalue()
+                layer_hash = hashlib.sha256(layer_bytes).hexdigest()
+                add(archive, 'blobs/sha256/' + layer_hash, layer_bytes)
+                image = build.canonical({
+                    'config': {'digest': 'sha256:' + config_hash, 'size': len(config)},
+                    'layers': [{'digest': 'sha256:' + layer_hash, 'size': len(layer_bytes)}],
+                })
                 image_hash = hashlib.sha256(image).hexdigest()
                 add(archive, 'blobs/sha256/' + image_hash, image)
                 add(archive, 'index.json', build.canonical({'manifests': [{'digest': 'sha256:' + image_hash}]}))
+            build.inspect_payload(oci, expected_notices)
+            with self.assertRaises(ValueError):
+                build.inspect_payload(oci, b'Test notice bytez\n')
             revision = 'a' * 40
             bundle = package.release(oci, root / 'output', revision, 3, source=source)
             self.assertEqual(bundle.name, f'testbench-update-3-{revision}.tar.gz')

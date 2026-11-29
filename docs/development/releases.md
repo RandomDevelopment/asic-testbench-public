@@ -67,6 +67,16 @@ python3 scripts/release/candidate.py source-sbom --root . --source-sha SOURCE_SH
 
 Replace `SOURCE_SHA` with a full 40-character commit SHA and `/private/candidate` with an existing private output directory. This command inventories the supplied checkout's lockfiles; it does not prove the checkout matches the supplied SHA. Collect exact-commit evidence only from a clean matching checkout. It inventories Composer production/development dependencies and npm dependencies, using SPDX 2.3. The deterministic epoch creation time is a normalization value, not a build timestamp. Missing copyright/source information remains `NOASSERTION`. It is not an OCI, OS, bootstrap or OVA SBOM and is not complete redistribution notice text.
 
+Generate the separate release notice artifact from a clean checkout at the release revision:
+
+```sh
+python3 scripts/release/candidate.py notices --root . > /private/candidate/notices.txt
+```
+
+The command needs no installed dependencies or network access. It checks the exact lock records against [the reviewed catalog](../licenses/dependencies.json), checks upstream text hashes and license-policy exceptions, and includes the [manual component records](../licenses/components.md). The repository contract test runs the same generator in CI. The source tar carries the generator and inputs. The local release image builder places the result at `/usr/share/doc/asic-testbench/notices.txt` in every role image and checks the bytes in the OCI layers. The development OVA puts a copy at `/opt/testbench/notices.txt` next to its Compose input. A standalone Compose release uses the manifest's `notices.txt` artifact alongside `compose.json`.
+
+When a dependency changes, inspect the exact source or distribution archive before editing its catalog entry. For Composer, retrieve the archive at the locked revision and record its observed SHA-256. GitHub can regenerate archive bytes, so the commit and notice text hashes remain separate. For npm, verify the lockfile integrity and record the archive SHA-256. Preserve the original license, copyright and bundled notice files in [the text catalog](../licenses/dependency-text.json), keyed by UTF-8 SHA-256. Review changes to the upstream Livewire lock and browser source maps when the Composer pin changes. Each dependency outside the permissive allowlist needs an exception tied to its exact pin and license, with a distribution decision. Remove superseded exceptions and unreferenced text. Update the installed package observations only from the relevant exact artifacts, and keep vendor-tool decisions in the manual component record.
+
 Render an unsigned candidate Compose document:
 
 ```sh

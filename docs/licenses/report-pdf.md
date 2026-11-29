@@ -14,12 +14,23 @@ these dependencies. Their source and license files remain in the installed
 Composer distribution. No vendor binary or firmware is redistributed here.
 
 The template embeds the unmodified `lib/fonts/DejaVuSans.ttf` distributed with
-Dompdf. Its embedded name table identifies DejaVu Sans version 2.37. The font
+Dompdf. The Composer package also ships the DejaVu Sans Mono and DejaVu Serif
+faces, their styles and matching metrics. Their name tables identify version
+2.37. The font
 copyright and license text, extracted from that font's name table, is retained
 in [dejavu-fonts.txt](dejavu-fonts.txt). This covers Bitstream Vera, public-domain
 DejaVu changes and the attributed Arev glyphs. Redistribution and embedding
 require retaining those notices. Do not rename modified fonts to the protected
 Bitstream or Vera names.
+
+The package includes Adobe's Core 14 AFM files for Courier, Helvetica, Times,
+Symbol and Zapf Dingbats. These files contain font metrics. The [upstream
+Adobe notice](https://github.com/dompdf/dompdf/blob/6d4b4eb8500f7a786da8868ba463a71b725a4005/lib/fonts/mustRead.html)
+permits redistribution with the original copyright and readme and requires
+marking any modifications. The notice catalog retains that readme. The
+[Dompdf font inventory](dompdf-fonts.tsv) records all bundled font and metric
+file hashes. The [Cpdf source](https://github.com/dompdf/dompdf/blob/6d4b4eb8500f7a786da8868ba463a71b725a4005/lib/Cpdf.php)
+carries Wayne Munro's public domain notice in its file header.
 
 Upstream sources:
 

@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from contract import canonical, decode, digest, exact, require, verify_signed
+from notices import IMAGE_PATH, render as render_notices
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = re.compile(r'[a-z0-9./:_-]+@sha256:[0-9a-f]{64}')
@@ -77,6 +78,7 @@ def source_archive(root, sha, output, paths=()):
         for member in source:
             require(not member.issym() and not member.islnk() and not member.name.startswith('/')
                     and '..' not in Path(member.name).parts)
+            require(not {'firmware-private', 'firmware-artifacts', 'vendor-tools'} & set(Path(member.name).parts))
         source.extractall(output, filter='data')
     return hashlib.sha256(raw).hexdigest()
 
@@ -136,8 +138,9 @@ def normalized_oci(path):
         return selected['digest']
 
 
-def inspect_payload(oci):
+def inspect_payload(oci, notices=None):
     forbidden = {'vendor/bin/phpunit', 'vendor/bin/phpstan', '.env', 'usr/local/bin/composer', 'usr/bin/gcc'}
+    notice_count = 0
     with tarfile.open(oci) as archive:
         index = json.load(archive.extractfile('index.json'))
         selected = next(m for m in index['manifests'] if m.get('annotations', {}).get('vnd.docker.reference.type') != 'attestation-manifest')
@@ -150,11 +153,15 @@ def inspect_payload(oci):
                 for item in files:
                     name = item.name.lstrip('./')
                     require(not any(name.endswith('/' + suffix) or name == suffix for suffix in forbidden))
+                    if name == IMAGE_PATH and notices is not None:
+                        require(item.isfile() and item.size == len(notices) and files.extractfile(item).read() == notices)
+                        notice_count += 1
                     if name.startswith('workspace/'):
                         relative = name[len('workspace/'):]
                         require(not relative.startswith(('previous-work/', '.git/', 'node_modules/', 'firmware-private/', 'vendor-tools/')))
                         require(not relative.startswith('tests/') or relative == 'tests/fixtures/s21/healthy-pass.json'
                                 or relative in ('tests', 'tests/fixtures', 'tests/fixtures/s21'))
+    require(notices is None or notice_count == 1)
 
 
 def scan(lock, oci, output):
@@ -238,12 +245,14 @@ def build_images(root, sha, output, lock, epoch, builder_id):
         context = Path(temporary) / 'source'
         context.mkdir()
         source_hash = source_archive(root, sha, context)
+        require(canonical(lock) == canonical(read_lock(context / 'scripts/release/build-lock.json')))
+        (context / 'notices.txt').write_bytes(render_notices(context))
         inputs = context / 'release-inputs'
         inputs.mkdir()
         fetch_apks(lock['apk_files'], inputs / 'apk')
         fetch_apks(lock['proxy_apk_files'], inputs / 'proxy-apk')
         with (context / '.dockerignore').open('a') as stream:
-            stream.write('\n!release-inputs/\n!release-inputs/**\n!Dockerfile.release\n')
+            stream.write('\n!release-inputs/\n!release-inputs/**\n!Dockerfile.release\n!notices.txt\n')
         (context / 'Dockerfile.release').write_text(dockerfile(context, lock))
         builder = 'asic-release-' + uuid.uuid4().hex[:16]
         run(['docker', 'buildx', 'create', '--name', builder, '--driver', 'docker-container', '--driver-opt', 'image=' + lock['buildkit']])
@@ -255,6 +264,7 @@ def build_images(root, sha, output, lock, epoch, builder_id):
 
 def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builder_id):
     evidence = {}
+    notices = (context / 'notices.txt').read_bytes()
     for role, definition in lock['images'].items():
         started_at = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         if role == 'database':
@@ -264,6 +274,7 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
             recipe = (context / ('Dockerfile.release' if role == 'web' else definition['dockerfile'])).read_text()
         recipe = patch_runtime(recipe, lock)
         recipe = re.sub(r'^(FROM .+)$', r'\1\nARG SOURCE_DATE_EPOCH\nENV SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH', recipe, flags=re.M)
+        recipe += f'\nCOPY notices.txt /{IMAGE_PATH}\n'
         (context / 'Dockerfile.release-role').write_text(recipe)
         with (context / '.dockerignore').open('a') as stream:
             stream.write('\n!Dockerfile.release-role\n')
@@ -278,7 +289,7 @@ def _build_roles(context, lock, output, sha, epoch, source_hash, builder, builde
                  '--output', 'type=oci,rewrite-timestamp=true,dest=' + str(target.resolve()),
                  '--file', str(context / 'Dockerfile.release-role'), str(context)], timeout=1800)
             digests.append(normalized_oci(target))
-            inspect_payload(target)
+            inspect_payload(target, notices)
         require(digests[0] == digests[1])
         scanned = scan(lock, role_output / 'image-1.oci', role_output)
         provenance = image_provenance(role, digests[0], sha, source_hash, lock, epoch, builder_id, started_at)

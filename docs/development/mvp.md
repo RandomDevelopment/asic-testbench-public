@@ -165,6 +165,8 @@ python3 -B -m unittest discover -s tests -p 'test_mvp_*.py' -v
 
 The first disk requires a local direct-kernel QEMU packaging boot to install GRUB. Extract its `/boot/grub` and first MiB, then build a clean disk with `--boot-files` and `--boot-sector`. This avoids shipping the packaging VM's initialized data, machine identity or credentials. Convert the clean disk to stream-optimized VMDK and package the OVF/manifest with `python3 scripts/appliance/build-mvp.py --package --output /private/delivery`. Boot-test the packaged VMDK using a separate overlay so the distributed disk stays uninitialized. The handoff records exact produced artifact identity and boot evidence separately. Archive validation alone is not VM boot or VirtualBox acceptance.
 
+The disk build writes [the source tree's third-party notices](releases.md#commands) to `/opt/testbench/notices.txt` next to `compose.json`. It requires the bundled web image's Composer lock to match the source tree. Compare the source SHA and image IDs in `build.json` when checking notices against a bundled image. Debian package copyright files remain under `/usr/share/doc`.
+
 ## Existing issue ownership
 
 This bounded implementation relates to #12/#54 for setup, #16/#108/#59 for the live read boundary, #51/#52 for appliance packaging, #55/#56/#57/#58 for update/backup/recovery, and #66 for development release delivery. Broad firmware, full onboarding, security, reproducibility, publication and hardware acceptance criteria remain open. No production-safe miner control or firmware release is implied.

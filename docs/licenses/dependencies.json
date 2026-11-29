@@ -1,0 +1,2094 @@
+{
+  "build_inputs": {
+    "scripts/release/bootstrap.json": "cd9c546a6e8978c9bd4153de9e2874bcec2988f378b94ab69d7c308a4dda1ddb",
+    "scripts/release/build-lock.json": "e97f45ffa19b7b9ecc199e258d4346d5c5434d745760ea10f6e5db411dfea9bc"
+  },
+  "dependencies": {
+    "composer:brick/math": {
+      "archive_sha256": "12d3ac536b11ff0295c3e18a486adb52914433b8999538d03823d48644ce6b60",
+      "files": {
+        "LICENSE": "d2625cc652e6ffa9f16827f1dba2d83ac12b050dc8150a38720420dbb810cae3"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/brick/math/zipball/2effe05d2177c451b86c6a073196a4034c02f211",
+        "license": "MIT",
+        "pin": "2effe05d2177c451b86c6a073196a4034c02f211",
+        "source": "https://github.com/brick/math.git",
+        "source_revision": "2effe05d2177c451b86c6a073196a4034c02f211",
+        "version": "1.0.0"
+      }
+    },
+    "composer:carbonphp/carbon-doctrine-types": {
+      "archive_sha256": "b5e2fbc7474135637f2d69715ec5f3d234ef6d6c2fdfbdc08954b6624c2c0628",
+      "files": {
+        "LICENSE": "cf9aa3a6374d6e4a4f0f886c484426200f83f2d05fedc1b66e09a3b74c05e5ea"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/CarbonPHP/carbon-doctrine-types/zipball/5fa5eacafd9ef47c8c6ab9143fc901ba0194d3dc",
+        "license": "MIT",
+        "pin": "5fa5eacafd9ef47c8c6ab9143fc901ba0194d3dc",
+        "source": "https://github.com/CarbonPHP/carbon-doctrine-types.git",
+        "source_revision": "5fa5eacafd9ef47c8c6ab9143fc901ba0194d3dc",
+        "version": "3.2.1"
+      }
+    },
+    "composer:dflydev/dot-access-data": {
+      "archive_sha256": "d400abe06f0fe14a8e20e87f5dd0b90c31199f15aeccf63c0041d9eb34f71948",
+      "files": {
+        "LICENSE": "a51874d3253d042002b8971c778102223ca89048c5b71c46e58f7bb5bc728941"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dflydev/dflydev-dot-access-data/zipball/a23a2bf4f31d3518f3ecb38660c95715dfead60f",
+        "license": "MIT",
+        "pin": "a23a2bf4f31d3518f3ecb38660c95715dfead60f",
+        "source": "https://github.com/dflydev/dflydev-dot-access-data.git",
+        "source_revision": "a23a2bf4f31d3518f3ecb38660c95715dfead60f",
+        "version": "v3.0.3"
+      }
+    },
+    "composer:doctrine/inflector": {
+      "archive_sha256": "2d57b5eb9b4a7e6c2820cd8dbfd0cfefcde194eb199327f69e890af050a16887",
+      "files": {
+        "LICENSE": "ecd726866355b7a96c6c49f8ac3e9992d7e48da2bff756697b7b98cde5f69bbc"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/doctrine/inflector/zipball/6d6c96277ea252fc1304627204c3d5e6e15faa3b",
+        "license": "MIT",
+        "pin": "6d6c96277ea252fc1304627204c3d5e6e15faa3b",
+        "source": "https://github.com/doctrine/inflector.git",
+        "source_revision": "6d6c96277ea252fc1304627204c3d5e6e15faa3b",
+        "version": "2.1.0"
+      }
+    },
+    "composer:doctrine/lexer": {
+      "archive_sha256": "d93e23fc64e4d2e41d4f9efd442202219368e8a8769ad8136b8801710e861fde",
+      "files": {
+        "LICENSE": "1a3f34d131b4e4af999549ed676a0e842d007427f08785750d45bae82728c772"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/doctrine/lexer/zipball/71d305eaa6480d3d3460c7d053d1da7749fa9cca",
+        "license": "MIT",
+        "pin": "71d305eaa6480d3d3460c7d053d1da7749fa9cca",
+        "source": "https://github.com/doctrine/lexer.git",
+        "source_revision": "71d305eaa6480d3d3460c7d053d1da7749fa9cca",
+        "version": "3.0.3"
+      }
+    },
+    "composer:dompdf/dompdf": {
+      "archive_sha256": "dc041bc855af64def8b050c915588ccebbb3d5e169ea9f452be3aa01d66cf168",
+      "files": {
+        "AUTHORS.md": "77ea0ce6fa0498844411b5e35fdb93f75dd2d7723b729d0a913f50629bed14ac",
+        "LICENSE.LGPL": "a90fe41057cac85869176942a0bca3da94a49e277ee5f8c5284be1aeaa59497e",
+        "lib/fonts/mustRead.html": "d95f12680c210b9b058381728edfd745089653ae27e2f6d16e908b54cca69d8e"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/dompdf/zipball/6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "license": "LGPL-2.1",
+        "pin": "6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "source": "https://github.com/dompdf/dompdf.git",
+        "source_revision": "6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "version": "v3.1.6"
+      }
+    },
+    "composer:dompdf/php-font-lib": {
+      "archive_sha256": "124fe45d1e2db72fb1b628ae4cc174cafa7029f4716c4e18adbab684797f2f4d",
+      "files": {
+        "LICENSE": "273cc5937b062c569acdd8c4cc8a4440ff4dcddbc33a7b2baa8f4ff0611ae403"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/php-font-lib/zipball/a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "license": "LGPL-2.1-or-later",
+        "pin": "a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "source": "https://github.com/dompdf/php-font-lib.git",
+        "source_revision": "a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "version": "1.0.2"
+      }
+    },
+    "composer:dompdf/php-svg-lib": {
+      "archive_sha256": "9e62c3b1d178e593efe229913f8b1e7dc6b6b2b35e1d42358e964107ab72b43e",
+      "files": {
+        "AUTHORS.md": "340d560f854b6d3ef6aa7a88aa0998badf7e7eff981abda69790a476eb50cc2e",
+        "LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/php-svg-lib/zipball/8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "license": "LGPL-3.0-or-later",
+        "pin": "8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "source": "https://github.com/dompdf/php-svg-lib.git",
+        "source_revision": "8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "version": "1.0.2"
+      }
+    },
+    "composer:dragonmantank/cron-expression": {
+      "archive_sha256": "84ca414e245d5219fd723a74983d24f98112a2e3fd0b3ed7b74c6402177c5bea",
+      "files": {
+        "LICENSE": "adbbf6c8829fa66f18592055b0e3abd5da8f721c4d91db0d2251c46f7db1edc5"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dragonmantank/cron-expression/zipball/d61a8a9604ec1f8c3d150d09db6ce98b32675013",
+        "license": "MIT",
+        "pin": "d61a8a9604ec1f8c3d150d09db6ce98b32675013",
+        "source": "https://github.com/dragonmantank/cron-expression.git",
+        "source_revision": "d61a8a9604ec1f8c3d150d09db6ce98b32675013",
+        "version": "v3.6.0"
+      }
+    },
+    "composer:egulias/email-validator": {
+      "archive_sha256": "76ab413a7b2a4331245bbc2a9bc447a3712ebdea969e6f7cd8dce4eff5c63f02",
+      "files": {
+        "LICENSE": "2e56ccade3e89c00da1b1bb33f24faaed6704605e339b44f52b8c31ef9f04b82"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/egulias/EmailValidator/zipball/d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
+        "license": "MIT",
+        "pin": "d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
+        "source": "https://github.com/egulias/EmailValidator.git",
+        "source_revision": "d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
+        "version": "4.0.4"
+      }
+    },
+    "composer:fruitcake/php-cors": {
+      "archive_sha256": "4c94fa9889a830620302d0392cbbc22da98a4f1daef4c01e35f95b182b1fcbf6",
+      "files": {
+        "LICENSE": "5c584152649d495dcdf6ceb8ec2640cd5bcc63cbe331e540e7250d581beb7ead"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/fruitcake/php-cors/zipball/38aaa6c3fd4c157ffe2a4d10aa8b9b16ba8de379",
+        "license": "MIT",
+        "pin": "38aaa6c3fd4c157ffe2a4d10aa8b9b16ba8de379",
+        "source": "https://github.com/fruitcake/php-cors.git",
+        "source_revision": "38aaa6c3fd4c157ffe2a4d10aa8b9b16ba8de379",
+        "version": "v1.4.0"
+      }
+    },
+    "composer:graham-campbell/result-type": {
+      "archive_sha256": "e9535148589eae0ff67965163a21f35a0cb672cb75dc0f5a423b914a4417f9ba",
+      "files": {
+        "LICENSE": "be68811474d347ce1582b5778d31810ef5a5b553a1f5da1956a86d9b39289540"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/GrahamCampbell/Result-Type/zipball/adccca3324eece92ca35463648c12b9e6293c05b",
+        "license": "MIT",
+        "pin": "adccca3324eece92ca35463648c12b9e6293c05b",
+        "source": "https://github.com/GrahamCampbell/Result-Type.git",
+        "source_revision": "adccca3324eece92ca35463648c12b9e6293c05b",
+        "version": "v1.2.0"
+      }
+    },
+    "composer:guzzlehttp/guzzle": {
+      "archive_sha256": "099bba38fd0e8618eb03983cb05f337edc15fcd920d3845e891d7b544f577468",
+      "files": {
+        "LICENSE": "1090e16630dfd10d5f79be2fb68c4f2f0b168cc34fae57eca7150f735078332d"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/guzzle/guzzle/zipball/93939470950a9b11e2e84204166ef5e048c55fe4",
+        "license": "MIT",
+        "pin": "93939470950a9b11e2e84204166ef5e048c55fe4",
+        "source": "https://github.com/guzzle/guzzle.git",
+        "source_revision": "93939470950a9b11e2e84204166ef5e048c55fe4",
+        "version": "8.2.0"
+      }
+    },
+    "composer:guzzlehttp/promises": {
+      "archive_sha256": "34951add67af77204421b335c571199a2cf90c6202c5c64ae35e533c9db14f46",
+      "files": {
+        "LICENSE": "098313b3908e2a799731aa3816386fe33af0bef21dbe6acc75e7c98958ec89ed"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/guzzle/promises/zipball/42118e66a53c492effaf92bc357e931985d5c6f9",
+        "license": "MIT",
+        "pin": "42118e66a53c492effaf92bc357e931985d5c6f9",
+        "source": "https://github.com/guzzle/promises.git",
+        "source_revision": "42118e66a53c492effaf92bc357e931985d5c6f9",
+        "version": "3.0.2"
+      }
+    },
+    "composer:guzzlehttp/psr7": {
+      "archive_sha256": "8e45b0ed2ef6683990aa0db3b874be1d0e7ab10a9a33087ab37e4082a634b801",
+      "files": {
+        "LICENSE": "709437fdecfeb9f22f71d0c144eb4d11938b99a7665f650e6f49fb9dcbfcce84"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/guzzle/psr7/zipball/a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
+        "license": "MIT",
+        "pin": "a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
+        "source": "https://github.com/guzzle/psr7.git",
+        "source_revision": "a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
+        "version": "3.1.0"
+      }
+    },
+    "composer:guzzlehttp/uri-template": {
+      "archive_sha256": "92ef39e1bb85a2bdb85812220f38fb54038bcaff81a27d75f05676c5a58795e2",
+      "files": {
+        "LICENSE": "4265292d1f8887f445cec60fb0d97698603d335ad1bb9b3f988f2a0555c063ae"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/guzzle/uri-template/zipball/7a466ad606491eb6528c717482f7cca77f1851f3",
+        "license": "MIT",
+        "pin": "7a466ad606491eb6528c717482f7cca77f1851f3",
+        "source": "https://github.com/guzzle/uri-template.git",
+        "source_revision": "7a466ad606491eb6528c717482f7cca77f1851f3",
+        "version": "v2.0.1"
+      }
+    },
+    "composer:hamcrest/hamcrest-php": {
+      "archive_sha256": "c17a1a19b79468364d3a78ff2e62e6107c9c74470e3a3dcf36213a7e90f8a993",
+      "files": {
+        "LICENSE.txt": "611f7007001f16ca473a780d00b3afc2cc6e345ff2d7579de868f7a2f1ba00df"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/hamcrest/hamcrest-php/zipball/b61cd040da1a4925bc90a51c074f5297e7c0fa52",
+        "license": "BSD-3-Clause",
+        "pin": "b61cd040da1a4925bc90a51c074f5297e7c0fa52",
+        "source": "https://github.com/hamcrest/hamcrest-php.git",
+        "source_revision": "b61cd040da1a4925bc90a51c074f5297e7c0fa52",
+        "version": "v3.0.0"
+      }
+    },
+    "composer:laravel/framework": {
+      "archive_sha256": "49f3f8eeb8b3a2400f13c936d17ded3bec5eda4230edac9c0a0da2cdbce3860d",
+      "files": {
+        "LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Auth/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Broadcasting/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Bus/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Cache/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Collections/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Concurrency/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Conditionable/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Config/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Console/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Container/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Contracts/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Cookie/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Database/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Encryption/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Events/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Filesystem/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Hashing/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Http/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Image/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/JsonSchema/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Log/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Macroable/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Mail/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Notifications/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Pagination/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Pipeline/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Process/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Queue/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Redis/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Reflection/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Routing/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Session/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Support/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Testing/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Translation/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/Validation/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+        "src/Illuminate/View/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc",
+        "license": "MIT",
+        "pin": "1449bf241017087fbd38c118ecaabef3f6797fdc",
+        "source": "https://github.com/laravel/framework.git",
+        "source_revision": "1449bf241017087fbd38c118ecaabef3f6797fdc",
+        "version": "v13.40.0"
+      }
+    },
+    "composer:laravel/pint": {
+      "archive_sha256": "6ed66dc3bc789a118c69e8aa524af47a12c9f2fb9487226718ef6e48bf9ed1e4",
+      "files": {
+        "LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/laravel/pint/zipball/006bd7825eb01daf92959d060b89cd9514fe4253",
+        "license": "MIT",
+        "pin": "006bd7825eb01daf92959d060b89cd9514fe4253",
+        "source": "https://github.com/laravel/pint.git",
+        "source_revision": "006bd7825eb01daf92959d060b89cd9514fe4253",
+        "version": "v1.32.1"
+      }
+    },
+    "composer:laravel/prompts": {
+      "archive_sha256": "0291d042ab9ec266be16183b32ec5611cdee5d75dd3fe25995bc4c60efd5a912",
+      "files": {
+        "LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/laravel/prompts/zipball/21b7b49d60fcb700016dd27b582ae739c75de816",
+        "license": "MIT",
+        "pin": "21b7b49d60fcb700016dd27b582ae739c75de816",
+        "source": "https://github.com/laravel/prompts.git",
+        "source_revision": "21b7b49d60fcb700016dd27b582ae739c75de816",
+        "version": "v0.3.25"
+      }
+    },
+    "composer:laravel/serializable-closure": {
+      "archive_sha256": "4f17ba83c9b01f53cd791bf166ce0216d6b002ea2f641c3337d3456d863cbf42",
+      "files": {
+        "LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/laravel/serializable-closure/zipball/2d5869a838bbcf37e0d8b0568fc41914e81374b5",
+        "license": "MIT",
+        "pin": "2d5869a838bbcf37e0d8b0568fc41914e81374b5",
+        "source": "https://github.com/laravel/serializable-closure.git",
+        "source_revision": "2d5869a838bbcf37e0d8b0568fc41914e81374b5",
+        "version": "v2.1.0"
+      }
+    },
+    "composer:league/commonmark": {
+      "archive_sha256": "883af2a8b958fb801f0ed19a70c49a89eda27826621973f58167c685a7b00174",
+      "files": {
+        "LICENSE": "80043e4e2ba13ff485810363631657baae7e2a2a02ef62b463bf1661134ac56c"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+        "license": "BSD-3-Clause",
+        "pin": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+        "source": "https://github.com/thephpleague/commonmark.git",
+        "source_revision": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+        "version": "2.10.3"
+      }
+    },
+    "composer:league/config": {
+      "archive_sha256": "1ad93a2858d4479e29d29b88d0d3e4ac4221631b06959454ae4061d058414b7a",
+      "files": {
+        "LICENSE.md": "606d0cd2fa9148dceaad6a1f6ccf83dbec4ee375dadc960ab6ad5a18adb6db84"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/config/zipball/754b3604fb2984c71f4af4a9cbe7b57f346ec1f3",
+        "license": "BSD-3-Clause",
+        "pin": "754b3604fb2984c71f4af4a9cbe7b57f346ec1f3",
+        "source": "https://github.com/thephpleague/config.git",
+        "source_revision": "754b3604fb2984c71f4af4a9cbe7b57f346ec1f3",
+        "version": "v1.2.0"
+      }
+    },
+    "composer:league/flysystem": {
+      "archive_sha256": "bfc414966ecdab46d18e64975a6344f7574a409afef5774f4e182d3e60792fe1",
+      "files": {
+        "LICENSE": "fd2d704048994f2512569d2b0064ae8c91ae9c3bbaf7f6a33d627e3229dcbca3"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/flysystem/zipball/f7fb152932f30072d573510cbd4dd657d6475b25",
+        "license": "MIT",
+        "pin": "f7fb152932f30072d573510cbd4dd657d6475b25",
+        "source": "https://github.com/thephpleague/flysystem.git",
+        "source_revision": "f7fb152932f30072d573510cbd4dd657d6475b25",
+        "version": "3.36.0"
+      }
+    },
+    "composer:league/flysystem-local": {
+      "archive_sha256": "07fbe87a87563bcf4e3403fbf301855b3a46b8d23b03d420bc92b1341e26e971",
+      "files": {
+        "LICENSE": "fd2d704048994f2512569d2b0064ae8c91ae9c3bbaf7f6a33d627e3229dcbca3"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/flysystem-local/zipball/a099b24dce160f3b2239043d13d47c4a1a214ea4",
+        "license": "MIT",
+        "pin": "a099b24dce160f3b2239043d13d47c4a1a214ea4",
+        "source": "https://github.com/thephpleague/flysystem-local.git",
+        "source_revision": "a099b24dce160f3b2239043d13d47c4a1a214ea4",
+        "version": "3.35.3"
+      }
+    },
+    "composer:league/mime-type-detection": {
+      "archive_sha256": "660321223c2dc58b27e4d038f5bc54da98ca862d096c725735696ba1ea4f8905",
+      "files": {
+        "LICENSE": "d189ee0791bb4df7efa56d7852450a449673430d395f263d7d0eb524b35d4c42"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/mime-type-detection/zipball/f5f47eff7c48ed1003069a2ca67f316fb4021c76",
+        "license": "MIT",
+        "pin": "f5f47eff7c48ed1003069a2ca67f316fb4021c76",
+        "source": "https://github.com/thephpleague/mime-type-detection.git",
+        "source_revision": "f5f47eff7c48ed1003069a2ca67f316fb4021c76",
+        "version": "1.17.0"
+      }
+    },
+    "composer:league/uri": {
+      "archive_sha256": "7b2f3f64531b576a74ab0932903de0ba0f5937e4044d053c87c672094f487dc9",
+      "files": {
+        "LICENSE": "bb7f984073bf5083be5cd56d144bf3508181409ee6a866b51538725a3dd8ce24"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/uri/zipball/08cf38e3924d4f56238125547b5720496fac8fd4",
+        "license": "MIT",
+        "pin": "08cf38e3924d4f56238125547b5720496fac8fd4",
+        "source": "https://github.com/thephpleague/uri.git",
+        "source_revision": "08cf38e3924d4f56238125547b5720496fac8fd4",
+        "version": "7.8.1"
+      }
+    },
+    "composer:league/uri-interfaces": {
+      "archive_sha256": "3d1f73528daae322e093f25b7ff6cc82b5f5553cd41b803999dff125ad073f98",
+      "files": {
+        "LICENSE": "bb7f984073bf5083be5cd56d144bf3508181409ee6a866b51538725a3dd8ce24"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/thephpleague/uri-interfaces/zipball/85d5c77c5d6d3af6c54db4a78246364908f3c928",
+        "license": "MIT",
+        "pin": "85d5c77c5d6d3af6c54db4a78246364908f3c928",
+        "source": "https://github.com/thephpleague/uri-interfaces.git",
+        "source_revision": "85d5c77c5d6d3af6c54db4a78246364908f3c928",
+        "version": "7.8.1"
+      }
+    },
+    "composer:livewire/livewire": {
+      "archive_sha256": "190f65e7f49b9870468df64875a0f6bc3001a5a33f8105a77d7c2d129442115a",
+      "files": {
+        "LICENSE.md": "e06b537e2f726f4011b882b3f2169acbd7ba54854edddb132af88f65d0d92e27"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/livewire/livewire/zipball/8d7f8fc6138274a2f3384c9db354ca012215a259",
+        "license": "MIT",
+        "pin": "8d7f8fc6138274a2f3384c9db354ca012215a259",
+        "source": "https://github.com/livewire/livewire.git",
+        "source_revision": "8d7f8fc6138274a2f3384c9db354ca012215a259",
+        "version": "v4.4.8"
+      }
+    },
+    "composer:masterminds/html5": {
+      "archive_sha256": "b902de978c46b17ddef7303ab38fa4f4fadbcb7735cbb3b4c033650dbf2bdbc5",
+      "files": {
+        "LICENSE.txt": "fef48d3bbf037920a4f52ade06733b18ce31217a5847447a348dfef2e2e196cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
+        "license": "MIT",
+        "pin": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+        "source": "https://github.com/Masterminds/html5-php.git",
+        "source_revision": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+        "version": "2.12.0"
+      }
+    },
+    "composer:mockery/mockery": {
+      "archive_sha256": "ff83086cb5af969611de33bc2a457388dac7a5e28058d38b93c6d782e22f0b98",
+      "files": {
+        "COPYRIGHT.md": "b623a8f569e732bffbd9cd5a368f0df00554bca47752e7ad58000818729b21b5",
+        "LICENSE": "6137aa38096420359967ae0552e3ffa276b4977956e505351172088d4dd628fa"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/mockery/mockery/zipball/967a801bd188989a5669bd280f252d51c0fdc9ee",
+        "license": "BSD-3-Clause",
+        "pin": "967a801bd188989a5669bd280f252d51c0fdc9ee",
+        "source": "https://github.com/mockery/mockery.git",
+        "source_revision": "967a801bd188989a5669bd280f252d51c0fdc9ee",
+        "version": "1.6.15"
+      }
+    },
+    "composer:monolog/monolog": {
+      "archive_sha256": "a8ea5681c77cdf47c1412da8c9278be5927adc123710d382ec654342b23729a9",
+      "files": {
+        "LICENSE": "3a351f8f434ff941f4946afb534f7df1185523638b311c22901631d8882f70e1"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/Seldaek/monolog/zipball/d7059e4c691d05ea1222b5124bed0f961be46e15",
+        "license": "MIT",
+        "pin": "d7059e4c691d05ea1222b5124bed0f961be46e15",
+        "source": "https://github.com/Seldaek/monolog.git",
+        "source_revision": "d7059e4c691d05ea1222b5124bed0f961be46e15",
+        "version": "3.12.1"
+      }
+    },
+    "composer:myclabs/deep-copy": {
+      "archive_sha256": "56bd5cff0d8ac15818301fcc26712dfeffef322d2120bb4f4d67dca8089e6380",
+      "files": {
+        "LICENSE": "90007d13610253dfbbe382190c336b50718f8344d5bff230d0580282fb16a7d6"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/myclabs/DeepCopy/zipball/8680aa248f8e07bc8fb43f56f0f5fc77a0c96aae",
+        "license": "MIT",
+        "pin": "8680aa248f8e07bc8fb43f56f0f5fc77a0c96aae",
+        "source": "https://github.com/myclabs/DeepCopy.git",
+        "source_revision": "8680aa248f8e07bc8fb43f56f0f5fc77a0c96aae",
+        "version": "1.14.0"
+      }
+    },
+    "composer:nesbot/carbon": {
+      "archive_sha256": "b788d5fe6d06131a14cd83931a1f54cd71de8d724dc77c890e8d5ed5816150d1",
+      "files": {
+        "LICENSE": "57a20d90f47d71dbfbb681c33f909bdc9e3ba2b82eeb187be1ed19a4910a23c5"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/CarbonPHP/carbon/zipball/94cfc34887f07ab5c0efa07914c8f527544e3224",
+        "license": "MIT",
+        "pin": "94cfc34887f07ab5c0efa07914c8f527544e3224",
+        "source": "https://github.com/CarbonPHP/carbon.git",
+        "source_revision": "94cfc34887f07ab5c0efa07914c8f527544e3224",
+        "version": "3.14.2"
+      }
+    },
+    "composer:nette/schema": {
+      "archive_sha256": "f60c335a520096793ca03d2ea2fb2baa3bd722d0b55d50f218987ee6f5d42732",
+      "files": {
+        "license.md": "b3bc3d38b9ec29d98bc83bd5fa44e583e8303cd97b62d203a9e5e21935126de9"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/nette/schema/zipball/c54350438cd6914616f790a49cb424605f421562",
+        "license": "BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only",
+        "pin": "c54350438cd6914616f790a49cb424605f421562",
+        "source": "https://github.com/nette/schema.git",
+        "source_revision": "c54350438cd6914616f790a49cb424605f421562",
+        "version": "v1.3.6"
+      }
+    },
+    "composer:nette/utils": {
+      "archive_sha256": "cd6ada1b928633b667634ed2b84c2ebec1d0da1ae77e6eb5ec63805e3dce3a7d",
+      "files": {
+        "license.md": "b3bc3d38b9ec29d98bc83bd5fa44e583e8303cd97b62d203a9e5e21935126de9"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/nette/utils/zipball/b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "license": "BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only",
+        "pin": "b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "source": "https://github.com/nette/utils.git",
+        "source_revision": "b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "version": "v4.1.5"
+      }
+    },
+    "composer:nikic/php-parser": {
+      "archive_sha256": "c307260c466a105f12460f1866dc3600938ef4f7f8665e86f0d743a544848846",
+      "files": {
+        "LICENSE": "dd859e107fac9f87a4413ab8c3c96f0f1611a17f596a2db562a5a4f4904c1e97"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/nikic/PHP-Parser/zipball/9e33da9553fe7786f0962b35f4e4ecf01be89def",
+        "license": "BSD-3-Clause",
+        "pin": "9e33da9553fe7786f0962b35f4e4ecf01be89def",
+        "source": "https://github.com/nikic/PHP-Parser.git",
+        "source_revision": "9e33da9553fe7786f0962b35f4e4ecf01be89def",
+        "version": "v5.9.0"
+      }
+    },
+    "composer:nunomaduro/termwind": {
+      "archive_sha256": "2d36d755b4f0a4d635f4907fd23d8e5eb5d84227d27419447ca517f9e4646263",
+      "files": {
+        "LICENSE.md": "90c8b018f3de7647f2584e2ffd5e5d5d6e14771b3d1091ffb59096968a904f71"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/nunomaduro/termwind/zipball/712a31b768f5daea284c2169a7d227031001b9a8",
+        "license": "MIT",
+        "pin": "712a31b768f5daea284c2169a7d227031001b9a8",
+        "source": "https://github.com/nunomaduro/termwind.git",
+        "source_revision": "712a31b768f5daea284c2169a7d227031001b9a8",
+        "version": "v2.4.0"
+      }
+    },
+    "composer:phar-io/manifest": {
+      "archive_sha256": "b4368b44d24c60a0561e1e1284daa8743dfb2fd78dafeaec84849b264f045a75",
+      "files": {
+        "LICENSE": "c882c8ea59ec1a1fdaa12ba56e5464be82c09f6924ed8a04883cec3b5c0126a1"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/phar-io/manifest/zipball/54750ef60c58e43759730615a392c31c80e23176",
+        "license": "BSD-3-Clause",
+        "pin": "54750ef60c58e43759730615a392c31c80e23176",
+        "source": "https://github.com/phar-io/manifest.git",
+        "source_revision": "54750ef60c58e43759730615a392c31c80e23176",
+        "version": "2.0.4"
+      }
+    },
+    "composer:phar-io/version": {
+      "archive_sha256": "4f6f4fab8bfeac95934cec75be23743e38b6d864876f52dcdd5b54e003fcab55",
+      "files": {
+        "LICENSE": "f24078e519642d911ca010cd683f68ba4cb6ceeef35ce40b479da1ab9ab73427"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/phar-io/version/zipball/4f7fd7836c6f332bb2933569e566a0d6c4cbed74",
+        "license": "BSD-3-Clause",
+        "pin": "4f7fd7836c6f332bb2933569e566a0d6c4cbed74",
+        "source": "https://github.com/phar-io/version.git",
+        "source_revision": "4f7fd7836c6f332bb2933569e566a0d6c4cbed74",
+        "version": "3.2.1"
+      }
+    },
+    "composer:phpoption/phpoption": {
+      "archive_sha256": "04ebc516388b87905f4daa42b21c4fa817afcc65b995155e52cf4805a2a706a3",
+      "files": {
+        "LICENSE": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/schmittjoh/php-option/zipball/67b192b6a42ec03944b972d6e633ddec78ad2c6d",
+        "license": "Apache-2.0",
+        "pin": "67b192b6a42ec03944b972d6e633ddec78ad2c6d",
+        "source": "https://github.com/schmittjoh/php-option.git",
+        "source_revision": "67b192b6a42ec03944b972d6e633ddec78ad2c6d",
+        "version": "1.10.0"
+      }
+    },
+    "composer:phpstan/phpstan": {
+      "archive_sha256": "8a8e857bde3952a0837c7fb53ad427cf4e0471056077beae1c4ebebca5138ca6",
+      "files": {
+        "LICENSE": "f9e4f43eb1c32f7c4f5bcdb0860de5ba71712c3c1547eeb0d1e4b3c43313ec81"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/phpstan/phpstan/zipball/b1f9890d9af53a25c58129e78f0aadd31f90d7f4",
+        "license": "MIT",
+        "pin": "b1f9890d9af53a25c58129e78f0aadd31f90d7f4",
+        "source": "https://api.github.com/repos/phpstan/phpstan/zipball/b1f9890d9af53a25c58129e78f0aadd31f90d7f4",
+        "source_revision": "b1f9890d9af53a25c58129e78f0aadd31f90d7f4",
+        "version": "2.3.0"
+      }
+    },
+    "composer:phpunit/php-code-coverage": {
+      "archive_sha256": "9275a73d52a1c5ef32d2f4b02fa1cf449bb067731a0cc5711d21475be0a2feb9",
+      "files": {
+        "LICENSE": "45e50b328bedfa6a1106f257f421ede537e392c98c47d00291c7cd662ea02d9b"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/7440368d94738d54f2c1de24dbd3871793bbb0dd",
+        "license": "BSD-3-Clause",
+        "pin": "7440368d94738d54f2c1de24dbd3871793bbb0dd",
+        "source": "https://github.com/sebastianbergmann/php-code-coverage.git",
+        "source_revision": "7440368d94738d54f2c1de24dbd3871793bbb0dd",
+        "version": "12.5.8"
+      }
+    },
+    "composer:phpunit/php-file-iterator": {
+      "archive_sha256": "9aee244d9e54c796475a1f93ea309448fe8df73c8dcb8cb3096ce9f45525b155",
+      "files": {
+        "LICENSE": "45e50b328bedfa6a1106f257f421ede537e392c98c47d00291c7cd662ea02d9b"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/php-file-iterator/zipball/a248d1640ab059b075f53a2ef0f9856e864e06b5",
+        "license": "BSD-3-Clause",
+        "pin": "a248d1640ab059b075f53a2ef0f9856e864e06b5",
+        "source": "https://github.com/sebastianbergmann/php-file-iterator.git",
+        "source_revision": "a248d1640ab059b075f53a2ef0f9856e864e06b5",
+        "version": "6.0.2"
+      }
+    },
+    "composer:phpunit/php-invoker": {
+      "archive_sha256": "ae7b79930eede6270ffcff312fa782520a8e37873b0bd4c0a10b7396fe1aeb10",
+      "files": {
+        "LICENSE": "781184dbfd950e2361eac195f0677f8de995e77dcf2c28b275f1b88305766365"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/php-invoker/zipball/12b54e689b07a25a9b41e57736dfab6ec9ae5406",
+        "license": "BSD-3-Clause",
+        "pin": "12b54e689b07a25a9b41e57736dfab6ec9ae5406",
+        "source": "https://github.com/sebastianbergmann/php-invoker.git",
+        "source_revision": "12b54e689b07a25a9b41e57736dfab6ec9ae5406",
+        "version": "6.0.0"
+      }
+    },
+    "composer:phpunit/php-text-template": {
+      "archive_sha256": "3af1ad153f464999ec028d5c1841b3f7ab163f5754ba1f3fbb210c7c3f1aeabf",
+      "files": {
+        "LICENSE": "45e50b328bedfa6a1106f257f421ede537e392c98c47d00291c7cd662ea02d9b"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/php-text-template/zipball/babab73b7ef9fae406f2eb3ee11323a61caa63d5",
+        "license": "BSD-3-Clause",
+        "pin": "babab73b7ef9fae406f2eb3ee11323a61caa63d5",
+        "source": "https://github.com/sebastianbergmann/php-text-template.git",
+        "source_revision": "babab73b7ef9fae406f2eb3ee11323a61caa63d5",
+        "version": "5.0.1"
+      }
+    },
+    "composer:phpunit/php-timer": {
+      "archive_sha256": "d74e75de7ba9a8ff1e3779ac46253190efb051145a93deb7d88c4453cfe82ef6",
+      "files": {
+        "LICENSE": "a7d02dc8a24a343c7f3226b58e0a6749cdf426b9f008a1df2e437bd89d7c6943"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/php-timer/zipball/f258ce36aa457f3aa3339f9ed4c81fc66dc8c2cc",
+        "license": "BSD-3-Clause",
+        "pin": "f258ce36aa457f3aa3339f9ed4c81fc66dc8c2cc",
+        "source": "https://github.com/sebastianbergmann/php-timer.git",
+        "source_revision": "f258ce36aa457f3aa3339f9ed4c81fc66dc8c2cc",
+        "version": "8.0.0"
+      }
+    },
+    "composer:phpunit/phpunit": {
+      "archive_sha256": "71b3a70150320c658ca43634a9a4cd12d22f4a15664a64b781afae81fd46dbd4",
+      "files": {
+        "LICENSE": "5aa383bf44a3951bb4a2214c740a96e7795e473e1a0abc8d5812e6a3c1dbfc1e"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/phpunit/zipball/1e87ad87fe57665a7f6e99a6e467329c11e851cc",
+        "license": "BSD-3-Clause",
+        "pin": "1e87ad87fe57665a7f6e99a6e467329c11e851cc",
+        "source": "https://github.com/sebastianbergmann/phpunit.git",
+        "source_revision": "1e87ad87fe57665a7f6e99a6e467329c11e851cc",
+        "version": "12.5.38"
+      }
+    },
+    "composer:psr/clock": {
+      "archive_sha256": "72a2682083efc51108e5d7d0e880d45d85236100692c86d093c3f6f9205ae573",
+      "files": {
+        "LICENSE": "8f35dcf3247dcce7f0c4d1ad51de19726a56a43ced7a59ad1df0378125ac9227"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/clock/zipball/e41a24703d4560fd0acb709162f73b8adfc3aa0d",
+        "license": "MIT",
+        "pin": "e41a24703d4560fd0acb709162f73b8adfc3aa0d",
+        "source": "https://github.com/php-fig/clock.git",
+        "source_revision": "e41a24703d4560fd0acb709162f73b8adfc3aa0d",
+        "version": "1.0.0"
+      }
+    },
+    "composer:psr/container": {
+      "archive_sha256": "3111f5b69d3a0f690f5f92d7aeacfb247f5ebd3c175088cce4b098e5d1b06ad7",
+      "files": {
+        "LICENSE": "0688ee39285c33067ad77d82349cdacb5569756bea4398b34bb223af9e57f1c0"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/container/zipball/c71ecc56dfe541dbd90c5360474fbc405f8d5963",
+        "license": "MIT",
+        "pin": "c71ecc56dfe541dbd90c5360474fbc405f8d5963",
+        "source": "https://github.com/php-fig/container.git",
+        "source_revision": "c71ecc56dfe541dbd90c5360474fbc405f8d5963",
+        "version": "2.0.2"
+      }
+    },
+    "composer:psr/event-dispatcher": {
+      "archive_sha256": "4d6a674cfd89a9957ead82e31ee4df785b2b1d215693add73184729a9a66d116",
+      "files": {
+        "LICENSE": "d2e70341a9667b93ad542e4842b0b7022d302aa7c2d2a909b156b8f1e3c4cca8"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/event-dispatcher/zipball/dbefd12671e8a14ec7f180cab83036ed26714bb0",
+        "license": "MIT",
+        "pin": "dbefd12671e8a14ec7f180cab83036ed26714bb0",
+        "source": "https://github.com/php-fig/event-dispatcher.git",
+        "source_revision": "dbefd12671e8a14ec7f180cab83036ed26714bb0",
+        "version": "1.0.0"
+      }
+    },
+    "composer:psr/http-client": {
+      "archive_sha256": "5d3fc583e721d451a0cc2073680476236199cd1680a0d9da1756e8152496deb5",
+      "files": {
+        "LICENSE": "ea5ec78820494a5256b0ccbecef9212bc7b93b797273ab08cc2eaa34e0ab3e50"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/http-client/zipball/bb5906edc1c324c9a05aa0873d40117941e5fa90",
+        "license": "MIT",
+        "pin": "bb5906edc1c324c9a05aa0873d40117941e5fa90",
+        "source": "https://github.com/php-fig/http-client.git",
+        "source_revision": "bb5906edc1c324c9a05aa0873d40117941e5fa90",
+        "version": "1.0.3"
+      }
+    },
+    "composer:psr/http-factory": {
+      "archive_sha256": "a3c397252b6c1c15e60ad6fae927d61edbf4059f3473080bb1b3b40deabf80d2",
+      "files": {
+        "LICENSE": "d2e70341a9667b93ad542e4842b0b7022d302aa7c2d2a909b156b8f1e3c4cca8"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/http-factory/zipball/2b4765fddfe3b508ac62f829e852b1501d3f6e8a",
+        "license": "MIT",
+        "pin": "2b4765fddfe3b508ac62f829e852b1501d3f6e8a",
+        "source": "https://github.com/php-fig/http-factory.git",
+        "source_revision": "2b4765fddfe3b508ac62f829e852b1501d3f6e8a",
+        "version": "1.1.0"
+      }
+    },
+    "composer:psr/http-message": {
+      "archive_sha256": "d561d2c36e2e3c0ee8b54e0e9652b3bfa13cd763e5e6f93400969001f3a7968d",
+      "files": {
+        "LICENSE": "8d36e938943b04ef01994bb148793c971685b746d0ced31da03a97594a47ee62"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/http-message/zipball/402d35bcb92c70c026d1a6a9883f06b2ead23d71",
+        "license": "MIT",
+        "pin": "402d35bcb92c70c026d1a6a9883f06b2ead23d71",
+        "source": "https://github.com/php-fig/http-message.git",
+        "source_revision": "402d35bcb92c70c026d1a6a9883f06b2ead23d71",
+        "version": "2.0"
+      }
+    },
+    "composer:psr/log": {
+      "archive_sha256": "1e8dcf2df933fc3440b29146c5ca4e93ece51c5c7a9ac9653d926ec971c90892",
+      "files": {
+        "LICENSE": "6e944907067bae93c00a9f2ad51032243820b22df34b77c77690d46cb2e98e24"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/log/zipball/f16e1d5863e37f8d8c2a01719f5b34baa2b714d3",
+        "license": "MIT",
+        "pin": "f16e1d5863e37f8d8c2a01719f5b34baa2b714d3",
+        "source": "https://github.com/php-fig/log.git",
+        "source_revision": "f16e1d5863e37f8d8c2a01719f5b34baa2b714d3",
+        "version": "3.0.2"
+      }
+    },
+    "composer:psr/simple-cache": {
+      "archive_sha256": "e899e363a85c26b3f1a621182b6eed2a37a71d823410ac949a1cbfd4b655ec41",
+      "files": {
+        "LICENSE.md": "9d7269855b25e36b54461c029260a56c97499a647117ea37f4c5cdfc956a7f8b"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/php-fig/simple-cache/zipball/764e0b3939f5ca87cb904f570ef9be2d78a07865",
+        "license": "MIT",
+        "pin": "764e0b3939f5ca87cb904f570ef9be2d78a07865",
+        "source": "https://github.com/php-fig/simple-cache.git",
+        "source_revision": "764e0b3939f5ca87cb904f570ef9be2d78a07865",
+        "version": "3.0.0"
+      }
+    },
+    "composer:ramsey/collection": {
+      "archive_sha256": "a9d0d7949173c4fb8735a019f0052d3f1910d58fb10ed19e8003cab70f462c72",
+      "files": {
+        "LICENSE": "aa1e787bd6d05172d2962fa865a592af00ec474984d6b5bcb9a0df91abe8717d"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/ramsey/collection/zipball/344572933ad0181accbf4ba763e85a0306a8c5e2",
+        "license": "MIT",
+        "pin": "344572933ad0181accbf4ba763e85a0306a8c5e2",
+        "source": "https://github.com/ramsey/collection.git",
+        "source_revision": "344572933ad0181accbf4ba763e85a0306a8c5e2",
+        "version": "2.1.1"
+      }
+    },
+    "composer:ramsey/uuid": {
+      "archive_sha256": "5c0350909d4cc04f49259753684b88e715358a196b942444a1c0946f59f5d05d",
+      "files": {
+        "LICENSE": "9e8bf008e16a9ee5cc2d3bfe60701ec2351a2ddf29e9092275f71441a6d5a167"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/ramsey/uuid/zipball/75d73f48d02797c2c285a7e9f348fadc0102ffe2",
+        "license": "MIT",
+        "pin": "75d73f48d02797c2c285a7e9f348fadc0102ffe2",
+        "source": "https://github.com/ramsey/uuid.git",
+        "source_revision": "75d73f48d02797c2c285a7e9f348fadc0102ffe2",
+        "version": "4.9.4"
+      }
+    },
+    "composer:sabberworm/php-css-parser": {
+      "archive_sha256": "2cc14494f126f7f89aadad8ffe73939557c0a44c0a1caa2b9be1320c0a2f5bc0",
+      "files": {
+        "LICENSE": "48d350a9bc14589e71bd4256c3ca2539d02232fa482f155d9bb61f8f71d39575"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/MyIntervals/PHP-CSS-Parser/zipball/f284e63b6e891e0c28631e54ba06c3ed102a9ef3",
+        "license": "MIT",
+        "pin": "f284e63b6e891e0c28631e54ba06c3ed102a9ef3",
+        "source": "https://github.com/MyIntervals/PHP-CSS-Parser.git",
+        "source_revision": "f284e63b6e891e0c28631e54ba06c3ed102a9ef3",
+        "version": "v9.5.0"
+      }
+    },
+    "composer:sebastian/cli-parser": {
+      "archive_sha256": "2b22108c4c0fef57209bf7d285db27d059356c695fa718e9a237e646dbeeaa6b",
+      "files": {
+        "LICENSE": "759a5f7f752db78d04d43ec73bf6c0ee4bbec2f8f64596bd95419c17af9f3ed4"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/cli-parser/zipball/7d05781b13f7dec9043a629a21d086ed74582a15",
+        "license": "BSD-3-Clause",
+        "pin": "7d05781b13f7dec9043a629a21d086ed74582a15",
+        "source": "https://github.com/sebastianbergmann/cli-parser.git",
+        "source_revision": "7d05781b13f7dec9043a629a21d086ed74582a15",
+        "version": "4.2.1"
+      }
+    },
+    "composer:sebastian/comparator": {
+      "archive_sha256": "86841e308bb2a2fcdba30b86e9027576d0a57fdbe96863cec9ee0a5c14e8ea3a",
+      "files": {
+        "LICENSE": "c1b7b5b9bee26266f6d958a8b31b08cdddbf0aec34cc42b12f8b175f93b2dc4f"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/comparator/zipball/7c65c1e79836812819705b473a90c12399542485",
+        "license": "BSD-3-Clause",
+        "pin": "7c65c1e79836812819705b473a90c12399542485",
+        "source": "https://github.com/sebastianbergmann/comparator.git",
+        "source_revision": "7c65c1e79836812819705b473a90c12399542485",
+        "version": "7.1.8"
+      }
+    },
+    "composer:sebastian/complexity": {
+      "archive_sha256": "16dfbb06ea7137cab56a35ab417e2b0db532d91e406572fd5456e0567f41fca4",
+      "files": {
+        "LICENSE": "f3b7f57c47d30a716d39846c5cd5482d01437d30b2eb1a97dc7df0d926af5c5f"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/complexity/zipball/bad4316aba5303d0221f43f8cee37eb58d384bbb",
+        "license": "BSD-3-Clause",
+        "pin": "bad4316aba5303d0221f43f8cee37eb58d384bbb",
+        "source": "https://github.com/sebastianbergmann/complexity.git",
+        "source_revision": "bad4316aba5303d0221f43f8cee37eb58d384bbb",
+        "version": "5.0.0"
+      }
+    },
+    "composer:sebastian/diff": {
+      "archive_sha256": "425ea46a59dda488a0fca06c98d2c321761dd344b232913e8a865b1be30386bd",
+      "files": {
+        "LICENSE": "c1b7b5b9bee26266f6d958a8b31b08cdddbf0aec34cc42b12f8b175f93b2dc4f"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/diff/zipball/cd4cabe39f8a4e8ee6818ba99f10a05561ea4ad6",
+        "license": "BSD-3-Clause",
+        "pin": "cd4cabe39f8a4e8ee6818ba99f10a05561ea4ad6",
+        "source": "https://github.com/sebastianbergmann/diff.git",
+        "source_revision": "cd4cabe39f8a4e8ee6818ba99f10a05561ea4ad6",
+        "version": "7.0.1"
+      }
+    },
+    "composer:sebastian/environment": {
+      "archive_sha256": "1684e7b30ffaf77f405ccb27703839abb16880e476ed7024006ed9c339dc9d0a",
+      "files": {
+        "LICENSE": "772a3b8c4e5846485ad60fe7759156408ef00b6d837358716380ee438f6c11a3"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/environment/zipball/9d32c685773823b1983e256ae4ecd48a10d6e439",
+        "license": "BSD-3-Clause",
+        "pin": "9d32c685773823b1983e256ae4ecd48a10d6e439",
+        "source": "https://github.com/sebastianbergmann/environment.git",
+        "source_revision": "9d32c685773823b1983e256ae4ecd48a10d6e439",
+        "version": "8.1.2"
+      }
+    },
+    "composer:sebastian/exporter": {
+      "archive_sha256": "c207456be013cfe14d890896cb0a15290ca07d39c9ea7794b9154574e8bda84f",
+      "files": {
+        "LICENSE": "c1b7b5b9bee26266f6d958a8b31b08cdddbf0aec34cc42b12f8b175f93b2dc4f"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/exporter/zipball/c5e21b5de653ce0a769fb36f5cdfcb5e7a32cf23",
+        "license": "BSD-3-Clause",
+        "pin": "c5e21b5de653ce0a769fb36f5cdfcb5e7a32cf23",
+        "source": "https://github.com/sebastianbergmann/exporter.git",
+        "source_revision": "c5e21b5de653ce0a769fb36f5cdfcb5e7a32cf23",
+        "version": "7.0.3"
+      }
+    },
+    "composer:sebastian/global-state": {
+      "archive_sha256": "1965cc5dc7f865815d1e17e42e34a750ec0c8dbdc2650a284b237d12ad225019",
+      "files": {
+        "LICENSE": "5aa383bf44a3951bb4a2214c740a96e7795e473e1a0abc8d5812e6a3c1dbfc1e"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/global-state/zipball/b164d3274d6537ab462591c5755f76a8f5b1aae9",
+        "license": "BSD-3-Clause",
+        "pin": "b164d3274d6537ab462591c5755f76a8f5b1aae9",
+        "source": "https://github.com/sebastianbergmann/global-state.git",
+        "source_revision": "b164d3274d6537ab462591c5755f76a8f5b1aae9",
+        "version": "8.0.3"
+      }
+    },
+    "composer:sebastian/lines-of-code": {
+      "archive_sha256": "9dfad7a8811c332c387130bc09f29f3c489dfa07e562e7fa61ae1aecb778bf11",
+      "files": {
+        "LICENSE": "759a5f7f752db78d04d43ec73bf6c0ee4bbec2f8f64596bd95419c17af9f3ed4"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/lines-of-code/zipball/d543b8ef219dcd8da262cbb958639a96bedba10e",
+        "license": "BSD-3-Clause",
+        "pin": "d543b8ef219dcd8da262cbb958639a96bedba10e",
+        "source": "https://github.com/sebastianbergmann/lines-of-code.git",
+        "source_revision": "d543b8ef219dcd8da262cbb958639a96bedba10e",
+        "version": "4.0.1"
+      }
+    },
+    "composer:sebastian/object-enumerator": {
+      "archive_sha256": "333401d87207e65ba744ac35caee2af443ebe6d29d274a71dc96a6a5fa754a5b",
+      "files": {
+        "LICENSE": "b4b44781733a8c15776a738f8dbe599f867e98c2dd9e0b4e766fa6f7cf72fce2"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/object-enumerator/zipball/1effe8e9b8e068e9ae228e542d5d11b5d16db894",
+        "license": "BSD-3-Clause",
+        "pin": "1effe8e9b8e068e9ae228e542d5d11b5d16db894",
+        "source": "https://github.com/sebastianbergmann/object-enumerator.git",
+        "source_revision": "1effe8e9b8e068e9ae228e542d5d11b5d16db894",
+        "version": "7.0.0"
+      }
+    },
+    "composer:sebastian/object-reflector": {
+      "archive_sha256": "1756e28a0bbd0835ab20bbe0ed642cf97dd15c4268977347ea70976359e2b192",
+      "files": {
+        "LICENSE": "9000f616c81278b859f8b7b7016f54480149b0b0ad819c9c2119c40514f40ba7"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/object-reflector/zipball/4bfa827c969c98be1e527abd576533293c634f6a",
+        "license": "BSD-3-Clause",
+        "pin": "4bfa827c969c98be1e527abd576533293c634f6a",
+        "source": "https://github.com/sebastianbergmann/object-reflector.git",
+        "source_revision": "4bfa827c969c98be1e527abd576533293c634f6a",
+        "version": "5.0.0"
+      }
+    },
+    "composer:sebastian/recursion-context": {
+      "archive_sha256": "3c6202ef78a9c4e5c5ecbdee442e9ecfda5a5e03201f807930851827c7514f1e",
+      "files": {
+        "LICENSE": "bd6164746a2e92bf9fb581f8c691901019004e8c40d558eb01de1a535ccb5508"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/recursion-context/zipball/0b01998a7d5b1f122911a66bebcb8d46f0c82d8c",
+        "license": "BSD-3-Clause",
+        "pin": "0b01998a7d5b1f122911a66bebcb8d46f0c82d8c",
+        "source": "https://github.com/sebastianbergmann/recursion-context.git",
+        "source_revision": "0b01998a7d5b1f122911a66bebcb8d46f0c82d8c",
+        "version": "7.0.1"
+      }
+    },
+    "composer:sebastian/type": {
+      "archive_sha256": "301c822219ed505cd1e38dbdbb095e22f1a4aae8cf00de06856481a037b1c664",
+      "files": {
+        "LICENSE": "923961ef4cae167a3569487ae6957f578b29bcd1e6c477092cb2a68c25ebdf11"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/type/zipball/82ff822c2edc46724be9f7411d3163021f602773",
+        "license": "BSD-3-Clause",
+        "pin": "82ff822c2edc46724be9f7411d3163021f602773",
+        "source": "https://github.com/sebastianbergmann/type.git",
+        "source_revision": "82ff822c2edc46724be9f7411d3163021f602773",
+        "version": "6.0.4"
+      }
+    },
+    "composer:sebastian/version": {
+      "archive_sha256": "476663cc7690258c55b81e7f3c145d657ba3591761412541e1b8df7bfb22e7fe",
+      "files": {
+        "LICENSE": "b288407b327ef0e297678bbc8dac11a66230f596180a031659622e09d92b1d0e"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/sebastianbergmann/version/zipball/9e935a16187e14f39b0e79910dabd614972cdb26",
+        "license": "BSD-3-Clause",
+        "pin": "9e935a16187e14f39b0e79910dabd614972cdb26",
+        "source": "https://github.com/sebastianbergmann/version.git",
+        "source_revision": "9e935a16187e14f39b0e79910dabd614972cdb26",
+        "version": "6.0.1"
+      }
+    },
+    "composer:staabm/side-effects-detector": {
+      "archive_sha256": "90d82ccadb62ce54331fc8d9f10bd0ed53011411d48451f9b0ccbecb9ffb7b12",
+      "files": {
+        "LICENSE": "23d428232751fbfd032b47195b3d2a60342d0cf0cdb6e2f474a6b19733e63d75"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/staabm/side-effects-detector/zipball/d8334211a140ce329c13726d4a715adbddd0a163",
+        "license": "MIT",
+        "pin": "d8334211a140ce329c13726d4a715adbddd0a163",
+        "source": "https://github.com/staabm/side-effects-detector.git",
+        "source_revision": "d8334211a140ce329c13726d4a715adbddd0a163",
+        "version": "1.0.5"
+      }
+    },
+    "composer:symfony/clock": {
+      "archive_sha256": "3a75cc52b13af5e157c55c2b5cdde6b4311a94a9d700daa42bcae2034a575df2",
+      "files": {
+        "LICENSE": "6439cc1bba78b7de0c1905b0643679a5a7768ba020a090370d7742030303c6b2"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/clock/zipball/701ef4de9705d6c32292ebee5e8044094a09fbf6",
+        "license": "MIT",
+        "pin": "701ef4de9705d6c32292ebee5e8044094a09fbf6",
+        "source": "https://github.com/symfony/clock.git",
+        "source_revision": "701ef4de9705d6c32292ebee5e8044094a09fbf6",
+        "version": "v8.1.0"
+      }
+    },
+    "composer:symfony/console": {
+      "archive_sha256": "5dfc59bfff5f88a262bdfaaa33791cc73f5286a96272971770865709a45640e8",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/console/zipball/4b81146e3ee248ea969186f85499b54fbc78db08",
+        "license": "MIT",
+        "pin": "4b81146e3ee248ea969186f85499b54fbc78db08",
+        "source": "https://github.com/symfony/console.git",
+        "source_revision": "4b81146e3ee248ea969186f85499b54fbc78db08",
+        "version": "v8.1.8"
+      }
+    },
+    "composer:symfony/css-selector": {
+      "archive_sha256": "59fe915232b7e942faa24b2c4b436a42880df4c2d912ff7839703d4088ce243a",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/css-selector/zipball/08e2905152a39cf3fd1745d83f8c483e258887d9",
+        "license": "MIT",
+        "pin": "08e2905152a39cf3fd1745d83f8c483e258887d9",
+        "source": "https://github.com/symfony/css-selector.git",
+        "source_revision": "08e2905152a39cf3fd1745d83f8c483e258887d9",
+        "version": "v8.1.6"
+      }
+    },
+    "composer:symfony/deprecation-contracts": {
+      "archive_sha256": "3d91410609aa4f579406a4908e2960155fc3efd6c643884869f875aa73f9687d",
+      "files": {
+        "LICENSE": "b92809182501f0fa422167ea44484b41877e1736e8283d0377fdc9664bb9a02d"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/deprecation-contracts/zipball/f3202fa1b5097b0af062dc978b32ecf63404e31d",
+        "license": "MIT",
+        "pin": "f3202fa1b5097b0af062dc978b32ecf63404e31d",
+        "source": "https://github.com/symfony/deprecation-contracts.git",
+        "source_revision": "f3202fa1b5097b0af062dc978b32ecf63404e31d",
+        "version": "v3.7.1"
+      }
+    },
+    "composer:symfony/error-handler": {
+      "archive_sha256": "65de1acc98199e2c70d69f3404993925f258bbbb639d62cc8975df756f718f3c",
+      "files": {
+        "LICENSE": "0bedd88a1c55457e9731dd9b99ceb976675bee5412d9565eb31ac84533df7bb5"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/error-handler/zipball/c146daceccd5d4f864c051b233c276641cec527b",
+        "license": "MIT",
+        "pin": "c146daceccd5d4f864c051b233c276641cec527b",
+        "source": "https://github.com/symfony/error-handler.git",
+        "source_revision": "c146daceccd5d4f864c051b233c276641cec527b",
+        "version": "v8.1.8"
+      }
+    },
+    "composer:symfony/event-dispatcher": {
+      "archive_sha256": "902632b570b9cf74686d9767685012e9929e397279889d023b43bb127f763333",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/event-dispatcher/zipball/7458da64220376b2e0dc2d8451bf43382c1ad297",
+        "license": "MIT",
+        "pin": "7458da64220376b2e0dc2d8451bf43382c1ad297",
+        "source": "https://github.com/symfony/event-dispatcher.git",
+        "source_revision": "7458da64220376b2e0dc2d8451bf43382c1ad297",
+        "version": "v8.1.5"
+      }
+    },
+    "composer:symfony/event-dispatcher-contracts": {
+      "archive_sha256": "cd447f381c65803dbd3fdc94146b2f4c88f921e783ad3a12feb14417d54b7b6d",
+      "files": {
+        "LICENSE": "375396ec5755e9c27dd9c513c0eb4c2923881aba98b941f156e92ed6ec1cfa19"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/event-dispatcher-contracts/zipball/c7de7a00ffb67842132da02ea92988a39ccd9f4e",
+        "license": "MIT",
+        "pin": "c7de7a00ffb67842132da02ea92988a39ccd9f4e",
+        "source": "https://github.com/symfony/event-dispatcher-contracts.git",
+        "source_revision": "c7de7a00ffb67842132da02ea92988a39ccd9f4e",
+        "version": "v3.7.1"
+      }
+    },
+    "composer:symfony/finder": {
+      "archive_sha256": "53ddb30b41cb5ee8a15a051c1c6d4981a4e6f2c83fab75ba921a110b7f516271",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/finder/zipball/bd4fed193a3132c91c5c93595cbfc78988915822",
+        "license": "MIT",
+        "pin": "bd4fed193a3132c91c5c93595cbfc78988915822",
+        "source": "https://github.com/symfony/finder.git",
+        "source_revision": "bd4fed193a3132c91c5c93595cbfc78988915822",
+        "version": "v8.1.8"
+      }
+    },
+    "composer:symfony/http-foundation": {
+      "archive_sha256": "9db90649b827c6e38cb4f74cb8f2418126bd610e65e3a9cdf5f629ccb4af63cf",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/http-foundation/zipball/8061f6d6b6ec8fc5075b5f39c8ddca83110da9c6",
+        "license": "MIT",
+        "pin": "8061f6d6b6ec8fc5075b5f39c8ddca83110da9c6",
+        "source": "https://github.com/symfony/http-foundation.git",
+        "source_revision": "8061f6d6b6ec8fc5075b5f39c8ddca83110da9c6",
+        "version": "v8.1.12"
+      }
+    },
+    "composer:symfony/http-kernel": {
+      "archive_sha256": "f529a9939f1600c3e3a194c6ecc0af4b599887ad409b9efe49c4ec02265b0626",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/http-kernel/zipball/cd6146b67375122b050c25cfb1a49b6fe6fc4adb",
+        "license": "MIT",
+        "pin": "cd6146b67375122b050c25cfb1a49b6fe6fc4adb",
+        "source": "https://github.com/symfony/http-kernel.git",
+        "source_revision": "cd6146b67375122b050c25cfb1a49b6fe6fc4adb",
+        "version": "v8.1.12"
+      }
+    },
+    "composer:symfony/mailer": {
+      "archive_sha256": "0341c9342db65e3bee71657d6a9776e189602909cd2f01966789986e56426e3c",
+      "files": {
+        "LICENSE": "0bedd88a1c55457e9731dd9b99ceb976675bee5412d9565eb31ac84533df7bb5"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/mailer/zipball/535515ab0bdc7efbfb7161fe23c6bf7434e26b93",
+        "license": "MIT",
+        "pin": "535515ab0bdc7efbfb7161fe23c6bf7434e26b93",
+        "source": "https://github.com/symfony/mailer.git",
+        "source_revision": "535515ab0bdc7efbfb7161fe23c6bf7434e26b93",
+        "version": "v8.1.12"
+      }
+    },
+    "composer:symfony/mime": {
+      "archive_sha256": "e609d2647990faaeb49b58477572b468720a31809aacecf69686c76bcd2deb0f",
+      "files": {
+        "LICENSE": "b3c56a3a0faa6defe7ad709b765168c2422642624a0480fa087d8b464c9f1913"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/mime/zipball/8d1232052c9cdef170ed9608b3147bca4f61ff69",
+        "license": "MIT",
+        "pin": "8d1232052c9cdef170ed9608b3147bca4f61ff69",
+        "source": "https://github.com/symfony/mime.git",
+        "source_revision": "8d1232052c9cdef170ed9608b3147bca4f61ff69",
+        "version": "v8.1.10"
+      }
+    },
+    "composer:symfony/polyfill-ctype": {
+      "archive_sha256": "922b0c6b24d1bcb6447d051edc1fc4526bcca5f88ddc4a27d885507872ceecc1",
+      "files": {
+        "LICENSE": "375396ec5755e9c27dd9c513c0eb4c2923881aba98b941f156e92ed6ec1cfa19"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-ctype/zipball/141046a8f9477948ff284fa65be2095baafb94f2",
+        "license": "MIT",
+        "pin": "141046a8f9477948ff284fa65be2095baafb94f2",
+        "source": "https://github.com/symfony/polyfill-ctype.git",
+        "source_revision": "141046a8f9477948ff284fa65be2095baafb94f2",
+        "version": "v1.37.0"
+      }
+    },
+    "composer:symfony/polyfill-intl-grapheme": {
+      "archive_sha256": "ae7111c20f1c61e75b57468d1303dd51b1b6af09e2fcbabe27d56bb275e224c2",
+      "files": {
+        "LICENSE": "eaa5d6e59ff1d5322ae36d3ab9124460df72d2d0c8af60a99222e8a90dcbdf31"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-intl-grapheme/zipball/5cac8f4db97208823aa353f59a01faad2da52c75",
+        "license": "MIT",
+        "pin": "5cac8f4db97208823aa353f59a01faad2da52c75",
+        "source": "https://github.com/symfony/polyfill-intl-grapheme.git",
+        "source_revision": "5cac8f4db97208823aa353f59a01faad2da52c75",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-intl-idn": {
+      "archive_sha256": "4a6f95617e8d7cf2b62990c7f390bcb925781ad07b20da1bdcbd5c8d12224996",
+      "files": {
+        "LICENSE": "718d02a093edb2e5e3f6bd9ddf16417b27b66c4af62bee7b8aba64ebebfa6da0"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
+        "license": "MIT",
+        "pin": "533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
+        "source": "https://github.com/symfony/polyfill-intl-idn.git",
+        "source_revision": "533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-intl-normalizer": {
+      "archive_sha256": "e7bb394e4d67b5c50ce78bb408ffe26f774a3fc39c8cd08b8bf1f5265a31f3fc",
+      "files": {
+        "LICENSE": "eaa5d6e59ff1d5322ae36d3ab9124460df72d2d0c8af60a99222e8a90dcbdf31"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-intl-normalizer/zipball/ebd57ccc7edb93d632e184efbe7693d2517bab3b",
+        "license": "MIT",
+        "pin": "ebd57ccc7edb93d632e184efbe7693d2517bab3b",
+        "source": "https://github.com/symfony/polyfill-intl-normalizer.git",
+        "source_revision": "ebd57ccc7edb93d632e184efbe7693d2517bab3b",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-mbstring": {
+      "archive_sha256": "8e92f8e20eb5b85770927e67246c03b1c8eae6326c7a9e618682730271b02573",
+      "files": {
+        "LICENSE": "eaa5d6e59ff1d5322ae36d3ab9124460df72d2d0c8af60a99222e8a90dcbdf31"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/4d5d331bf731e0aedbc6b2f5e61135b7b7996a72",
+        "license": "MIT",
+        "pin": "4d5d331bf731e0aedbc6b2f5e61135b7b7996a72",
+        "source": "https://github.com/symfony/polyfill-mbstring.git",
+        "source_revision": "4d5d331bf731e0aedbc6b2f5e61135b7b7996a72",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-php80": {
+      "archive_sha256": "51579864c52acda1b834811f2f7f9818301641329387492c33d2a29de4d54bc5",
+      "files": {
+        "LICENSE": "b92809182501f0fa422167ea44484b41877e1736e8283d0377fdc9664bb9a02d"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-php80/zipball/9c6a5d6b01ca51d486c813e9a9c0ed55f208bb74",
+        "license": "MIT",
+        "pin": "9c6a5d6b01ca51d486c813e9a9c0ed55f208bb74",
+        "source": "https://github.com/symfony/polyfill-php80.git",
+        "source_revision": "9c6a5d6b01ca51d486c813e9a9c0ed55f208bb74",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-php82": {
+      "archive_sha256": "ab96ee62e8db90679222c8fcfd40a0557de830f46e0950ddb1e0bf4d91d4e22f",
+      "files": {
+        "LICENSE": "6439cc1bba78b7de0c1905b0643679a5a7768ba020a090370d7742030303c6b2"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-php82/zipball/843bbe8b2a7934307b749751eede0f111f5d1cfc",
+        "license": "MIT",
+        "pin": "843bbe8b2a7934307b749751eede0f111f5d1cfc",
+        "source": "https://github.com/symfony/polyfill-php82.git",
+        "source_revision": "843bbe8b2a7934307b749751eede0f111f5d1cfc",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-php84": {
+      "archive_sha256": "58d40920f17c547ae016928216ed33432598074521f3646ab6835cb4f5a85152",
+      "files": {
+        "LICENSE": "db54a3771e71cada8e5a5dd11e5533e985117354057fc268129898ef415683b1"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-php84/zipball/22c6548499cbe5c5bb072fc0c42312dff062a015",
+        "license": "MIT",
+        "pin": "22c6548499cbe5c5bb072fc0c42312dff062a015",
+        "source": "https://github.com/symfony/polyfill-php84.git",
+        "source_revision": "22c6548499cbe5c5bb072fc0c42312dff062a015",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-php85": {
+      "archive_sha256": "16276b9ee895e9953b71dd55107bddb5aada6411280077581f1968a5c4fc08cc",
+      "files": {
+        "LICENSE": "56e762e45c7d6d7873c19a5dac018ca43f5f9a881f8cd9100d1d08d0182b9544"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-php85/zipball/86a42cbcc07adc331481a5ab310a4024bfc227f6",
+        "license": "MIT",
+        "pin": "86a42cbcc07adc331481a5ab310a4024bfc227f6",
+        "source": "https://github.com/symfony/polyfill-php85.git",
+        "source_revision": "86a42cbcc07adc331481a5ab310a4024bfc227f6",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-php86": {
+      "archive_sha256": "b2122b5bd79a676be2b524aab4aeebeb918009855cd9a665c5eefb827b2c3730",
+      "files": {
+        "LICENSE": "56e762e45c7d6d7873c19a5dac018ca43f5f9a881f8cd9100d1d08d0182b9544"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-php86/zipball/8840df45b24f33a49dc419fa18dc0057231ae1d8",
+        "license": "MIT",
+        "pin": "8840df45b24f33a49dc419fa18dc0057231ae1d8",
+        "source": "https://github.com/symfony/polyfill-php86.git",
+        "source_revision": "8840df45b24f33a49dc419fa18dc0057231ae1d8",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-uuid": {
+      "archive_sha256": "2127286b5ffac783a9c1d5ab08852e42a76e4b7fed1962184f52c979633ce422",
+      "files": {
+        "LICENSE": "375396ec5755e9c27dd9c513c0eb4c2923881aba98b941f156e92ed6ec1cfa19"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-uuid/zipball/b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
+        "license": "MIT",
+        "pin": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
+        "source": "https://github.com/symfony/polyfill-uuid.git",
+        "source_revision": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
+        "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/process": {
+      "archive_sha256": "1227db36b3e30a7d6e324bf16e0d61721fc1e200d382c256c78894997d676636",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/process/zipball/10823b09358e690df4ff943e24e8492bb1019fc3",
+        "license": "MIT",
+        "pin": "10823b09358e690df4ff943e24e8492bb1019fc3",
+        "source": "https://github.com/symfony/process.git",
+        "source_revision": "10823b09358e690df4ff943e24e8492bb1019fc3",
+        "version": "v8.1.7"
+      }
+    },
+    "composer:symfony/routing": {
+      "archive_sha256": "7103fc078dfe90c7ddcd7d495ade384e601736daa91fd7928596799787657fef",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/routing/zipball/55df7515cdd7769113e46dbeba7942c1ccab8590",
+        "license": "MIT",
+        "pin": "55df7515cdd7769113e46dbeba7942c1ccab8590",
+        "source": "https://github.com/symfony/routing.git",
+        "source_revision": "55df7515cdd7769113e46dbeba7942c1ccab8590",
+        "version": "v8.1.12"
+      }
+    },
+    "composer:symfony/service-contracts": {
+      "archive_sha256": "ec305155895d781bc8bec81011a35dea55c88f849b2a6a2e0b689195f4b0f66d",
+      "files": {
+        "LICENSE": "375396ec5755e9c27dd9c513c0eb4c2923881aba98b941f156e92ed6ec1cfa19"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/service-contracts/zipball/15e6a07ec2a2c75ceb1b21dd98105ee8456d2257",
+        "license": "MIT",
+        "pin": "15e6a07ec2a2c75ceb1b21dd98105ee8456d2257",
+        "source": "https://github.com/symfony/service-contracts.git",
+        "source_revision": "15e6a07ec2a2c75ceb1b21dd98105ee8456d2257",
+        "version": "v3.7.3"
+      }
+    },
+    "composer:symfony/string": {
+      "archive_sha256": "60606b393eaf2e455eadff39b7f8c2ac0eb5b1c4a2175587a896be8ac3a0ff04",
+      "files": {
+        "LICENSE": "0bedd88a1c55457e9731dd9b99ceb976675bee5412d9565eb31ac84533df7bb5"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/string/zipball/d950140b5f56f31901e5b7a0c04ffc3a3deb943c",
+        "license": "MIT",
+        "pin": "d950140b5f56f31901e5b7a0c04ffc3a3deb943c",
+        "source": "https://github.com/symfony/string.git",
+        "source_revision": "d950140b5f56f31901e5b7a0c04ffc3a3deb943c",
+        "version": "v8.1.7"
+      }
+    },
+    "composer:symfony/translation": {
+      "archive_sha256": "bcda36f233cb2182cce01f6c7761216e299f0d85c648d3fc3c992019aa352e98",
+      "files": {
+        "LICENSE": "18da7e490d2aa77197a0619b25bcc771a0110132a9d76071665718d3295e73cb"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/translation/zipball/d9e1caba0d6b6f9a26710af8a2f88d37f001215a",
+        "license": "MIT",
+        "pin": "d9e1caba0d6b6f9a26710af8a2f88d37f001215a",
+        "source": "https://github.com/symfony/translation.git",
+        "source_revision": "d9e1caba0d6b6f9a26710af8a2f88d37f001215a",
+        "version": "v8.1.5"
+      }
+    },
+    "composer:symfony/translation-contracts": {
+      "archive_sha256": "a56c767440ea61bf22d16b2bc8102b1cf07c635da7a47bc809b4d4699a741820",
+      "files": {
+        "LICENSE": "375396ec5755e9c27dd9c513c0eb4c2923881aba98b941f156e92ed6ec1cfa19"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/translation-contracts/zipball/ccb206b98faccc511ebae8e5fad50f2dc0b30621",
+        "license": "MIT",
+        "pin": "ccb206b98faccc511ebae8e5fad50f2dc0b30621",
+        "source": "https://github.com/symfony/translation-contracts.git",
+        "source_revision": "ccb206b98faccc511ebae8e5fad50f2dc0b30621",
+        "version": "v3.7.1"
+      }
+    },
+    "composer:symfony/uid": {
+      "archive_sha256": "1fd64ddaeac9094a3abde1cb280d3dcdf12c74f0e10e75071e8d485764c0da74",
+      "files": {
+        "LICENSE": "b92809182501f0fa422167ea44484b41877e1736e8283d0377fdc9664bb9a02d"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/uid/zipball/f412a0b5edd75eb3104a93bd0d11fd2ea3da34e4",
+        "license": "MIT",
+        "pin": "f412a0b5edd75eb3104a93bd0d11fd2ea3da34e4",
+        "source": "https://github.com/symfony/uid.git",
+        "source_revision": "f412a0b5edd75eb3104a93bd0d11fd2ea3da34e4",
+        "version": "v8.1.8"
+      }
+    },
+    "composer:symfony/var-dumper": {
+      "archive_sha256": "00fc4ffb9159939dc9fb9fe5c1b887123631065c86f649a5855c1d05f4ee47e7",
+      "files": {
+        "LICENSE": "cbad2ab8fcfa03932eaef0d2c88482f30a4198f18ae7ed6f9cef96a94e861296"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/var-dumper/zipball/741a8c4c948b0bb9bd3653daacd3644c73c40ea5",
+        "license": "MIT",
+        "pin": "741a8c4c948b0bb9bd3653daacd3644c73c40ea5",
+        "source": "https://github.com/symfony/var-dumper.git",
+        "source_revision": "741a8c4c948b0bb9bd3653daacd3644c73c40ea5",
+        "version": "v8.1.7"
+      }
+    },
+    "composer:theseer/tokenizer": {
+      "archive_sha256": "97cd673fdcf90b2f151bc6a21c71a595f55b70e6d48308ed968b7a6952d719b4",
+      "files": {
+        "LICENSE": "2820584a513c2547c81656abe330f414b4b395994d552f4c5e13c3d6e9279a90"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://api.github.com/repos/theseer/tokenizer/zipball/7989e43bf381af0eac72e4f0ca5bcbfa81658be4",
+        "license": "BSD-3-Clause",
+        "pin": "7989e43bf381af0eac72e4f0ca5bcbfa81658be4",
+        "source": "https://github.com/theseer/tokenizer.git",
+        "source_revision": "7989e43bf381af0eac72e4f0ca5bcbfa81658be4",
+        "version": "2.0.1"
+      }
+    },
+    "composer:tijsverkoyen/css-to-inline-styles": {
+      "archive_sha256": "714bf4832c54e936a503e3853b0a5c52626b044783a52ee49d7a4040c5c9dcab",
+      "files": {
+        "LICENSE.md": "28bb809fa4dae8ab4a8d26311c8cff9910af2b9ddbcafe1966ab5ce45cc5fa53"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/tijsverkoyen/CssToInlineStyles/zipball/f0292ccf0ec75843d65027214426b6b163b48b41",
+        "license": "BSD-3-Clause",
+        "pin": "f0292ccf0ec75843d65027214426b6b163b48b41",
+        "source": "https://github.com/tijsverkoyen/CssToInlineStyles.git",
+        "source_revision": "f0292ccf0ec75843d65027214426b6b163b48b41",
+        "version": "v2.4.0"
+      }
+    },
+    "composer:vlucas/phpdotenv": {
+      "archive_sha256": "2188a3e2d26d6e4965be4e98de1f133941e7b05ffd012ac2e1a6778f3d4a168a",
+      "files": {
+        "LICENSE": "6e220eb4494c0bf146244805783c1e13e43cba29dd18afe8a5d2e4e30492eb31"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/vlucas/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
+        "license": "BSD-3-Clause",
+        "pin": "301c07936b16d88628b126b01d082ba153cf4c40",
+        "source": "https://github.com/vlucas/phpdotenv.git",
+        "source_revision": "301c07936b16d88628b126b01d082ba153cf4c40",
+        "version": "v5.7.0"
+      }
+    },
+    "composer:voku/portable-ascii": {
+      "archive_sha256": "a6902aa7b789eb440a9374fc6e65da15c6cdd00064aeba8f389ef3e5e0e42799",
+      "files": {
+        "LICENSE.txt": "e564345a249cd6664d20956857126d364d95f7b4f0f6cf542711a2c14570c97c"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/voku/portable-ascii/zipball/8e1051fe39379367aecf014f41744ce7539a856f",
+        "license": "MIT",
+        "pin": "8e1051fe39379367aecf014f41744ce7539a856f",
+        "source": "https://github.com/voku/portable-ascii.git",
+        "source_revision": "8e1051fe39379367aecf014f41744ce7539a856f",
+        "version": "2.1.1"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/anchor": {
+      "archive_sha256": "6813df59c6ec029caf8ed8376231266471e67521c559b6ca53c9747ad24f5349",
+      "archive_sha512": "6e853ebf616d86111b2b3abc7054046b101bdbedcf8468d496f17de73bb91eb0101df82590f45f2d95395f7efc16d7cd422f48026083137893be85362845e26c",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/anchor/-/anchor-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-boU+v2FthhEbKzq8cFQEaxAb2+3PhGjUlvF95zu5HrAQHfglkPRfLZU5X378FtfNQi9IAmCDE3iTvoU2KEXibA==",
+        "source": "https://registry.npmjs.org/@alpinejs/anchor/-/anchor-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/collapse": {
+      "archive_sha256": "593490aa815cc72be70667caa998d636c5d0fcd88de9e012d9dc8c10870b5f02",
+      "archive_sha512": "e9426cc8479fd5ae60875f15853a263ff907605c60f36131292c9a7b353488cc1359948d680a5922f76bec56cc31be6ab3e4c409cb64460243dfb63740eca8f8",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/collapse/-/collapse-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-6UJsyEef1a5gh18VhTomP/kHYFxg82ExKSyaezU0iMwTWZSNaApZIvdr7FbMMb5qs+TECctkRgJD37Y3QOyo+A==",
+        "source": "https://registry.npmjs.org/@alpinejs/collapse/-/collapse-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/csp": {
+      "archive_sha256": "42256e7e7bc4226fac5b97f41e65fc0fcb0a657a70fd503aad8165470761af4c",
+      "archive_sha512": "edee65620cc924bd9e67b7ac9f1f84ef0b71c2cf950ecf5e9bdcedb6d67e0100181278366c0047169d925206b4c2df384727cbee173a07e4bf4468255ec3dfeb",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/csp/-/csp-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-7e5lYgzJJL2eZ7esnx+E7wtxws+VDs9em9ztttZ+AQAYEng2bABHFp2SUga0wt84RyfL7hc6B+S/RGglXsPf6w==",
+        "source": "https://registry.npmjs.org/@alpinejs/csp/-/csp-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/focus": {
+      "archive_sha256": "a5dcbccb724530ef4a7c8c16dfae425a9144dff6aedddcba40b2832c532758ae",
+      "archive_sha512": "c10b209fe0ca0316fb143d7c8cc803b00946aa86b23222fc0583a240819cc025b1c2a0ca315057d0e67dfef7b3adfe2ee82d8b0129091eebc1a61bce1a0b590a",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/focus/-/focus-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-wQsgn+DKAxb7FD18jMgDsAlGqoayMiL8BYOiQIGcwCWxwqDKMVBX0OZ9/vezrf4u6C2LASkJHuvBphvOGgtZCg==",
+        "source": "https://registry.npmjs.org/@alpinejs/focus/-/focus-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/intersect": {
+      "archive_sha256": "388b87c8b26009e44aa08ebbe75177aabefeaf5ca86ff248bf62ffdab8d24f61",
+      "archive_sha512": "6a39d4263af1df2822c7db8b5b4c71e133f37a004d8b670911503f676904a2a291e5f00d5d229c57359cdcdc983b4162d4367468f610ddeb1720348d09b41d07",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/intersect/-/intersect-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-ajnUJjrx3ygix9uLW0xx4TPzegBNi2cJEVA/Z2kEoqKR5fANXSKcVzWc3NyYO0Fi1DZ0aPYQ3esXIDSNCbQdBw==",
+        "source": "https://registry.npmjs.org/@alpinejs/intersect/-/intersect-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/mask": {
+      "archive_sha256": "c3b1f302d29935cf2fb77c1993143da9d822711260abd08f7bd57acdbaa7edee",
+      "archive_sha512": "2eeaa9e997004d50a0513052c9eb78d0b35ecce1fe5f4404269c026bdb2d166653ea8cc38b71de2c594d40cf0b249dd8d9f33ba6c2ca06d62b25cee7ed663cf7",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/mask/-/mask-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-Luqp6ZcATVCgUTBSyet40LNezOH+X0QEJpwCa9stFmZT6ozDi3HeLFlNQM8LJJ3Y2fM7psLKBtYrJc7n7WY89w==",
+        "source": "https://registry.npmjs.org/@alpinejs/mask/-/mask-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/morph": {
+      "archive_sha256": "65f51c624f2bf013cddf8b57591e481fc63309ba5e67b7f636449fc667d45169",
+      "archive_sha512": "dffcef1b5e761c65bfb08baf38a3288ca734b07faab88163300acab86f2f4f4ef1e48ed1f748959b00ad099804fbdfbb049a28a7dab4d2668d77b9ef1c803917",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/morph/-/morph-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-3/zvG152HGW/sIuvOKMojKc0sH+quIFjMArKuG8vT07x5I7R90iVmwCtCZgE+9+7BJoop9q00maNd7nvHIA5Fw==",
+        "source": "https://registry.npmjs.org/@alpinejs/morph/-/morph-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/persist": {
+      "archive_sha256": "413a568c1aad4010e70525d8e32d247c7237a371d4399237b3d2d65ea0fed285",
+      "archive_sha512": "847d549885e06a4cfdde91c589fe5ae8dd072d13b6db7ee5ee2d31bd2edca71578ed62c9bfcfb58408960018ca640d9542e5848215ccbd8163b6838b8a13f93d",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/persist/-/persist-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-hH1UmIXgakz93pHFif5a6N0HLRO2237l7i0xvS7cpxV47WLJv8+1hAiWABjKZA2VQuWEghXMvYFjtoOLihP5PQ==",
+        "source": "https://registry.npmjs.org/@alpinejs/persist/-/persist-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/resize": {
+      "archive_sha256": "df9796929bf0ada5e86ddb78ab146fd538df8f33745a70cdc6df9b289bfe6dc3",
+      "archive_sha512": "f18a79dbfa1e4111ee5f008f8f15f876f3f4c1f86d719b1f7380a2e833d1c3b673ca58e28e9c622581b93ca7d0d02db8f43f1f351f01ffbc73607c5582b735df",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/resize/-/resize-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-8Yp52/oeQRHuXwCPjxX4dvP0wfhtcZsfc4Ci6DPRw7ZzyljijpxiJYG5PKfQ0C249D8fNR8B/7xzYHxVgrc13w==",
+        "source": "https://registry.npmjs.org/@alpinejs/resize/-/resize-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@alpinejs/sort": {
+      "archive_sha256": "1c5d94741f9dd3e180b6d8eb899455b5357033f3a4deed48d24b978893d5f2b6",
+      "archive_sha512": "6307cd4397d64cdc1a6f670457d7efc39392633d1baba1ef615822ddda880c8afcab0ebf4f40aac4a700fcaea8c20604b9139a12a9096946a86a311d2f6b592a",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@alpinejs/sort/-/sort-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-YwfNQ5fWTNwab2cEV9fvw5OSYz0bq6HvYVgi3dqIDIr8qw6/T0CqxKcA/K6owgYEuROaEqkJaUaoajEdL2tZKg==",
+        "source": "https://registry.npmjs.org/@alpinejs/sort/-/sort-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/@floating-ui/core": {
+      "archive_sha256": "36328fec6f0b2f120c60e8c82a0eaeb1322483ca5fb622c9c1dd6bea2e789ea6",
+      "archive_sha512": "90ad61e26dfa0d0d141c68f9021e1d6fb474ac77a64eaa8ed102ef52a8b5fe6514a772ee0166d6c5dc5221ffd7b271fd552eab4553cb2429dc8d1cd4bf208b5e",
+      "files": {
+        "LICENSE": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@floating-ui/core/-/core-1.5.0.tgz",
+        "license": "MIT",
+        "pin": "sha512-kK1h4m36DQ0UHGj5Ah4db7R0rHemTqqO0QLvUqi1/mUUp3LuAWbWxdxSIf/XsnH9VS6rRVPLJCncjRzUvyCLXg==",
+        "source": "https://registry.npmjs.org/@floating-ui/core/-/core-1.5.0.tgz",
+        "version": "1.5.0"
+      }
+    },
+    "livewire-npm:node_modules/@floating-ui/dom": {
+      "archive_sha256": "c28af40d7c38bcf7f64ce7f82f148c2158f2bbe53ee4f2adb977849dfd63c1b3",
+      "archive_sha512": "0a501b42712a24028224e11b6cba392149591e436ccea86ec52e1f1c057144f5cfc9ae98b1fd86f0aca99d870e4e9c7a23cc5c805f5b6c76fa83fd8aa5b57ca8",
+      "files": {
+        "LICENSE": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.5.3.tgz",
+        "license": "MIT",
+        "pin": "sha512-ClAbQnEqJAKCJOEbbLo5IUlZHkNszqhuxS4fHAVxRPXPya6Ysf2G8KypnYcOTpx6I8xcgF9bbHb6g/2KpbV8qA==",
+        "source": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.5.3.tgz",
+        "version": "1.5.3"
+      }
+    },
+    "livewire-npm:node_modules/@floating-ui/utils": {
+      "archive_sha256": "6bd0a4827a71418f21bce7a5d7445dac64686201aaca11f91321b462d3a01d14",
+      "archive_sha512": "39f5fb136a140d8c6d06fb2e4b87bf8d29f843d41be83ce0798b6c01d90f678ef39e9a0db0c819c34fad5628e2bf7b86351e9d80d96dcbaafdaf32331e3b5dfc",
+      "files": {
+        "LICENSE": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.1.6.tgz",
+        "license": "MIT",
+        "pin": "sha512-OfX7E2oUDYxtBvsuS4e/jSn4Q9Qb6DzgeYtsAdkPZ47znpoNsMgZw0+tVijiv3uGNR6dgNlty6r9rzIzHjtd/A==",
+        "source": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.1.6.tgz",
+        "version": "0.1.6"
+      }
+    },
+    "livewire-npm:node_modules/@vue/reactivity": {
+      "archive_sha256": "a44195d81fe82bc4248f152a740d3dc767cf242ea3da6c06304646e929e3dba9",
+      "archive_sha512": "af39eca8a3349e9d31d7c123cc5f31f3c32912174db1f7dbbc56dc90b2f9fa850acf507100898498eec9d40ad1612ca8e9a41a568043a7b8c4913f7538ec7274",
+      "files": {
+        "LICENSE": "1bb85cc9b13b81ef41c81c51866172fc345e0503c86726a6755b796590b70175"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.41.tgz",
+        "license": "MIT",
+        "pin": "sha512-rznsqKM0np0x18EjzF8x88MpEhdNsffbvFbckLL5+oUKz1BxAImEmO7J1ArRYSyo6aQaVoBDp7jEkT91OOxydA==",
+        "source": "https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.41.tgz",
+        "version": "3.5.41"
+      }
+    },
+    "livewire-npm:node_modules/@vue/shared": {
+      "archive_sha256": "da66967038a29bc88f6447e2ce8e319aa084c7e8f76c9c2632fd26d7e43c77de",
+      "archive_sha512": "20e9f048299af23fbdc494fa6fc1f4744622742f3436c62634c959c51b2e918712a06683068868839843c737945dd15e196140fbebd6bf1a8e9abafde9596a30",
+      "files": {
+        "LICENSE": "1bb85cc9b13b81ef41c81c51866172fc345e0503c86726a6755b796590b70175"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/@vue/shared/-/shared-3.5.41.tgz",
+        "license": "MIT",
+        "pin": "sha512-IOnwSCma8j+9xJT6b8H0dEYidC80NsYmNMlZxRsukYcSoGaDBohog5hDxzeUXdFeGWFA++vWvxqOmrr96VlqMA==",
+        "source": "https://registry.npmjs.org/@vue/shared/-/shared-3.5.41.tgz",
+        "version": "3.5.41"
+      }
+    },
+    "livewire-npm:node_modules/alpinejs": {
+      "archive_sha256": "fe3a5be16ef5d23edc188e8313ebbf6f3373cbed8b939c427060f3a5d2314c0b",
+      "archive_sha512": "5dec0ca910bace3cbc89a50f9fce9dc63be8a00b0d6a2de152d41b767d00e47db0ec9b75d311c667549cccde7e0efa7750a92e484b7d9a8cbf51a5163b029d9d",
+      "files": {
+        "alpinejs/alpine@v3.17.5/LICENSE.md": "08b7502da6e7aa1d0bbdc97d220fbf669b9366c61bd0f072238283c89bc4773a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/alpinejs/-/alpinejs-3.17.5.tgz",
+        "license": "MIT",
+        "pin": "sha512-XewMqRC6zjy8iaUPn86dxjvooAsNai3hUtQbdn0A5H2w7Jt10xHGZ1SczN5+Dvp3UKkuSEt9moy/UaUWOwKdnQ==",
+        "source": "https://registry.npmjs.org/alpinejs/-/alpinejs-3.17.5.tgz",
+        "version": "3.17.5"
+      }
+    },
+    "livewire-npm:node_modules/focus-trap": {
+      "archive_sha256": "196fe0f17c11ffd595f3bef08b87e1f4014eddd9e5ef48237a93c1f59c799c77",
+      "archive_sha512": "01af3814e187b3df6f570b9f0cc76adaa80ec173c2d9ef54eba19ca81867d7f8c41cf0e125a3fc3d886421ba86f6585f2f929d764ff9ebb963e3a2cb1d809153",
+      "files": {
+        "LICENSE": "b8d0347312c547c22802b39e495bc8f75d1a27bd69a51950fe5dcf8529b05070"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/focus-trap/-/focus-trap-8.0.0.tgz",
+        "license": "MIT",
+        "pin": "sha512-Aa84FOGHs99vVwufDMdq2qgOwXPC2e9U66GcqBhn1/jEHPDhJaP8PYhkIbqG9lhfL5Kddk/567lj46LLHYCRUw==",
+        "source": "https://registry.npmjs.org/focus-trap/-/focus-trap-8.0.0.tgz",
+        "version": "8.0.0"
+      }
+    },
+    "livewire-npm:node_modules/nprogress": {
+      "archive_sha256": "b65579e92b1ce917c925d27f44310fc7da02864e6d3faaf9e374e297c95d98ec",
+      "archive_sha512": "235f5a2229e02e04757e685fb676d658eddd5dcd214b1a8740741bdc7f26f8add39c49ff8927936593b2bca5d6a90112330b945676ad9429d974b05966dd9548",
+      "files": {
+        "License.md": "d90e3b520a248648dcb9aad1a1c932aa33bf8ea09fbb1965d3ca6a2bfcc4fd0a"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/nprogress/-/nprogress-0.2.0.tgz",
+        "license": "MIT",
+        "pin": "sha512-I19aIingLgR1fmhftnbWWO3dXc0hSxqHQHQb3H8m+K3TnEn/iSeTZZOyvKXWqQESMwuUVnatlCnZdLBZZt2VSA==",
+        "source": "https://registry.npmjs.org/nprogress/-/nprogress-0.2.0.tgz",
+        "version": "0.2.0"
+      }
+    },
+    "livewire-npm:node_modules/sortablejs": {
+      "archive_sha256": "3aad0dbcf0e86c2a6a9e01ec2d9f6e60f97a589dbb88262f66ccd7bb0d574364",
+      "archive_sha512": "1491798e075fbe82a7d4c00a49d1acdf76c8a8b8b72e6b20553962b97ea22138fcdf817e25141937dd19f77caa97c8742b6b744700cf066c7095b65f0dcc4d64",
+      "files": {
+        "LICENSE": "e94dfc31e800d169257569db270457c9f028440c9ccae41e7eb78b2db18f1298"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.2.tgz",
+        "license": "MIT",
+        "pin": "sha512-FJF5jgdfvoKn1MAKSdGs33bIqLi3LmsgVTliuX6iITj834F+JRQZN90Z93yql8h0K2t0RwDPBmxwlbZfDcxNZA==",
+        "source": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.2.tgz",
+        "version": "1.15.2"
+      }
+    },
+    "livewire-npm:node_modules/tabbable": {
+      "archive_sha256": "b2eff48216a46173427275c5ae67148a14cf991c7de46e6aa96d38f6a83a7a8e",
+      "archive_sha512": "d393d41ca48d13ca2ed9dc08c539e0978133727b020d9189fe208bb437e547f48707f9f2d78ad773ea94e4fe261bd264bac895ec48afcd8f4c866e7903302f0a",
+      "files": {
+        "LICENSE": "8e714750725e75c8b31172ef84c0805f94873f86e3b5cfca8a948553f0778fa1"
+      },
+      "lock": {
+        "distribution": "bundled in the Livewire browser assets",
+        "download": "https://registry.npmjs.org/tabbable/-/tabbable-6.4.0.tgz",
+        "license": "MIT",
+        "pin": "sha512-05PUHKSNE8ou2dwIxTngl4EzcnsCDZGJ/iCLtDflR/SHB/ny14rXc+qU5P4mG9JkusiV7EivzY9Mhm55AzAvCg==",
+        "source": "https://registry.npmjs.org/tabbable/-/tabbable-6.4.0.tgz",
+        "version": "6.4.0"
+      }
+    },
+    "npm:node_modules/@playwright/test": {
+      "archive_sha256": "5b97c581e4d66baf4110d16562d3f11d573035af03d5354ece3d9d4bfbd0a3e5",
+      "archive_sha512": "a1337d14d62e37a6ea40cc22868ea324a2c21b6fd03980a2c465ee0a3466cceab6dde3837ae92e6365e2015a15a401026ee7b332dd4c1d08c0890c4af05f98fa",
+      "files": {
+        "LICENSE": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        "NOTICE": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://registry.npmjs.org/@playwright/test/-/test-1.64.0.tgz",
+        "license": "Apache-2.0",
+        "pin": "sha512-oTN9FNYuN6bqQMwiho6jJKLCG2/QOYCixGXuCjRmzOq23eODeukuY2XiAVoVpAECbuezMt1MHQjAiQxK8F+Y+g==",
+        "source": "https://registry.npmjs.org/@playwright/test/-/test-1.64.0.tgz",
+        "version": "1.64.0"
+      }
+    },
+    "npm:node_modules/playwright": {
+      "archive_sha256": "55cf2db31a1d9037b050ac272bec7a824c3c9ed3ef75a6e26d6e9e89d104f155",
+      "archive_sha512": "915cd39d815813243d446cc18cd09ddbec84a969956f19770073f29efdea43a2538efe1afa4c11727a90c08a6e3f7367ae722b13f43ac1600802f31f204dbf62",
+      "files": {
+        "LICENSE": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        "NOTICE": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d",
+        "ThirdPartyNotices.txt": "b17ac0bd6f4b8207e440639cc8e0ba1bf1d9eaf9b12236764ab93b346c7abd8e",
+        "lib/matchers/expect.js.LICENSE": "78b2f60563d28cb3f9ea17e4cdc0657681e641e2f72766771d9e2da9ca94c065",
+        "lib/transform/babelBundle.js.LICENSE": "2018f402988d0cff56531005b77bce7c2816a34d0c157ecb510043abd41b1ad3",
+        "lib/transform/esmLoader.js.LICENSE": "3cec0c446526a449e4613b0defee0adb585f88f1d7fdba919421226d69be078e"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://registry.npmjs.org/playwright/-/playwright-1.64.0.tgz",
+        "license": "Apache-2.0",
+        "pin": "sha512-kVzTnYFYEyQ9RGzBjNCd2+yEqWmVbxl3AHPynv3qQ6JTjv4a+kwRcnqQwIpuP3NnrnIrE/Q6wWAIAvMfIE2/Yg==",
+        "source": "https://registry.npmjs.org/playwright/-/playwright-1.64.0.tgz",
+        "version": "1.64.0"
+      }
+    },
+    "npm:node_modules/playwright-core": {
+      "archive_sha256": "90c8b6b19da0a1b1e9a004cd6ff3e49e82668a0856e01efcc0e2d9c2b4466bb6",
+      "archive_sha512": "4fdafe319913102976fa851c676e98819cd3ad889d4ec2216189098b1fba8833b298e6f5141d912cb48ec511a7646bf90d2b6df9a76e2156edf84f16ca05d8a6",
+      "files": {
+        "LICENSE": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        "NOTICE": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d",
+        "ThirdPartyNotices.txt": "a549d329bad8806fe279f0ecae0fc0270dec7e7c2dc8ec10f90e394f7c32b144",
+        "lib/serverRegistry.js.LICENSE": "3098a6efcbc11752cbdf6075fa65480f5470f78c8d981fab9c0796dc9a41cefe",
+        "lib/utilsBundle.js.LICENSE": "1362b7f413c08083af537384162ab69a323d019fe26e0a2cd78536fafd6b9cbf",
+        "lib/webp_codec.LICENSE": "995c7ee35aceb7666829b7a501ca89c0864e12b493c1174b155774ab1e03d831"
+      },
+      "lock": {
+        "distribution": "downloaded for development and tests",
+        "download": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.0.tgz",
+        "license": "Apache-2.0",
+        "pin": "sha512-T9r+MZkTECl2+oUcZ26YgZzTrYidTsIhYYkJix+6iDOymOb1FB2RLLSOxRGnZGv5DStt+aduIVbt+E8WygXYpg==",
+        "source": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.0.tgz",
+        "version": "1.64.0"
+      }
+    }
+  },
+  "license_exceptions": {
+    "composer:dompdf/dompdf": {
+      "decision": "LGPL 2.1. Keep the original source and license, including the font and author notices. Review LGPL distribution and relinking obligations before external release.",
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/dompdf/zipball/6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "license": "LGPL-2.1",
+        "pin": "6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "source": "https://github.com/dompdf/dompdf.git",
+        "source_revision": "6d4b4eb8500f7a786da8868ba463a71b725a4005",
+        "version": "v3.1.6"
+      }
+    },
+    "composer:dompdf/php-font-lib": {
+      "decision": "LGPL 2.1 or later. Keep the original source and license. Review LGPL distribution and relinking obligations before external release.",
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/php-font-lib/zipball/a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "license": "LGPL-2.1-or-later",
+        "pin": "a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "source": "https://github.com/dompdf/php-font-lib.git",
+        "source_revision": "a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+        "version": "1.0.2"
+      }
+    },
+    "composer:dompdf/php-svg-lib": {
+      "decision": "LGPL 3.0 or later. Keep the original source and license, including author notices. Review LGPL distribution and relinking obligations before external release.",
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/dompdf/php-svg-lib/zipball/8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "license": "LGPL-3.0-or-later",
+        "pin": "8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "source": "https://github.com/dompdf/php-svg-lib.git",
+        "source_revision": "8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+        "version": "1.0.2"
+      }
+    },
+    "composer:nette/schema": {
+      "decision": "Use the upstream BSD-3-Clause option. Keep the copyright and license terms.",
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/nette/schema/zipball/c54350438cd6914616f790a49cb424605f421562",
+        "license": "BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only",
+        "pin": "c54350438cd6914616f790a49cb424605f421562",
+        "source": "https://github.com/nette/schema.git",
+        "source_revision": "c54350438cd6914616f790a49cb424605f421562",
+        "version": "v1.3.6"
+      }
+    },
+    "composer:nette/utils": {
+      "decision": "Use the upstream BSD-3-Clause option. Keep the copyright and license terms.",
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/nette/utils/zipball/b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "license": "BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only",
+        "pin": "b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "source": "https://github.com/nette/utils.git",
+        "source_revision": "b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+        "version": "v4.1.5"
+      }
+    }
+  },
+  "retained_notices": {
+    "docs/licenses/asic-rs.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+    "docs/licenses/dejavu-fonts.txt": "ec48aeef3d296317e8591c8ee8ac47a3ceff0111354f4fc4a3e470959370add4",
+    "docs/licenses/dompdf-fonts.tsv": "bf44c3293ab2d0297dc32e209b41b5527ea69fdf0fd3310e45541a8ff44b0e38",
+    "docs/licenses/laravel-skeleton-MIT.txt": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
+    "docs/licenses/php-8.5.12.txt": "b42e4df5e50e6ecda1047d503d6d91d71032d09ed1027ba1ef29eed26f890c5a"
+  }
+}

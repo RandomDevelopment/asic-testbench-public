@@ -251,6 +251,8 @@ def main(argv=None):
     sbom = commands.add_parser("source-sbom", help="inventory locked source dependencies, not runtime packages")
     sbom.add_argument("--root", type=Path, required=True)
     sbom.add_argument("--source-sha", required=True)
+    notices = commands.add_parser("notices", help="check the pinned notice inventory and render notices.txt")
+    notices.add_argument("--root", type=Path, required=True)
     render = commands.add_parser("compose", help="render candidate input, without claiming signature verification")
     render.add_argument("--manifest", type=Path, required=True)
     generate = commands.add_parser("manifest", help="hash existing local artifacts into an unsigned candidate manifest")
@@ -270,6 +272,10 @@ def main(argv=None):
     try:
         if args.command == "source-sbom":
             result = source_sbom(args.root, args.source_sha)
+        elif args.command == "notices":
+            from notices import render as render_notices
+            sys.stdout.buffer.write(render_notices(args.root))
+            return 0
         elif args.command == "compose":
             result = compose(decode(args.manifest.read_bytes()))
         elif args.command == "manifest":

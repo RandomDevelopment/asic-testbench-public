@@ -2,14 +2,9 @@
 
 ASIC Testbench's original source code is released under The Unlicense. That license does not relicense vendor binaries, firmware packages, trademarks, documentation, or other third-party material.
 
-## Planned Redistributed Tools
+## Vendor tools
 
-ASIC Testbench releases may redistribute the following tools as pinned third-party artifacts:
-
-- HashCore Toolkit.
-- Braiins Toolbox.
-
-Braiins Toolbox is free to use but closed source. HashCore Toolkit is distributed by HashCore as a free product. Neither tool is represented as original ASIC Testbench source code.
+HashCore Toolkit and Braiins Toolbox remain separate vendor downloads. No release has admitted a redistributable archive for either tool. The [component records](docs/licenses/components.md) also identify the ASIC.rs reference, distribution status, and available upstream notices.
 
 ## Artifact Record
 
@@ -45,4 +40,4 @@ The initial application files come from the MIT-licensed `laravel/laravel` skele
 
 PDF reports use pinned Dompdf 3.1.6, its Composer dependencies and bundled DejaVu Sans 2.37. Their upstream licenses remain separate from The Unlicense. See [PDF dependency and font provenance](docs/licenses/report-pdf.md) and the retained [font notices](docs/licenses/dejavu-fonts.txt). Poppler is a test-image tool for offline PDF checks; its upstream notices remain in the installed Alpine packages. It is not required by the production renderer.
 
-The [offline release tool](docs/development/releases.md) can produce a deterministic SPDX 2.3 inventory from `composer.lock` and `package-lock.json`. It includes development dependencies and preserves declared license information. It does not supply complete upstream notice text, resolve redistribution rights, inventory installed OS packages or establish an image/appliance SBOM. `NOASSERTION` fields require review before release. OpenSSL is a tool dependency of the offline verifier and repository test image; it retains its upstream license. No vendor tool or firmware binary is added by these release tools.
+The [offline release tool](docs/development/releases.md) renders release notices from `composer.lock`, `package-lock.json`, the [Livewire browser asset records](docs/licenses/livewire-frontend.json), and retained upstream and manual notices. It checks exact pins, notice hashes, and license-policy exceptions. The separate SPDX 2.3 source inventory still reports missing declarations as `NOASSERTION`. See the [component records](docs/licenses/components.md) for container, OS, build tool, and historical artifact evidence. Image and appliance SBOM acceptance remains [#64](https://github.com/RandomDevelopment/asic-testbench/issues/64).

@@ -42,10 +42,13 @@ python3 scripts/release/build.py build --source-sha SOURCE_SHA --epoch SOURCE_UN
 ```
 
 Replace the placeholders with the reviewed commit and its chosen reproducible
-source timestamp. The output directory must not exist. Each image is independently
+source timestamp. The output directory must not exist. A supplied `--lock` must
+match the build lock in the source archive. Each image is independently
 built twice without cache. The actual OCI manifest/config/layer digests must match.
 A runtime payload check rejects root users, project test tools, secrets files and
-archived implementation code. The MariaDB release image uses its existing `mysql`
+archived implementation code. Each image carries the [generated release notice](releases.md#commands)
+at `/usr/share/doc/asic-testbench/notices.txt`. The payload check verifies its bytes
+against the notice generated from the exact source archive. The MariaDB release image uses its existing `mysql`
 user and removes the root-only `gosu` launcher. The entrypoint calls that launcher
 only when running as root; the release image does not use that path. This requires the isolated lifecycle checks before release acceptance.
 

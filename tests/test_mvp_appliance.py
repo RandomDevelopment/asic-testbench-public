@@ -13,6 +13,16 @@ spec.loader.exec_module(mvp)
 
 
 class AppliancePackageTest(unittest.TestCase):
+    def test_web_image_with_the_same_version_must_match_the_appliance_notice_lock(self):
+        version = '0.1.0-dev.5'
+        revision = 'a' * 40
+        lock_hash = mvp.sha(mvp.ROOT / 'composer.lock')
+        with patch.object(mvp.subprocess, 'check_output', return_value=f'{version}\n{revision}\n{lock_hash}'):
+            self.assertEqual(mvp.verify_web_image('image-id', version), revision)
+        with patch.object(mvp.subprocess, 'check_output', return_value=f'{version}\n{revision}\n' + '0' * 64):
+            with self.assertRaisesRegex(ValueError, 'Composer lock does not match'):
+                mvp.verify_web_image('image-id', version)
+
     def prepare_instance(self, instance):
         import subprocess
         source = (Path(__file__).resolve().parents[1] / 'scripts/appliance/start.sh').read_text()

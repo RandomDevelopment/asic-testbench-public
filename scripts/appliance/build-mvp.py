@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
@@ -23,6 +24,20 @@ def run(args, **kwargs):
 def sha(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def verify_web_image(image, version):
+    command = ("require 'vendor/autoload.php'; echo (require 'config/development.php')['version'], "
+               "PHP_EOL, getenv('APP_REVISION'), PHP_EOL, hash_file('sha256', 'composer.lock');")
+    image_version, revision, lock_sha256 = subprocess.check_output(
+        ['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', image, '-r', command],
+        text=True,
+    ).split('\n', 2)
+    if image_version != version:
+        raise ValueError('Web image version does not match appliance source version')
+    if lock_sha256 != sha(ROOT / 'composer.lock'):
+        raise ValueError('Web image Composer lock does not match appliance notices')
+    return revision.strip()
 
 
 def descriptor(size):
@@ -120,6 +135,10 @@ def main():
 
 
 def build(args):
+    sys.path.insert(0, str(ROOT / 'scripts/release'))
+    from notices import render as render_notices
+
+    source_notices = render_notices(ROOT)
     destination = args.output.resolve()
     with tempfile.TemporaryDirectory(prefix='asic-mvp-root-', dir=destination) as temporary:
         root = Path(temporary)
@@ -158,15 +177,14 @@ def build(args):
         services['observation-agent'] = {'image': ids['observation-agent'], 'pull_policy': 'never', 'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}', 'VNISH_BENCH_PASSWORD': '${VNISH_BENCH_PASSWORD:-}', 'VNISH_POOL_SECRETS': '${VNISH_POOL_SECRETS:-}', 'VNISH_BENCH_NETWORK': '${VNISH_BENCH_NETWORK:-}', 'VNISH_BENCH_DENIED_NETWORKS': '${VNISH_BENCH_DENIED_NETWORKS:-}'}, 'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'restart': 'unless-stopped', 'networks': ['application', 'miner-read']}
         compose = {'name': 'asic-testbench', 'services': services, 'volumes': {key: {} for key in base['volumes']}, 'networks': {'application': {'internal': True}, 'ingress': {}, 'miner-read': {}}}
         version = re.search(r"'version' => '([^']+)'", (ROOT / 'config/development.php').read_text()).group(1)
-        image_version, image_revision = subprocess.check_output(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'php', ids['web'], '-r', "require 'vendor/autoload.php'; echo (require 'config/development.php')['version'], PHP_EOL, getenv('APP_REVISION');"]).decode().split('\n', 1)
-        if image_version != version:
-            raise ValueError('Web image version does not match appliance source version')
+        image_revision = verify_web_image(ids['web'], version)
         metadata = {'version': version, 'source_sha': subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).decode().strip(), 'source_dirty': bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'])), 'images': ids}
-        if not metadata['source_dirty'] and image_revision.strip() == metadata['source_sha']:
+        if not metadata['source_dirty'] and image_revision == metadata['source_sha']:
             metadata['sequence'] = int(subprocess.check_output(['git', '-C', str(ROOT), 'rev-list', '--first-parent', '--count', metadata['source_sha']]))
         (app / 'version').write_text(version)
         (app / 'build.json').write_text(json.dumps(metadata, indent=2))
         (app / 'compose.json').write_text(json.dumps(compose, indent=2))
+        (app / 'notices.txt').write_bytes(source_notices)
         run(['docker', 'save', '-o', str(app / 'initial-images.tar'), *sorted(set(ids.values()))])
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
         shutil.copyfile(ROOT / 'scripts/appliance/feed.py', root / 'usr/lib/testbench-release/feed.py')

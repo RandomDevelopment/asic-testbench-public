@@ -3,6 +3,7 @@ import base64
 import copy
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ contract = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(contract)
 sys.path.insert(0, str(ROOT / "scripts/release"))
 import candidate
+import notices
 sys.path.pop(0)
 
 
@@ -54,6 +56,54 @@ def bind_provenance(data, statement):
 
 
 class ReleaseContractTest(unittest.TestCase):
+    def test_source_notices_reject_lock_drift_changed_text_and_stale_exceptions(self):
+        rendered = notices.render(ROOT)
+        self.assertIn(b'composer:dompdf/dompdf v3.1.6', rendered)
+        self.assertIn(b'livewire-npm:node_modules/alpinejs', rendered)
+        self.assertIn(b'npm:node_modules/playwright', rendered)
+        self.assertIn(b'Braiins Toolbox', rendered)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = set(notices.MANUAL_NOTICES + notices.BUILD_INPUTS) | {
+                'composer.lock', 'package-lock.json', 'docs/licenses/livewire-frontend.json',
+                'docs/licenses/dependencies.json', 'docs/licenses/dependency-text.json',
+            }
+            for file in files:
+                target = root / file
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / file, target)
+            self.assertEqual(notices.render(root), rendered)
+
+            def change_lock(data):
+                data['packages']['node_modules/playwright']['version'] = '0.0.0'
+
+            def change_text(data):
+                key = next(iter(data))
+                data[key] += '\nchanged'
+
+            def remove_exception(data):
+                data['license_exceptions'].pop('composer:dompdf/dompdf')
+
+            cases = [
+                ('package-lock.json', change_lock, 'pinned dependency notice needs review'),
+                ('docs/licenses/dependency-text.json', change_text, 'missing or changed notice text'),
+                ('docs/licenses/dependencies.json', remove_exception, 'license-policy exception'),
+            ]
+            for path, change, error in cases:
+                with self.subTest(path=path):
+                    target = root / path
+                    original = target.read_bytes()
+                    data = json.loads(original)
+                    change(data)
+                    target.write_text(json.dumps(data))
+                    with self.assertRaisesRegex(ValueError, error):
+                        notices.render(root)
+                    target.write_bytes(original)
+
+            (root / 'docs/licenses/asic-rs.txt').write_bytes(b'')
+            with self.assertRaisesRegex(ValueError, 'retained upstream notice'):
+                notices.render(root)
+
     def test_manifest_rejects_unsigned_or_incomplete_candidate(self):
         with self.assertRaises(ValueError):
             contract.validate_manifest({"schema_version": 1})
