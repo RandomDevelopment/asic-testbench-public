@@ -13,6 +13,7 @@ use App\Infrastructure\MinerAgent\S21Observation;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,16 @@ use RuntimeException;
 
 class Observations
 {
+    public static function listedLiveRuns(): Builder
+    {
+        $live = DB::table('observation_runs')->where('mode', 'live');
+        $recent = (clone $live)->select('id')->orderByDesc('id')->limit(20);
+
+        return $live->where(fn (Builder $query) => $query->whereIn('state', ['active', 'safety_attention'])
+            ->orWhereIn('id', DB::query()->fromSub($recent, 'recent_live_runs')->select('id')))
+            ->orderByDesc('id');
+    }
+
     public function start(User $actor, string $mode, string $address, int $minutes, bool $authorized): string
     {
         Gate::forUser($actor)->authorize('workflow-approval');

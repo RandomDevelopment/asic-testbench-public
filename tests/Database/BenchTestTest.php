@@ -100,10 +100,24 @@ class BenchTestTest extends TestCase
         self::assertStringNotContainsString('pool', $sheet);
         self::assertSame('released', DB::table('workflow_lease_claims')->where('id', $row->bench_claim_id)->value('state'));
 
-        $download = $this->actingAs($actor)->get('/appliance/debug-logs?run='.$run)->assertOk();
+        $this->actingAs($actor)->get('/observe/diagnostics?runs[]='.$run.'&preview=1')->assertOk();
+        $download = $this->get('/appliance/debug-logs?run='.$run)->assertOk();
         $log = $download->streamedContent();
         self::assertStringContainsString('bench_mutation_intent_persisted', $log);
         self::assertStringContainsString('verified_stopped', $log);
+        self::assertStringContainsString('bench_observation_diagnostics_previewed', $log);
+
+        $bundle = $this->get('/observe/diagnostics?'.http_build_query([
+            'runs' => [$run], 'categories' => ['reports', 'samples', 'logs'],
+        ]))->assertOk()->streamedContent();
+        $tar = gzdecode($bundle);
+        self::assertStringContainsString('"protocol":"megaminer-bench-1.0"', $tar);
+        self::assertStringContainsString('"text_report"', $row->report);
+        self::assertStringNotContainsString('"text_report"', $tar);
+        self::assertStringContainsString('"phase":"closeout"', $tar);
+        self::assertStringContainsString('"safety_state":"verified_stopped"', $tar);
+        self::assertStringNotContainsString($run, $tar);
+        self::assertStringNotContainsString('192.168.20.10', $tar);
         Queue::fake();
         $printing = app(Printing::class);
         $printer = $printing->configure($actor, ['name' => 'HP_DeskJet_2700', 'backend' => 'direct_ipp',

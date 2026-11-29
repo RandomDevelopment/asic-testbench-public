@@ -3,16 +3,23 @@
 namespace Tests\Database;
 
 use App\Application\Accounts;
+use App\Application\ApplianceEvidence;
 use App\Application\Maintenance;
 use App\Application\Observations;
+use App\Domain\BenchTiming;
 use App\Domain\ObservationText;
 use App\Livewire\FirmwarePlanning;
+use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use PharData;
 use Tests\Support\CatalogArtifacts;
@@ -158,34 +165,205 @@ class DevelopmentMvpTest extends TestCase
         $this->get('/observe/'.$id.'/report?format=text')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertContent($document['text_report']['content']);
         $this->get('/observe/'.$id.'/report?format=html')->assertOk()->assertSee('MINER TEST REPORT')->assertSee('SAMPLE REPLAY')->assertDontSee('Status: PASS');
         self::assertSame($run->report, DB::table('observation_runs')->where('id', $id)->value('report'));
-        $service->start($actor, 'replay', '', 1, true);
-        $response = $this->get('/observe/diagnostics?runs[]='.$id)
-            ->assertOk()
-            ->assertDownload('asic-testbench-diagnostics.tar.gz')
-            ->assertHeader('Content-Type', 'application/gzip');
-        $path = $response->baseResponse->getFile()->getPathname();
+        $this->get('/observe/diagnostics?runs[]='.$id)->assertUnprocessable();
+    }
+
+    public function test_diagnostics_projects_selected_evidence_and_records_omissions(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        $id = $this->diagnosticRun($actor->getKey());
+        $missing = (string) Str::ulid();
+        $malformed = $this->diagnosticRun($actor->getKey(), 'invalid JSON');
+        $oversized = $this->diagnosticRun($actor->getKey(), str_repeat(' ', 1024 * 1024 + 1));
+        $address = '192.0.2.21';
+        $mac = '02:12:34:56:78:90';
+        $worker = 'customer1.miner-021234567890';
+        $customer = 'Example Customer';
+        $serial = 'S21-EXAMPLE-000123';
+        $secret = 'credential-from-untrusted-evidence';
+        $token = 'header-token-should-be-omitted';
+        $numericIdentifier = 987654321012;
+        $report = json_encode([
+            'schema_version' => 1, 'id' => $id, 'mode' => 'live', 'address' => $address, 'outcome' => 'DIAGNOSTIC_COMPLETE',
+            'protocol' => BenchTiming::VERSION,
+            'owner' => $customer, 'elapsed_seconds' => 600, 'text_report' => ['content' => "Authorization: Bearer $token"],
+            'samples' => [['data' => ['password' => $secret]]],
+        ], JSON_THROW_ON_ERROR);
+        DB::table('observation_runs')->where('id', $id)->update(['report' => $report]);
+        $reading = [
+            'adapter' => 's21-cgminer-read-1.1', 'model' => "Antminer S21 Password: $secret", 'firmware_version' => '1.3.6',
+            'mac' => strtoupper($mac), 'serial' => strtolower($serial), 'address' => $address, 'pool_worker' => $worker,
+            'hashrate_ths' => 103.25, 'power_w' => 1600,
+            'boards' => [['chain' => 2, 'id' => $numericIdentifier, 'chips' => 0, 'reported_fault' => 'Failed to detect ASIC chips']],
+            'fans' => [['id' => 15, 'rpm' => 3200], ['id' => 16, 'rpm' => 3210]],
+            'pools' => [['id' => $numericIdentifier, 'worker' => $worker, 'accepted' => 14, 'url' => "stratum+tcp://miner:$secret@pool.example:3333"]],
+            'reported_state' => "token=$token",
+        ];
+        foreach (['12:00:00' => $reading, '12:10:00' => ['unverifiable' => $secret]] as $time => $data) {
+            DB::table('observation_samples')->insert([
+                'id' => (string) Str::ulid(), 'run_id' => $id, 'mode' => 'live', 'observed_at' => '2026-10-10 '.$time,
+                'data' => json_encode($data, JSON_THROW_ON_ERROR),
+            ]);
+        }
+        $this->travelTo(Carbon::parse('2026-10-10 12:03:00 UTC'));
+        $event = [
+            'address' => $address, 'serial' => $serial, 'mac' => $mac, 'customer' => strtoupper($customer), 'pool_worker' => $worker,
+            'error_code' => "password=$secret", 'endpoint' => 'https://example.invalid/private?token='.$token, 'http_status' => 422,
+        ];
+        $evidence = app(ApplianceEvidence::class);
+        $evidence->record($id, 'bench_agent_response', $event);
+        $evidence->record($id, 'bench_reading_saved', ['faults' => ['Firmware reported a critical error']]);
+        $evidence->record($missing, 'bench_agent_response', $event);
+        DB::table('appliance_events')->insert(['id' => (string) Str::ulid(), 'operation_id' => $id, 'kind' => 'bench_agent_response',
+            'recorded_at' => now(), 'document' => json_encode(['detail' => $event]), 'content_hash' => str_repeat('0', 64)]);
+        $query = ['runs' => [$id, $missing, $malformed, $oversized], 'categories' => ['reports', 'samples', 'logs']];
+        $url = '/observe/diagnostics?'.http_build_query($query);
+        $this->get($url)->assertRedirect('/login');
+        $this->actingAs($actor);
+        $statusFile = tempnam(sys_get_temp_dir(), 'diagnostic-version-');
+        $revision = str_repeat('a', 40);
+        file_put_contents($statusFile, json_encode(['version' => '0.1.0-dev.5', 'source_sha' => $revision, 'error' => $secret]));
+        $this->beforeApplicationDestroyed(static fn () => unlink($statusFile));
+        config(['app.revision' => $revision, 'development.appliance_mode' => true, 'appliance.update_status' => $statusFile]);
+        Log::spy();
+        $this->get($url.'&preview=1')->assertOk()->assertSee('Showing 3 of 4 selected runs.')
+            ->assertSee('1 telemetry reading')->assertSee('2 run application log entries and 3 errors')
+            ->assertSee('Unverifiable saved reports (1)')->assertSee('Unavailable run selections (1)')->assertDontSee($address);
+        Log::shouldHaveReceived('info')->with('Bench observation diagnostics previewed', \Mockery::on(
+            fn (array $detail) => $detail['run_id'] === $id && $detail['operator_id'] === $actor->getKey()
+                && $detail['categories'] === ['reports', 'samples', 'logs'] && str_ends_with($detail['at'], 'Z')
+        ))->once();
+        config(['database.connections.diagnostics_peer' => config('database.connections.mariadb')]);
+        $arrived = false;
+        DB::listen(function (QueryExecuted $event) use ($id, $reading, &$arrived): void {
+            if (! $arrived && str_starts_with($event->sql, 'SET STATEMENT') && str_contains($event->sql, 'has_report')) {
+                $arrived = true;
+                DB::connection('diagnostics_peer')->table('observation_samples')->insert([
+                    'id' => (string) Str::ulid(), 'run_id' => $id, 'mode' => 'live', 'observed_at' => '2026-10-10 12:10:00',
+                    'data' => json_encode($reading, JSON_THROW_ON_ERROR),
+                ]);
+            }
+        });
+        $response = $this->get($url)->assertOk()->assertDownload('asic-testbench-diagnostics.tar.gz')
+            ->assertHeader('Content-Type', 'application/gzip')->assertHeader('Cache-Control', 'no-store, private');
+        $bundle = $this->diagnosticsArchive($response);
+        self::assertTrue($arrived);
+        self::assertSame(3, DB::table('observation_samples')->where('run_id', $id)->count());
+        $manifest = $bundle['manifest.json'];
+        $log = array_column($bundle['application-logs.json'], null, 'action')['bench_agent_response'];
+        $observation = array_column($bundle['observations.json'], null, 'id')[$log['run']];
+        self::assertCount(1, $observation['samples']);
+        $sample = $observation['samples'][0]['data'];
+        self::assertSame(2, $manifest['schema_version']);
+        self::assertTrue($manifest['partial']);
+        self::assertCount(1, $manifest['missing_selections']);
+        self::assertSame(1, $manifest['omissions']['report_unverifiable']);
+        self::assertSame(1, $manifest['omissions']['reports_oversized']);
+        self::assertSame(1, $manifest['omissions']['sample_unverifiable']);
+        self::assertSame(1, $manifest['omissions']['log_unverifiable']);
+        self::assertContains('reports_document_bytes', $manifest['limits_reached']);
+        self::assertSame('observe-export-1', $manifest['redaction_policy_version']);
+        self::assertSame(['s21-cgminer-read-1.1'], $manifest['component_versions']['observation_adapters']);
+        self::assertSame('0.1.0-dev.5', $manifest['component_versions']['appliance']);
+        self::assertMatchesRegularExpression('/^run-[a-f0-9]{24}$/D', $log['run']);
+        self::assertSame($log['address'], $observation['address']);
+        self::assertSame($log['address'], $observation['report']['address']);
+        self::assertSame($log['mac'], $sample['mac']);
+        self::assertSame($log['serial'], $sample['serial']);
+        self::assertSame($log['pool_worker'], $sample['pools'][0]['worker']);
+        self::assertSame($log['customer'], $observation['report']['owner']);
+        self::assertSame(103.25, $sample['hashrate_ths']);
+        self::assertArrayNotHasKey('protocol', $observation['report']);
+        self::assertSame([15, null], array_column($sample['fans'], 'id'));
+        self::assertEqualsCanonicalizing(['unrecognized_error', 'HB2 Failed to detect ASIC chips', 'Firmware reported a critical error'], array_column($bundle['errors.json'], 'code'));
+        $serialized = json_encode($bundle, JSON_THROW_ON_ERROR);
+        foreach ([$id, $missing, $address, $mac, $worker, $customer, $serial, $secret, $token, (string) $numericIdentifier] as $private) {
+            self::assertStringNotContainsStringIgnoringCase($private, $serialized);
+        }
+
+        config(['app.revision' => str_repeat('b', 40)]);
+        $limited = $this->diagnosticsArchive($this->get('/observe/diagnostics?'.http_build_query([
+            'runs' => [$id], 'categories' => ['samples'], 'from' => '2026-10-10T12:00', 'until' => '2026-10-10T12:10',
+        ]))->assertOk());
+        self::assertEqualsCanonicalizing(['manifest.json', 'version.json', 'observations.json'], array_keys($limited));
+        self::assertNull($limited['observations.json'][0]['report']);
+        self::assertNull($limited['version.json']['appliance']);
+        self::assertCount(1, $limited['observations.json'][0]['samples']);
+        self::assertNotSame($sample['mac'], $limited['observations.json'][0]['samples'][0]['data']['mac']);
+        $logsOnly = $this->diagnosticsArchive($this->get('/observe/diagnostics?'.http_build_query([
+            'runs' => [$id], 'categories' => ['logs'],
+        ]))->assertOk());
+        self::assertSame([], $logsOnly['observations.json'][0]['samples']);
+        self::assertContains('Firmware reported a critical error', array_column($logsOnly['errors.json'], 'code'));
+        self::assertSame($report, DB::table('observation_runs')->where('id', $id)->value('report'));
+    }
+
+    public function test_diagnostic_download_releases_its_lock_after_interruption(): void
+    {
+        $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
+        $id = $this->diagnosticRun($actor->getKey(), 'invalid JSON');
+        $url = '/observe/diagnostics?runs[]='.$id;
+        $response = $this->actingAs($actor)->get($url)->assertOk();
+        $this->get($url.'&preview=1')->assertStatus(429);
+        ob_start();
+        ob_start(static function (): never {
+            throw new \RuntimeException('Simulated disconnected output');
+        }, 1);
         try {
+            $response->baseResponse->sendContent();
+            self::fail('Expected the output interruption.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('Simulated disconnected output', $failure->getMessage());
+        } finally {
+            ob_end_clean();
+            ob_end_clean();
+        }
+
+        $this->get($url.'&preview=1')->assertOk();
+        self::assertSame('invalid JSON', DB::table('observation_runs')->where('id', $id)->value('report'));
+    }
+
+    private function diagnosticRun(int $actor, ?string $report = null): string
+    {
+        $id = (string) Str::ulid();
+        DB::table('observation_runs')->insert([
+            'id' => $id, 'user_id' => $actor, 'address' => '192.0.2.21', 'mode' => 'live', 'state' => 'complete',
+            'duration_seconds' => 600, 'started_at' => '2026-10-10 12:00:00', 'ended_at' => '2026-10-10 12:10:00',
+            'report' => $report,
+        ]);
+
+        return $id;
+    }
+
+    private function diagnosticsArchive(TestResponse $response): array
+    {
+        $bytes = $response->streamedContent();
+        self::assertSame(strlen($bytes), (int) $response->headers->get('Content-Length'));
+        $temporary = sys_get_temp_dir().'/diagnostic-test-'.Str::uuid();
+        File::makeDirectory($temporary, 0700);
+        $path = $temporary.'/diagnostics.tar.gz';
+        try {
+            file_put_contents($path, $bytes);
             $archive = new PharData($path);
             $files = [];
             foreach ($archive as $file) {
-                $files[] = $file->getFilename();
+                self::assertSame(0600, $file->getPerms() & 0777);
+                $files[$file->getFilename()] = json_decode($file->getContent(), true, flags: JSON_THROW_ON_ERROR);
             }
-            self::assertEqualsCanonicalizing(['manifest.json', 'version.json', 'observations.json', 'errors.json'], $files);
-            $manifest = json_decode($archive['manifest.json']->getContent(), true, flags: JSON_THROW_ON_ERROR);
-            $observations = json_decode($archive['observations.json']->getContent(), true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame(1, $manifest['included_run_count']);
-            self::assertSame([$id], array_column($observations, 'id'));
+
+            return $files;
         } finally {
             unset($archive);
-            unlink($path);
+            File::deleteDirectory($temporary);
         }
     }
 
     public function test_diagnostics_rejects_requests_without_any_exportable_run(): void
     {
         $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
-        app(Observations::class)->start($actor, 'replay', '', 1, true);
-        $this->actingAs($actor)->get('/observe/diagnostics')
+        $replay = app(Observations::class)->start($actor, 'replay', '', 1, true);
+        $operator = User::query()->create(['name' => 'Operator', 'email' => 'export-operator@example.invalid', 'password' => 'unique-test-password-123']);
+        $this->actingAs($operator)->get('/observe/diagnostics')
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Select at least one run.')
             ->assertJsonPath('included_run_count', 0);
@@ -195,6 +373,12 @@ class DevelopmentMvpTest extends TestCase
         $this->get('/observe/diagnostics?runs[]='.Str::ulid())
             ->assertUnprocessable()
             ->assertJsonPath('included_run_count', 0);
+        $exportable = $this->diagnosticRun($actor->getKey());
+        $this->get('/settings/diagnostics')->assertOk()->assertSee($exportable)->assertDontSee($replay);
+        Gate::define('report-export', static fn () => false);
+        $this->get('/settings/diagnostics')->assertForbidden();
+        $this->get('/observe/diagnostics?runs[]='.$exportable)->assertForbidden();
+        $this->get('/observe/diagnostics?runs[]='.$exportable.'&preview=1')->assertForbidden();
     }
 
     public function test_live_failure_is_unavailable_without_replay_fallback_and_blocks_maintenance(): void
@@ -234,8 +418,7 @@ class DevelopmentMvpTest extends TestCase
         $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
         $ids = [];
         for ($i = 0; $i < 2; $i++) {
-            $id = app(Observations::class)->start($actor, 'replay', '', 1, true);
-            app(Observations::class)->stop($actor, $id);
+            $id = $this->diagnosticRun($actor->getKey());
             DB::table('observation_runs')->where('id', $id)->update(['report' => DB::raw("REPEAT('x', 9000000)")]);
             $ids[] = $id;
         }

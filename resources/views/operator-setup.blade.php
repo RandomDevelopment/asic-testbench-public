@@ -10,6 +10,9 @@
             <a href="{{ route('printers') }}">Printers</a>
             <a href="{{ route('firmware-planning') }}">Firmware planning</a>
             <a href="{{ route('firmware-catalog') }}">Firmware catalog</a>
+            @can('report-export')
+                <a href="{{ route('observation-diagnostics.settings') }}">Local diagnostics</a>
+            @endcan
             <a href="{{ route('appliance') }}">Appliance status</a>
             <a href="{{ route('administration') }}">Administration</a>
         </nav>

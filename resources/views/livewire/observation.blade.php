@@ -57,7 +57,6 @@
     @else
         <p>Printing is unavailable. @can('administrative-configuration')<a href="{{ route('operator-settings', ['step' => 'printer']) }}">Printer settings</a>.@endcan</p>
     @endif
-    <form method="get" action="/observe/diagnostics" id="observation-diagnostics"></form>
     @forelse($runs as $run)
         <article wire:key="observation-{{ $run->id }}" class="bench-run">
             <h4>{{ $run->unit['label'] ?? $run->test['installed']['label'] ?? $latest[$run->id]['data']['model'] ?? 'Miner' }} · {{ $run->address }}</h4>
@@ -122,7 +121,6 @@
                         <summary>Exports</summary>
                         <a href="/observe/{{ $run->id }}/report?format=text">Download text report</a>
                         <a href="/observe/{{ $run->id }}/report">Download JSON evidence</a>
-                        <label><input form="observation-diagnostics" type="checkbox" name="runs[]" value="{{ $run->id }}"> Include run {{ $run->id }} in diagnostics</label>
                     </details>
                 @endcan
             @endif
@@ -130,7 +128,4 @@
     @empty
         <p>No runs recorded.</p>
     @endforelse
-    @if($runs->contains('has_report', true))
-        <button type="submit" form="observation-diagnostics">Download selected diagnostics</button>
-    @endif
 </div>

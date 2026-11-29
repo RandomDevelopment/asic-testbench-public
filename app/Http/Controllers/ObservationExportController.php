@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Application\BenchLog;
+use App\Application\ObservationDiagnostics;
+use App\Application\Observations;
 use App\Application\VnishBenchAgent;
-use App\Domain\BenchTiming;
 use App\Domain\ObservationText;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Phar;
-use PharData;
+use Illuminate\Validation\Rule;
 
 class ObservationExportController
 {
+    private const DOWNLOAD_SECONDS = 30;
+
     public function report(Request $request, string $run): mixed
     {
         $row = $this->runs()->where('id', $run)->first(['report', 'bench_slot_id']);
@@ -45,59 +47,99 @@ class ObservationExportController
         return response($report, 200, ['Content-Type' => 'application/json', 'Content-Disposition' => 'attachment; filename="observation-'.$run.'.json"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    public function diagnostics(Request $request): mixed
+    public function settings(): mixed
     {
+        return response()->view('observation-diagnostics-settings', [
+            'runs' => Observations::listedLiveRuns()->get(['id', 'address', 'state', 'started_at']),
+        ], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function diagnostics(Request $request, ObservationDiagnostics $diagnostics): mixed
+    {
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer'];
         if (blank($request->query('runs'))) {
-            return response()->json(['message' => 'Select at least one run.', 'included_run_count' => 0], 422);
+            return response()->json(['message' => 'Select at least one run.', 'included_run_count' => 0], 422, $headers);
         }
-        $input = $request->validate(['runs' => 'required|array|max:20', 'runs.*' => 'required|ulid|distinct']);
-        $ids = $input['runs'];
-        $reportBytes = $this->runs()->whereIn('id', $ids)->selectRaw('COALESCE(SUM(OCTET_LENGTH(report)), 0) AS bytes')->value('bytes');
-        $sampleBytes = DB::table('observation_samples')->whereIn('run_id', $this->runs()->whereIn('id', $ids)->select('id'))->selectRaw('COALESCE(SUM(OCTET_LENGTH(data)), 0) AS bytes')->value('bytes');
-        abort_if((int) $reportBytes + (int) $sampleBytes > 16777216, 413, 'Select fewer or shorter observations for this diagnostics export.');
-        $runs = $this->runs()->whereIn('id', $ids)->orderBy('id')->get(['id', 'mode', 'address', 'state', 'started_at', 'ended_at', 'report', 'bench_slot_id']);
-        if ($runs->isEmpty()) {
-            return response()->json(['message' => 'No selected runs are available. Select at least one saved run.', 'included_run_count' => 0], 422);
-        }
-        $files = [
-            'manifest.json' => json_encode(['schema_version' => 1, 'created_at' => now()->toIso8601String(), 'included_run_count' => $runs->count(), 'included' => ['version.json', 'observations.json', 'errors.json'], 'policy' => 'Only selected observation results, allowlisted telemetry responses and error codes. No environment files, passwords, tokens, pool settings, private firmware or general logs. Device identifiers and network addresses may remain. No uploads.'], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
-            'version.json' => json_encode(['application' => config('development.version'), 'appliance' => 'development-ova-1', 'configuration' => ['sample_interval_seconds' => 10, 'bench_sample_interval_seconds' => BenchTiming::SAMPLE_CADENCE, 'live_enabled' => config('development.live_enabled'), 'bench_enabled' => config('development.bench_enabled'), 'update_channel' => 'development']], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
-        ];
-        $records = [];
-        $errors = [];
-        foreach ($runs as $run) {
-            BenchLog::record('observation diagnostics requested', $run->id, ['operator_id' => $request->user()?->getAuthIdentifier()]);
-            $samples = DB::table('observation_samples')->where('run_id', $run->id)->orderBy('id')->get(['observed_at', 'mode', 'data', 'error']);
-            $records[] = ['id' => $run->id, 'mode' => $run->mode, 'protocol' => $run->bench_slot_id === null ? null : BenchTiming::VERSION, 'address' => $run->address, 'state' => $run->state, 'started_at' => $run->started_at, 'ended_at' => $run->ended_at, 'report' => $run->report === null ? null : json_decode($run->report, true), 'samples' => $samples->map(fn ($sample) => ['at' => $sample->observed_at, 'mode' => $sample->mode, 'data' => $sample->data === null ? null : json_decode($sample->data, true), 'error' => $sample->error])->all()];
-            foreach ($samples as $sample) {
-                if ($sample->error !== null) {
-                    $errors[] = ['run' => $run->id, 'at' => $sample->observed_at, 'code' => $sample->error];
+        $input = $request->validate([
+            'runs' => 'required|array|list|max:20', 'runs.*' => 'required|ulid|distinct:ignore_case',
+            'preview' => 'sometimes|boolean', 'categories' => 'sometimes|array|list|max:3',
+            'categories.*' => ['required', 'distinct', Rule::in(ObservationDiagnostics::CATEGORIES)],
+            'scope' => 'sometimes|in:custom',
+            'from' => 'nullable|date_format:Y-m-d\TH:i',
+            'until' => 'nullable|date_format:Y-m-d\TH:i',
+        ]);
+        $ids = array_map(Str::upper(...), $input['runs']);
+        $categories = $input['categories'] ?? (isset($input['scope']) ? [] : ['reports', 'samples']);
+        abort_if($categories === [], 422, 'Select at least one evidence category.');
+        $from = isset($input['from']) ? str_replace('T', ' ', $input['from']).':00' : null;
+        $until = isset($input['until']) ? str_replace('T', ' ', $input['until']).':00' : null;
+        abort_if($from !== null && $until !== null && $from >= $until, 422, 'The end must be later than the start.');
+
+        // The appliance shares this directory across its application workers.
+        $gate = @fopen(storage_path('framework'), 'r');
+        abort_if($gate === false, 503, 'Diagnostic export is unavailable.');
+        $streaming = false;
+        try {
+            abort_unless(flock($gate, LOCK_EX | LOCK_NB), 429, 'Another diagnostic export is in progress.');
+            $bundle = $diagnostics->collect($this->runs()->where('mode', 'live'), $ids, $categories, $from, $until);
+            $archive = $diagnostics->archive($bundle['files']);
+            $preview = $request->boolean('preview');
+            $action = $preview ? 'observation diagnostics previewed' : 'observation diagnostics requested';
+            $detail = ['operator_id' => $request->user()?->getAuthIdentifier(), 'categories' => $categories,
+                'from_utc_inclusive' => $from, 'until_utc_exclusive' => $until];
+            foreach ($bundle['runSlots'] as $id => $slot) {
+                if ($slot === null) {
+                    BenchLog::record($action, $id, $detail);
+                } else {
+                    app(VnishBenchAgent::class)->event($action, $id, $detail);
                 }
             }
-        }
-        $files['observations.json'] = json_encode($records, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
-        $files['errors.json'] = json_encode($errors, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
-        $directory = storage_path('app/private/diagnostics');
-        if (! is_dir($directory)) {
-            mkdir($directory, 0700, true);
-        }
-        $path = $directory.'/'.Str::uuid().'.tar';
-        try {
-            $archive = new PharData($path);
-            foreach ($files as $name => $content) {
-                $archive->addFromString($name, $content);
+            if ($preview) {
+                return response()->view('observation-diagnostics', [
+                    'manifest' => $bundle['manifest'], 'archiveBytes' => strlen($archive),
+                    'selection' => http_build_query(array_intersect_key($input, array_flip(['runs', 'categories', 'scope', 'from', 'until']))),
+                ], 200, $headers);
             }
-            chmod($path, 0600);
-            $archive->compress(Phar::GZ);
-            chmod($path.'.gz', 0600);
-            unset($archive);
-        } finally {
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
 
-        return response()->download($path.'.gz', 'asic-testbench-diagnostics.tar.gz', ['Content-Type' => 'application/gzip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'])->deleteFileAfterSend();
+            $expires = hrtime(true) + self::DOWNLOAD_SECONDS * 1000000000;
+            $response = response()->streamDownload(static function () use (&$archive, $expires, $gate): void {
+                $previous = ignore_user_abort(true);
+                $workerAlarm = PHP_SAPI === 'fpm-fcgi';
+                try {
+                    // A blocked FastCGI write cannot check the deadline. The alarm terminates only this request's worker.
+                    if ($workerAlarm) {
+                        pcntl_signal(SIGALRM, SIG_DFL);
+                        pcntl_alarm(max(1, (int) ceil(($expires - hrtime(true)) / 1000000000)));
+                    }
+                    for ($offset = 0, $bytes = strlen($archive); $offset < $bytes; $offset += 65536) {
+                        if (connection_aborted() || hrtime(true) >= $expires) {
+                            break;
+                        }
+                        echo substr($archive, $offset, 65536);
+                        flush();
+                    }
+                    if ($workerAlarm) {
+                        fastcgi_finish_request();
+                    }
+                } finally {
+                    $archive = '';
+                    fclose($gate);
+                    if ($workerAlarm) {
+                        pcntl_alarm(0);
+                    }
+                    ignore_user_abort((bool) $previous);
+                }
+            }, 'asic-testbench-diagnostics.tar.gz', $headers + [
+                'Content-Type' => 'application/gzip', 'Content-Length' => (string) strlen($archive), 'X-Accel-Buffering' => 'no',
+            ]);
+            $streaming = true;
+
+            return $response;
+        } finally {
+            if (! $streaming) {
+                fclose($gate);
+            }
+        }
     }
 
     private function runs(): Builder

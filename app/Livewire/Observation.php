@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Application\BenchTests;
+use App\Application\Observations;
 use App\Application\OperatorSetup;
 use App\Application\Printing;
 use App\Application\VnishBenchAgent;
@@ -128,11 +129,7 @@ class Observation extends Component
     public function render(OperatorSetup $setup): View
     {
         $control = $setup->control()->first();
-        $live = DB::table('observation_runs')->where('mode', 'live');
-        $recent = (clone $live)->select('id')->orderByDesc('id')->limit(20);
-        $runs = $live->where(fn ($query) => $query->whereIn('state', ['active', 'safety_attention'])
-            ->orWhereIn('id', DB::query()->fromSub($recent, 'recent_live_runs')->select('id')))
-            ->orderByDesc('id')->get(['id', 'address', 'state', 'started_at', 'ended_at', 'duration_seconds', 'bench_slot_id', 'stage', 'bench_context', 'bench_progress', 'print_ready', DB::raw('report IS NOT NULL as has_report'), DB::raw("JSON_UNQUOTE(JSON_EXTRACT(report, '$.text_report.status')) as report_status")]);
+        $runs = Observations::listedLiveRuns()->get(['id', 'address', 'state', 'started_at', 'ended_at', 'duration_seconds', 'bench_slot_id', 'stage', 'bench_context', 'bench_progress', 'print_ready', DB::raw('report IS NOT NULL as has_report'), DB::raw("JSON_UNQUOTE(JSON_EXTRACT(report, '$.text_report.status')) as report_status")]);
         $latest = [];
         foreach ($runs as $run) {
             $sample = DB::table('observation_samples')->where('run_id', $run->id)->whereIn('mode', ['live', 'unsupported', 'unavailable'])->orderByDesc('id')->first();

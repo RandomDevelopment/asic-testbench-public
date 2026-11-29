@@ -1,6 +1,11 @@
 <div>
     <h2>Firmware planning</h2>
     <x-feedback />
+    @cannot('administrative-configuration')
+        @can('report-export')
+            <p><a href="{{ route('observation-diagnostics.settings') }}">Local diagnostics</a></p>
+        @endcan
+    @endcannot
     <p>Review a transition for an exact miner address using read-only access.</p>
     <form wire:submit="plan">
         <label for="firmware-address">Exact miner IPv4 address</label>

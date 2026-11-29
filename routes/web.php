@@ -41,6 +41,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/appliance/access', [ApplianceAccessController::class, 'store'])->middleware(['can:administrative-configuration', 'throttle:6,1']);
     Route::redirect('/', '/bench');
     Route::get('/settings/firmware-planning', FirmwarePlanning::class)->middleware(OperatorBenchReady::class)->name('firmware-planning');
+    Route::get('/settings/diagnostics', [ObservationExportController::class, 'settings'])
+        ->middleware(['can:report-export', OperatorBenchReady::class])->name('observation-diagnostics.settings');
     Route::middleware('can:administrative-configuration')->group(function () {
         Route::get('/onboarding', [OperatorSetupController::class, 'show'])->name('operator-setup');
         Route::post('/onboarding/reset', [OperatorSetupController::class, 'reset'])->name('operator-setup.reset');
@@ -52,7 +54,7 @@ Route::middleware('auth')->group(function () {
     });
     Route::get('/bench', Observation::class)->middleware(OperatorBenchReady::class)->name('bench');
     Route::get('/observe', Observation::class)->middleware(OperatorBenchReady::class)->name('observe');
-    Route::get('/observe/diagnostics', [ObservationExportController::class, 'diagnostics'])->middleware('can:report-export');
+    Route::get('/observe/diagnostics', [ObservationExportController::class, 'diagnostics'])->middleware('can:report-export')->name('observation-diagnostics.export');
     Route::get('/observe/{run}/report', [ObservationExportController::class, 'report'])->whereUlid('run')->middleware('can:report-export');
     Route::get('/administration', Administration::class)->middleware('can:administrative-configuration')->name('administration');
     Route::get('/profiles', ProfileEditor::class)->name('profiles');

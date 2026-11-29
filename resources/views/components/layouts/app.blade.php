@@ -37,7 +37,7 @@
 @unless(request()->routeIs('operator-setup', 'operator-setup.post-update'))
     <nav aria-label="Application">
         <a href="{{ route('bench') }}" @if(request()->routeIs('bench', 'observe')) aria-current="page" @endif>Bench</a>
-        <a href="{{ auth()->user()->administrator ? route('operator-settings') : route('firmware-planning') }}" @if(request()->routeIs('operator-settings', 'firmware-planning')) aria-current="page" @endif>Settings</a>
+        <a href="{{ auth()->user()->administrator ? route('operator-settings') : route('firmware-planning') }}" @if(request()->routeIs('operator-settings', 'firmware-planning', 'observation-diagnostics.*')) aria-current="page" @endif>Settings</a>
     </nav>
 @endunless
 @unless(auth()->user()->appliance_local)

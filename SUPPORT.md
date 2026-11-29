@@ -16,7 +16,7 @@ Include the commit or release version, installation mode, operating system, fail
 
 ## Safe diagnostic bundles
 
-On a development appliance, select **Appliance status > Download debug logs** for a local snapshot of testbench application and host logs, including retained previous-boot journals. Use **Observe a miner > Download diagnostics** for selected observation runs. Open the downloaded archive locally and share only the relevant, reviewed excerpt. See the [appliance diagnostic guide](docs/development/mvp.md#local-diagnostics) for contents and redaction limits.
+On a development appliance, select **Appliance status > Download debug logs** for a local snapshot of testbench application and host logs, including retained previous-boot journals. Open **Settings > Local diagnostics**, select runs and evidence categories, set an optional UTC window, then select **Preview selected diagnostics**. Run application logs and errors are opt-in. Open the downloaded archive locally and review its manifest and the relevant excerpt before sharing. The archive replaces identifiers within the bundle. Timing, readings, and firmware details can still identify a run or miner. See the [appliance diagnostic guide](docs/development/mvp.md#local-diagnostics) for contents and redaction limits.
 
 Build the smallest bundle that reproduces the problem. Prefer a short redacted log excerpt and synthetic or already-approved replay fixture over a raw archive. Include only files needed to explain the failure, plus timestamps and hashes when they matter.
 
