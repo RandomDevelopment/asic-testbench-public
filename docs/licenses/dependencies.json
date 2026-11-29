@@ -1,7 +1,7 @@
 {
   "build_inputs": {
     "scripts/release/bootstrap.json": "cd9c546a6e8978c9bd4153de9e2874bcec2988f378b94ab69d7c308a4dda1ddb",
-    "scripts/release/build-lock.json": "e97f45ffa19b7b9ecc199e258d4346d5c5434d745760ea10f6e5db411dfea9bc"
+    "scripts/release/build-lock.json": "1c84480df7e245bf6e115d47fd4794e71d18d20073cc68b29514bdec3da7e267"
   },
   "dependencies": {
     "composer:brick/math": {
