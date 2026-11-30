@@ -49,21 +49,75 @@ class GithubUpdateFeedTest(unittest.TestCase):
                 client = feed.GithubFeed(lambda: True)
                 raw = MagicMock()
                 raw.getpeername.return_value = ('140.82.112.5', 443)
-                context = MagicMock()
-                context.wrap_socket.return_value = raw
-                client.context = context
-                connection = MagicMock()
-                response = connection.getresponse.return_value
-                response.status = 302
-                response.getheader.return_value = location
+                client.context = MagicMock()
+                client.context.wrap_socket.return_value = raw
                 url = feed.API_ROOT + '/releases/assets/1' if is_asset else feed.RELEASE_URL
-                with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']) as dns, patch.object(feed.socket, 'create_connection', return_value=raw) as connect, patch.object(feed.http.client, 'HTTPSConnection', return_value=connection):
+                with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']) as dns, \
+                     patch.object(feed, 'admit_destination', side_effect=self.admitted), \
+                     patch.object(feed.socket, 'create_connection', return_value=raw) as connect, \
+                     patch.object(feed.http.client, 'HTTPSConnection') as connection, \
+                     patch.object(feed.http.client, 'HTTPResponse') as incoming:
+                    response = incoming.return_value.__enter__.return_value
+                    response.status = 302
+                    response.headers.get_all.return_value = [location]
                     with self.assertRaises(ValueError):
                         client.request(url, 1024, io.BytesIO() if is_asset else None)
                     dns.assert_called_once()
                     connect.assert_called_once()
-                    connection.request.assert_called_once()
-                    self.assertNotIn('Authorization', connection.request.call_args.kwargs['headers'])
+                    send = connection.return_value.request
+                    send.assert_called_once()
+                    self.assertNotIn('Authorization', send.call_args.kwargs['headers'])
+
+    @staticmethod
+    def admitted(purpose, host, port, addresses, deadline, command, peer=None):
+        return deadline, feed.MAX_PACKAGE
+
+    def test_signed_asset_redirect_gets_fresh_admission_and_keeps_the_original_deadline(self):
+        client = feed.GithubFeed(lambda: True)
+        first, second = MagicMock(), MagicMock()
+        first.getpeername.return_value = ('140.82.112.5', 443)
+        second.getpeername.return_value = ('185.199.108.133', 443)
+        client.context = MagicMock()
+        client.context.wrap_socket.side_effect = [first, second]
+        output = io.BytesIO()
+        with patch.object(feed, 'public_addresses', side_effect=[['140.82.112.5'], ['185.199.108.133']]), \
+             patch.object(feed, 'admit_destination', side_effect=self.admitted) as admit, \
+             patch.object(feed.socket, 'create_connection', side_effect=[first, second]) as connect, \
+             patch.object(feed.http.client, 'HTTPSConnection') as http, \
+             patch.object(feed.http.client, 'HTTPResponse') as incoming:
+            redirect, asset = MagicMock(), MagicMock()
+            incoming.side_effect = [redirect, asset]
+            redirect.__enter__.return_value = redirect
+            asset.__enter__.return_value = asset
+            redirect.status = 302
+            redirect.headers.get_all.return_value = ['https://release-assets.githubusercontent.com/bundle?sig=test-only']
+            asset.status = 200
+            asset.getheader.return_value = 'identity'
+            asset.read1.side_effect = [b'bundle', b'']
+            client.request(feed.API_ROOT + '/releases/assets/1', feed.MAX_PACKAGE, output)
+        self.assertEqual(output.getvalue(), b'bundle')
+        self.assertEqual([call.args[0] for call in connect.call_args_list], [('140.82.112.5', 443), ('185.199.108.133', 443)])
+        self.assertEqual([call.args[1] for call in admit.call_args_list], ['api.github.com'] * 2 + ['release-assets.githubusercontent.com'] * 2)
+        self.assertEqual({call.args[4] for call in admit.call_args_list}, {client.deadline})
+        self.assertEqual(http.return_value.request.call_args.args, ('GET', '/bundle?sig=test-only'))
+        self.assertNotIn('Authorization', http.return_value.request.call_args.kwargs['headers'])
+
+    def test_changed_address_and_rejected_snapshot_never_send(self):
+        for policy_rejects in (True, False):
+            client = feed.GithubFeed(lambda: True)
+            raw = MagicMock()
+            raw.getpeername.return_value = ('140.82.112.6', 443)
+            with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), \
+                 patch.object(feed, 'admit_destination', side_effect=feed.FeedError('feed_destination_denied') if policy_rejects else self.admitted), \
+                 patch.object(feed.socket, 'create_connection', return_value=raw) as connect, \
+                 patch.object(feed.http.client, 'HTTPSConnection') as http:
+                with self.assertRaisesRegex(feed.FeedError, 'feed_destination_denied'):
+                    client.request(feed.RELEASE_URL, 1024)
+                if policy_rejects:
+                    connect.assert_not_called()
+                else:
+                    raw.close.assert_called_once()
+                http.assert_not_called()
 
     def test_untrusted_tls_never_sends_an_http_request(self):
         client = feed.GithubFeed(lambda: True)
@@ -72,7 +126,10 @@ class GithubUpdateFeedTest(unittest.TestCase):
         context = MagicMock()
         context.wrap_socket.side_effect = feed.ssl.SSLCertVerificationError('test-only failure')
         client.context = context
-        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), patch.object(feed.socket, 'create_connection', return_value=raw), patch.object(feed.http.client, 'HTTPSConnection') as connection:
+        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), \
+             patch.object(feed, 'admit_destination', side_effect=self.admitted), \
+             patch.object(feed.socket, 'create_connection', return_value=raw), \
+             patch.object(feed.http.client, 'HTTPSConnection') as connection:
             with self.assertRaises(feed.FeedError):
                 client.request(feed.RELEASE_URL, 1024)
             connection.assert_not_called()
@@ -145,21 +202,24 @@ class GithubUpdateFeedTest(unittest.TestCase):
         raw.getpeername.return_value = ('140.82.112.5', 443)
         client.context = MagicMock()
         client.context.wrap_socket.return_value = raw
-        connection = MagicMock()
-        response = connection.getresponse.return_value
-        response.status = 200
-
         def read(_):
             nonlocal enabled
             enabled = False
             return b'partial'
 
-        response.read1.side_effect = read
-        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), patch.object(feed.socket, 'create_connection', return_value=raw), patch.object(feed.http.client, 'HTTPSConnection', return_value=connection):
+        with patch.object(feed, 'public_addresses', return_value=['140.82.112.5']), \
+             patch.object(feed, 'admit_destination', side_effect=self.admitted), \
+             patch.object(feed.socket, 'create_connection', return_value=raw), \
+             patch.object(feed.http.client, 'HTTPSConnection') as connection, \
+             patch.object(feed.http.client, 'HTTPResponse') as incoming:
+            response = incoming.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = 'identity'
+            response.read1.side_effect = read
             with self.assertRaisesRegex(feed.FeedError, 'automatic_updates_disabled'):
                 client.request(feed.API_ROOT + '/releases/assets/1', 1024, io.BytesIO())
-        response.read1.assert_called_once()
-        connection.close.assert_called_once()
+            response.read1.assert_called_once()
+            connection.return_value.close.assert_called_once()
 
     def test_only_github_https_destinations_are_admitted(self):
         for url in ['http://api.github.com/a', 'https://example.invalid/a', 'https://api.github.com:444/a',
@@ -169,9 +229,9 @@ class GithubUpdateFeedTest(unittest.TestCase):
         self.assertEqual(feed.destination(feed.API_ROOT)[0], 'api.github.com')
 
     def test_mixed_or_private_dns_answers_are_rejected_before_connecting(self):
-        with patch.object(feed.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('140.82.112.5', 443)), (2, 1, 6, '', ('10.0.3.185', 443))]):
+        with patch.object(feed.subprocess, 'check_output', return_value=b'["140.82.112.5", "10.0.3.185"]'):
             with self.assertRaises(ValueError):
-                feed.public_addresses('api.github.com', 443)
+                feed.public_addresses('api.github.com', 443, 20)
 
     def test_extract_rejects_links_traversal_and_unexpected_files(self):
         for name, kind in [('../outside', tarfile.REGTYPE), ('web.oci', tarfile.SYMTYPE), ('private-firmware.bin', tarfile.REGTYPE)]:

@@ -9,13 +9,15 @@ if [[ ! -f "$instance/compose.json" ]]; then cp /opt/testbench/compose.json "$in
 python3 -B - <<'PY'
 import base64, json, os, re, secrets, pathlib
 from contract import read_development_update_status
+from printer_admission import patched_cups
 p=pathlib.Path('/var/lib/testbench/instance')
 host_root=pathlib.Path(os.environ.get('TESTBENCH_HOST_ROOT', '/'))
 def host_bridge_supported():
     cups_conf = host_root / 'etc/cups/cupsd.conf'
     nft_conf = host_root / 'etc/nftables.conf'
     return (
-        (host_root / 'usr/sbin/cupsd').is_file()
+        patched_cups(host_root)
+        and (host_root / 'usr/sbin/cupsd').is_file()
         and (host_root / 'usr/sbin/lpadmin').is_file()
         and (host_root / 'usr/lib/testbench-release/cups-sync.py').is_file()
         and cups_conf.is_file()
@@ -78,6 +80,14 @@ if compose.exists() and existing_state not in ('activating', 'rolling_back', 'ba
             else:
                 document['services'][role]['networks'] = ['application', 'printer-egress']
                 changed=True
+        else:
+            role_networks = document['services'][role].get('networks')
+            if isinstance(role_networks, (list, dict)) and 'printer-egress' in role_networks:
+                if isinstance(role_networks, list):
+                    role_networks.remove('printer-egress')
+                else:
+                    del role_networks['printer-egress']
+                changed=True
     networks = document.setdefault('networks', {})
     if bridge_supported and 'printer-egress' not in networks:
         networks['printer-egress'] = {
@@ -87,6 +97,10 @@ if compose.exists() and existing_state not in ('activating', 'rolling_back', 'ba
         }
         changed=True
     web_volumes=document['services']['web'].setdefault('volumes', [])
+    bridge_mount = f'{p}/printer-bridge:/run/testbench-printer:rw'
+    if not bridge_supported and bridge_mount in web_volumes:
+        web_volumes.remove(bridge_mount)
+        changed=True
     mounts = [
         '/run/testbench-debug:/run/testbench-debug:ro',
         f'{p}/update-public:/run/testbench-update:ro',
@@ -94,7 +108,7 @@ if compose.exists() and existing_state not in ('activating', 'rolling_back', 'ba
         f'{p}/bench-config:/run/testbench-bench:rw',
     ]
     if bridge_supported:
-        mounts.append(f'{p}/printer-bridge:/run/testbench-printer:rw')
+        mounts.append(bridge_mount)
     for mount in mounts:
         if mount not in web_volumes:
             web_volumes.append(mount)

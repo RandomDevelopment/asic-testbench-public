@@ -135,6 +135,8 @@ class ReleaseBuildTest(unittest.TestCase):
             self.assertEqual(bundle.name, f'testbench-update-3-{revision}.tar.gz')
             unpack(bundle, root / 'extracted')
             manifest = json.loads((root / 'extracted/manifest.json').read_text())
+            self.assertEqual(manifest['schema_version'], 3)
+            self.assertEqual(manifest['host_admission'], 'destination-admission-1')
             self.assertEqual(manifest['image_sha256'], image_hash)
             self.assertEqual(manifest['source_sha'], revision)
             self.assertEqual(manifest['sequence'], 3)

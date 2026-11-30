@@ -114,7 +114,7 @@ class IppTest extends TestCase
         $container->instance('config', new Repository(['printing' => ['live_enabled' => true, 'topology_reviewed' => true, 'denied_networks' => ['198.51.100.0/24'], 'denied_hosts' => [], 'credentials' => ['primary' => ['uri' => 'ipps://192.0.2.10:631/ipp/print', 'username' => 'synthetic-user', 'password' => 'synthetic-private-value']]]]));
         Container::setInstance($container);
         try {
-            foreach (['peer', 'tls', 'ok', 'denied', 'disabled', 'oversized'] as $scenario) {
+            foreach (['peer', 'tls', 'identity', 'ok', 'denied', 'disabled', 'oversized'] as $scenario) {
                 $container['config']->set('printing.denied_networks', $scenario === 'denied' ? ['192.0.2.10/32'] : ['198.51.100.0/24']);
                 $container['config']->set('printing.live_enabled', $scenario !== 'disabled');
                 $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
@@ -143,6 +143,11 @@ class IppTest extends TestCase
                     protected function encrypt($socket): bool
                     {
                         return $this->scenario !== 'tls';
+                    }
+
+                    protected function validatePrinterCertificate($socket, string $host): bool
+                    {
+                        return $this->scenario !== 'identity';
                     }
                 };
                 try {
@@ -173,6 +178,23 @@ class IppTest extends TestCase
             }
         } finally {
             Container::setInstance($previous);
+        }
+    }
+
+    public function test_literal_ipps_identity_requires_an_ip_subject_alternative_name(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'ipp-cert-');
+        try {
+            foreach (['DNS:192.0.2.10' => false, 'DNS:printer.invalid,IP:192.0.2.10' => true, 'IP:192.0.2.11' => false] as $names => $expected) {
+                file_put_contents($file, "[req]\ndistinguished_name = name\n[name]\n[v3]\nsubjectAltName = $names\n");
+                $options = ['config' => $file, 'digest_alg' => 'sha256', 'private_key_bits' => 2048, 'x509_extensions' => 'v3'];
+                $key = null;
+                $request = openssl_csr_new(['commonName' => '192.0.2.10'], $key, $options);
+                $certificate = openssl_csr_sign($request, null, $key, 1, $options);
+                self::assertSame($expected, DirectIpp::certificateMatchesIp($certificate, '192.0.2.10'));
+            }
+        } finally {
+            unlink($file);
         }
     }
 

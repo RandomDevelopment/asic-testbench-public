@@ -14,7 +14,8 @@ enum DestinationPurpose: string
     public function schemes(): array
     {
         return match ($this) {
-            self::MinerRead, self::MinerMutation => ['http', 'https', 'tcp'],
+            self::MinerRead => ['http', 'https', 'tcp', 'ws'],
+            self::MinerMutation => ['http', 'https', 'tcp'],
             self::Printing => ['ipp', 'ipps'],
             self::ArtifactAcquisition, self::UpdateMetadata => ['https'],
         };

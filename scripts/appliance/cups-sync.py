@@ -12,22 +12,14 @@ import subprocess
 import tempfile
 import time
 
+from printer_admission import patched_cups
+
 DEFAULT_ENV_PATH = Path('/var/lib/testbench/instance/instance.env')
 MAX_QUEUES = 16
 MAX_MANAGED_BYTES = 16384
 QUEUE_PATTERN = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 URI_PATTERN = re.compile(r'^(ipp|ipps)://([0-9]{1,3}(?:\.[0-9]{1,3}){3}):([1-9][0-9]{0,4})(/[A-Za-z0-9._~/-]{0,511})?$')
-FORBIDDEN_PORTS = {22, 23, 2375, 2376, 3306, 5432, 6379, 6443, 11211}
-DENIED_NETWORKS = (
-    ipaddress.ip_network('0.0.0.0/8'),
-    ipaddress.ip_network('127.0.0.0/8'),
-    ipaddress.ip_network('169.254.0.0/16'),
-    ipaddress.ip_network('100.64.0.0/10'),
-    ipaddress.ip_network('168.63.129.16/32'),
-    ipaddress.ip_network('224.0.0.0/4'),
-    ipaddress.ip_network('240.0.0.0/4'),
-    ipaddress.ip_network('172.30.88.0/24'),
-)
+GRANTS = Path('/run/testbench-print/destinations')
 
 
 class BridgeError(ValueError):
@@ -109,14 +101,12 @@ def load_printing_policy(env_path):
     require(env.get('PRINT_LIVE_ENABLED') == 'true' and env.get('PRINT_TOPOLOGY_REVIEWED') == 'true', 'printing_disabled')
     raw_networks = [item.strip() for item in env.get('PRINT_DENIED_NETWORKS', '').split(',') if item.strip()]
     require(len(raw_networks) >= 1 and len(raw_networks) <= 64, 'invalid_printing_policy')
-    denied_networks = list(DENIED_NETWORKS)
-    for item in raw_networks:
-        try:
-            denied_networks.append(ipaddress.ip_network(item, strict=True))
-        except ValueError as error:
-            raise BridgeError('invalid_printing_policy') from error
-    denied_hosts = {item.strip().lower() for item in env.get('PRINT_DENIED_HOSTS', '').split(',') if item.strip()}
-    return tuple(denied_networks), denied_hosts
+    try:
+        denied_networks = [str(ipaddress.ip_network(item, strict=True)) for item in raw_networks]
+    except ValueError:
+        raise BridgeError('invalid_printing_policy') from None
+    denied_hosts = [item.strip().lower() for item in env.get('PRINT_DENIED_HOSTS', '').split(',') if item.strip()]
+    return denied_networks, denied_hosts
 
 
 def unique_object(pairs):
@@ -187,20 +177,46 @@ def read_managed(path):
     return {'bound_targets': normalized_bound, 'active_queues': normalized_active}
 
 
-def validate_entry(queue, target_uri, denied_networks=DENIED_NETWORKS, denied_hosts=()):
-    require(isinstance(queue, str) and QUEUE_PATTERN.fullmatch(queue) is not None, 'invalid_queue_name')
-    require(isinstance(target_uri, str) and len(target_uri) <= 1024, 'invalid_target_uri')
+def eligible_entry(queue, target_uri):
+    if not isinstance(queue, str) or QUEUE_PATTERN.fullmatch(queue) is None:
+        return False
+    if not isinstance(target_uri, str) or len(target_uri) > 1024:
+        return False
     match = URI_PATTERN.fullmatch(target_uri)
-    require(match is not None and match[4] is not None and '..' not in match[4].split('/'), 'invalid_target_uri')
+    return match is not None and match[4] is not None
+
+
+def publish_grants(rows):
+    GRANTS.parent.mkdir(mode=0o755, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=GRANTS.parent, prefix='.destinations-', delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(rows)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            os.replace(temporary, GRANTS)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def admit_queues(queues, denied_networks, denied_hosts):
+    requested = {queue: uri for queue, uri in queues.items() if eligible_entry(queue, uri)}
+    data = {'purpose': 'printing', 'queues': requested, 'denied_networks': denied_networks, 'denied_hosts': denied_hosts}
     try:
-        address = ipaddress.ip_address(match[2])
-    except ValueError as error:
-        raise BridgeError('invalid_target_uri') from error
-    require(address.version == 4 and str(address) == match[2], 'invalid_target_uri')
-    require(str(address) not in denied_hosts, 'denied_target_network')
-    require(not any(address in network for network in denied_networks), 'denied_target_network')
-    port = int(match[3])
-    require(1 <= port <= 65535 and port not in FORBIDDEN_PORTS, 'invalid_target_port')
+        rows = subprocess.check_output(
+            ['/usr/bin/php', str(Path(__file__).with_name('destination-admission.php'))],
+            input=encode_json(data), timeout=5, stderr=subprocess.DEVNULL,
+        )
+        grants = dict(line.split(' ', 3)[2:] for line in rows.decode('ascii').splitlines())
+        require(len(rows) <= 16384 and grants.items() <= requested.items(), 'invalid_printing_policy')
+        return grants, rows
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        raise BridgeError('invalid_printing_policy') from None
+
+
+def validate_entry(queue, target_uri, grants):
+    require(eligible_entry(queue, target_uri), 'invalid_target_uri')
+    require(grants.get(queue) == target_uri, 'denied_target_network')
 
 
 def run_command(args):
@@ -288,6 +304,7 @@ def hold_saved_printers(path):
 
 
 def sync(config_path, status_path, env_path=DEFAULT_ENV_PATH, *, boot=False):
+    publish_grants(b'')
     managed_path = status_path.with_name('managed.json')
     try:
         managed = read_managed(managed_path)
@@ -357,9 +374,22 @@ def sync(config_path, status_path, env_path=DEFAULT_ENV_PATH, *, boot=False):
         return 0
 
     try:
+        require(patched_cups(Path(os.environ.get('TESTBENCH_HOST_ROOT', '/'))), 'cups_admission_unavailable')
         require(set(data) == {'queues'} and isinstance(data['queues'], dict) and 1 <= len(data['queues']) <= MAX_QUEUES)
         queues = data['queues']
         denied_networks, denied_hosts = load_printing_policy(env_path)
+        by_name = {}
+        for queue in queues:
+            by_name.setdefault(queue.lower(), []).append(queue)
+        candidates = {}
+        for key, names in by_name.items():
+            if key in active_queues and key in bound_targets:
+                candidates[active_queues[key]] = bound_targets[key]
+            elif len(names) == 1:
+                queue = names[0]
+                candidates[queue] = bound_targets.get(key, queues[queue])
+        grants, rows = admit_queues(candidates, denied_networks, denied_hosts)
+        publish_grants(rows)
     except BridgeError as error:
         revoked = revoke_queues(list(active_queues), active_queues)
         save_managed(managed_path, bound_targets, active_queues)
@@ -391,30 +421,40 @@ def sync(config_path, status_path, env_path=DEFAULT_ENV_PATH, *, boot=False):
 
     for lower_key in sorted(by_lower):
         entries = by_lower[lower_key]
-        if len(entries) > 1:
-            if lower_key in active_queues:
-                bound_target = bound_targets.get(lower_key)
+        queue, target_uri = entries[0]
+        saved_queue = active_queues.get(lower_key)
+        bound_target = bound_targets.get(lower_key)
+        binding_changed = bound_target is not None and (
+            bound_target != target_uri or (saved_queue is not None and saved_queue != queue)
+        )
+        if len(entries) > 1 or binding_changed:
+            if saved_queue is not None:
                 try:
                     require(isinstance(bound_target, str))
-                    validate_entry(active_queues[lower_key], bound_target, denied_networks, denied_hosts)
+                    validate_entry(saved_queue, bound_target, grants)
                 except BridgeError:
                     if not revoke_queues([lower_key], active_queues):
                         revocation_failed = True
                         first_error = first_error or 'cups_revoke_failed'
+                else:
+                    try:
+                        # Startup holds saved queues until the grant is restored.
+                        run_command(['cupsenable', saved_queue])
+                    except (OSError, subprocess.SubprocessError):
+                        first_error = first_error or 'cups_sync_failed'
             code = 'immutable_queue_target_conflict'
             first_error = first_error or code
             had_error = True
             for orig_name, orig_uri in entries:
                 queue_statuses[orig_name] = {
                     'state': 'error',
-                    'target_uri': bound_targets.get(lower_key) if lower_key in bound_targets else (orig_uri if isinstance(orig_uri, str) else None),
+                    'target_uri': bound_targets.get(lower_key, orig_uri if isinstance(orig_uri, str) else None),
                     'error': code,
                 }
             continue
 
-        queue, target_uri = entries[0]
         try:
-            validate_entry(queue, target_uri, denied_networks, denied_hosts)
+            validate_entry(queue, target_uri, grants)
         except BridgeError as error:
             if lower_key in active_queues and not revoke_queues([lower_key], active_queues):
                 revocation_failed = True
@@ -426,23 +466,6 @@ def sync(config_path, status_path, env_path=DEFAULT_ENV_PATH, *, boot=False):
             queue_statuses[queue] = {
                 'state': 'error',
                 'target_uri': target_uri if isinstance(target_uri, str) else None,
-                'error': code,
-            }
-            continue
-
-        if lower_key in bound_targets and bound_targets[lower_key] != target_uri:
-            if lower_key in active_queues:
-                try:
-                    validate_entry(active_queues[lower_key], bound_targets[lower_key], denied_networks, denied_hosts)
-                except BridgeError:
-                    if not revoke_queues([lower_key], active_queues):
-                        revocation_failed = True
-            code = 'immutable_queue_target_conflict'
-            first_error = first_error or code
-            had_error = True
-            queue_statuses[queue] = {
-                'state': 'error',
-                'target_uri': bound_targets[lower_key],
                 'error': code,
             }
             continue
@@ -507,6 +530,7 @@ def main():
     parser.add_argument('--hold-printers', type=Path, help='Pause saved queues before starting cupsd')
     args = parser.parse_args()
     if args.hold_printers is not None:
+        publish_grants(b'')
         hold_saved_printers(args.hold_printers)
         hold_saved_printers(args.hold_printers.with_suffix(args.hold_printers.suffix + '.O'))
         return

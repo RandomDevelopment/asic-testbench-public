@@ -312,7 +312,23 @@ class DevelopmentUpdateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 updater.verify_candidate(v2_dir, 5, REVISION)
 
-    def test_package_update_builds_v1_and_v2_bundles_and_validates_flags(self):
+    def test_schema_three_bundles_require_admitted_host_before_image_loading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            updater = self.updater(root, enabled=True)
+            (root / 'printer-bridge').mkdir()
+            manifest = {**V2_MANIFEST, 'schema_version': 3, 'host_admission': update.HOST_ADMISSION}
+            self.assertFalse(updater.host_supports_candidate(manifest, root))
+            with patch.object(update, 'patched_cups', return_value=False), patch.object(update, 'load_image') as load:
+                updater.check(root, manifest)
+                load.assert_not_called()
+            self.assertEqual(updater.state['error'], 'host_destination_admission_required')
+            with patch.object(update, 'patched_cups', return_value=True):
+                self.assertTrue(updater.host_supports_candidate(manifest, root))
+            with self.assertRaises(ValueError):
+                update.verify_manifest(update.canonical({**manifest, 'host_admission': 'unknown'}))
+
+    def test_package_update_builds_host_gated_bundles_and_validates_flags(self):
         pkg_spec = importlib.util.spec_from_file_location('package_update', APPLIANCE_DIR / 'package-update.py')
         package_update = importlib.util.module_from_spec(pkg_spec)
         pkg_spec.loader.exec_module(package_update)
@@ -345,14 +361,16 @@ class DevelopmentUpdateTest(unittest.TestCase):
                 with tarfile.open(b1, 'r:gz') as tar:
                     self.assertEqual(set(tar.getnames()), {'manifest.json', 'web.oci'})
                     m1 = update.verify_manifest(tar.extractfile('manifest.json').read())
-                    self.assertEqual(m1['schema_version'], 1)
+                    self.assertEqual(m1['schema_version'], 3)
+                    self.assertEqual(m1['host_admission'], update.HOST_ADMISSION)
                     self.assertEqual(m1['migrations_sha256'], expected_mig)
 
                 b2 = package_update.release(web, root / 'out-v2', REVISION, 11, source=source, observation_image=obs, proxy_image=proxy)
                 with tarfile.open(b2, 'r:gz') as tar:
                     self.assertEqual(set(tar.getnames()), {'manifest.json', 'web.oci', 'observation-agent.oci', 'proxy.oci'})
                     m2 = update.verify_manifest(tar.extractfile('manifest.json').read())
-                    self.assertEqual(m2['schema_version'], 2)
+                    self.assertEqual(m2['schema_version'], 3)
+                    self.assertEqual(m2['host_admission'], update.HOST_ADMISSION)
                     self.assertEqual(m2['images'], {'web': '1' * 64, 'observation-agent': '2' * 64, 'proxy': '3' * 64})
                     self.assertEqual(m2['image_sha256'], '1' * 64)
 

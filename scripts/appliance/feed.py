@@ -1,6 +1,7 @@
 """Read anonymous development update assets from the project's GitHub release."""
 import hashlib
 import http.client
+import io
 import ipaddress
 import json
 import logging
@@ -10,6 +11,8 @@ import re
 import shutil
 import socket
 import ssl
+import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -37,20 +40,62 @@ class FeedError(ValueError):
 
 
 def destination(url):
+    require(isinstance(url, str) and 0 < len(url) <= 8192 and re.fullmatch(r'[!-~]+', url) is not None and '\\' not in url)
     parsed = urlsplit(url)
     api = urlsplit(API_ROOT)
     require(parsed.scheme == 'https' and parsed.hostname in DOWNLOAD_HOSTS
             and parsed.username is None and parsed.password is None and not parsed.fragment
-            and (parsed.port or 443) == (api.port or 443))
+            and parsed.netloc in (parsed.hostname, parsed.hostname + ':443'))
     if parsed.hostname == api.hostname:
         require(parsed.path == api.path or parsed.path.startswith(api.path + '/'))
     return parsed.hostname, parsed.port or 443, parsed.path + ('?' + parsed.query if parsed.query else '')
 
 
-def public_addresses(host, port):
-    addresses = sorted({item[4][0] for item in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
-    require(addresses and all(ipaddress.ip_address(value).is_global for value in addresses))
+def public_addresses(host, port, timeout):
+    addresses = json.loads(subprocess.check_output([
+        sys.executable, '-I', '-c',
+        'import json,socket,sys; print(json.dumps(sorted({row[4][0] for row in '
+        'socket.getaddrinfo(sys.argv[1], int(sys.argv[2]), type=socket.SOCK_STREAM)})))', host, str(port),
+    ], stderr=subprocess.DEVNULL, timeout=timeout))
+    require(0 < len(addresses) <= 16 and all(ipaddress.ip_address(value).is_global for value in addresses))
     return addresses
+
+
+def admit_destination(purpose, host, port, addresses, deadline, command, peer=None):
+    data = {'purpose': purpose, 'uri': f'https://{host}:{port}/', 'addresses': addresses,
+            'deadline_ms': int(deadline * 1000), 'peer': peer}
+    budget = deadline - time.monotonic()
+    require(budget > 0)
+    try:
+        raw = subprocess.check_output(command, input=json.dumps(data).encode(), stderr=subprocess.DEVNULL, timeout=budget)
+        admission = json.loads(raw)
+        require(type(admission['deadline_ms']) is int and type(admission['max_response_bytes']) is int)
+        require(0 < admission['deadline_ms'] <= data['deadline_ms'] and 0 < admission['max_response_bytes'] <= MAX_PACKAGE + 131072)
+        return admission['deadline_ms'] / 1000, admission['max_response_bytes']
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+        raise FeedError('feed_destination_denied') from None
+
+
+class BoundedResponseReader(io.RawIOBase):
+    def __init__(self, sock, maximum, remaining):
+        self.sock = sock
+        self.maximum = maximum
+        self.remaining = remaining
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        self.sock.settimeout(self.remaining())
+        received = self.sock.recv_into(buffer, min(len(buffer), self.maximum + 1))
+        self.remaining()
+        self.maximum -= received
+        require(self.maximum >= 0)
+        return received
+
+
+    def makefile(self, mode):
+        return io.BufferedReader(self)
 
 
 def latest_asset(assets):
@@ -92,8 +137,9 @@ def unpack(archive, directory):
 
 
 class GithubFeed:
-    def __init__(self, enabled, context=None):
+    def __init__(self, enabled, context=None, policy_command=None):
         self.enabled = enabled
+        self.policy_command = policy_command or ['php', str(Path(__file__).with_name('destination-admission.php'))]
         self.context = context or ssl.create_default_context()
         require(self.context.verify_mode == ssl.CERT_REQUIRED and self.context.check_hostname)
         self.deadline = time.monotonic() + 300
@@ -106,63 +152,86 @@ class GithubFeed:
 
     def request(self, url, maximum, output=None):
         is_asset = output is not None
-        for _ in range(4):
+        purpose = 'artifact_acquisition' if is_asset else 'update_metadata'
+        deadline = min(self.deadline, time.monotonic() + (300 if is_asset else 30))
+        require(type(maximum) is int and 0 < maximum <= (MAX_PACKAGE if is_asset else MAX_DOCUMENT))
+        policy_command = self.policy_command() if callable(self.policy_command) else self.policy_command
+
+        def remaining():
             self.checkpoint()
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                raise FeedError('feed_deadline_exceeded')
+            return min(budget, 20)
+
+        for hop in range(4):
             host, port, path = destination(url)
-            require(is_asset or url == RELEASE_URL)
-            addresses = public_addresses(host, port)
-            connection = None
-            for address in addresses:
-                self.checkpoint()
-                try:
-                    raw = socket.create_connection((address, port), timeout=20)
-                    try:
-                        require(raw.getpeername()[0] == address)
-                        secured = self.context.wrap_socket(raw, server_hostname=host)
-                    except Exception:
-                        raw.close()
-                        raise
-                    connection = http.client.HTTPSConnection(host, port, timeout=20, context=self.context)
-                    connection.sock = secured
-                    break
-                except OSError:
-                    continue
-            if connection is None:
-                raise FeedError('feed_unavailable')
+            if hop == 0:
+                require(re.fullmatch(re.escape(API_ROOT) + r'/releases/assets/[1-9][0-9]*', url) if is_asset else url == RELEASE_URL)
+            else:
+                require(is_asset and host != urlsplit(API_ROOT).hostname)
             try:
-                headers = {'User-Agent': 'asic-testbench-updater',
-                           'Accept': 'application/octet-stream' if is_asset else 'application/vnd.github+json',
-                           'X-GitHub-Api-Version': '2022-11-28'}
-                self.checkpoint()
-                connection.request('GET', path, headers=headers)
-                response = connection.getresponse()
-                if response.status in (301, 302, 303, 307, 308):
-                    url = response.getheader('Location', '')
-                    require(is_asset and len(url) <= 8192
-                            and urlsplit(url).hostname != urlsplit(API_ROOT).hostname)
-                    continue
-                if response.status == 404:
-                    raise FeedError('feed_not_published')
-                if response.status == 429 or (response.status == 403 and response.getheader('X-RateLimit-Remaining') == '0'):
-                    raise FeedError('feed_rate_limited')
-                if response.status in (401, 403):
-                    raise FeedError('feed_access_denied')
-                if response.status != 200:
-                    raise FeedError('feed_unavailable')
-                chunks = []
-                received = 0
-                while True:
-                    self.checkpoint()
-                    block = response.read1(min(65536, maximum - received + 1))
-                    if not block:
-                        break
-                    received += len(block)
-                    require(received <= maximum)
-                    if output is None:
-                        chunks.append(block)
-                    else:
-                        output.write(block)
-                return b''.join(chunks)
+                addresses = public_addresses(host, port, remaining())
+            except (OSError, subprocess.SubprocessError, ValueError):
+                raise FeedError('feed_destination_denied') from None
+            deadline, wire_limit = admit_destination(purpose, host, port, addresses, deadline, policy_command)
+            address = min(addresses, key=lambda item: ':' in item)
+            try:
+                raw = socket.create_connection((address, port), timeout=remaining())
+                try:
+                    peer = raw.getpeername()
+                    if tuple(peer[:2]) != (address, port):
+                        raise FeedError('feed_destination_denied')
+                    admit_destination(purpose, host, port, addresses, deadline, policy_command, list(peer[:2]))
+                    raw.settimeout(remaining())
+                    secured = self.context.wrap_socket(raw, server_hostname=host)
+                except Exception:
+                    raw.close()
+                    raise
+            except OSError:
+                raise FeedError('feed_unavailable') from None
+            connection = http.client.HTTPSConnection(host, port, timeout=remaining(), context=self.context)
+            connection.sock = secured
+            try:
+                secured.settimeout(remaining())
+                connection.request('GET', path, headers={
+                    'User-Agent': 'asic-testbench-updater',
+                    'Accept': 'application/octet-stream' if is_asset else 'application/vnd.github+json',
+                    'Accept-Encoding': 'identity', 'Connection': 'close', 'X-GitHub-Api-Version': '2022-11-28',
+                })
+                reader = BoundedResponseReader(secured, min(wire_limit, maximum + 131072), remaining)
+                with http.client.HTTPResponse(reader) as response:
+                    response.begin()
+                    if response.status in (301, 302, 303, 307, 308):
+                        require(is_asset)
+                        locations = response.headers.get_all('Location', [])
+                        require(len(locations) == 1)
+                        url = locations[0]
+                        continue
+                    if response.status == 404:
+                        raise FeedError('feed_not_published')
+                    if response.status == 429 or (response.status == 403 and response.getheader('X-RateLimit-Remaining') == '0'):
+                        raise FeedError('feed_rate_limited')
+                    if response.status in (401, 403):
+                        raise FeedError('feed_access_denied')
+                    if response.status != 200 or response.getheader('Content-Encoding', 'identity').lower() != 'identity':
+                        raise FeedError('feed_unavailable')
+                    chunks = []
+                    received = 0
+                    while True:
+                        remaining()
+                        block = response.read1(min(65536, maximum - received + 1))
+                        if not block:
+                            break
+                        received += len(block)
+                        require(received <= maximum)
+                        if output is None:
+                            chunks.append(block)
+                        else:
+                            output.write(block)
+                    return b''.join(chunks)
+            except (OSError, http.client.HTTPException):
+                raise FeedError('feed_unavailable') from None
             finally:
                 connection.close()
         raise FeedError('feed_redirect_limit')

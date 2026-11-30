@@ -1,1 +1,2 @@
 *.pdf binary
+scripts/appliance/cups-destination.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

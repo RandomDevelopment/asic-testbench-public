@@ -3,14 +3,66 @@
 namespace Tests\Unit;
 
 use App\Domain\BenchTiming;
+use App\Domain\DestinationAdmission;
+use App\Domain\DestinationDenied;
+use App\Domain\DestinationPurpose;
 use App\Domain\DiscoveryScope;
 use App\Infrastructure\MinerAgent\VnishBench;
 use App\Infrastructure\MinerAgent\VnishBenchConfig;
+use App\Infrastructure\MinerAgent\VnishHttp;
 use App\Infrastructure\MinerAgent\VnishReadback;
 use PHPUnit\Framework\TestCase;
 
 class VnishBenchTest extends TestCase
 {
+    /** @var array<string, string|false> */
+    private array $networkEnvironment = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['VNISH_BENCH_NETWORK' => '192.168.20.0/24', 'VNISH_BENCH_DENIED_NETWORKS' => '192.168.20.1/32'] as $name => $value) {
+            $this->networkEnvironment[$name] = getenv($name);
+            putenv($name.'='.$value);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->networkEnvironment as $name => $value) {
+            putenv($value === false ? $name : $name.'='.$value);
+        }
+        parent::tearDown();
+    }
+
+    public function test_denied_miner_destinations_do_not_reach_the_transport(): void
+    {
+        $agent = new VnishBench(static fn () => null, static fn () => self::fail('A denied destination reached the transport.'));
+        foreach (['192.168.20.1', '192.168.21.10', '127.0.0.1', '169.254.169.254', '224.0.0.1'] as $address) {
+            try {
+                $agent->execute(['operation' => 'identify', 'address' => $address, 'deadline_ms' => (int) floor(microtime(true) * 1000) + 20000], '');
+                self::fail('A denied destination was accepted.');
+            } catch (DestinationDenied $failure) {
+                self::assertSame('destination_denied', $failure->getMessage());
+            }
+        }
+    }
+
+    public function test_miner_http_rejects_excess_framing_even_when_decoded_payload_fits(): void
+    {
+        foreach (['http' => "1\r\na\r\n0\r\n\r\n", 'ws' => "\x89\x03abc\x81\x01a"] as $scheme => $frame) {
+            $admission = new DestinationAdmission(DestinationPurpose::MinerRead, $scheme, '192.168.20.10', 80, ['192.168.20.10'], 1, 1000, 6);
+            $body = '';
+            $bytes = 0;
+            $callbacks = VnishHttp::responseOptions($admission, $body, $bytes);
+            $handle = curl_init();
+            $callbacks[CURLOPT_DEBUGFUNCTION]($handle, CURLINFO_DATA_IN, $frame);
+            self::assertSame(0, $callbacks[CURLOPT_WRITEFUNCTION]($handle, 'a'));
+            self::assertSame(1, $callbacks[CURLOPT_XFERINFOFUNCTION]());
+            self::assertSame('', $body);
+        }
+    }
+
     public function test_plain_models_and_two_independent_identity_sources_are_required(): void
     {
         $info = $this->info();

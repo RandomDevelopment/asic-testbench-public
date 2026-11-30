@@ -8,7 +8,7 @@ use App\Infrastructure\MinerAgent\VnishBenchConfig;
 foreach (['DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy', 'CanonicalJson'] as $class) {
     require __DIR__.'/../app/Domain/'.$class.'.php';
 }
-foreach (['S21Observation', 'VnishReadback', 'VnishBenchConfig', 'VnishBench'] as $class) {
+foreach (['S21Observation', 'VnishReadback', 'VnishBenchConfig', 'VnishHttp', 'VnishBench'] as $class) {
     require __DIR__.'/../app/Infrastructure/MinerAgent/'.$class.'.php';
 }
 header('Content-Type: application/json');

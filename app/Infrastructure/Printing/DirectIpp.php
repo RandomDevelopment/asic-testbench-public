@@ -4,6 +4,7 @@ namespace App\Infrastructure\Printing;
 
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
+use OpenSSLCertificate;
 use Throwable;
 
 class DirectIpp
@@ -32,7 +33,7 @@ class DirectIpp
             $policy = new DestinationPolicy([['purpose' => DestinationPurpose::Printing, 'host' => $host, 'networks' => [$host.(str_contains($host, ':') ? '/128' : '/32')], 'scheme' => $parts['scheme'], 'port' => $parts['port'], 'timeout_ms' => 5000, 'max_response_bytes' => 65536]], config('printing.denied_networks'), config('printing.denied_hosts'));
             $admission = $policy->admit(DestinationPurpose::Printing, $printer['uri'], [$host], $start, $start + 5000);
             $authority = (str_contains($host, ':') ? '['.$host.']' : $host).':'.$admission->port;
-            $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $host, 'disable_compression' => true, 'SNI_enabled' => false]]);
+            $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => false, 'capture_peer_cert' => true, 'disable_compression' => true, 'SNI_enabled' => false]]);
             $socket = $this->connect($authority, $admission->remainingMs(self::nowMs()), $context);
             if ($socket === false) {
                 throw new PrintFailure('printer_unavailable');
@@ -43,7 +44,7 @@ class DirectIpp
             }
             $admission->assertPeer($peerParts[1], (int) $peerParts[2], self::nowMs());
             self::timeout($socket, $admission->remainingMs(self::nowMs()));
-            if ($admission->scheme === 'ipps' && ! $this->encrypt($socket)) {
+            if ($admission->scheme === 'ipps' && (! $this->encrypt($socket) || ! $this->validatePrinterCertificate($socket, $host))) {
                 throw new PrintFailure('tls_failed');
             }
             $authorization = '';
@@ -135,6 +136,90 @@ class DirectIpp
     protected function encrypt($socket): bool
     {
         return @stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) === true;
+    }
+
+    /** @param resource $socket */
+    protected function validatePrinterCertificate($socket, string $host): bool
+    {
+        $certificate = stream_context_get_params($socket)['options']['ssl']['peer_certificate'] ?? null;
+
+        return $certificate instanceof OpenSSLCertificate && self::certificateMatchesIp($certificate, $host);
+    }
+
+    public static function certificateMatchesIp(OpenSSLCertificate $certificate, string $host): bool
+    {
+        if (! openssl_x509_export($certificate, $pem)) {
+            return false;
+        }
+        $der = base64_decode(str_replace(['-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----'], '', $pem), true);
+        $expected = inet_pton($host);
+        if ($der === false || $expected === false) {
+            return false;
+        }
+        try {
+            [, $certificateFields] = self::derField($der);
+            [, $tbs] = self::derField($certificateFields);
+            while ($tbs !== '') {
+                [$tag, $field] = self::derField($tbs);
+                if ($tag !== 0xA3) {
+                    continue;
+                }
+                [, $extensions] = self::derField($field);
+                while ($extensions !== '') {
+                    [, $extension] = self::derField($extensions);
+                    [, $oid] = self::derField($extension);
+                    if ($oid !== "\x55\x1d\x11") {
+                        continue;
+                    }
+                    [$tag, $value] = self::derField($extension);
+                    if ($tag === 1) {
+                        [$tag, $value] = self::derField($extension);
+                    }
+                    if ($tag !== 4) {
+                        return false;
+                    }
+                    [, $names] = self::derField($value);
+                    while ($names !== '') {
+                        [$tag, $value] = self::derField($names);
+                        if ($tag === 0x87 && $value === $expected) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (PrintFailure) {
+            return false;
+        }
+
+        return false;
+    }
+
+    /** @return array{int, string} */
+    private static function derField(string &$bytes): array
+    {
+        if (strlen($bytes) < 2) {
+            throw new PrintFailure('tls_failed');
+        }
+        $tag = ord($bytes[0]);
+        $length = ord($bytes[1]);
+        $offset = 2;
+        if ($length >= 128) {
+            $lengthBytes = $length - 128;
+            if ($lengthBytes < 1 || $lengthBytes > 4 || strlen($bytes) < $offset + $lengthBytes) {
+                throw new PrintFailure('tls_failed');
+            }
+            $length = 0;
+            for ($end = $offset + $lengthBytes; $offset < $end; $offset++) {
+                $length = ($length << 8) | ord($bytes[$offset]);
+            }
+        }
+        if ($length > strlen($bytes) - $offset) {
+            throw new PrintFailure('tls_failed');
+        }
+        $value = substr($bytes, $offset, $length);
+        $bytes = substr($bytes, $offset + $length);
+
+        return [$tag, $value];
     }
 
     /** @param resource $socket */

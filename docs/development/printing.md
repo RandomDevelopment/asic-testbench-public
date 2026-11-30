@@ -198,6 +198,30 @@ appliance startup. Keep deployment changes separate from browser printer setup a
 [protected-producer review procedure](ci-gate.md) for Compose changes.
 Do not broaden the database or web container's network as an incidental print fix.
 
+### Appliance IPPS queue migration
+
+The local bridge uses the appliance's patched CUPS packages. Rebuild the development
+[root filesystem](mvp.md#source-builds-and-validation) when adopting this change. Application image updates
+and the updater kit do not replace the host CUPS packages.
+The kit refuses to update an existing host with an unpatched local CUPS bridge. On an unsupported
+host that already has the newer startup helper, startup removes the bridge mount and network from
+the application and revokes previously active local queues. Queue identities and application print
+records are retained for migration.
+
+CUPS checks the exact queue and printer URI before capability discovery, job delivery, status and
+each reconnect. The printer response has a 1 MiB limit and each connection and exchange has a
+30-second admission budget. The bridge uses IPP printer status. It does not send the CUPS filter
+side channel over SNMP.
+
+For `ipps://` queues, install a printer certificate with the configured literal IPv4 address in its
+IP subject alternative name. Use a system-trusted issuer or place the printer-specific PEM trust
+anchor in `/etc/cups/testbench-printer-ca.pem` under root ownership. A trusted self-signed printer
+certificate still needs the correct IP identity. Reconfigure a queue with a new name if its
+address or scheme changes, and verify the original job state before any reprint. Printers whose
+certificates fail verification remain unavailable. The appliance does not fall back to plaintext.
+
+### Direct IPP
+
 The adapter applies [destination admission](destination-admission.md) to the exact
 configured printer IP and port. It supports IPv4 and IPv6 literals, with no DNS,
 proxy, redirects, retries, subprocess, cookie or ambient authentication. Every

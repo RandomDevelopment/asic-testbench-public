@@ -2,11 +2,29 @@
 
 namespace App\Infrastructure\MinerAgent;
 
+use App\Domain\DestinationAdmission;
+use App\Domain\DestinationDenied;
+use App\Domain\DestinationPolicy;
+use App\Domain\DestinationPurpose;
+
 final class VnishBenchConfig
 {
     private const string DEFAULT_PATH = '/run/testbench-bench/config.json';
 
     private const int MAX_BYTES = 16384;
+
+    public static function admit(string $address, string $uri, DestinationPurpose $purpose, string $scheme, int $port, int $now, int $deadline, int $timeout, int $bytes): DestinationAdmission
+    {
+        $networks = self::networks();
+        $excluded = self::deniedNetworks();
+        if ($networks === [] || $excluded === []) {
+            throw new DestinationDenied;
+        }
+
+        return (new DestinationPolicy([['purpose' => $purpose, 'host' => $address, 'networks' => $networks,
+            'scheme' => $scheme, 'port' => $port, 'timeout_ms' => $timeout, 'max_response_bytes' => $bytes]], $excluded))
+            ->admit($purpose, $uri, [$address], $now, $deadline);
+    }
 
     public static function password(): string
     {

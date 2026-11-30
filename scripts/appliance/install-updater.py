@@ -11,9 +11,21 @@ import subprocess
 import tempfile
 import time
 
+
+def require_supported_bridge(root, instance):
+    if not ((root / 'etc/systemd/system/multi-user.target.wants/testbench-cups-sync.path').exists()
+            or (instance / 'printer-bridge').exists()):
+        return
+    status = root / 'var/lib/dpkg/status'
+    installed = status.read_text() if status.is_file() else ''
+    if not all(any(block.startswith(f'Package: {name}\n') and '\nStatus: install ok installed\n' in block
+                   and '\nVersion: 2.4.10-3+deb13u2+testbench1\n' in block for block in installed.split('\n\n'))
+               for name in ('cups-daemon', 'libcups2t64')):
+        raise ValueError('The local CUPS bridge requires the patched appliance root filesystem before kit installation')
+
 FILES = {
     **{'appliance/' + name + '.sh': 'usr/local/sbin/testbench-' + name for name in ('start', 'console')},
-    **{'appliance/' + name: 'usr/lib/testbench-release/' + name for name in ('update.py', 'feed.py', 'debug-logs.py', 'cups-sync.py')},
+    **{'appliance/' + name: 'usr/lib/testbench-release/' + name for name in ('update.py', 'feed.py', 'debug-logs.py', 'cups-sync.py', 'printer_admission.py')},
     **{'release/' + name: 'usr/lib/testbench-release/' + name for name in ('contract.py', 'build.py', 'notices.py')},
     **{'appliance/' + name: 'etc/systemd/system/' + name for name in (
         'testbench-update.service', 'testbench-update.timer',
@@ -21,25 +33,37 @@ FILES = {
     )},
 }
 
+POLICY_FILES = {
+    'appliance/destination-admission.php': 'usr/lib/testbench-release/destination-admission.php',
+    **{'app/Domain/' + name + '.php': 'usr/lib/testbench-release/policy/' + name + '.php'
+       for name in ('DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy')},
+}
+
+
+def kit_source(root, name):
+    return root / name if name.startswith('app/') else root / 'scripts' / name
+
 
 def install_files(source, root, instance):
     if not all((instance / name).is_file() for name in ('instance.env', 'compose.json', 'update-status.json')):
         raise ValueError('Existing initialized appliance instance required')
+    require_supported_bridge(root, instance)
     expected = json.loads((source / 'checksums.json').read_bytes())
-    if set(expected) != set(FILES):
+    files = FILES | POLICY_FILES
+    if set(expected) != set(files):
         raise ValueError('Incomplete updater kit')
-    for name in FILES:
+    for name in files:
         path = source / name
         if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected[name]:
             raise ValueError('Updater kit checksum mismatch')
-    contents = {destination: ((source / name).read_bytes(), 0o755 if destination.startswith('usr/local/sbin/') else 0o644) for name, destination in FILES.items()}
+    contents = {destination: ((source / name).read_bytes(), 0o755 if destination.startswith('usr/local/sbin/') else 0o644) for name, destination in files.items()}
     backup = instance / 'updater-recovery' / str(time.time_ns())
     backup.mkdir(mode=0o700, parents=True)
     changed = []
     try:
         for destination, (raw, mode) in contents.items():
             target = root / destination
-            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            target.parent.mkdir(mode=0o755 if target.parent.name == 'policy' else 0o700, parents=True, exist_ok=True)
             if target.exists():
                 saved = backup / destination
                 saved.parent.mkdir(parents=True, exist_ok=True)

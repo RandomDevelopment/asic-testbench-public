@@ -1,20 +1,22 @@
 # Destination admission
 
-Issue [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) adds a standalone,
-default-deny policy for outbound adapters. The policy performs no DNS lookup, opens no socket,
-loads no credentials and registers no application service. General miner and firmware workflows
-remain replay-only. The [direct IPP adapter](printing.md#live-configuration-and-credentials) consumes this
-policy but live printing is disabled by default and requires separate deployment authorization.
-The separately requested [development MVP](mvp.md) consumes this policy at its experimental,
-explicitly authorized fixed-command S21 TCP read boundary. Its software checks do not establish
-hardware compatibility.
-
-The executable contract is [DestinationPolicy](../../app/Domain/DestinationPolicy.php),
+The policy for [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) is defined in
+[DestinationPolicy](../../app/Domain/DestinationPolicy.php),
 [DestinationPurpose](../../app/Domain/DestinationPurpose.php) and
-[DestinationAdmission](../../app/Domain/DestinationAdmission.php).
-[DestinationPolicyTest](../../tests/Unit/DestinationPolicyTest.php) supplies synthetic resolution
-snapshots and a fake adapter. Its resolver, connection, credential and response callbacks never
-contact a device or service. These are policy tests, not evidence that a live client enforces it.
+[DestinationAdmission](../../app/Domain/DestinationAdmission.php). The policy evaluates supplied
+addresses and opens no connections. Live consumers use it at the socket boundary.
+
+- The [S21 reader](../../app/Infrastructure/MinerAgent/S21Observation.php) and
+  [VNish bench](../../app/Infrastructure/MinerAgent/VnishBench.php) admit literal miner addresses
+  within the configured bench networks. Both apply the configured site exclusions. VNish keeps its
+  exact-target identity and fencing checks for mutations. The HTTP transport checks the connected
+  peer in libcurl's pre-request callback.
+- [Direct IPP](printing.md#live-configuration-and-credentials) validates the actual peer.
+  The appliance's patched CUPS checks the separate printer connection during setup, jobs and
+  status polling. It reads exact queue grants produced by the shared policy.
+- The [development updater](automatic-updates.md#github-release-and-trust) admits metadata and
+  bundle downloads under separate purposes. The host adapter calls the same policy before
+  connection and on the actual TCP peer.
 
 ## API
 
@@ -37,10 +39,8 @@ It is an in-process decision, not a signed capability or proof of authorization.
 - `assertPeer(address, port, nowMs)` requires an actual peer from the pinned address set, the exact
   port and an unexpired budget. Call it before obtaining credentials or sending request data.
 - `assertResponse(status, receivedBytes, nowMs)` accepts only 2xx status, a cumulative byte count
-  within the limit and an unexpired budget. All redirects and error statuses fail closed. A future
-  raw TCP adapter may supply status 200 only after validating its native successful response frame.
-
-The [read-only firmware planner](../firmware-transitions.md) uses libcurl with an admitted literal IPv4, fixed ports and paths, and proxy and redirect handling disabled. It sends no credentials. The literal URL pins the address and port before connection, and the adapter checks the observed peer and deadline before returning the response.
+  within the limit and an unexpired budget. It never accepts a redirect as a successful response.
+  The GitHub artifact adapter handles its explicitly permitted redirect separately.
 
 Malformed configuration raises `InvalidArgumentException` with `invalid_destination_policy`.
 Neither policy error attaches a previous exception or echoes input. Adapters must separately replace
@@ -60,10 +60,11 @@ Each rule contains exactly these keys. Values have their PHP types, without scal
   this list as well as the host restriction. Use `/32` or `/128` for a single address. Prefix zero,
   malformed CIDRs, nonaligned networks and noncanonical representations are rejected.
 - `scheme` and `port` form one exact endpoint tuple. Miner reads and mutations support `http`,
-  `https` and `tcp`. Printing supports `ipp` and `ipps`. Artifact acquisition and update metadata
+  `https` and `tcp`. Miner reads also support the existing VNish log WebSocket. Printing supports `ipp` and `ipps`. Artifact acquisition and update metadata
   support only `https`. Ports are integers from 1 through 65535, subject to the protected-port denial.
 - `timeout_ms` is an integer from 1 through 30000. `max_response_bytes` is an integer from 1 through
-  67108864. They are ceilings, not permission to extend a workflow deadline or allocate that much memory.
+  67108864. Artifact acquisition supports up to 300000 ms and 1073872896 bytes, including
+  128 KiB for HTTP headers and framing above the existing 1 GiB payload cap.
 
 One rule must admit the purpose, host, scheme, port and entire address set together. The policy never
 combines parts of different rules. A read grant does not authorize a mutation; artifact and update
@@ -73,8 +74,9 @@ URIs require a lowercase scheme, `://`, a host, an explicit decimal port and an 
 path. Bracket IPv6 literals. The parser rejects userinfo, queries, fragments, whitespace, control
 characters, backslashes, Unicode hostnames, scoped IPv6, encoded authorities, trailing dots and
 alternate numeric IPv4 forms. ASCII punycode names require their own exact configured host.
-Raw TCP permits only an empty path or `/`. Signed query URLs and ambient cookies are unsupported.
-Keep download tokens in an approved secret store and obtain them after peer validation.
+Raw TCP permits only an empty path or `/`. The destination URI passed to the policy excludes
+query strings. The GitHub artifact adapter permits signed request queries only on separately
+admitted HTTPS asset redirect hops. It sends no authorization headers or cookies.
 
 ## Address exclusions and private exceptions
 
@@ -139,7 +141,7 @@ For an exact mutation, use a separate rule with `DestinationPurpose::MinerMutati
 host such as `artifacts.example.invalid`, an explicit address range such as `203.0.113.0/24`,
 `scheme: 'https'` and `port: 443`. Neither grant inherits the example read rule.
 
-## Future adapter requirements
+## Transport requirements
 
 1. Start one monotonic deadline before DNS resolution. Cap it by the caller's original remaining
    workflow budget and the configured rule timeout. Apply it to resolution, connection, TLS,
@@ -160,8 +162,9 @@ host such as `artifacts.example.invalid`, an explicit address range such as `203
 5. Keep credentials scoped to the admitted purpose, scheme, host and port. Never reuse miner-control
    credentials for acquisition, printing or updates. Require explicit approval for credentials over
    plaintext miner protocols. Disable cookies, netrc, ambient authentication and client certificates.
-   Redirect responses end the exchange without resolving `Location` or forwarding credentials,
-   including same-origin, relative and downgrade redirects. Redirect support needs a contract revision.
+   Control transports and update metadata stop on redirects. The anonymous GitHub artifact adapter
+   checks its configured redirect hosts and admits the complete fresh snapshot for each hop under
+   the original deadline. It rejects redirects to the API host, relative locations and downgrades.
 6. Count cumulative received bytes before retaining each chunk. Enforce the ceiling on both encoded
    and decoded bodies, including headers and protocol framing, regardless of `Content-Length`.
    Bound decompression separately or disable it. Close connections and discard partial responses on
@@ -178,42 +181,24 @@ Keep the [exact-target contract](exact-targets.md),
 [separate hardware authorization](../operations/hardware-in-the-loop.md) requirements intact.
 The readiness classifier in issue #53 grants no permission to contact a destination.
 
-## Verification and open integration work
-
-Run these existing canonical commands. No dependency, container or test-runner change is required.
+## Verification and remaining deployment work
 
 ```sh
-./scripts/testing/run.sh unit --filter DestinationPolicyTest
-./scripts/testing/run.sh unit
-./scripts/testing/run.sh quality
-./scripts/testing/run.sh analyse
+./scripts/testing/run.sh unit --filter 'DestinationPolicyTest|VnishBenchTest|S21ObservationTest|IppTest'
+python3 -m unittest discover -s tests -p 'test_mvp*.py'
+cc -std=c11 -Wall -Wextra -Werror tests/Unit/cups-destination.c -o /tmp/testbench-cups-destination
+/tmp/testbench-cups-destination
 git diff --check
 python3 scripts/validate-adrs.py
 ```
 
-The tests cover separate purposes, explicit private admission, intrinsic and topology exclusions,
-parser ambiguity, whole-rule matching, mixed resolution, changed DNS, peer mismatch before
-credentials, proxy rejection, redirects, deadlines, cumulative size limits, error redaction and cleanup.
-The [IPP transport tests](../../tests/Unit/IppTest.php) also exercise the actual `DirectIpp` policy
-boundary with local socket pairs and substituted connection, peer and TLS methods. They prove
-denial before connection, peer and TLS rejection before request bytes or credentials, response
-limits and cleanup. They contact no printer and do not establish live TLS or printer compatibility.
-The [printing integration tests](../../tests/Database/PrintingTest.php) check disabled live submission
-and invalid destination configuration. These consumers do not enable live transport. Consuming integration and the
-[#59 network-scope review](https://github.com/RandomDevelopment/asic-testbench/issues/59) must verify
-actual enforcement before one can be enabled.
+The [policy tests](../../tests/Unit/DestinationPolicyTest.php) exercise the host policy helper with
+supplied address snapshots. The transport tests use substituted DNS, peers and CUPS commands.
+They cover policy denial before dispatch, changed peers, revocation, response bounds and cleanup.
+PHPUnit's JUnit reports and the repository test results record durations and outcomes.
 
-The threat-model draft belongs to [PR #110](https://github.com/RandomDevelopment/asic-testbench/pull/110)
-and is absent from this main-based tree. Its owner must link this document and `DestinationPolicyTest`
-from T03 and the evidence map in `docs/architecture/threat-model.md`, preserving the historical
-`e78b590` attribution. That linkage acceptance criterion remains open here.
-
-The merged firmware implementation links this policy from the [exact-target contract](exact-targets.md),
-[firmware driver](firmware-drivers.md), [vendor adapters](firmware-vendor-adapters.md) and
-[private catalog intake](firmware-catalog.md). [Release verification](releases.md) documents the
-separate artifact-acquisition and update-metadata purposes. Those implementations use replay or
-supplied local files. Future transports must prove pinned-peer, credential, deadline and byte-limit
-enforcement for every vendor-tool subprocess and secondary download. A tool that performs hidden
-DNS, redirects or network access cannot safely consume a caller-only admission check. These live
-integration requirements belong to the consuming adapter issues and do not expand this policy issue
-into live-adapter implementation.
+The [#59 network-scope review](https://github.com/RandomDevelopment/asic-testbench/issues/59)
+still owns verification of site management, host gateways, service networks and approved
+printer and miner addresses. The offline tests do not establish site settings, hardware
+compatibility or physical print and stopped-state behavior. Firmware vendor execution remains
+disabled and needs the separate checks described in the [exact-target contract](exact-targets.md).

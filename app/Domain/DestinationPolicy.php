@@ -71,8 +71,10 @@ final readonly class DestinationPolicy
                     || ! is_string($rule['scheme']) || ! in_array($rule['scheme'], $rule['purpose']->schemes(), true)
                     || ! is_int($rule['port']) || $rule['port'] < 1 || $rule['port'] > 65535
                     || in_array($rule['port'], self::FORBIDDEN_PORTS, true)
-                    || ! is_int($rule['timeout_ms']) || $rule['timeout_ms'] < 1 || $rule['timeout_ms'] > 30000
-                    || ! is_int($rule['max_response_bytes']) || $rule['max_response_bytes'] < 1 || $rule['max_response_bytes'] > 67108864
+                    || ! is_int($rule['timeout_ms']) || $rule['timeout_ms'] < 1
+                    || $rule['timeout_ms'] > ($rule['purpose'] === DestinationPurpose::ArtifactAcquisition ? 300000 : 30000)
+                    || ! is_int($rule['max_response_bytes']) || $rule['max_response_bytes'] < 1
+                    || $rule['max_response_bytes'] > ($rule['purpose'] === DestinationPurpose::ArtifactAcquisition ? 1073872896 : 67108864)
                     || ! is_array($rule['networks']) || ! array_is_list($rule['networks']) || $rule['networks'] === []) {
                     throw new DestinationDenied;
                 }

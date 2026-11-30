@@ -4,7 +4,6 @@ namespace App\Infrastructure\MinerAgent;
 
 use App\Domain\CanonicalJson;
 use App\Domain\DestinationAdmission;
-use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
 use Closure;
 use RuntimeException;
@@ -23,11 +22,13 @@ final class VnishBench
         $address = $command['address'] ?? null;
         $operation = $command['operation'] ?? null;
         $deadline = $command['deadline_ms'] ?? null;
+        $wallClock = (int) floor(microtime(true) * 1000);
         if (! is_string($address) || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false ||
-            ! is_int($deadline) || $deadline <= self::clock() || $deadline > self::clock() + 30000 ||
+            ! is_int($deadline) || $deadline <= $wallClock || $deadline > $wallClock + 30000 ||
             ! in_array($operation, ['identify', 'sample', 'prepared', ...self::WRITES], true)) {
             throw new RuntimeException('invalid_command');
         }
+        $deadline = self::clock() + ($deadline - $wallClock);
         $read = fn (string $endpoint, ?string $token = null) => $this->request($address, $deadline, $endpoint, token: $token);
         try {
             $info = $read('info');
@@ -299,43 +300,25 @@ final class VnishBench
         $status = 0;
         $bytes = 0;
         try {
-            if ($this->transport !== null) {
-                return ($this->transport)($endpoint, $body, $token);
-            }
             $purpose = $write ? DestinationPurpose::MinerMutation : DestinationPurpose::MinerRead;
-            $url = 'http://'.$address.':'.$port.$path;
             $admission = $this->admission($address, $path, $purpose, $started, $deadline, $port);
-            $curl = curl_init($url);
-            $response = '';
-            $remaining = $admission->remainingMs(self::clock());
+            if ($this->transport !== null) {
+                return ($this->transport)($endpoint, $body, $token, $admission);
+            }
             $headers = $token === null ? [] : ['Authorization: Bearer '.$token];
             if ($body !== null) {
                 $headers[] = 'Content-Type: application/json';
-                curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode((object) $body, JSON_THROW_ON_ERROR));
             }
-            curl_setopt_array($curl, [
-                CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS_STR => 'http',
-                CURLOPT_CONNECTTIMEOUT_MS => min(1000, $remaining), CURLOPT_TIMEOUT_MS => $remaining,
-                CURLOPT_HTTPHEADER => $headers, CURLOPT_WRITEFUNCTION => static function (\CurlHandle $curl, string $chunk) use (&$response, $admission): int {
-                    if (strlen($response) + strlen($chunk) > $admission->maxResponseBytes) {
-                        return 0;
-                    }
-                    $response .= $chunk;
-
-                    return strlen($chunk);
-                },
-            ]);
-            $success = curl_exec($curl);
-            $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            ['status' => $status, 'body' => $response] = VnishHttp::exchange(
+                $admission, $path, self::clock(...), 1000, $body === null ? null : json_encode((object) $body, JSON_THROW_ON_ERROR), $headers,
+            );
             $bytes = strlen($response);
-            if ($success === false) {
+            if ($status === 0) {
                 throw new RuntimeException('miner_unavailable');
             }
-            $admission->assertPeer(curl_getinfo($curl, CURLINFO_PRIMARY_IP), curl_getinfo($curl, CURLINFO_PRIMARY_PORT), self::clock());
             if ($status < 200 || $status >= 300) {
                 throw new RuntimeException($endpoint === 'unlock' ? 'authentication_failed' : 'miner_request_rejected');
             }
-            $admission->assertResponse($status, $bytes, self::clock());
             if ($write && $response === '') {
                 return [];
             }
@@ -359,26 +342,11 @@ final class VnishBench
         $body = '';
         $status = 0;
         try {
-            $admission = $this->admission($address, $path, DestinationPurpose::MinerRead, $started, $deadline);
-            $curl = curl_init('ws://'.$address.':80'.$path);
-            curl_setopt_array($curl, [
-                CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS_STR => 'ws',
-                CURLOPT_CONNECTTIMEOUT_MS => 700, CURLOPT_TIMEOUT_MS => min(1800, $admission->remainingMs(self::clock())),
-                CURLOPT_WRITEFUNCTION => static function (\CurlHandle $curl, string $chunk) use (&$body): int {
-                    if (strlen($body) + strlen($chunk) > 131072) {
-                        return 0;
-                    }
-                    $body .= $chunk."\n";
-
-                    return strlen($chunk);
-                },
-            ]);
-            curl_exec($curl);
-            $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            $admission = $this->admission($address, $path, DestinationPurpose::MinerRead, $started, min($deadline, $started + 1900), scheme: 'ws');
+            ['status' => $status, 'body' => $body] = VnishHttp::exchange($admission, $path, self::clock(...), 700, sampleMs: 1800);
             if ($status !== 101 || $body === '') {
                 return [];
             }
-            $admission->assertPeer(curl_getinfo($curl, CURLINFO_PRIMARY_IP), curl_getinfo($curl, CURLINFO_PRIMARY_PORT), self::clock());
 
             return VnishReadback::logFaults($body, $resumeAt, time());
         } catch (\Throwable) {
@@ -388,21 +356,14 @@ final class VnishBench
         }
     }
 
-    private function admission(string $address, string $path, DestinationPurpose $purpose, int $now, int $deadline, int $port = 80): DestinationAdmission
+    private function admission(string $address, string $path, DestinationPurpose $purpose, int $now, int $deadline, int $port = 80, string $scheme = 'http'): DestinationAdmission
     {
-        $networks = VnishBenchConfig::networks();
-        $excluded = VnishBenchConfig::deniedNetworks();
-        if ($networks === [] || $excluded === []) {
-            throw new RuntimeException('agent_network_unconfigured');
-        }
-
-        return (new DestinationPolicy([['purpose' => $purpose, 'host' => $address, 'networks' => $networks,
-            'scheme' => 'http', 'port' => $port, 'timeout_ms' => 3500, 'max_response_bytes' => 262144]], $excluded))
-            ->admit($purpose, 'http://'.$address.':'.$port.$path, [$address], $now, $deadline);
+        return VnishBenchConfig::admit($address, $scheme.'://'.$address.':'.$port.$path, $purpose, $scheme, $port,
+            $now, $deadline, 3500, $scheme === 'ws' ? 131072 : 262144);
     }
 
     private static function clock(): int
     {
-        return (int) floor(microtime(true) * 1000);
+        return intdiv(hrtime(true), 1000000);
     }
 }

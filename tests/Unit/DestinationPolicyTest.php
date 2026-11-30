@@ -10,10 +10,43 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 class DestinationPolicyTest extends TestCase
 {
+    public function test_appliance_uses_the_shared_policy_for_print_grants_and_github_peer_checks(): void
+    {
+        $command = [PHP_BINARY, dirname(__DIR__, 2).'/scripts/appliance/destination-admission.php'];
+        $run = static function (array $input) use ($command): Process {
+            $process = new Process($command, input: json_encode($input, JSON_THROW_ON_ERROR));
+            $process->run();
+
+            return $process;
+        };
+        $printing = $run(['purpose' => 'printing', 'queues' => [
+            'Allowed' => 'ipps://192.168.20.10:631/ipp/print', 'Management' => 'ipp://192.168.20.1:631/ipp/print',
+            'Loopback' => 'ipp://127.0.0.1:631/ipp/print', 'Metadata' => 'ipp://169.254.169.254:631/ipp/print',
+            'Multicast' => 'ipp://224.0.0.1:631/ipp/print', 'Database' => 'ipp://192.168.20.10:3306/ipp/print',
+            'ContainerControl' => 'ipp://192.168.20.10:2375/ipp/print',
+        ], 'denied_networks' => ['192.168.20.1/32'], 'denied_hosts' => []]);
+        self::assertSame(0, $printing->getExitCode());
+        self::assertSame("30000 1048576 Allowed ipps://192.168.20.10:631/ipp/print\n", $printing->getOutput());
+
+        $asset = ['purpose' => 'artifact_acquisition', 'uri' => 'https://release-assets.githubusercontent.com:443/',
+            'addresses' => ['185.199.108.133'], 'deadline_ms' => intdiv(hrtime(true), 1000000) + 10000];
+        $allowed = $run($asset + ['peer' => ['185.199.108.133', 443]]);
+        self::assertSame(0, $allowed->getExitCode());
+        self::assertSame(1073872896, json_decode($allowed->getOutput(), true, flags: JSON_THROW_ON_ERROR)['max_response_bytes']);
+        foreach ([['peer' => ['185.199.109.133', 443]], ['addresses' => ['185.199.108.133', '127.0.0.1']],
+            ['purpose' => 'update_metadata'], ['purpose' => 'miner_mutation']] as $changes) {
+            $denied = $run($changes + $asset);
+            self::assertSame(1, $denied->getExitCode());
+            self::assertSame('', $denied->getOutput());
+            self::assertSame('', $denied->getErrorOutput());
+        }
+    }
+
     private array $connections = [];
 
     private array $requests = [];

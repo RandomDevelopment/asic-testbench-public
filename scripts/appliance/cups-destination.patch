@@ -1,0 +1,470 @@
+--- a/cups/http.h
++++ b/cups/http.h
+@@ -560,6 +560,7 @@
+ extern http_addrlist_t	*httpAddrConnect2(http_addrlist_t *addrlist, int *sock, int msec, int *cancel) _CUPS_API_1_6;
+ extern http_state_t	httpGetState(http_t *http) _CUPS_API_1_6;
+ extern http_version_t	httpGetVersion(http_t *http) _CUPS_API_1_6;
++extern http_t          *httpCreateTestbenchPrinter(const char *queue, const char *uri) _CUPS_API_2_0;
+ extern int		httpReconnect2(http_t *http, int msec, int *cancel) _CUPS_API_1_6;
+ 
+ 
+--- a/cups/http-private.h
++++ b/cups/http-private.h
+@@ -212,9 +212,12 @@
+   _HTTP_MODE_SERVER			/* Server connected (accepted) from client */
+ } _http_mode_t;
+ 
++#  include <stdint.h>
++
+ #  ifndef _HTTP_NO_PRIVATE
+ struct _http_s				/**** HTTP connection structure ****/
+ {
++
+   int			fd;		/* File descriptor for this socket */
+   int			blocking;	/* To block or not to block */
+   int			error;		/* Last error on read */
+@@ -307,6 +310,11 @@
+ 					/* Allocated field values */
+   			*default_fields[HTTP_FIELD_MAX];
+ 					/* Default field values, if any */
++  char                   testbench_uri[1024], testbench_path[1024], testbench_queue[65];
++  struct in_addr         testbench_address;
++  int                    testbench_port, testbench_tls, testbench_duration;
++  int64_t                testbench_deadline, testbench_exchange_deadline;
++  size_t                 testbench_limit, testbench_received;
+ };
+ #  endif /* !_HTTP_NO_PRIVATE */
+ 
+--- a/cups/http.c
++++ b/cups/http.c
+@@ -64,6 +64,8 @@
+ 			                 size_t length);
+ static off_t		http_set_length(http_t *http);
+ static void		http_set_timeout(int fd, double timeout);
++
++#include "testbench-destination.h"
+ static void		http_set_wait(http_t *http);
+ 
+ #ifdef HAVE_TLS
+@@ -2411,6 +2413,21 @@
+                   httpAddrPort(&(current->addr))));
+ #endif /* DEBUG */
+ 
++  if (http->testbench_uri[0])
++  {
++    int64_t now = testbench_now();
++    if (now < 0 || !testbench_grant(http))
++      return (testbench_fail(http, EACCES));
++    http->testbench_deadline = now + http->testbench_duration;
++    if (http->testbench_exchange_deadline && http->testbench_exchange_deadline < http->testbench_deadline)
++      http->testbench_deadline = http->testbench_exchange_deadline;
++    http->testbench_received = 0;
++    if (msec <= 0 || msec > testbench_remaining(http))
++      msec = testbench_remaining(http);
++    if (msec <= 0)
++      return (testbench_fail(http, ETIMEDOUT));
++  }
++
+   if ((addr = httpAddrConnect2(http->addrlist, &(http->fd), msec, cancel)) == NULL)
+   {
+    /*
+@@ -2432,7 +2449,15 @@
+ 
+   DEBUG_printf(("2httpReconnect2: New socket=%d", http->fd));
+ 
+-  if (http->timeout_value > 0)
++  if (http->testbench_uri[0])
++  {
++    int remaining = testbench_remaining(http);
++    if (remaining <= 0 || !testbench_peer(http) || !testbench_grant(http))
++      return (testbench_fail(http, EACCES));
++    http->encryption = http->testbench_tls ? HTTP_ENCRYPTION_ALWAYS : HTTP_ENCRYPTION_NEVER;
++    httpSetTimeout(http, remaining / 1000.0, testbench_timeout, NULL);
++  }
++  else if (http->timeout_value > 0)
+     http_set_timeout(http->fd, http->timeout_value);
+ 
+   http->hostaddr = &(addr->addr);
+@@ -2882,6 +2907,11 @@
+ 
+     http->version = (http_version_t)(major * 100 + minor);
+     *status       = http->status = (http_status_t)intstatus;
++    if (http->testbench_uri[0] && testbench_ipp_response(http, intstatus))
++    {
++      *status = HTTP_STATUS_ERROR;
++      return (0);
++    }
+   }
+   else if ((value = strchr(line, ':')) != NULL)
+   {
+@@ -2917,6 +2947,13 @@
+     }
+     else if ((field = httpFieldValue(line)) != HTTP_FIELD_UNKNOWN)
+     {
++      if (http->testbench_uri[0] && field == HTTP_FIELD_CONTENT_ENCODING &&
++          _cups_strcasecmp(value, "identity"))
++      {
++        testbench_fail(http, EPROTO);
++        *status = HTTP_STATUS_ERROR;
++        return (0);
++      }
+       http_add_field(http, field, value, 1);
+ 
+       if (field == HTTP_FIELD_AUTHENTICATION_INFO)
+@@ -3021,6 +3058,18 @@
+ 
+ 
+   DEBUG_printf(("4_httpWait(http=%p, msec=%d, usessl=%d)", (void *)http, msec, usessl));
++
++  if (http->testbench_uri[0])
++  {
++    int remaining = testbench_remaining(http);
++    if (remaining <= 0)
++    {
++      testbench_fail(http, ETIMEDOUT);
++      return (0);
++    }
++    if (msec < 0 || msec > remaining)
++      msec = remaining;
++  }
+ 
+   if (http->fd < 0)
+   {
+@@ -4140,6 +4189,14 @@
+ 
+ 
+   DEBUG_printf(("7http_read(http=%p, buffer=%p, length=" CUPS_LLFMT ")", (void *)http, (void *)buffer, CUPS_LLCAST length));
++
++  if (http->testbench_uri[0])
++  {
++    if (!testbench_timeout(http, NULL) || http->testbench_received >= http->testbench_limit)
++      return (testbench_fail(http, EOVERFLOW));
++    if (length > http->testbench_limit - http->testbench_received)
++      length = http->testbench_limit - http->testbench_received;
++  }
+ 
+   if (!http->blocking || http->timeout_value > 0.0)
+   {
+@@ -4206,6 +4263,14 @@
+     }
+   }
+   while (bytes < 0);
++
++  if (http->testbench_uri[0])
++  {
++    if (!testbench_timeout(http, NULL))
++      return (testbench_fail(http, ETIMEDOUT));
++    if (bytes > 0)
++      http->testbench_received += (size_t)bytes;
++  }
+ 
+   DEBUG_printf(("8http_read: Read " CUPS_LLFMT " bytes into buffer.", CUPS_LLCAST bytes));
+ #ifdef DEBUG
+@@ -4367,6 +4432,23 @@
+   if (http == NULL || uri == NULL)
+     return (-1);
+ 
++  if (http->testbench_uri[0])
++  {
++    if (request != HTTP_STATE_POST || strcmp(uri, http->testbench_path) ||
++        !testbench_grant(http))
++      return (testbench_fail(http, EACCES));
++    if (http->testbench_received || http->fd < 0 || !testbench_remaining(http))
++      if (httpReconnect2(http, http->testbench_duration, NULL))
++        return (-1);
++    if (!testbench_timeout(http, NULL) || !testbench_peer(http))
++      return (testbench_fail(http, EACCES));
++    http->testbench_received = 0;
++    httpSetField(http, HTTP_FIELD_ACCEPT_ENCODING, "identity");
++    httpSetField(http, HTTP_FIELD_CONNECTION, "close");
++    httpSetField(http, HTTP_FIELD_AUTHORIZATION, "");
++    httpSetCookie(http, NULL);
++  }
++
+  /*
+   * Set the User-Agent field if it isn't already...
+   */
+@@ -4722,6 +4804,13 @@
+ 
+   while (length > 0)
+   {
++    if (http->testbench_uri[0])
++    {
++      int remaining = testbench_remaining(http);
++      if (remaining <= 0)
++        return (testbench_fail(http, ETIMEDOUT));
++      httpSetTimeout(http, remaining / 1000.0, testbench_timeout, NULL);
++    }
+     DEBUG_printf(("8http_write: About to write %d bytes.", (int)length));
+ 
+     if (http->timeout_value > 0.0)
+--- a/cups/tls-gnutls.c
++++ b/cups/tls-gnutls.c
+@@ -1358,7 +1358,17 @@
+ 	*hostptr = '\0';
+     }
+ 
+-    status = gnutls_server_name_set(http->tls, GNUTLS_NAME_DNS, hostname, strlen(hostname));
++    if (http->testbench_uri[0])
++    {
++      if (gnutls_certificate_set_x509_system_trust(*credentials) < 0 ||
++          (access("/etc/cups/testbench-printer-ca.pem", R_OK) == 0 &&
++           gnutls_certificate_set_x509_trust_file(*credentials, "/etc/cups/testbench-printer-ca.pem", GNUTLS_X509_FMT_PEM) <= 0))
++        status = GNUTLS_E_CERTIFICATE_ERROR;
++      else
++        gnutls_session_set_verify_cert(http->tls, hostname, 0);
++    }
++    else
++      status = gnutls_server_name_set(http->tls, GNUTLS_NAME_DNS, hostname, strlen(hostname));
+   }
+   else
+   {
+@@ -1577,7 +1587,7 @@
+   old_cb       = http->timeout_cb;
+   old_data     = http->timeout_data;
+ 
+-  if (!old_cb || old_timeout < 10.0)
++  if (!http->testbench_uri[0] && (!old_cb || old_timeout < 10.0))
+   {
+     DEBUG_puts("4_httpTLSStart: Setting timeout to 10 seconds.");
+     httpSetTimeout(http, 10.0, NULL, NULL);
+--- a/cups/request.c
++++ b/cups/request.c
+@@ -588,8 +588,29 @@
+  * @since CUPS 1.4/macOS 10.6@
+  */
+ 
+-http_status_t				/* O - Initial HTTP status */
+-cupsSendRequest(http_t     *http,	/* I - Connection to server or @code CUPS_HTTP_DEFAULT@ */
++static http_status_t cups_send_request(http_t *, ipp_t *, const char *, size_t);
++
++http_status_t
++cupsSendRequest(http_t *http, ipp_t *request, const char *resource, size_t length)
++{
++  http_status_t result;
++  struct timespec now;
++
++  if (!http || !http->testbench_uri[0])
++    return (cups_send_request(http, request, resource, length));
++
++  if (clock_gettime(CLOCK_MONOTONIC, &now) < 0 ||
++      (request && ippFindAttribute(request, "auth-info", IPP_TAG_ZERO)))
++    return (HTTP_STATUS_ERROR);
++
++  http->testbench_exchange_deadline = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + http->testbench_duration;
++  result = cups_send_request(http, request, resource, length);
++  http->testbench_exchange_deadline = 0;
++  return (result);
++}
++
++static http_status_t
++cups_send_request(http_t     *http,	/* I - Connection to server or @code CUPS_HTTP_DEFAULT@ */
+                 ipp_t      *request,	/* I - IPP request */
+                 const char *resource,	/* I - Resource path */
+ 		size_t     length)	/* I - Length of data to follow or @code CUPS_LENGTH_VARIABLE@ */
+@@ -726,6 +747,8 @@
+ 
+     if (httpPost(http, resource))
+     {
++      if (http->testbench_uri[0])
++        return (HTTP_STATUS_ERROR);
+       DEBUG_puts("2cupsSendRequest: POST failed, reconnecting.");
+       if (httpReconnect2(http, 30000, NULL))
+       {
+--- a/scheduler/ipp.c
++++ b/scheduler/ipp.c
+@@ -5257,10 +5257,9 @@
+ 		userpass[256],		/* User:pass */
+ 		host[256],		/* Hostname */
+ 		resource[1024],		/* Resource path */
+-		uri[1024],		/* Resolved URI, if needed */
++		uri[1024],		/* Local queue URI */
+ 		line[1024];		/* Line from PPD */
+   int		port;			/* Port number */
+-  http_encryption_t encryption;		/* Type of encryption to use */
+   http_t	*http;			/* Connection to printer */
+   ipp_t		*request,		/* Request to printer */
+ 		*response = NULL;	/* Response from printer */
+@@ -5283,30 +5282,6 @@
+ 
+   cupsdLogMessage(CUPSD_LOG_DEBUG, "%s: Generating PPD file from \"%s\"...", printer->name, device_uri);
+ 
+-  if (strstr(device_uri, "._tcp"))
+-  {
+-    cupsdLogMessage(CUPSD_LOG_DEBUG2, "%s: Resolving mDNS URI \"%s\".", printer->name, device_uri);
+-
+-    if (!_httpResolveURI(device_uri, uri, sizeof(uri), _HTTP_RESOLVE_DEFAULT, NULL, NULL))
+-    {
+-      cupsdLogMessage(CUPSD_LOG_ERROR, "%s: Couldn't resolve mDNS URI \"%s\".", printer->name, device_uri);
+-
+-      /* Force printer to timeout and be deleted */
+-      _cupsRWLockWrite(&printer->lock);
+-      printer->state_time = 0;
+-      _cupsRWUnlock(&printer->lock);
+-
+-      send_ipp_status(con, IPP_STATUS_ERROR_DEVICE, _("Couldn't resolve mDNS URI \"%s\"."), printer->device_uri);
+-      goto finish_response;
+-    }
+-
+-    _cupsRWLockWrite(&printer->lock);
+-    cupsdSetString(&printer->device_uri, uri);
+-    _cupsRWUnlock(&printer->lock);
+-
+-    strlcpy(device_uri, uri, sizeof(device_uri));
+-  }
+-
+   if (httpSeparateURI(HTTP_URI_CODING_ALL, device_uri, scheme, sizeof(scheme), userpass, sizeof(userpass), host, sizeof(host), &port, resource, sizeof(resource)) < HTTP_URI_STATUS_OK)
+   {
+     cupsdLogMessage(CUPSD_LOG_ERROR, "%s: Bad device URI \"%s\".", printer->name, device_uri);
+@@ -5320,12 +5295,7 @@
+     goto finish_response;
+   }
+ 
+-  if (!strcmp(scheme, "ipps") || port == 443)
+-    encryption = HTTP_ENCRYPTION_ALWAYS;
+-  else
+-    encryption = HTTP_ENCRYPTION_IF_REQUESTED;
+-
+-  if ((http = httpConnect2(host, port, NULL, AF_UNSPEC, encryption, 1, 30000, NULL)) == NULL)
++  if (!(http = httpCreateTestbenchPrinter(printer->name, device_uri)) || httpReconnect2(http, 30000, NULL))
+   {
+     cupsdLogMessage(CUPSD_LOG_ERROR, "%s: Unable to connect to %s:%d: %s", printer->name, host, port, cupsLastErrorString());
+ 
+@@ -5334,7 +5304,9 @@
+     printer->state_time = 0;
+     _cupsRWUnlock(&printer->lock);
+ 
+-    send_ipp_status(con, IPP_STATUS_ERROR_DEVICE, _("Unable to connect to %s:%d: %s"), host, port, cupsLastErrorString());
++    if (http)
++      httpClose(http);
++    send_ipp_status(con, IPP_STATUS_ERROR_DEVICE, _("Unable to connect to an admitted printer."));
+     goto finish_response;
+   }
+ 
+@@ -5390,7 +5362,7 @@
+     request = ippNewRequest(IPP_OP_GET_PRINTER_ATTRIBUTES);
+     ippSetVersion(request, 2, 0);
+     ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI,
+-		 "printer-uri", NULL, uri);
++		 "printer-uri", NULL, device_uri);
+     ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_KEYWORD,
+ 		 "requested-attributes", NULL, "media-col-database");
+     response2 = cupsDoRequest(http, request, resource);
+--- a/backend/ipp.c
++++ b/backend/ipp.c
+@@ -49,7 +49,8 @@
+ 
+ typedef struct _cups_monitor_s		/**** Monitoring data ****/
+ {
+-  const char		*uri,		/* Printer URI */
++  const char             *admission_uri,
++                         *uri,		/* Printer URI */
+ 			*hostname,	/* Hostname */
+ 			*user,		/* Username */
+ 			*resource;	/* Resource path */
+@@ -334,14 +335,9 @@
+   * Get the device URI...
+   */
+ 
+-  while ((device_uri = cupsBackendDeviceURI(argv)) == NULL)
+-  {
+-    _cupsLangPrintFilter(stderr, "INFO", _("Unable to locate printer."));
+-    sleep(10);
+-
+-    if (getenv("CLASS") != NULL)
+-      return (CUPS_BACKEND_FAILED);
+-  }
++  device_uri = getenv("DEVICE_URI");
++  if (!device_uri)
++    return (CUPS_BACKEND_STOP);
+ 
+   if ((auth_info_required = getenv("AUTH_INFO_REQUIRED")) == NULL)
+     auth_info_required = "none";
+@@ -673,11 +669,11 @@
+ 
+   start_time = time(NULL);
+ 
+-  addrlist = backendLookup(hostname, port, &job_canceled);
+-
+-  http = httpConnect2(hostname, port, addrlist, AF_UNSPEC, cupsEncryption(), 1,
+-                      0, NULL);
+-  httpSetTimeout(http, 30.0, timeout_cb, NULL);
++  http = httpCreateTestbenchPrinter(getenv("PRINTER"), device_uri);
++  if (!http)
++    return (CUPS_BACKEND_STOP);
++  addrlist = http->addrlist;
++  snmp_enabled = 0;
+ 
+  /*
+   * See if the printer supports SNMP...
+@@ -806,7 +802,7 @@
+   if (job_canceled)
+     return (CUPS_BACKEND_OK);
+ 
+-  if (httpIsEncrypted(http))
++  if (httpIsEncrypted(http) && !http->testbench_uri[0])
+   {
+    /*
+     * Validate TLS credentials...
+@@ -1462,6 +1458,7 @@
+   * Start monitoring the printer in the background...
+   */
+ 
++  monitor.admission_uri = device_uri;
+   monitor.uri           = uri;
+   monitor.hostname      = hostname;
+   monitor.user          = argv[2];
+@@ -1676,13 +1673,14 @@
+ 
+           FD_ZERO(&input);
+ 	  FD_SET(fd, &input);
+-	  FD_SET(snmp_fd, &input);
++	  if (snmp_fd >= 0)
++	    FD_SET(snmp_fd, &input);
+ 	  FD_SET(CUPS_SC_FD, &input);
+ 
+           while (select(fd > snmp_fd ? fd + 1 : snmp_fd + 1, &input, NULL, NULL,
+ 	                NULL) <= 0 && !job_canceled);
+ 
+-	  if (FD_ISSET(snmp_fd, &input))
++	  if (snmp_fd >= 0 && FD_ISSET(snmp_fd, &input))
+ 	    backendCheckSideChannel(snmp_fd, http->hostaddr);
+ 
+           if (FD_ISSET(fd, &input))
+@@ -1712,6 +1710,11 @@
+       ippDelete(request);
+     }
+ 
++    if (!response && http->status == HTTP_STATUS_ERROR)
++    {
++      _cupsLangPrintFilter(stderr, "ERROR", _("Print submission outcome requires verification."));
++      return (CUPS_BACKEND_HOLD);
++    }
+     ipp_status = cupsLastError();
+ 
+     fprintf(stderr, "DEBUG: %s: %s (%s)\n",
+@@ -1906,6 +1909,11 @@
+ 
+ 	response = cupsGetResponse(http, resource);
+ 	ippDelete(request);
++        if (!response && http->status == HTTP_STATUS_ERROR)
++        {
++          _cupsLangPrintFilter(stderr, "ERROR", _("Print submission outcome requires verification."));
++          return (CUPS_BACKEND_HOLD);
++        }
+ 
+ 	fprintf(stderr, "DEBUG: Send-Document: %s (%s)\n", ippErrorString(cupsLastError()), cupsLastErrorString());
+         debug_attributes(response);
+@@ -2539,9 +2547,9 @@
+   * Make a copy of the printer connection...
+   */
+ 
+-  http = httpConnect2(monitor->hostname, monitor->port, NULL, AF_UNSPEC,
+-                      monitor->encryption, 1, 0, NULL);
+-  httpSetTimeout(http, 30.0, timeout_cb, NULL);
++  http = httpCreateTestbenchPrinter(getenv("PRINTER"), monitor->admission_uri);
++  if (!http)
++    return (NULL);
+   if (username[0])
+     cupsSetUser(username);
+ 

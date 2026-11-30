@@ -28,6 +28,7 @@ from build import normalized_oci
 from contract import canonical, decode, digest, exact, integer, read_development_update_status, require, version_order
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from feed import FeedError, GithubFeed, MAX_DOCUMENT
+from printer_admission import patched_cups
 
 LOG = logging.getLogger(__name__)
 PUBLIC_STATUS = ('version', 'source_sha', 'available_version', 'available_revision', 'state', 'error', 'checked_at', 'post_update_pending')
@@ -52,6 +53,7 @@ INCOMING_MIGRATIONS_PROBE = (
 )
 DUMP_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 PRE_UPDATE_DUMP = 'pre-update.sql.gz'
+HOST_ADMISSION = 'destination-admission-1'
 
 
 def execute(args, **kwargs):
@@ -76,9 +78,12 @@ def save(path, value, mode=0o600):
 def verify_manifest(raw):
     manifest = decode(raw)
     require(isinstance(manifest, dict) and 'schema_version' in manifest)
-    integer(manifest['schema_version'], minimum=1, maximum=2)
+    integer(manifest['schema_version'], minimum=1, maximum=3)
     base_keys = {'schema_version', 'version', 'sequence', 'source_sha', 'image_sha256', 'migrations_sha256'}
-    if manifest['schema_version'] == 2:
+    if manifest['schema_version'] == 3:
+        base_keys.add('host_admission')
+        require(manifest.get('host_admission') == HOST_ADMISSION)
+    if manifest['schema_version'] == 2 or (manifest['schema_version'] == 3 and 'images' in manifest):
         exact(manifest, base_keys | {'images'})
         images = manifest['images']
         exact(images, {'web', 'observation-agent', 'proxy'})
@@ -232,6 +237,24 @@ class Updater:
         with self.preferences() as preferences:
             return preferences.get('automatic') is True
 
+    def feed_policy_command(self):
+        directory = Path(__file__).resolve().parent
+        php = shutil.which('php')
+        if php is not None:
+            return [php, str(directory / 'destination-admission.php')]
+        image = json.loads((self.instance / 'compose.json').read_bytes())['services']['web']['image']
+        require(isinstance(image, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}', image))
+        return ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
+                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '65534:65534',
+                '--mount', f'type=bind,source={directory},target=/policy,readonly', '--entrypoint', 'php', image,
+                '/policy/destination-admission.php']
+
+    def host_supports_candidate(self, manifest, root=Path('/')):
+        if manifest['schema_version'] < 3:
+            return True
+        bridge = root / 'etc/systemd/system/multi-user.target.wants/testbench-cups-sync.path'
+        return not (bridge.exists() or (self.instance / 'printer-bridge').exists()) or patched_cups(root)
+
     def verify_candidate(self, folder, sequence, source_sha):
         LOG.info('Verifying bundle manifest for revision %s', source_sha)
         require(folder.is_dir() and not folder.is_symlink())
@@ -244,7 +267,9 @@ class Updater:
         require(manifest['source_sha'] == source_sha and manifest['sequence'] == sequence)
         require(version_order(manifest['version']) >= version_order(self.state['version']))
         expected = {'manifest.json', 'web.oci'}
-        if manifest['schema_version'] == 2:
+        if not self.host_supports_candidate(manifest):
+            raise FeedError('host_destination_admission_required')
+        if 'images' in manifest:
             expected |= {'observation-agent.oci', 'proxy.oci'}
         entries = list(folder.iterdir())
         require({entry.name for entry in entries} == expected)
@@ -458,8 +483,8 @@ class Updater:
 
         self.record(state='checking', error=None, checked_at=int(time.time()))
         try:
-            selected = GithubFeed(self.enabled).fetch(self.instance.parent / 'updates/incoming',
-                                                     self.state, self.verify_candidate, self.record)
+            selected = GithubFeed(self.enabled, policy_command=self.feed_policy_command).fetch(
+                self.instance.parent / 'updates/incoming', self.state, self.verify_candidate, self.record)
         except FeedError as error:
             if error.args == ('automatic_updates_disabled',):
                 self.record(state='disabled', error=None)
@@ -478,6 +503,9 @@ class Updater:
     def check(self, candidate, manifest):
         if not self.enabled():
             self.record(state='disabled', error=None)
+            return
+        if not self.host_supports_candidate(manifest):
+            self.record(state='rejected', error='host_destination_admission_required')
             return
         self.record(available_version=manifest['version'], available_revision=manifest['source_sha'],
                     owner=self.state.get('owner', '01' + uuid.uuid4().hex[:24].upper()),
@@ -504,7 +532,7 @@ class Updater:
                 return
             needs_migration = bool(added_migrations)
             images = {'web': web_image}
-            if manifest.get('schema_version', 1) == 2:
+            if 'images' in manifest:
                 images['observation-agent'] = load_image(candidate / 'observation-agent.oci', 'sha256:' + manifest['images']['observation-agent'])
                 images['proxy'] = load_image(candidate / 'proxy.oci', 'sha256:' + manifest['images']['proxy'])
             if not self.enabled():
@@ -532,7 +560,7 @@ class Updater:
                 document['services'][role]['image'] = images['web']
                 document['services'][role]['pull_policy'] = 'never'
                 document['services'][role]['restart'] = 'no'
-            if manifest.get('schema_version', 1) == 2:
+            if 'images' in manifest:
                 for role in ('observation-agent', 'proxy'):
                     if role in document['services']:
                         document['services'][role]['image'] = images[role]

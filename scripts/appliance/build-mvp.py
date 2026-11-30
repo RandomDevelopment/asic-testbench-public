@@ -116,6 +116,10 @@ def install_printer_bridge(root):
     source = ROOT / 'scripts/appliance'
     cups_etc = root / 'etc/cups'
     cups_etc.mkdir(parents=True, exist_ok=True)
+    profile = root / 'etc/apparmor.d/local/usr.sbin.cupsd'
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    with profile.open('a') as stream:
+        stream.write('\n  /run/testbench-print/destinations r,\n')
     for relative in ('var/log/cups', 'var/spool/cups/tmp', 'var/cache/cups'):
         (root / relative).mkdir(parents=True, exist_ok=True)
     (cups_etc / 'cupsd.conf').write_text(
@@ -204,6 +208,13 @@ def install_printer_bridge(root):
     cups_want = wants / 'cups.service'
     if not cups_want.exists() and not cups_want.is_symlink():
         cups_want.symlink_to('/usr/lib/systemd/system/cups.service')
+
+
+def require_admitted_cups(root):
+    sys.path.insert(0, str(ROOT / 'scripts/appliance'))
+    from printer_admission import patched_cups
+    if not patched_cups(root):
+        raise ValueError('Build the development rootfs with the repository CUPS admission patch')
 
 
 def main():
@@ -307,6 +318,7 @@ def build(args):
         root = Path(temporary)
         with tarfile.open(args.rootfs) as archive:
             archive.extractall(root, filter='fully_trusted')
+        require_admitted_cups(root)
         app = root / 'opt/testbench'
         app.mkdir(parents=True)
         base = json.loads(subprocess.check_output(
@@ -333,6 +345,11 @@ def build(args):
         shutil.copyfile(ROOT / 'scripts/release/notices.py', root / 'usr/lib/testbench-release/notices.py')
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
         shutil.copyfile(ROOT / 'scripts/appliance/feed.py', root / 'usr/lib/testbench-release/feed.py')
+        shutil.copyfile(ROOT / 'scripts/appliance/printer_admission.py', root / 'usr/lib/testbench-release/printer_admission.py')
+        (root / 'usr/lib/testbench-release/policy').mkdir(exist_ok=True)
+        for name in ('DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy'):
+            shutil.copyfile(ROOT / f'app/Domain/{name}.php', root / f'usr/lib/testbench-release/policy/{name}.php')
+        shutil.copyfile(ROOT / 'scripts/appliance/destination-admission.php', root / 'usr/lib/testbench-release/destination-admission.php')
         (app / 'image-ids.json').write_text(json.dumps(ids, indent=2))
         for source, target in [('start.sh', 'testbench-start'), ('console.sh', 'testbench-console')]:
             path = root / 'usr/local/sbin' / target

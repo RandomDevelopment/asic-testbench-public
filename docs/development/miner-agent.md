@@ -68,10 +68,9 @@ Structured stdout logs contain only validated correlation ID, allowlisted operat
 
 ## Versioning and safety boundary
 
-Future live adapters must consume the standalone [destination-admission contract](destination-admission.md)
-and prove its DNS, connected-peer, credential and response-budget rules at their transport boundary.
-The policy is tested with fakes only. It does not alter this replay client or authorize live access.
-Consuming integration and issue #59 enforcement review remain required before enabling a live adapter.
+The separate live S21 and VNish bench adapters use the [destination-admission contract](destination-admission.md)
+for configured literal miner IPs. Their offline tests cover denied destinations and the transport
+boundary. Site verification under #59 and operator authorization remain separate requirements.
 
 Unknown versions, operations, extra keys, addresses, ranges, target lists, and shell text fail closed. Capability discovery advertises reads only. There are no pool/settings writes, pause, resume, firmware, discovery, or arbitrary-command endpoints. Issue [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) owns later mutations after identity, leases, authorization, and persisted workflows exist. Issues #30 through #40 own firmware adapters.
 

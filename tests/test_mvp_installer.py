@@ -20,9 +20,9 @@ class UpdaterInstallationTest(unittest.TestCase):
         instance = root / 'instance'; instance.mkdir()
         for name in ('instance.env', 'compose.json', 'update-status.json'):
             (instance / name).write_text('retained-instance-data')
-        for name in installer.FILES:
+        for name in (installer.FILES | installer.POLICY_FILES):
             target = source / name; target.parent.mkdir(parents=True, exist_ok=True); target.write_text(name)
-        (source / 'checksums.json').write_text(json.dumps({name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in installer.FILES}))
+        (source / 'checksums.json').write_text(json.dumps({name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in (installer.FILES | installer.POLICY_FILES)}))
         return source, instance
 
     def test_install_preserves_instance_data_preferences_and_prior_helper(self):
@@ -48,10 +48,11 @@ class UpdaterInstallationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source, instance = self.fixture(root)
-            for name in installer.FILES:
-                shutil.copyfile(Path(__file__).resolve().parents[1] / 'scripts' / name, source / name)
+            for name in (installer.FILES | installer.POLICY_FILES):
+                if not name.startswith('app/'):
+                    shutil.copyfile(installer.kit_source(Path(__file__).resolve().parents[1], name), source / name)
             (source / 'checksums.json').write_text(json.dumps({
-                name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in installer.FILES
+                name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in (installer.FILES | installer.POLICY_FILES)
             }))
             installer.install_files(source, root, instance)
             result = subprocess.run([sys.executable, '-B', str(root / 'usr/lib/testbench-release/update.py'), '--help'],
@@ -66,6 +67,17 @@ class UpdaterInstallationTest(unittest.TestCase):
             (source / 'appliance/feed.py').write_text('tampered')
             with self.assertRaises(ValueError): installer.install_files(source, root, instance)
             self.assertEqual(target.read_text(), 'previous updater')
+            self.assertFalse((instance / 'updater-recovery').exists())
+
+    def test_host_with_an_unpatched_local_cups_bridge_keeps_its_prior_helpers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, instance = self.fixture(root)
+            bridge = root / 'etc/systemd/system/multi-user.target.wants/testbench-cups-sync.path'
+            bridge.parent.mkdir(parents=True)
+            bridge.touch()
+            with self.assertRaisesRegex(ValueError, 'requires the patched appliance root filesystem'):
+                installer.install_files(source, root, instance)
             self.assertFalse((instance / 'updater-recovery').exists())
 
     def test_failed_install_restores_prior_helpers_without_enabling_updates(self):

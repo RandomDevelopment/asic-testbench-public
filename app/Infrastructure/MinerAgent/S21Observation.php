@@ -44,11 +44,13 @@ final class S21Observation
      */
     private function commands(string $address, array $commands, ?Closure $log, ?int $deadline = null): array
     {
-        $admission = self::admission($address, self::clock(), $deadline);
+        $now = self::clock();
+        $deadline = min($deadline ?? PHP_INT_MAX, $now + 8000);
         $responses = [];
         foreach ($commands as $command) {
             $started = hrtime(true);
             $log?->__invoke('request', ['command' => $command, 'address' => $address]);
+            $admission = VnishBenchConfig::admit($address, 'tcp://'.$address.':4028', DestinationPurpose::MinerRead, 'tcp', 4028, self::clock(), $deadline, 8000, 262144);
             $remaining = $admission->remainingMs(self::clock());
             $socket = @stream_socket_client('tcp://'.$address.':4028', $errno, $error, min(2, $remaining / 1000));
             if ($socket === false) {
@@ -70,12 +72,12 @@ final class S21Observation
                 while (! feof($socket)) {
                     $remaining = $admission->remainingMs(self::clock());
                     stream_set_timeout($socket, intdiv($remaining, 1000), ($remaining % 1000) * 1000);
-                    $chunk = fread($socket, 8192);
+                    $chunk = fread($socket, min(8192, $admission->maxResponseBytes - strlen($body) + 1));
                     if ($chunk === false || ($chunk === '' && ! feof($socket))) {
                         throw new RuntimeException('unavailable');
                     }
+                    $admission->assertResponse(200, strlen($body) + strlen($chunk), self::clock());
                     $body .= $chunk;
-                    $admission->assertResponse(200, strlen($body), self::clock());
                     if (str_contains($body, "\0")) {
                         break;
                     }
@@ -99,7 +101,9 @@ final class S21Observation
     /** @return array<string, array{observed_at: string, elapsed_ms: int, status: int, evidence: string|null}> */
     public function readFirmware(string $address, ?Closure $log = null): array
     {
-        self::admission($address, self::clock());
+        $now = self::clock();
+        VnishBenchConfig::admit($address, 'http://'.$address.':80/', DestinationPurpose::MinerRead, 'http', 80, $now, $now + 1500, 1500, 6144);
+        $deadline = $now + 6000;
         $reads = [];
         foreach ([
             'vnish-info' => [80, '/api/v1/info'],
@@ -110,7 +114,7 @@ final class S21Observation
             $started = hrtime(true);
             $log?->__invoke('request', ['command' => $format, 'address' => $address, 'port' => $port]);
             try {
-                $response = $this->firmwareResponse($address, $port, $path);
+                $response = $this->firmwareResponse($address, $port, $path, $deadline);
             } catch (DestinationDenied) {
                 $response = ['status' => 0, 'evidence' => null];
             }
@@ -125,44 +129,17 @@ final class S21Observation
     }
 
     /** @return array{status: int, evidence: string|null} */
-    private function firmwareResponse(string $address, int $port, string $path): array
+    private function firmwareResponse(string $address, int $port, string $path, int $deadline): array
     {
         $uri = "http://$address:$port$path";
         $now = self::clock();
-        $admission = (new DestinationPolicy([[
-            'purpose' => DestinationPurpose::MinerRead, 'host' => $address, 'networks' => [$address.'/32'],
-            'scheme' => 'http', 'port' => $port, 'timeout_ms' => 1500, 'max_response_bytes' => 6144,
-        ]]))->admit(DestinationPurpose::MinerRead, $uri, [$address], $now, $now + 1500);
-        $body = '';
-        $request = curl_init($uri);
-        curl_setopt_array($request, [
-            CURLOPT_PROXY => '',
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_CONNECTTIMEOUT_MS => 750,
-            CURLOPT_TIMEOUT_MS => 1300,
-            CURLOPT_WRITEFUNCTION => static function (\CurlHandle $handle, string $chunk) use (&$body, $admission): int {
-                if (strlen($body) + strlen($chunk) > $admission->maxResponseBytes) {
-                    return 0;
-                }
-                $body .= $chunk;
-
-                return strlen($chunk);
-            },
-        ]);
-        if ($path === '/api') {
-            curl_setopt($request, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-            curl_setopt($request, CURLOPT_POSTFIELDS, '{"command":"version"}');
-        }
-        if (curl_exec($request) === false) {
-            return ['status' => 0, 'evidence' => null];
-        }
-        $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
-        $now = self::clock();
-        $admission->assertPeer(curl_getinfo($request, CURLINFO_PRIMARY_IP), curl_getinfo($request, CURLINFO_PRIMARY_PORT), $now);
+        $admission = VnishBenchConfig::admit($address, $uri, DestinationPurpose::MinerRead, 'http', $port, $now, $deadline, 1300, 6144);
+        $luxos = $path === '/api';
+        ['status' => $status, 'body' => $body] = VnishHttp::exchange($admission, $path, self::clock(...), 750,
+            $luxos ? '{"command":"version"}' : null, $luxos ? ['Content-Type: application/json'] : []);
         if ($status !== 200) {
             return ['status' => $status, 'evidence' => null];
         }
-        $admission->assertResponse($status, strlen($body), $now);
 
         return ['status' => $status, 'evidence' => json_decode($body) instanceof \stdClass ? $body : null];
     }
@@ -237,6 +214,6 @@ final class S21Observation
 
     private static function clock(): int
     {
-        return (int) floor(microtime(true) * 1000);
+        return intdiv(hrtime(true), 1000000);
     }
 }

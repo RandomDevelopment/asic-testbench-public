@@ -24,12 +24,13 @@ def kit(output):
     spec = importlib.util.spec_from_file_location('installer', ROOT / 'scripts/appliance/install-updater.py')
     installer = importlib.util.module_from_spec(spec); spec.loader.exec_module(installer)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    for name in installer.FILES:
+    files = installer.FILES | installer.POLICY_FILES
+    for name in files:
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / 'scripts' / name, target)
+        shutil.copyfile(installer.kit_source(ROOT, name), target)
     shutil.copyfile(ROOT / 'scripts/appliance/install-updater.py', output / 'install.py')
-    (output / 'checksums.json').write_text(json.dumps({name: checksum(output / name) for name in installer.FILES}, indent=2) + '\n')
+    (output / 'checksums.json').write_text(json.dumps({name: checksum(output / name) for name in files}, indent=2) + '\n')
     (output / 'INSTALL.txt').write_text(
         'Confirm the assigned appliance and verify the supplied archive checksum before extraction.\n'
         'Run python3 install.py as root in an initialized appliance. This installs the helpers and timer.\n'
@@ -44,7 +45,7 @@ def kit(output):
 
 
 def release(image, output, revision, sequence, source=ROOT, *, observation_image=None, proxy_image=None):
-    from update import canonical, normalized_oci, verify_manifest
+    from update import HOST_ADMISSION, canonical, normalized_oci, verify_manifest
     from build import inspect_payload
     from feed import MAX_PACKAGE, MAX_UNPACKED, ASSET_NAME, require
 
@@ -82,7 +83,8 @@ def release(image, output, revision, sequence, source=ROOT, *, observation_image
         digests[role] = normalized_oci(path).removeprefix('sha256:')
         inspect_payload(path)
     manifest_data = {
-        'schema_version': 2 if observation_image is not None else 1,
+        'schema_version': 3,
+        'host_admission': HOST_ADMISSION,
         'source_sha': revision,
         'sequence': sequence,
         'version': version,

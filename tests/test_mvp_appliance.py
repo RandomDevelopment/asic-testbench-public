@@ -4,13 +4,19 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 APPLIANCE_DIR = Path(__file__).resolve().parents[1] / 'scripts/appliance'
+sys.path.insert(0, str(APPLIANCE_DIR))
+from printer_admission import CUPS_VERSION
+
+RELEASE_TOOLS = str(APPLIANCE_DIR.parent / 'release') + ':' + str(APPLIANCE_DIR)
 spec = importlib.util.spec_from_file_location('mvp', APPLIANCE_DIR / 'build-mvp.py')
 mvp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mvp)
@@ -21,6 +27,29 @@ cups_spec.loader.exec_module(cups_sync)
 
 
 class AppliancePackageTest(unittest.TestCase):
+    def setUp(self):
+        self.admission_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.admission_dir.cleanup)
+        grants = patch.object(cups_sync, 'GRANTS', Path(self.admission_dir.name) / 'destinations')
+        grants.start()
+        self.addCleanup(grants.stop)
+        policy = patch.object(cups_sync, 'admit_queues', side_effect=self.admission_fixture)
+        policy.start()
+        self.addCleanup(policy.stop)
+        package = patch.object(cups_sync, 'patched_cups', return_value=True)
+        package.start()
+        self.addCleanup(package.stop)
+
+    @staticmethod
+    def admission_fixture(queues, denied_networks, denied_hosts):
+        grants = {}
+        for queue, uri in queues.items():
+            if cups_sync.eligible_entry(queue, uri):
+                target = urlsplit(uri)
+                if target.hostname.startswith('192.0.2.') and target.port == 631 and target.hostname not in denied_hosts:
+                    grants[queue] = uri
+        return grants, ''.join(f'30000 1048576 {queue} {uri}\n' for queue, uri in grants.items()).encode()
+
     def test_web_image_with_the_same_version_must_match_the_appliance_notice_lock(self):
         version = '0.1.0-dev.5'
         revision = 'a' * 40
@@ -43,6 +72,10 @@ class AppliancePackageTest(unittest.TestCase):
         wants = host_root / 'etc/systemd/system/multi-user.target.wants'
         wants.mkdir(parents=True, exist_ok=True)
         (wants / 'testbench-cups-sync.path').write_text('')
+        status = host_root / 'var/lib/dpkg/status'
+        status.parent.mkdir(parents=True, exist_ok=True)
+        status.write_text(''.join(f'Package: {name}\nStatus: install ok installed\nVersion: {CUPS_VERSION}\nArchitecture: amd64\n\n'
+                                  for name in ('cups-daemon', 'libcups2t64')))
 
     def prepare_instance(self, instance, host_root=None):
         if host_root is None:
@@ -53,7 +86,7 @@ class AppliancePackageTest(unittest.TestCase):
         configuration = configuration.replace('cd /opt/testbench', 'cd ' + str(instance.parent))
         configuration = configuration.replace('/var/lib/testbench/instance', str(instance))
         subprocess.run(['bash', '-e'], input=configuration, text=True, check=True,
-                       env={**os.environ, 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': str(APPLIANCE_DIR.parent / 'release')})
+                       env={**os.environ, 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': RELEASE_TOOLS})
 
     def web_mounts(self, instance):
         return [
@@ -213,7 +246,7 @@ class AppliancePackageTest(unittest.TestCase):
                 script = script.replace('/usr/lib/testbench-release/update.py', str(fake_update))
                 script = script.replace('/usr/local/sbin/testbench-console', str(fake_console))
                 result = subprocess.run(['bash', '-e'], input=script, text=True, check=False,
-                               env={**os.environ, 'PATH': f'{bin_dir}:' + os.environ['PATH'], 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': str(APPLIANCE_DIR.parent / 'release')})
+                               env={**os.environ, 'PATH': f'{bin_dir}:' + os.environ['PATH'], 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': RELEASE_TOOLS})
 
                 self.assertEqual(result.returncode, 0 if expect_migrate else 1)
                 calls = log_file.read_text().splitlines()
@@ -284,7 +317,7 @@ class AppliancePackageTest(unittest.TestCase):
                     script = script.replace('/usr/lib/testbench-release/update.py', str(root / 'absent-update.py'))
                 script = script.replace('/usr/local/sbin/testbench-console', str(fake_console))
                 res = subprocess.run(['bash', '-e'], input=script, text=True, capture_output=True,
-                                     env={**os.environ, 'PATH': f'{bin_dir}:' + os.environ['PATH'], 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': str(APPLIANCE_DIR.parent / 'release')})
+                                     env={**os.environ, 'PATH': f'{bin_dir}:' + os.environ['PATH'], 'TESTBENCH_HOST_ROOT': str(host_root), 'TESTBENCH_RELEASE_DIR': RELEASE_TOOLS})
                 self.assertNotEqual(res.returncode, 0)
                 calls = log_file.read_text().splitlines()
                 self.assertIn(' stop web worker scheduler', calls[0])
@@ -436,6 +469,21 @@ class AppliancePackageTest(unittest.TestCase):
                 command.assert_any_call(['lpadmin', '-x', 'Office'])
                 self.assertEqual(released.exception.code, 0)
 
+    def test_unpatched_cups_revokes_existing_queue_before_dispatch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config, status, env_file = (root / name for name in ('queue.json', 'status.json', 'instance.env'))
+            uri = 'ipp://192.0.2.20:631/ipp/print'
+            config.write_text(json.dumps({'queues': {'Office': uri}}))
+            cups_sync.save_managed(root / 'managed.json', {'office': uri}, {'office': 'Office'})
+            with patch.object(cups_sync, 'patched_cups', return_value=False), patch.object(cups_sync, 'run_command') as command:
+                self.assertEqual(cups_sync.sync(config, status, env_file, boot=True), 0)
+            self.assertEqual([call.args[0] for call in command.call_args_list], [
+                ['cupsreject', 'Office'], ['cupsdisable', 'Office'], ['lpadmin', '-x', 'Office'],
+            ])
+            self.assertEqual(json.loads(status.read_text())['error'], 'cups_admission_unavailable')
+            self.assertEqual(cups_sync.GRANTS.read_bytes(), b'')
+
     def test_cups_binding_capacity_preserves_active_queue_revocation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -484,7 +532,11 @@ class AppliancePackageTest(unittest.TestCase):
                     'HP_2': 'ipp://192.0.2.21:631/ipp/print',
                 }
             }))
-            with patch.object(cups_sync, 'run_command') as run_cmd:
+            def assert_grant_precedes_setup(args):
+                if args[0] == 'lpadmin':
+                    self.assertIn(f'{args[2]} {args[4]}', cups_sync.GRANTS.read_text())
+
+            with patch.object(cups_sync, 'run_command', side_effect=assert_grant_precedes_setup) as run_cmd:
                 self.assertEqual(cups_sync.sync(config, status, env_file), 0)
             self.assertEqual(
                 [call.args[0] for call in run_cmd.call_args_list],
@@ -502,17 +554,33 @@ class AppliancePackageTest(unittest.TestCase):
             self.assertEqual(ready['queue'], 'HP_DeskJet_2700')
             self.assertEqual(managed.stat().st_mode & 0o777, 0o600)
 
-            # Rebinding an existing queue name (including different capitalization) or colliding case keys is blocked.
+            # A conflict cannot rebind the queue or prevent its admitted binding from resuming after restart.
+            saved_printers = root / 'printers.conf'
+            original_queue = 'HP_DeskJet_2700'
+            original_target = 'ipp://192.0.2.20:631/ipp/print'
+
+            def assert_grant_precedes_resume(args):
+                if args == ['cupsenable', original_queue]:
+                    self.assertIn(f'{original_queue} {original_target}', cups_sync.GRANTS.read_text())
+
             for conflict_cfg in (
                 {'queues': {'HP_DeskJet_2700': 'ipp://192.0.2.30:631/ipp/print', 'HP_2': 'ipp://192.0.2.21:631/ipp/print'}},
+                {'queues': {'hp_deskjet_2700': 'ipp://192.0.2.20:631/ipp/print', 'HP_2': 'ipp://192.0.2.21:631/ipp/print'}},
                 {'queues': {'hp_deskjet_2700': 'ipp://192.0.2.30:631/ipp/print', 'HP_2': 'ipp://192.0.2.21:631/ipp/print'}},
                 {'queues': {'HP_DeskJet_2700': 'ipp://192.0.2.20:631/ipp/print', 'hp_deskjet_2700': 'ipp://192.0.2.30:631/ipp/print'}},
             ):
                 config.write_text(json.dumps(conflict_cfg))
-                with patch.object(cups_sync, 'run_command') as run_cmd:
+                saved_printers.write_text(f'<Printer {original_queue}>\nState Idle\n</Printer>\n')
+                with patch('sys.argv', ['cups-sync.py', '--hold-printers', str(saved_printers)]):
+                    cups_sync.main()
+                self.assertIn('State Stopped', saved_printers.read_text())
+                self.assertEqual(cups_sync.GRANTS.read_bytes(), b'')
+
+                with patch.object(cups_sync, 'run_command', side_effect=assert_grant_precedes_resume) as run_cmd:
                     self.assertEqual(cups_sync.sync(config, status, env_file), 1)
-                conflict_cmds = [call.args[0] for call in run_cmd.call_args_list]
-                self.assertFalse(any('HP_DeskJet_2700' in cmd or 'hp_deskjet_2700' in cmd for cmd in conflict_cmds))
+                conflict_cmds = [call.args[0] for call in run_cmd.call_args_list
+                                 if any(arg.lower() == original_queue.lower() for arg in call.args[0][1:])]
+                self.assertEqual(conflict_cmds, [['cupsenable', original_queue]])
                 conflict_status = json.loads(status.read_text())
                 self.assertEqual(conflict_status['state'], 'error')
                 self.assertEqual(conflict_status['error'], 'immutable_queue_target_conflict')
@@ -553,6 +621,7 @@ class AppliancePackageTest(unittest.TestCase):
             missing_status = json.loads(status.read_text())
             self.assertEqual(missing_status['state'], 'error')
             self.assertEqual(missing_status['error'], 'missing_bridge_configuration')
+            self.assertEqual(cups_sync.GRANTS.read_bytes(), b'')
 
             # Emptying queue.json with no active queues leaves unconfigured cleanly.
             config.write_text('{}\n')
