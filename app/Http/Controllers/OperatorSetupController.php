@@ -39,8 +39,19 @@ class OperatorSetupController
             abort(409, 'Bench settings changed. Reload before editing again.');
         }
         $draft = $setup->draft($control);
-        $step = $settings ? ($step ?? 'site') : $draft['step'];
-        abort_unless(! $settings || in_array($step, OperatorSetup::SETTINGS, true), 404);
+        if (! $settings && isset($oldInput['revision']) && $oldInput['revision'] !== $draft['revision']) {
+            $request->session()->forget(['_old_input', 'errors']);
+            abort(409, 'Setup changed. Reload to continue.');
+        }
+        $steps = array_keys(OperatorSetup::STEPS);
+        if ($settings) {
+            $step ??= 'site';
+            abort_unless(in_array($step, OperatorSetup::SETTINGS, true), 404);
+        } else {
+            $step = $request->query('step', $draft['step']);
+            $index = array_search($step, $steps, true);
+            abort_unless($index !== false && $index <= array_search($draft['step'], $steps, true), 404);
+        }
         $sites = DB::table('sites')->orderBy('name')->get()->keyBy('id');
         $site = isset($draft['site'])
             ? $sites->get($draft['site']['site_id'] ?? '')
@@ -58,6 +69,10 @@ class OperatorSetupController
 
         return view('operator-setup', [
             'settings' => $settings, 'settingsRevision' => $control->settings_revision, 'expectedSite' => $control->bench_site_id, 'step' => $step, 'steps' => OperatorSetup::STEPS, 'sections' => OperatorSetup::SETTINGS,
+            'stepNumber' => isset($index) ? $index + 1 : null, 'backStep' => $steps[($index ?? 0) - 1] ?? null,
+            'editing' => ! $settings && $step !== $draft['step'],
+            'returnToReview' => ! $settings && $step !== 'review' && $draft['step'] === 'review' && $request->query('return') === 'review',
+            'newSlotNames' => $step === 'review' ? $setup->slotNames($draft['slots']['slot_names'] ?? '') : [], 'currentProfileId' => $site->profile_version_id ?? null,
             'draft' => $draft, 'values' => ($draft[$step] ?? []) + $defaults, 'sites' => $sites, 'slots' => $slots,
             'dhcp' => $setup->dhcpScope(), 'printerAvailable' => DirectIpp::enabled(), 'updatePreferencesAvailable' => $updates->available(),
             'benchConfigAvailable' => $benchConfig->available(), 'benchConfig' => $benchConfig->status(),
@@ -91,7 +106,8 @@ class OperatorSetupController
         abort_unless($settings ? in_array($step, OperatorSetup::SETTINGS, true) : config('development.appliance_mode') && isset(OperatorSetup::STEPS[$step]), 404);
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
-        $protect = $setup->save($actor, $step, $request->all(), $settings);
+        $editing = ! $settings && $request->query('edit') === '1';
+        $protect = $setup->save($actor, $step, $request->all(), $settings, $editing);
         if ($protect) {
             Auth::logout();
             $request->session()->invalidate();
@@ -102,6 +118,11 @@ class OperatorSetupController
         }
         if ($settings) {
             return to_route('operator-settings', ['step' => $step])->with('status', 'Settings saved.');
+        }
+        if ($editing && $request->query('return') !== 'review') {
+            $steps = array_keys(OperatorSetup::STEPS);
+
+            return to_route('operator-setup', ['step' => $steps[array_search($step, $steps, true) + 1]]);
         }
 
         return to_route($step === 'review' ? 'bench' : 'operator-setup');

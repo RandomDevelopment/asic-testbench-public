@@ -1,0 +1,180 @@
+body {
+    --setup-ink: #142a3f;
+    --setup-muted: #465b6f;
+    --setup-line: #c6d3df;
+    --setup-action: #145980;
+    --setup-focus: #125f9c;
+    max-width: none;
+    padding: 0 clamp(1rem, 4vw, 2rem);
+    color: var(--setup-ink);
+    background: #f1f5f9;
+}
+
+body > header, body > footer, body > main, body > [role="alert"], body > [role="status"] {
+    width: 100%;
+    max-width: 48rem;
+    margin-inline: auto;
+    box-sizing: border-box;
+}
+
+body > header, body > footer { padding-block: 1rem; }
+body > header h1 { margin: 0; font-size: 1.125rem; letter-spacing: -.015em; }
+body > header form { margin-top: .75rem; }
+body > main { padding-block: clamp(.5rem, 3vh, 2rem) clamp(1.25rem, 4vh, 2.5rem); }
+body > footer { color: var(--setup-muted); border-color: var(--setup-line); }
+body > [role="alert"], body > [role="status"] {
+    padding: .75rem 1rem;
+    border: 1px solid var(--setup-line);
+    border-radius: .625rem;
+    background: #fff;
+}
+body > [role="alert"] { color: #8c2532; }
+body > [role="alert"] p { margin-block: 0 .375rem; }
+body > [role="alert"] ul { margin-block: 0; }
+
+.onboarding {
+    padding: clamp(1.125rem, 4vw, 2.5rem);
+    background: #fff;
+    border: 1px solid var(--setup-line);
+    border-radius: 1rem;
+    box-shadow: 0 .5rem 1.5rem #142a3f0a;
+}
+
+.setup-header { margin-bottom: 1.5rem; }
+.setup-header > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .25rem 1rem;
+}
+.setup-header h2, .setup-header > div p { margin: 0; font-size: .875rem; font-weight: 650; }
+.setup-header progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: .5rem;
+    margin-block: .625rem 1.5rem;
+    border: 0;
+    border-radius: 1rem;
+    background: #dce7ef;
+}
+.setup-header progress::-webkit-progress-bar { border-radius: 1rem; background: #dce7ef; }
+.setup-header progress::-webkit-progress-value { border-radius: 1rem; background: var(--setup-action); }
+.setup-header progress::-moz-progress-bar { border-radius: 1rem; background: var(--setup-action); }
+.setup-header h3 {
+    margin: 0;
+    font-size: clamp(1.625rem, 4vw, 2.25rem);
+    line-height: 1.15;
+    letter-spacing: -.025em;
+}
+.setup-header p, .setup-fields > p, .setup-restart p { color: var(--setup-muted); }
+.setup-header > p { margin-block: .5rem 0; }
+.setup-fields > :first-child { margin-top: 0; }
+.setup-fields > :last-child { margin-bottom: 0; }
+.setup-fields label, .setup-fields legend { font-weight: 650; }
+.setup-fields label { margin-block: 1rem .375rem; }
+.setup-fields fieldset {
+    margin: 1.25rem 0 0;
+    padding: .5rem 1rem 1rem;
+    min-inline-size: 0;
+    border: 1px solid var(--setup-line);
+    border-radius: .625rem;
+}
+.setup-fields legend { padding-inline: .25rem; }
+.setup-fields label:has(input:is([type="radio"], [type="checkbox"])) {
+    display: flex;
+    align-items: flex-start;
+    gap: .625rem;
+    padding-block: .5rem;
+    margin-block: .5rem 0;
+    font-weight: 500;
+    cursor: pointer;
+}
+.setup-fields input:is([type="radio"], [type="checkbox"]) {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: .15rem 0 0;
+    accent-color: var(--setup-action);
+    cursor: pointer;
+}
+.setup-fields :is(input:not([type="hidden"], [type="radio"], [type="checkbox"]), select, textarea) {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: .625rem .75rem;
+    box-sizing: border-box;
+    border: 1px solid #7e94a8;
+    border-radius: .5rem;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+}
+.setup-fields textarea { resize: vertical; }
+.setup-fields [aria-invalid="true"] { border-color: #8c2532; }
+.setup-fields span[id$="-error"]:empty { display: none; }
+.setup-fields span[id$="-error"] { display: block; margin-block: .25rem; color: #8c2532; font-size: .875rem; }
+.onboarding :focus-visible { outline: 3px solid var(--setup-focus); outline-offset: 3px; }
+
+.onboarding dl { margin: 0; }
+.onboarding dt { color: var(--setup-muted); font-size: .875rem; font-weight: 650; }
+.onboarding dd { margin: 0; }
+.onboarding dd + dt { margin-top: .5rem; }
+.setup-review {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: .75rem;
+}
+.setup-review section { padding: .875rem 1rem; border: 1px solid var(--setup-line); border-radius: .625rem; }
+.setup-review header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .375rem; }
+.setup-review h4, .setup-callout h4 { margin: 0; font-size: 1rem; }
+.setup-review a { padding: .25rem; color: var(--setup-action); font-size: .875rem; font-weight: 650; }
+.setup-review p, .setup-callout p { margin: 0; }
+.setup-chips { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+.setup-chips + .setup-chips { margin-top: .375rem; }
+.setup-chips li { padding: .25rem .625rem; border-radius: .75rem; background: #e9f1f7; }
+.setup-callout {
+    margin-top: 1rem;
+    padding: .875rem 1rem;
+    background: #e9f1f7;
+    border-inline-start: .25rem solid var(--setup-action);
+    border-radius: .375rem;
+}
+.setup-callout h4 { margin-bottom: .25rem; }
+
+.setup-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .625rem;
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--setup-line);
+}
+.setup-primary, .setup-secondary {
+    display: inline-block;
+    box-sizing: border-box;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: .5625rem .875rem;
+    border: 1px solid #7e94a8;
+    border-radius: .5rem;
+    background: #fff;
+    color: var(--setup-ink);
+    font: inherit;
+    font-weight: 650;
+    text-decoration: none;
+    cursor: pointer;
+}
+.setup-primary {
+    margin-inline-start: auto;
+    border-color: var(--setup-action);
+    background: var(--setup-action);
+    color: #fff;
+}
+.setup-primary:hover { background: #104360; }
+.setup-secondary:hover { background: #f1f5f9; }
+.setup-fields .setup-secondary { margin-top: .625rem; }
+.setup-restart { margin-top: 1rem; }
+.setup-restart summary { display: list-item; width: fit-content; padding-inline-start: 1.375rem; }
+.setup-restart p { margin-block: .625rem; }

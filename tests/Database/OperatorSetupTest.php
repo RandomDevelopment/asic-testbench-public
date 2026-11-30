@@ -26,12 +26,24 @@ class OperatorSetupTest extends TestCase
             config(['development.appliance_mode' => true, 'appliance.update_preferences' => $preferences, 'appliance.update_status' => $status]);
             Http::preventStrayRequests();
             $this->get('/bench')->assertRedirect('/onboarding');
+            $this->get('/onboarding?step=review')->assertNotFound();
 
+            $this->from('/onboarding')->post('/onboarding/access', [
+                'revision' => $this->revision(), 'access' => 'protected', 'email' => 'operator@example.invalid',
+                'password' => 'unique-test-password-123', 'password_confirmation' => 'different',
+            ])->assertRedirect('/onboarding')->assertSessionHasErrors('password');
+            self::assertTrue(User::query()->sole()->appliance_local);
             $this->step('access', ['access' => 'open', 'password' => 'discarded-input']);
             $this->post('/onboarding/site', ['revision' => 'new', 'site_name' => 'Stale operator', 'timezone' => 'UTC'])->assertConflict();
+            $this->from('/onboarding')->post('/onboarding/site', [
+                'revision' => $this->revision(), 'site_name' => 'Garage', 'timezone' => 'bad-timezone',
+            ])->assertRedirect('/onboarding')->assertSessionHasErrors('timezone');
             $this->step('site', ['site_name' => 'Garage', 'timezone' => 'America/Chicago']);
             $this->from('/onboarding')->post('/onboarding/network', ['revision' => $this->revision(), 'miner_scope' => '192.0.2.0/28'])
                 ->assertSessionHasErrors('network_reviewed');
+            $this->from('/onboarding')->post('/onboarding/network', [
+                'revision' => $this->revision(), 'miner_scope' => '192.0.2.7-192.0.2.3', 'network_reviewed' => '1',
+            ])->assertRedirect('/onboarding')->assertSessionHasErrors(['miner_scope' => 'The end address must be greater than or equal to the start address.']);
             $this->step('network', ['miner_scope' => '192.0.2.0/28', 'network_reviewed' => '1']);
             $this->step('slots', ['slot_names' => "Position 1\nPosition 2"]);
             $this->step('profile', ['profile_version' => 'preset:MegaMiner', 'target_firmware' => 'stock']);
@@ -41,6 +53,30 @@ class OperatorSetupTest extends TestCase
             $this->postJson('/onboarding/updates', ['revision' => $this->revision(), 'automatic' => true])
                 ->assertUnprocessable()->assertJsonValidationErrors('update_reviewed');
             $this->step('updates', ['automatic' => '1', 'update_reviewed' => '1']);
+            $reviewRevision = $this->revision();
+            foreach (OperatorSetup::STEPS as $step => $heading) {
+                $this->get('/onboarding?step='.$step.'&return=review')->assertOk()->assertSeeText($heading);
+            }
+            app(Profiles::class)->installDefaults(auth()->user());
+            $this->get('/onboarding?step=profile&return=review')->assertSee('value="preset:MegaMiner" selected', false);
+            config(['appliance.update_preferences' => $preferences.'.unavailable']);
+            $this->post('/onboarding/updates?edit=1', ['revision' => $reviewRevision])->assertConflict();
+            $this->post('/onboarding/review', ['revision' => $reviewRevision, 'reviewed' => '1'])->assertConflict();
+            config(['appliance.update_preferences' => $preferences]);
+
+            $this->get('/onboarding?step=network')->assertOk()->assertSee('192.0.2.0/28');
+            self::assertSame($reviewRevision, $this->revision());
+            $this->post('/onboarding/network', ['revision' => $reviewRevision, 'miner_scope' => '192.0.2.0/29', 'network_reviewed' => '1'])->assertConflict();
+            $this->from('/onboarding?step=network')->post('/onboarding/network?edit=1', ['revision' => $reviewRevision, 'miner_scope' => '192.0.2.0/29'])
+                ->assertRedirect('/onboarding?step=network')->assertSessionHasErrors('network_reviewed');
+            $staleInput = session()->getOldInput();
+            $this->post('/onboarding/network?edit=1&return=review', ['revision' => $reviewRevision, 'miner_scope' => '192.0.2.0/29', 'network_reviewed' => '1'])->assertRedirect('/onboarding');
+            $this->withSession(['_old_input' => $staleInput])->get('/onboarding?step=network')
+                ->assertConflict()->assertSessionMissing('_old_input');
+            $this->post('/onboarding/review', ['revision' => $reviewRevision, 'reviewed' => '1'])->assertConflict();
+            $this->post('/onboarding/site?edit=1&return=review', [
+                'revision' => $this->revision(), 'site_name' => 'Reviewed garage', 'timezone' => 'America/Chicago',
+            ])->assertRedirect('/onboarding');
             $this->from('/onboarding')->post('/onboarding/review', ['revision' => $this->revision()])->assertSessionHasErrors('reviewed');
 
             $setup = app(OperatorSetup::class);
@@ -56,9 +92,10 @@ class OperatorSetupTest extends TestCase
             self::assertNotNull($setup->control()->value('setup_completed_at'));
             self::assertNull($setup->control()->value('setup_draft'));
             self::assertSame('stock', $setup->control()->value('target_firmware'));
-            self::assertSame('192.0.2.0/28', $setup->control()->value('miner_scope'));
+            self::assertSame('192.0.2.0/29', $setup->control()->value('miner_scope'));
             self::assertSame(DB::table('printers')->sole()->id, $setup->control()->value('bench_printer_id'));
             self::assertSame(DB::table('profiles')->join('profile_versions', 'profile_versions.profile_id', '=', 'profiles.id')->where('profiles.name', 'MegaMiner')->value('profile_versions.id'), DB::table('sites')->sole()->profile_version_id);
+            self::assertSame('Reviewed garage', DB::table('sites')->sole()->name);
             self::assertSame(2, DB::table('bench_slots')->count());
             self::assertSame(0, DB::table('discovery_runs')->count());
             self::assertSame(0, DB::table('print_jobs')->count());
@@ -67,6 +104,12 @@ class OperatorSetupTest extends TestCase
             $this->post('/onboarding/reset', ['revision' => 'new'])->assertNotFound();
             $this->get('/onboarding')->assertNotFound();
             $this->get('/onboarding/update')->assertNotFound();
+            $slot = DB::table('bench_slots')->where('name', 'Position 2')->sole();
+            $this->post('/settings/slots', [
+                'settings_revision' => (string) $setup->control()->value('settings_revision'), 'expected_site' => $slot->site_id,
+                'slot_renames' => [$slot->id => 'Position 3'],
+            ])->assertRedirect('/settings/slots')->assertSessionHasNoErrors();
+            self::assertSame('Position 3', DB::table('bench_slots')->where('id', $slot->id)->value('name'));
 
             $first = str_repeat('a', 40);
             $second = str_repeat('b', 40);

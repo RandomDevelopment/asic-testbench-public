@@ -1,7 +1,12 @@
 <x-layouts.app :title="$settings ? 'Bench settings' : 'First-run setup'">
-<section class="setup-panel" aria-labelledby="setup-title">
-    <h2 id="setup-title">{{ $settings ? 'Bench settings' : 'First-run setup' }}</h2>
+@unless($settings)
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('operator-setup.css') }}">
+    @endpush
+@endunless
+<section class="{{ $settings ? 'setup-panel' : 'onboarding' }}" aria-labelledby="setup-title">
     @if($settings)
+        <h2 id="setup-title">Bench settings</h2>
         <nav aria-label="Bench settings">
             @foreach($sections as $section)
                 <a href="{{ route('operator-settings', ['step' => $section]) }}" @if($step === $section) aria-current="page" @endif>{{ $steps[$section] }}</a>
@@ -16,11 +21,24 @@
             <a href="{{ route('appliance') }}">Appliance status</a>
             <a href="{{ route('administration') }}">Administration</a>
         </nav>
+        <h3 id="setup-step">{{ $steps[$step] }}</h3>
     @else
-        <p>Step {{ array_search($step, array_keys($steps), true) + 1 }} of {{ count($steps) }}. Saved steps survive a browser or appliance restart.</p>
+        <header class="setup-header">
+            <div>
+                <h2 id="setup-title">First-run setup</h2>
+                <p>Step {{ $stepNumber }} of {{ count($steps) }}</p>
+            </div>
+            <progress value="{{ $stepNumber }}" max="{{ count($steps) }}" aria-label="Setup progress"></progress>
+            <h3 id="setup-step">{{ $steps[$step] }}</h3>
+            @if($step === 'access')
+                <p>Saved steps survive a browser or appliance restart.</p>
+            @endif
+        </header>
     @endif
-    <h3>{{ $steps[$step] }}</h3>
-    <form method="post" action="{{ route($settings ? 'operator-settings.save' : 'operator-setup.save', ['step' => $step]) }}">
+    <form method="post" aria-labelledby="setup-step" action="{{ route(
+        $settings ? 'operator-settings.save' : 'operator-setup.save',
+        ['step' => $step] + ($editing ? ['edit' => '1'] : []) + ($returnToReview ? ['return' => 'review'] : []),
+    ) }}">
         @csrf
         @if($settings)
             <input type="hidden" name="settings_revision" value="{{ $settingsRevision }}">
@@ -28,6 +46,7 @@
         @else
             <input type="hidden" name="revision" value="{{ $draft['revision'] }}">
         @endif
+        @unless($settings)<div class="setup-fields">@endunless
         @switch($step)
             @case('access')
                 <dl>
@@ -37,7 +56,8 @@
                 </dl>
                 @if(auth()->user()->appliance_local)
                     <p>Open access gives anyone who can reach this appliance access to settings and saved results. Use a trusted LAN or require an administrator password.</p>
-                    <div x-data="{ mode: @js(old('access', '')) }">
+                    <fieldset x-data="{ mode: @js(old('access', $values['access'] ?? '')) }">
+                        <legend>Appliance access</legend>
                         <label><input type="radio" name="access" value="open" x-model="mode" required> Keep access open</label>
                         <label><input type="radio" name="access" value="protected" x-model="mode" required> Require a password</label>
                         <div x-cloak x-show="mode === 'protected'">
@@ -45,7 +65,7 @@
                             <x-field name="password" label="Password, at least 16 characters" type="password" autocomplete="new-password" />
                             <x-field name="password_confirmation" label="Confirm password" type="password" autocomplete="new-password" />
                         </div>
-                    </div>
+                    </fieldset>
                 @else
                     <p>Password protection is active. Signed in as {{ auth()->user()->email }}.</p>
                 @endif
@@ -72,7 +92,7 @@
                 <div x-data>
                     <x-field name="miner_scope" label="Miner address or range" :value="old('miner_scope', $values['miner_scope'])" maxlength="64" x-ref="scope" />
                     @if($dhcp !== '')
-                        <button type="button" x-on:click="$refs.scope.value = @js($dhcp)">Use DHCP subnet {{ $dhcp }}</button>
+                        <button type="button" @class(['setup-secondary' => ! $settings]) x-on:click="$refs.scope.value = @js($dhcp)">Use DHCP subnet {{ $dhcp }}</button>
                     @endif
                 </div>
                 <label><input type="checkbox" name="network_reviewed" value="1" @checked(old('network_reviewed'))> I have reviewed this miner network.</label>
@@ -91,14 +111,17 @@
                 <p>Enter one physical slot per line.</p>
                 @break
             @case('profile')
+                @php($selectedProfile = old('profile_version', $values['profile_version']))
                 <label for="profile_version">Default test profile</label>
                 <select id="profile_version" name="profile_version">
-                    <option value="">{{ filled($values['profile_version']) ? 'Keep current profile' : 'Choose later' }}</option>
+                    <option value="">{{ filled($currentProfileId) ? 'Keep current profile' : 'Choose later' }}</option>
                     @foreach($profiles as $profile)
-                        <option value="{{ $profile->id }}" @selected(old('profile_version', $values['profile_version']) === $profile->id)>{{ $profile->name }} version {{ $profile->version }}</option>
+                        <option value="{{ $profile->id }}" @selected($selectedProfile === $profile->id)>{{ $profile->name }} version {{ $profile->version }}</option>
                     @endforeach
-                    @foreach(array_diff(config('profiles.names'), $profiles->pluck('name')->all()) as $preset)
-                        <option value="preset:{{ $preset }}" @selected(old('profile_version') === 'preset:'.$preset)>{{ $preset }} defaults</option>
+                    @foreach(config('profiles.names') as $preset)
+                        @if(! $profiles->contains('name', $preset) || $selectedProfile === 'preset:'.$preset)
+                            <option value="preset:{{ $preset }}" @selected($selectedProfile === 'preset:'.$preset)>{{ $preset }} defaults</option>
+                        @endif
                     @endforeach
                 </select>
                 <p>Bench observations record diagnostics. The profile is saved for profile-based testing.</p>
@@ -121,13 +144,13 @@
                         @endforeach
                     </select>
                 @endif
-                <p>For CUPS, use the queue name HP_DeskJet_2700 with the CUPS server IP and its queue path.</p>
-                <x-field name="printer_name" label="New printer name" :value="old('printer_name')" maxlength="255" />
-                <x-field name="uri" label="Printer URI" :value="old('uri')" maxlength="1024" />
+                <p>For CUPS, include the server address and the printer's queue path in the URI.</p>
+                <x-field name="printer_name" label="New printer name" :value="old('printer_name', $values['printer_name'] ?? null)" maxlength="255" />
+                <x-field name="uri" label="Printer URI" :value="old('uri', $values['uri'] ?? null)" maxlength="1024" />
                 <label for="credential_ref">Printer credential</label>
                 <select id="credential_ref" name="credential_ref">
                     <option value="">None</option>
-                    <option value="primary" @selected(old('credential_ref') === 'primary')>Installation-managed credential (IPPS)</option>
+                    <option value="primary" @selected(old('credential_ref', $values['credential_ref'] ?? null) === 'primary')>Installation-managed credential (IPPS)</option>
                 </select>
                 <label><input type="checkbox" name="printer_reviewed" value="1" @checked(old('printer_reviewed'))> I have reviewed the printer and authorize operator print requests.</label>
                 @break
@@ -141,21 +164,86 @@
                 @endif
                 @break
             @case('review')
-                <dl>
-                    <dt>Access</dt><dd>{{ ucfirst($draft['access']['access']) }}</dd>
-                    <dt>Site</dt><dd>{{ $draft['site']['site_name'] }} ({{ $draft['site']['timezone'] }})</dd>
-                    <dt>Miner network</dt><dd>{{ $draft['network']['miner_scope'] ?? 'No saved range' }}</dd>
-                    <dt>New slots</dt><dd>{{ $draft['slots']['slot_names'] ?? 'None' }}</dd>
-                    <dt>Default profile</dt><dd>@if($profile = $profiles->get($draft['profile']['profile_version'] ?? '')){{ $profile->name }} version {{ $profile->version }}@elseif(str_starts_with($draft['profile']['profile_version'] ?? '', 'preset:')){{ substr($draft['profile']['profile_version'], 7) }} defaults @else No new selection @endif</dd>
-                    <dt>Firmware target</dt><dd>{{ \App\Domain\FirmwareTarget::options()[$draft['profile']['target_firmware']] }}</dd>
-                    <dt>Printer</dt><dd>{{ $draft['printer']['printer_name'] ?? $printers->get($draft['printer']['printer_id'] ?? '')?->name ?? 'None' }}</dd>
-                    <dt>Automatic development updates</dt><dd>{{ ($draft['updates']['automatic'] ?? false) ? 'On' : 'Off' }}</dd>
-                </dl>
-                <p>Starting an observation requires separate authorization for the exact miner. Setup leaves discovery, firmware changes and miner controls disabled.</p>
+                <div class="setup-review">
+                    @foreach(['access' => 'Access', 'site' => 'Site', 'network' => 'Miner network', 'slots' => 'Slots',
+                        'profile' => 'Profile and firmware', 'printer' => 'Printer', 'updates' => 'Updates'] as $section => $label)
+                        <section aria-labelledby="review-{{ $section }}">
+                            <header>
+                                <h4 id="review-{{ $section }}">{{ $label }}</h4>
+                                <a href="{{ route('operator-setup', ['step' => $section, 'return' => 'review']) }}" aria-label="Edit {{ $label }}">Edit</a>
+                            </header>
+                            @switch($section)
+                                @case('access')
+                                    <p>{{ $draft['access']['access'] === 'open' ? 'Open' : 'Password protected' }}</p>
+                                    @break
+                                @case('site')
+                                    <dl>
+                                        <dt>Site name</dt><dd>{{ $draft['site']['site_name'] }}</dd>
+                                        <dt>Site timezone</dt><dd>{{ $draft['site']['timezone'] }}</dd>
+                                    </dl>
+                                    @break
+                                @case('network')
+                                    <p>{{ $draft['network']['miner_scope'] ?? 'No saved range' }}</p>
+                                    @break
+                                @case('slots')
+                                    @foreach(['Existing slots' => $slots->pluck('name')->all(), 'New slots' => $newSlotNames] as $group => $names)
+                                        @if($names !== [])
+                                            <ul class="setup-chips" aria-label="{{ $group }}" role="list">
+                                                @foreach($names as $name)<li>{{ $name }}</li>@endforeach
+                                            </ul>
+                                        @endif
+                                    @endforeach
+                                    @if($slots->isEmpty() && $newSlotNames === [])<p>No slots configured</p>@endif
+                                    @break
+                                @case('profile')
+                                    <dl>
+                                        <dt>Default test profile</dt>
+                                        <dd>
+                                            @if($profile = $profiles->get($draft['profile']['profile_version'] ?? $currentProfileId ?? ''))
+                                                {{ $profile->name }} version {{ $profile->version }}
+                                            @elseif(str_starts_with($draft['profile']['profile_version'] ?? '', 'preset:'))
+                                                {{ substr($draft['profile']['profile_version'], 7) }} defaults
+                                            @else
+                                                No profile selected
+                                            @endif
+                                        </dd>
+                                        <dt>Firmware target</dt><dd>{{ \App\Domain\FirmwareTarget::options()[$draft['profile']['target_firmware']] }}</dd>
+                                    </dl>
+                                    @break
+                                @case('printer')
+                                    <p>{{ $draft['printer']['printer_name'] ?? $printers->get($draft['printer']['printer_id'] ?? '')?->name ?? 'No printer selected' }}</p>
+                                    @break
+                                @case('updates')
+                                    <dl>
+                                        <dt>Automatic development updates</dt>
+                                        <dd>@if(! array_key_exists('automatic', $draft['updates'])) Unavailable @else {{ $draft['updates']['automatic'] ? 'On' : 'Off' }} @endif</dd>
+                                    </dl>
+                                    @break
+                            @endswitch
+                        </section>
+                    @endforeach
+                </div>
+                <aside class="setup-callout" aria-labelledby="setup-authorization">
+                    <h4 id="setup-authorization">Miner authorization</h4>
+                    <p>Starting an observation requires separate authorization for the exact miner. Setup leaves discovery, firmware changes and miner controls disabled.</p>
+                </aside>
                 <label><input type="checkbox" name="reviewed" value="1" required> I have reviewed these settings.</label>
                 @break
         @endswitch
-        <button type="submit">{{ $settings ? 'Save settings' : ($step === 'review' ? 'Launch bench' : 'Continue') }}</button>
+        @unless($settings)</div>@endunless
+        @if($settings)
+            <button type="submit">Save settings</button>
+        @else
+            <div class="setup-actions">
+                @if($backStep)
+                    <a class="setup-secondary" href="{{ route('operator-setup', ['step' => $backStep] + ($returnToReview ? ['return' => 'review'] : [])) }}">Back</a>
+                @endif
+                @if($returnToReview)
+                    <a class="setup-secondary" href="{{ route('operator-setup') }}">Return to review</a>
+                @endif
+                <button class="setup-primary" type="submit">{{ $step === 'review' ? 'Launch bench' : 'Continue' }}</button>
+            </div>
+        @endif
     </form>
     @if($settings && $step === 'network' && $benchConfigAvailable)
         <section aria-labelledby="bench-credentials-title">
@@ -188,14 +276,14 @@
             </form>
         </section>
     @endif
-    @if(! $settings && $step !== 'access')
-        <details>
-            <summary>Restart setup</summary>
+    @if(! $settings && $draft['step'] !== 'access')
+        <details class="setup-restart">
+            <summary class="setup-secondary">Restart setup</summary>
             <p>Discard the saved setup steps. Any enabled password protection stays active.</p>
             <form method="post" action="{{ route('operator-setup.reset') }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $draft['revision'] }}">
-                <button type="submit">Discard setup and restart</button>
+                <button class="setup-secondary" type="submit">Discard setup and restart</button>
             </form>
         </details>
     @endif

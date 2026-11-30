@@ -25,6 +25,7 @@
         [x-cloak] { display: none !important; }
         [wire\:loading] { display: none; }
     </style>
+    @stack('styles')
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
