@@ -2,6 +2,9 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -35,8 +38,26 @@ class UpdaterInstallationTest(unittest.TestCase):
             self.assertEqual(preferences.read_text(), '{"automatic":false}')
             self.assertFalse((root / 'etc/testbench-release').exists())
             self.assertTrue((root / 'usr/lib/testbench-release/debug-logs.py').is_file())
+            self.assertTrue((root / 'usr/lib/testbench-release/cups-sync.py').is_file())
+            self.assertTrue((root / 'etc/systemd/system/testbench-cups-sync.service').is_file())
+            self.assertTrue((root / 'etc/systemd/system/testbench-cups-sync.path').is_file())
             self.assertEqual((root / 'usr/local/sbin/testbench-start').stat().st_mode & 0o777, 0o755)
             self.assertTrue(all((instance / name).read_text() == 'retained-instance-data' for name in ('instance.env', 'compose.json', 'update-status.json')))
+
+    def test_installed_updater_loads_from_the_kit_layout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, instance = self.fixture(root)
+            for name in installer.FILES:
+                shutil.copyfile(Path(__file__).resolve().parents[1] / 'scripts' / name, source / name)
+            (source / 'checksums.json').write_text(json.dumps({
+                name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in installer.FILES
+            }))
+            installer.install_files(source, root, instance)
+            result = subprocess.run([sys.executable, '-B', str(root / 'usr/lib/testbench-release/update.py'), '--help'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('--recover-only', result.stdout)
 
     def test_tampered_kit_does_not_change_the_existing_helper(self):
         with tempfile.TemporaryDirectory() as temporary:

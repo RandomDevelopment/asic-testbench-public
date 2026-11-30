@@ -23,10 +23,10 @@ with tempfile.TemporaryDirectory(prefix='asic-mvp-debian-') as temporary:
     context = Path(temporary)
     shutil.copytree(ROOT / 'scripts/release', context / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
     recipe = bootstrap.build_definition(definition)
-    recipe = recipe[:recipe.index('RUN find /rootfs')].replace('--include=', '--include=grub-pc,docker-cli,e2fsprogs,')
+    recipe = recipe[:recipe.index('RUN find /rootfs')].replace('--include=', '--include=grub-pc,docker-cli,e2fsprogs,cups,cups-client,cups-filters,')
     recipe += 'RUN python3 /opt/testbench-release/bootstrap.py inventory --root /rootfs --output /output/bootstrap.spdx.json\n'
     recipe += 'RUN tar -C /rootfs -cf /output/rootfs.tar . && cp -L /rootfs/vmlinuz /output/vmlinuz && cp -L /rootfs/initrd.img /output/initrd.img\nFROM scratch\nCOPY --from=0 /output/ /\n'
     (context / 'Dockerfile').write_text(recipe)
     subprocess.run(['docker', 'buildx', 'build', '--platform', 'linux/amd64', '--output', 'type=local,dest=' + str(args.output.resolve()), str(context)], check=True)
-    evidence = {'definition': definition, 'recipe_sha256': hashlib.sha256(recipe.encode()).hexdigest(), 'development_exception': 'grub-pc, docker-cli, e2fsprogs and dependencies resolve from the same signed snapshot; initial application images are bundled separately', 'reproducibility_tested': False}
+    evidence = {'definition': definition, 'recipe_sha256': hashlib.sha256(recipe.encode()).hexdigest(), 'development_exception': 'grub-pc, docker-cli, e2fsprogs, cups, cups-client, cups-filters and dependencies resolve from the same signed snapshot; initial application images are bundled separately', 'reproducibility_tested': False}
     (args.output / 'definition.json').write_text(json.dumps(evidence, indent=2))

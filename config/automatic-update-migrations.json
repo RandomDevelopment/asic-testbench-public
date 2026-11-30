@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "migrations": {
+    "2026_10_08_000002_create_coordination_tables.php": {
+      "sha256": "3390da81a5c9ae6a4ca3dcdb85c6f8bad712dd973536ad4ee0edb7c72b19c8fe",
+      "classification": "manual_only"
+    },
+    "2026_10_08_000003_create_accounts.php": {
+      "sha256": "61cad168d377aec025b59413717ca11f6ae881fa3e568c15aa60668a16abf98e",
+      "classification": "manual_only"
+    },
+    "2026_10_08_000005_add_account_event_actor.php": {
+      "sha256": "9c4e80f3c880772d8770e2942bd4cf03d4cab030fb2c0fda5560633c1ced4984",
+      "classification": "manual_only"
+    },
+    "2026_10_08_010000_create_core_records.php": {
+      "sha256": "5dde8e371144e2314693021e57ceb2e12d143a08fe2ab678bcea7180630443d5",
+      "classification": "manual_only"
+    },
+    "2026_10_08_020000_create_profiles.php": {
+      "sha256": "36c47a65cf04f5b9063e15e39e76339556429c1d3a3f3d7ef13de284a48f1587",
+      "classification": "manual_only"
+    },
+    "2026_10_08_020001_create_profile_selection_events.php": {
+      "sha256": "fc7ef02f7866b768b63a04bb304373088961b4c53daaaa507ee4abe60b0d16ba",
+      "classification": "manual_only"
+    },
+    "2026_10_09_000000_protect_profile_selection_history.php": {
+      "sha256": "44d8b87be4c89db6a545ee42c24b7359f46324d6f50c1ba011767adcd3893cac",
+      "classification": "manual_only"
+    },
+    "2026_10_09_000001_protect_profile_identity.php": {
+      "sha256": "4f7a5148c79bdf35521fa86e89a230df27b064d3e53a53e0180bb5a8da6f471f",
+      "classification": "manual_only"
+    },
+    "2026_10_09_000002_version_profile_contract.php": {
+      "sha256": "743676de49b77fd674df47df5f75b09a68630dd9bf568048dfc93779682651f8",
+      "classification": "manual_only"
+    },
+    "2026_10_11_000000_create_discovery.php": {
+      "sha256": "af31a049ebb249a6664ebc3bf381029f7d83115ce88b2d67b3eb1166061cd597",
+      "classification": "manual_only"
+    },
+    "2026_10_11_000001_pin_discovery_parser.php": {
+      "sha256": "694e7d24e0d7f252b315a26fd343656ecc7ebda5e57ec4d45fe9282c812cd003",
+      "classification": "manual_only"
+    },
+    "2026_10_11_000002_add_discovery_failure_code.php": {
+      "sha256": "759181ea20b38763dd8f1ff1125a996d47d4da67d0cc5f16d46cdab3c9650693",
+      "classification": "manual_only"
+    },
+    "2026_10_11_010000_create_miner_identity.php": {
+      "sha256": "0cbcce8a477f28d4250f5307767146dd23275adee3b81c55ef91476965f6b262",
+      "classification": "manual_only"
+    },
+    "2026_10_11_010001_correct_identity_source_versions.php": {
+      "sha256": "4011b49cdefebd3698e09cbe378856f502e5c293f0cc646fd470c3a8686e1645",
+      "classification": "manual_only"
+    },
+    "2026_10_11_020000_create_miner_history.php": {
+      "sha256": "16377ccf8f21095d0055d9abc9cd6419a05ef9865ec304aa18368ff857ed6edd",
+      "classification": "manual_only"
+    },
+    "2026_10_11_020001_version_history_interpretations.php": {
+      "sha256": "287031b4793b476eaccbd46fc272d28dfa0126f5b0f006faabd492b44c15c574",
+      "classification": "manual_only"
+    },
+    "2026_10_11_030000_create_chassis_facts.php": {
+      "sha256": "6c971097a23cb75db546dd03d4ad34a38a96fac51d046283c7523a1150111331",
+      "classification": "manual_only"
+    },
+    "2026_10_11_040000_create_workflow_leases.php": {
+      "sha256": "36d08ac332b40c3314313410ec9f38d747e930a31f4b49bb62faff4b712dbf65",
+      "classification": "manual_only"
+    },
+    "2026_10_12_000000_create_workflows.php": {
+      "sha256": "827cc867746963c05eb7cefd52670171ef927be51c96225f5d47e8cec1ae8cff",
+      "classification": "manual_only"
+    },
+    "2026_10_12_010000_create_workflow_actions.php": {
+      "sha256": "68f250a9ad369dedc2953e2f3072a4dda6b728d2e67ef156f07c9a78760e64ce",
+      "classification": "manual_only"
+    },
+    "2026_10_12_010001_create_workflow_action_expirations.php": {
+      "sha256": "fd2fb9e70cba7be0ec9a6c6c0ebaffd929f69b7b2b2b8781ad129bd7d614d1ce",
+      "classification": "manual_only"
+    },
+    "2026_10_12_010002_create_workflow_action_rejections.php": {
+      "sha256": "cc98218ceb804bdcaa6ff5b5a4f88ece78a8d11b39f3bec8146dab321b7a098c",
+      "classification": "manual_only"
+    },
+    "2026_10_12_020000_create_exact_targets.php": {
+      "sha256": "d8a692b8653cb483701c96be2c7394aea1aa9647ade191a4d18a4fecb37f4867",
+      "classification": "manual_only"
+    },
+    "2026_10_14_010000_create_test_timing_events.php": {
+      "sha256": "d7ef129b48d72a6a1067a8d9d7204920ba921fc053f92b7bc8fbc3c18e028f41",
+      "classification": "manual_only"
+    },
+    "2026_10_14_020000_create_telemetry.php": {
+      "sha256": "6364440f1ed6e158642c1064f7037c6a4ecd3704ee18a9064367c4ecbe2603e7",
+      "classification": "manual_only"
+    },
+    "2026_10_14_030000_create_component_evidence.php": {
+      "sha256": "19889fec2e8779296baa105f094152438cf0afae850eee4bdbcc31587391e79c",
+      "classification": "manual_only"
+    },
+    "2026_10_14_040000_create_evaluations.php": {
+      "sha256": "53f6b2c8d9e3a569115ac9f90920a25bbb5f2b162567c3397daca77f23106ae3",
+      "classification": "manual_only"
+    },
+    "2026_10_15_010000_create_bench_assignment_events.php": {
+      "sha256": "c3d1df65408e5b730ab17f79a83c27c20dd8384bcd897c1b140deada66cc8001",
+      "classification": "manual_only"
+    },
+    "2026_10_15_010000_create_terminal_safety.php": {
+      "sha256": "0f582e9ea90a54a3dd9e75766fdb51bbd29c9fb4fd67eb29c1682e36e23949d1",
+      "classification": "manual_only"
+    },
+    "2026_10_15_020000_create_reports.php": {
+      "sha256": "8a551713925867828f8754caef14be99d45f812ca8ee2ff220944cf72c12398a",
+      "classification": "manual_only"
+    },
+    "2026_10_15_030000_create_report_artifacts.php": {
+      "sha256": "fd5e3b2ecfc74bd034fd8a83ab0b63a4eb057a53665da325f0a6937f3839134a",
+      "classification": "manual_only"
+    },
+    "2026_10_15_040000_create_report_corrections.php": {
+      "sha256": "6409adafd8f5a0fa96766e63010a72e595bb9657aeb1269f8007ff5c4fd72916",
+      "classification": "manual_only"
+    },
+    "2026_10_22_000001_create_firmware_catalog.php": {
+      "sha256": "88b2fd1f5ce3b2a77f3a3601008180eb181744c7e8962d1f5e628f6456640a4b",
+      "classification": "manual_only"
+    },
+    "2026_10_27_000000_create_print_submission.php": {
+      "sha256": "9048f9435dcba27f165eb6605eb854703ae879a0d2ade5078996e16214c29f83",
+      "classification": "manual_only"
+    },
+    "2026_10_27_010000_extend_print_lifecycle.php": {
+      "sha256": "1b2f6cbad01388b61a42d105f54971524bf3b8cbdfd83f9830108e6a55e6631a",
+      "classification": "manual_only"
+    },
+    "2026_10_27_020000_create_appliance_operations.php": {
+      "sha256": "b8925c73c72517c92ed8590f1bb2cc8f9d8dd6f4bb314524486cba9dafbf92b4",
+      "classification": "manual_only"
+    },
+    "2026_11_07_000000_create_observation_runs.php": {
+      "sha256": "ad01d79f7c2d26a1195790b0bc3e33decf633a57946339b7187ce0c056045b28",
+      "classification": "manual_only"
+    },
+    "2026_11_08_000000_add_appliance_local_access.php": {
+      "sha256": "0277e3ee92e5b44f3f01df858451920dea57771c3de73fb32a54da23572ab7e1",
+      "classification": "manual_only"
+    },
+    "2026_11_24_000000_add_discovery_lanes.php": {
+      "sha256": "fe909e7ec41127005fcc0fa48514d8681b573c7f36f6aba916de3035ce811fa0",
+      "classification": "manual_only"
+    },
+    "2026_11_25_000000_add_target_firmware_preference.php": {
+      "sha256": "f42b2aed44c24de65b58d2478ca7469edd368c8e1add7dd7c38ce25689e34ecf",
+      "classification": "manual_only"
+    },
+    "2026_11_27_000000_add_operator_setup.php": {
+      "sha256": "d2132421ba3587bddd3a87d6b1bec6f8da21e510eaab0201f5f5d666b1606673",
+      "classification": "manual_only"
+    },
+    "2026_11_27_000001_link_observation_prints.php": {
+      "sha256": "f6b3418263762bac0badde122327b1bd536a8f6e606258273e5bb7431678c08a",
+      "classification": "manual_only"
+    },
+    "2026_11_27_000002_add_megaminer_bench_tests.php": {
+      "sha256": "c2699605a27c5837df529aab4a303c50c5b9239901804cce2a3ed39044d08b47",
+      "classification": "manual_only"
+    }
+  }
+}

@@ -1,4 +1,5 @@
 """Publish a bounded, redacted appliance log snapshot locally."""
+import fcntl
 import io
 import json
 import os
@@ -60,7 +61,7 @@ def capture(command, limit, *, include_stderr=False):
         return data, 'collected'
 
 
-def secret_values(compose_config, trust):
+def secret_values(compose_config, trust, instance=None):
     values = {value for service in compose_config['services'].values()
               for key, value in service.get('environment', {}).items()
               if key not in PUBLIC_ENV and isinstance(value, str) and len(value) >= 8}
@@ -74,11 +75,43 @@ def secret_values(compose_config, trust):
             token = source.read(4097).decode('ascii').strip()
             if token:
                 values.add(token)
-    values.update(value.removeprefix('base64:') for value in tuple(values) if value.startswith('base64:'))
-    variants = {encoded for value in values for encoded in (
-        value, quote(value, safe=''), quote_plus(value, safe=''),
-        json.dumps(value)[1:-1], json.dumps(value)[1:-1].replace('/', r'\/'),
-    )}
+    if instance is not None:
+        bench_config = instance / 'bench-config' / 'config.json'
+        if bench_config.exists() or bench_config.is_symlink():
+            with os.fdopen(os.open(bench_config, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as source:
+                fcntl.flock(source, fcntl.LOCK_SH)
+                metadata = os.fstat(source.fileno())
+                if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 16384:
+                    raise ValueError('Invalid bench configuration file')
+                raw = source.read(16385)
+                if len(raw) > 16384:
+                    raise ValueError('Invalid bench configuration file')
+                parsed = json.loads(raw)
+                if not isinstance(parsed, dict):
+                    raise ValueError('Invalid bench configuration file')
+                password_value = parsed.get('password')
+                if isinstance(password_value, str) and password_value != '':
+                    values.add(password_value)
+                pool_secrets = parsed.get('pool_secrets')
+                if isinstance(pool_secrets, dict):
+                    for secret in pool_secrets.values():
+                        if isinstance(secret, str) and secret != '':
+                            values.add(secret)
+    values.update(
+        stripped
+        for value in tuple(values)
+        if value.startswith('base64:') and (stripped := value.removeprefix('base64:'))
+    )
+    variants = {
+        encoded
+        for value in values
+        if value
+        for encoded in (
+            value, quote(value, safe=''), quote_plus(value, safe=''),
+            json.dumps(value)[1:-1], json.dumps(value)[1:-1].replace('/', r'\/'),
+        )
+        if encoded
+    }
     return sorted(variants, key=lambda value: (-len(value), value))
 
 
@@ -106,7 +139,7 @@ def collect(instance, build, destination, trust):
     if state != 'collected':
         raise ValueError('Could not resolve environment for redaction')
     config = json.loads(config)
-    secrets = secret_values(config, trust)
+    secrets = secret_values(config, trust, instance)
     version = read_json(build)
     version['configured_images'] = {role: service['image'] for role, service in config['services'].items()
                                     if role in SERVICES and re.fullmatch(r'sha256:[0-9a-f]{64}', service.get('image', ''))}

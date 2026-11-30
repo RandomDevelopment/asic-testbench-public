@@ -3,11 +3,12 @@
 use App\Domain\CanonicalJson;
 use App\Infrastructure\MinerAgent\S21Observation;
 use App\Infrastructure\MinerAgent\VnishBench;
+use App\Infrastructure\MinerAgent\VnishBenchConfig;
 
 foreach (['DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy', 'CanonicalJson'] as $class) {
     require __DIR__.'/../app/Domain/'.$class.'.php';
 }
-foreach (['S21Observation', 'VnishReadback', 'VnishBench'] as $class) {
+foreach (['S21Observation', 'VnishReadback', 'VnishBenchConfig', 'VnishBench'] as $class) {
     require __DIR__.'/../app/Infrastructure/MinerAgent/'.$class.'.php';
 }
 header('Content-Type: application/json');
@@ -37,7 +38,7 @@ try {
             if (! is_array($command)) {
                 throw new RuntimeException('invalid_command');
             }
-            $data = (new VnishBench($log))->execute($command, (string) getenv('VNISH_BENCH_PASSWORD'));
+            $data = (new VnishBench($log))->execute($command, VnishBenchConfig::password());
             $response = ['data' => $data, 'error' => null];
         } catch (Throwable $failure) {
             $code = $failure->getMessage();

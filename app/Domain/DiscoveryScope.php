@@ -65,6 +65,30 @@ final readonly class DiscoveryScope
         return ['start' => long2ip($this->start), 'end' => long2ip($this->end)];
     }
 
+    /** @return list<string> */
+    public function cidrs(): array
+    {
+        $cidrs = [];
+        $current = $this->start;
+        while ($current <= $this->end) {
+            $maxSize = $current === 0 ? (1 << 32) : ($current & -$current);
+            $remaining = $this->end - $current + 1;
+            while ($maxSize > $remaining) {
+                $maxSize >>= 1;
+            }
+            $bits = 0;
+            $size = $maxSize;
+            while ($size > 1) {
+                $size >>= 1;
+                $bits++;
+            }
+            $cidrs[] = long2ip($current).'/'.(32 - $bits);
+            $current += $maxSize;
+        }
+
+        return $cidrs;
+    }
+
     /** @param array<mixed> $saved */
     public function matches(array $saved): bool
     {

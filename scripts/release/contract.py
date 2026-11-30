@@ -76,6 +76,25 @@ def decode(raw):
         raise ValueError("invalid_release_candidate") from None
 
 
+DEVELOPMENT_UPDATE_STATES = {
+    'disabled', 'checking', 'downloading', 'current', 'download_failed', 'waiting_idle', 'acquiring',
+    'backing_up', 'activating', 'rolling_back', 'release_pending', 'rolled_back',
+    'rejected', 'recovery_required',
+}
+
+
+def read_development_update_status(path):
+    try:
+        status = decode(path.read_bytes())
+        require(isinstance(status, dict) and isinstance(status.get('state'), str)
+                and status['state'] in DEVELOPMENT_UPDATE_STATES)
+        if status['state'] == 'release_pending':
+            require(status.get('completion_state') in ('disabled', 'waiting_idle', 'current', 'rolled_back', 'rejected'))
+        return status
+    except (OSError, ValueError):
+        return {'state': 'recovery_required'}
+
+
 def canonical(value):
     try:
         raw = json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"),

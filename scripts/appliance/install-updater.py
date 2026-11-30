@@ -13,9 +13,12 @@ import time
 
 FILES = {
     **{'appliance/' + name + '.sh': 'usr/local/sbin/testbench-' + name for name in ('start', 'console')},
-    **{'appliance/' + name: 'usr/lib/testbench-release/' + name for name in ('update.py', 'feed.py', 'debug-logs.py')},
-    **{'release/' + name: 'usr/lib/testbench-release/' + name for name in ('contract.py', 'build.py')},
-    **{'appliance/' + name: 'etc/systemd/system/' + name for name in ('testbench-update.service', 'testbench-update.timer')},
+    **{'appliance/' + name: 'usr/lib/testbench-release/' + name for name in ('update.py', 'feed.py', 'debug-logs.py', 'cups-sync.py')},
+    **{'release/' + name: 'usr/lib/testbench-release/' + name for name in ('contract.py', 'build.py', 'notices.py')},
+    **{'appliance/' + name: 'etc/systemd/system/' + name for name in (
+        'testbench-update.service', 'testbench-update.timer',
+        'testbench-cups-sync.service', 'testbench-cups-sync.path',
+    )},
 }
 
 

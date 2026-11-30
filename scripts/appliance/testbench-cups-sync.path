@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch ASIC Testbench local CUPS printer bridge configuration
+RequiresMountsFor=/var/lib/testbench
+
+[Path]
+PathModified=/var/lib/testbench/instance/printer-bridge/queue.json
+PathModified=/var/lib/testbench/instance/instance.env
+MakeDirectory=no
+
+[Install]
+WantedBy=multi-user.target

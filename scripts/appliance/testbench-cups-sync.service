@@ -1,0 +1,14 @@
+[Unit]
+Description=Synchronize ASIC Testbench local CUPS printer bridge
+After=cups.service testbench.service
+Wants=cups.service
+StartLimitIntervalSec=0
+RequiresMountsFor=/var/lib/testbench
+ConditionPathIsDirectory=/var/lib/testbench/instance/printer-bridge
+
+[Service]
+Type=oneshot
+UMask=0022
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/python3 -B /usr/lib/testbench-release/cups-sync.py --env-file=/var/lib/testbench/instance/instance.env

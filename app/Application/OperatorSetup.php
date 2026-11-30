@@ -86,6 +86,9 @@ class OperatorSetup
                 abort_unless($this->settingsMatch($control, $form['settings_revision'], $form['expected_site'] ?? null), 409, 'Bench settings changed. Reload before saving.');
                 $values = $this->validate($step, $input);
                 abort_if($step === 'slots' && $siteId === null, 422, 'Save the site before adding bench slots.');
+                if ($step === 'network') {
+                    app(ApplianceBenchConfig::class)->assertNoActiveRuns();
+                }
                 $this->apply($actor, $step, $values, $siteId, $control);
                 $this->control()->increment('settings_revision');
 
@@ -181,6 +184,7 @@ class OperatorSetup
             } catch (InvalidArgumentException $error) {
                 throw ValidationException::withMessages(['miner_scope' => $error->getMessage()]);
             }
+            app(ApplianceBenchConfig::class)->validateMinerScope($values['miner_scope']);
         }
         if ($step === 'slots') {
             $this->slotNames($values['slot_names'] ?? '');
@@ -247,7 +251,9 @@ class OperatorSetup
                 $this->control()->update(['bench_site_id' => $selected]);
                 break;
             case 'network':
-                $this->control()->update(['miner_scope' => $values['miner_scope'] ?? null]);
+                $scope = $values['miner_scope'] ?? null;
+                $this->control()->update(['miner_scope' => $scope]);
+                app(ApplianceBenchConfig::class)->syncFromMinerScope(is_string($scope) ? $scope : null);
                 break;
             case 'slots':
                 foreach ($values['slot_renames'] ?? [] as $id => $name) {

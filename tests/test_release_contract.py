@@ -142,13 +142,22 @@ class ReleaseContractTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('development_update', ROOT / 'scripts/appliance/update.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        data = {'schema_version': 1, 'version': '0.1.0-dev.5', 'sequence': 10, 'source_sha': 'a' * 40,
+        data = {'schema_version': 1, 'version': '0.1.0-dev.6', 'sequence': 10, 'source_sha': 'a' * 40,
                 'image_sha256': 'b' * 64, 'migrations_sha256': 'c' * 64}
         self.assertEqual(module.verify_manifest(contract.canonical(data)), data)
+        v2 = {
+            **data,
+            'schema_version': 2,
+            'images': {'web': 'b' * 64, 'observation-agent': 'd' * 64, 'proxy': 'e' * 64},
+        }
+        self.assertEqual(module.verify_manifest(contract.canonical(v2)), v2)
         for field, value in [('source_sha', 'main'), ('image_sha256', 'a'), ('migrations_sha256', None),
-                             ('version', '0.1.0-dev.05'), ('sequence', False), ('signature', 'unused')]:
+                             ('version', '0.1.0-dev.05'), ('sequence', False), ('signature', 'unused'),
+                             ('schema_version', 3)]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 module.verify_manifest(contract.canonical({**data, field: value}))
+        with self.assertRaises(ValueError):
+            module.verify_manifest(contract.canonical({**v2, 'images': {**v2['images'], 'web': 'f' * 64}}))
         with self.assertRaises(ValueError):
             contract.validate_manifest(data)
 

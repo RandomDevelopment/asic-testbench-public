@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/onboarding/update', [OperatorSetupController::class, 'postUpdate'])->name('operator-setup.post-update');
         Route::post('/onboarding/update', [OperatorSetupController::class, 'acknowledge'])->name('operator-setup.acknowledge');
         Route::post('/onboarding/{step}', [OperatorSetupController::class, 'store'])->middleware('throttle:30,1')->name('operator-setup.save');
+        Route::post('/settings/network/bench-credentials', [OperatorSetupController::class, 'saveBenchCredentials'])->name('operator-settings.bench-credentials');
         Route::get('/settings/{step?}', [OperatorSetupController::class, 'show'])->name('operator-settings');
         Route::post('/settings/{step}', [OperatorSetupController::class, 'store'])->name('operator-settings.save');
     });

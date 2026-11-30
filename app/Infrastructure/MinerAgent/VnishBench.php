@@ -265,7 +265,7 @@ final class VnishBench
                 ($ref !== null && (! is_string($ref) || ! preg_match('/^pool:[A-Za-z0-9._-]{1,100}$/D', $ref)))) {
                 throw new RuntimeException('invalid_pool_configuration');
             }
-            $secrets = $withSecrets && $ref !== null ? json_decode((string) getenv('VNISH_POOL_SECRETS'), true) : [];
+            $secrets = $withSecrets && $ref !== null ? VnishBenchConfig::poolSecrets() : [];
             $secret = $ref === null || ! $withSecrets ? 'x' : ($secrets[$ref] ?? null);
             if (! is_string($secret) || $secret === '' || strlen($secret) > 255) {
                 throw new RuntimeException('pool_credential_unavailable');
@@ -390,13 +390,13 @@ final class VnishBench
 
     private function admission(string $address, string $path, DestinationPurpose $purpose, int $now, int $deadline, int $port = 80): DestinationAdmission
     {
-        $network = (string) getenv('VNISH_BENCH_NETWORK');
-        $excluded = array_values(array_filter(array_map('trim', explode(',', (string) getenv('VNISH_BENCH_DENIED_NETWORKS')))));
-        if ($network === '' || $excluded === []) {
+        $networks = VnishBenchConfig::networks();
+        $excluded = VnishBenchConfig::deniedNetworks();
+        if ($networks === [] || $excluded === []) {
             throw new RuntimeException('agent_network_unconfigured');
         }
 
-        return (new DestinationPolicy([['purpose' => $purpose, 'host' => $address, 'networks' => [$network],
+        return (new DestinationPolicy([['purpose' => $purpose, 'host' => $address, 'networks' => $networks,
             'scheme' => 'http', 'port' => $port, 'timeout_ms' => 3500, 'max_response_bytes' => 262144]], $excluded))
             ->admit($purpose, 'http://'.$address.':'.$port.$path, [$address], $now, $deadline);
     }

@@ -904,7 +904,7 @@ Optional smart-plug recovery may be added later. It must use a configured printe
 
 The OVA is a convenience distribution, not a separate product fork.
 
-The [development MVP](docs/development/mvp.md) can bundle its initial application images. Its [opt-in development updater](docs/development/automatic-updates.md) trusts GitHub release metadata, uses anonymous HTTPS and applies same-schema application updates only while idle. Stable distribution follows the signed release contract below.
+The [development MVP](docs/development/mvp.md) can bundle its initial application images. Its [opt-in development updater](docs/development/automatic-updates.md) trusts GitHub release metadata, uses anonymous HTTPS and applies application updates only while idle. Version 2 bundles can replace the web, observation agent, and proxy images together. Approved forward database migrations require a verified dump for rollback. Stable distribution follows the signed release contract below.
 
 ### What the OVA contains
 

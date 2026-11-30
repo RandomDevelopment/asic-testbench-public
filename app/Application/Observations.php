@@ -48,16 +48,15 @@ class Observations
         try {
             abort_if($mode === 'replay' && ! app()->environment('testing'), 404);
             Validator::make(compact('mode', 'minutes', 'authorized'), ['mode' => 'required|in:live,replay', 'minutes' => 'required|integer|min:1|max:120', 'authorized' => 'accepted'])->validate();
-            if ($mode === 'live') {
-                if (! config('development.live_enabled')) {
-                    throw new RuntimeException('Live observation is disabled in this deployment.');
-                }
-                S21Observation::admission($address, (int) floor(microtime(true) * 1000));
+            if ($mode === 'live' && ! config('development.live_enabled')) {
+                throw new RuntimeException('Live observation is disabled in this deployment.');
             }
 
             return DB::transaction(function () use ($actor, $id, $mode, $address, $minutes): string {
+                DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
                 app(Maintenance::class)->assertAvailable();
                 if ($mode === 'live') {
+                    S21Observation::admission($address, (int) floor(microtime(true) * 1000));
                     app(OperatorSetup::class)->validateAddress($address);
                     if (DB::table('observation_runs')->where(['mode' => 'live', 'address' => $address, 'state' => 'active'])->exists()) {
                         throw ValidationException::withMessages(['address' => 'An observation is already running for this address.']);

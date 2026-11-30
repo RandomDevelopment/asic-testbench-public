@@ -42,6 +42,7 @@ class BenchTests
             ])->validate();
 
             DB::transaction(function () use ($actor, $id, $address, $slot, $input, $preview): void {
+                $this->lockRegistry();
                 app(Maintenance::class)->assertAvailable();
                 $this->admit($address);
                 $control = app(OperatorSetup::class)->control()->first();
@@ -118,6 +119,7 @@ class BenchTests
     {
         Gate::forUser($actor)->authorize('workflow-approval');
         DB::transaction(function () use ($actor, $id): void {
+            $this->lockRegistry();
             app(Maintenance::class)->assertAvailable();
             $run = DB::table('observation_runs')->where('id', $id)->whereNotNull('bench_slot_id')->lockForUpdate()->first();
             abort_unless($run !== null, 404);

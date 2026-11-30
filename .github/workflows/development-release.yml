@@ -18,7 +18,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     env:
@@ -33,7 +33,7 @@ jobs:
           git init --quiet
           git fetch --no-tags https://github.com/RandomDevelopment/asic-testbench.git "$REVISION"
           git checkout --detach "$REVISION"
-      - name: Build the checked application and package its OCI image
+      - name: Build the checked application and package its OCI images
         run: |
           set -Eeuo pipefail
           builder="development-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -41,7 +41,13 @@ jobs:
           trap 'docker buildx rm "$builder"' EXIT
           docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
             --build-arg "APP_REVISION=$REVISION" --output "type=oci,dest=$RUNNER_TEMP/web.oci" .
+          docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
+            --file Dockerfile.observation --output "type=oci,dest=$RUNNER_TEMP/observation-agent.oci" .
+          docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
+            --file Dockerfile.proxy --output "type=oci,dest=$RUNNER_TEMP/proxy.oci" .
           python3 -B scripts/appliance/package-update.py --image "$RUNNER_TEMP/web.oci" \
+            --observation-image "$RUNNER_TEMP/observation-agent.oci" \
+            --proxy-image "$RUNNER_TEMP/proxy.oci" \
             --revision "$REVISION" --output "$RUNNER_TEMP/development-bundle"
       - name: Upload the exact build output
         id: upload

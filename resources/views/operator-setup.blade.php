@@ -106,6 +106,9 @@
                 @break
             @case('printer')
                 <p>Optional. Choose a saved IPP printer or enter a new one. Setup sends no printer requests.</p>
+                @if($printerBridgeAvailable)
+                    <p>Local CUPS printer bridge is available for IPP-Everywhere LAN printers.@if($settings) Manage it on <a href="{{ route('printers') }}">Printers</a>.@else Configure it on Printers after setup.@endif</p>
+                @endif
                 @unless($printerAvailable)
                     <p>This deployment can save a printer for later. Printing requires a reviewed installation with IPP network access enabled.</p>
                 @endunless
@@ -154,6 +157,37 @@
         @endswitch
         <button type="submit">{{ $settings ? 'Save settings' : ($step === 'review' ? 'Launch bench' : 'Continue') }}</button>
     </form>
+    @if($settings && $step === 'network' && $benchConfigAvailable)
+        <section aria-labelledby="bench-credentials-title">
+            <h4 id="bench-credentials-title">Live bench credentials and admission</h4>
+            <p>Applied immediately to live observation-agent requests without recreating containers. Passwords and pool secrets are write-only and never displayed again.</p>
+            <dl>
+                <dt>VNish unlock password</dt><dd>{{ $benchConfig['password_configured'] ? 'Configured (write-only)' : 'Not configured' }}</dd>
+                <dt>Agent bench network</dt><dd>{{ $benchConfig['bench_network'] !== '' ? $benchConfig['bench_network'] : 'Not configured' }}</dd>
+                <dt>Agent denied networks</dt><dd>{{ $benchConfig['denied_networks'] !== [] ? implode(', ', $benchConfig['denied_networks']) : 'Not configured' }}</dd>
+                <dt>Pool secret references</dt><dd>{{ $benchConfig['pool_secret_refs'] !== [] ? implode(', ', $benchConfig['pool_secret_refs']) : 'None' }}</dd>
+            </dl>
+            <form method="post" action="{{ route('operator-settings.bench-credentials') }}">
+                @csrf
+                <x-field name="bench_network" label="Agent bench network CIDR(s) (comma-separated)" :value="old('bench_network', $benchConfig['bench_network'])" maxlength="2048" />
+                <x-field name="denied_networks" label="Agent denied networks (comma-separated CIDRs)" :value="old('denied_networks', $benchConfig['denied_networks'] !== [] ? implode(', ', $benchConfig['denied_networks']) : implode(', ', \App\Application\ApplianceBenchConfig::DEFAULT_DENIED_NETWORKS))" maxlength="1024" required />
+                <x-field name="vnish_password" label="VNish unlock password (leave blank to keep existing)" type="password" autocomplete="new-password" maxlength="255" />
+                <label><input type="checkbox" name="clear_vnish_password" value="1" @checked(old('clear_vnish_password'))> Clear saved VNish password</label>
+                <x-field name="pool_secret_ref" label="Pool secret reference (e.g. pool:primary)" :value="old('pool_secret_ref')" maxlength="105" />
+                <x-field name="pool_secret_value" label="Pool secret password" type="password" autocomplete="new-password" maxlength="255" />
+                @if($benchConfig['pool_secret_refs'] !== [])
+                    <label for="remove_pool_secret_ref">Remove pool secret reference</label>
+                    <select id="remove_pool_secret_ref" name="remove_pool_secret_ref">
+                        <option value="">Keep all configured pool secrets</option>
+                        @foreach($benchConfig['pool_secret_refs'] as $ref)
+                            <option value="{{ $ref }}" @selected(old('remove_pool_secret_ref') === $ref)>{{ $ref }}</option>
+                        @endforeach
+                    </select>
+                @endif
+                <button type="submit">Save bench credentials</button>
+            </form>
+        </section>
+    @endif
     @if(! $settings && $step !== 'access')
         <details>
             <summary>Restart setup</summary>

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Application\ApplianceBenchConfig;
+use App\Application\AppliancePrinterBridge;
 use App\Application\DevelopmentUpdatePreferences;
 use App\Application\OperatorSetup;
 use App\Domain\FirmwareTarget;
@@ -11,11 +13,18 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OperatorSetupController
 {
-    public function show(Request $request, OperatorSetup $setup, DevelopmentUpdatePreferences $updates, ?string $step = null): mixed
-    {
+    public function show(
+        Request $request,
+        OperatorSetup $setup,
+        DevelopmentUpdatePreferences $updates,
+        ApplianceBenchConfig $benchConfig,
+        AppliancePrinterBridge $printerBridge,
+        ?string $step = null,
+    ): mixed {
         $settings = $request->routeIs('operator-settings');
         $control = $setup->control()->first();
         if (! $settings) {
@@ -24,7 +33,7 @@ class OperatorSetupController
             return to_route('operator-setup');
         }
         $oldInput = $request->old();
-        if ($settings && $oldInput !== []
+        if ($settings && $oldInput !== [] && ! isset($oldInput['_bench_credentials'])
             && ! $setup->settingsMatch($control, $oldInput['settings_revision'] ?? null, $oldInput['expected_site'] ?? null)) {
             $request->session()->forget(['_old_input', 'errors']);
             abort(409, 'Bench settings changed. Reload before editing again.');
@@ -51,9 +60,29 @@ class OperatorSetupController
             'settings' => $settings, 'settingsRevision' => $control->settings_revision, 'expectedSite' => $control->bench_site_id, 'step' => $step, 'steps' => OperatorSetup::STEPS, 'sections' => OperatorSetup::SETTINGS,
             'draft' => $draft, 'values' => ($draft[$step] ?? []) + $defaults, 'sites' => $sites, 'slots' => $slots,
             'dhcp' => $setup->dhcpScope(), 'printerAvailable' => DirectIpp::enabled(), 'updatePreferencesAvailable' => $updates->available(),
+            'benchConfigAvailable' => $benchConfig->available(), 'benchConfig' => $benchConfig->status(),
+            'printerBridgeAvailable' => $printerBridge->available(),
             'profiles' => DB::table('profile_versions')->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profiles.name', 'profile_versions.version')->orderBy('profiles.name')->orderByDesc('profile_versions.version')->get()->keyBy('id'),
             'printers' => DB::table('printers')->where('backend', 'direct_ipp')->orderBy('name')->get()->keyBy('id'),
         ]);
+    }
+
+    public function saveBenchCredentials(Request $request, OperatorSetup $setup, ApplianceBenchConfig $benchConfig): RedirectResponse
+    {
+        abort_if($setup->pending(), 409);
+        try {
+            $benchConfig->save($request->all());
+        } catch (ValidationException $failure) {
+            if ($request->expectsJson()) {
+                throw $failure;
+            }
+
+            return to_route('operator-settings', ['step' => 'network'])
+                ->withErrors($failure->errors())
+                ->withInput($request->except(['vnish_password', 'pool_secret_value']) + ['_bench_credentials' => '1']);
+        }
+
+        return to_route('operator-settings', ['step' => 'network'])->with('status', 'Bench credentials and network admission saved.');
     }
 
     public function store(Request $request, OperatorSetup $setup, string $step): RedirectResponse

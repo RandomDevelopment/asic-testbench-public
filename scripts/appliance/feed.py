@@ -24,6 +24,8 @@ MAX_DOCUMENT = 1024 * 1024
 MAX_PACKAGE = 1024 * 1024 * 1024
 MAX_UNPACKED = 2 * MAX_PACKAGE
 PACKAGE_FILES = {'manifest.json', 'web.oci'}
+OPTIONAL_PACKAGE_FILES = {'observation-agent.oci', 'proxy.oci'}
+ALLOWED_PACKAGE_FILES = PACKAGE_FILES | OPTIONAL_PACKAGE_FILES
 
 def require(condition):
     if not condition:
@@ -75,7 +77,7 @@ def unpack(archive, directory):
     total = 0
     with tarfile.open(archive, 'r:gz') as source:
         for member in source:
-            require(member.name in PACKAGE_FILES and member.name not in seen and member.isfile())
+            require(member.name in ALLOWED_PACKAGE_FILES and member.name not in seen and member.isfile())
             if member.name == 'manifest.json':
                 require(0 < member.size <= MAX_DOCUMENT)
             total += member.size
@@ -86,7 +88,7 @@ def unpack(archive, directory):
             with source.extractfile(member) as incoming, path.open('xb') as output:
                 shutil.copyfileobj(incoming, output, 1024 * 1024)
             path.chmod(0o600)
-    require(seen == PACKAGE_FILES)
+    require(seen in (PACKAGE_FILES, ALLOWED_PACKAGE_FILES))
 
 
 class GithubFeed:

@@ -33,11 +33,20 @@ class DebugLogsTest(unittest.TestCase):
             token_file.chmod(0o600)
             (root / 'feed.json').write_text(json.dumps({'token_file': str(token_file)}))
             (root / 'update-status.json').write_text(json.dumps({
-                'version': '0.1.0-dev.5', 'state': 'download_failed',
+                'version': '0.1.0-dev.6', 'state': 'download_failed',
                 'error': f'Download failed for {feed_token}', 'owner': 'maintenance-owner-fixture',
             }))
+            bench_dir = root / 'bench-config'
+            bench_dir.mkdir()
+            vnish_pw = 'vn7#p!x'
+            pool_secret = 'p00l!x9'
+            (bench_dir / 'config.json').write_text(json.dumps({
+                'password': vnish_pw,
+                'pool_secrets': {'pool:primary': pool_secret},
+                'bench_network': '192.0.2.0/28',
+            }))
             build = root / 'build.json'
-            build.write_text(json.dumps({'version': '0.1.0-dev.5', 'source_sha': 'a' * 40}))
+            build.write_text(json.dumps({'version': '0.1.0-dev.6', 'source_sha': 'a' * 40}))
             previous_id = 'b' * 32
             image_id = 'sha256:' + 'c' * 64
             roles = ('web', 'worker', 'scheduler', 'database', 'proxy', 'observation-agent')
@@ -66,6 +75,7 @@ class DebugLogsTest(unittest.TestCase):
                     self.assertIn(role, roles)
                     return (f'{role} marker\nexport RANDOM_ENV=environment-value-fixture\n'
                             f'key seen as {quote(app_key, safe="")}\nformatted {escaped_key}\n'
+                            f'unlabeled bench diagnostic line {vnish_pw} and {pool_secret}\n'
                             '{"password":"quoted multi word secret"}\nhttps://user:url-secret@fixture.invalid/\n'
                             '-----BEGIN PRIVATE KEY-----\nprivate-key-material\n-----END PRIVATE KEY-----\n').encode(), 'collected'
                 self.assertIn('65534:65534', command)
@@ -73,8 +83,9 @@ class DebugLogsTest(unittest.TestCase):
                 return (b'truncated partial credential\nLaravel marker\nCookie: session=unrelated-cookie-secret\n'
                         b'#2 /app/Test.php(1): login("stack-password-fixture")\n'), 'truncated'
 
-            with patch.object(debug_logs, 'capture', side_effect=capture):
+            with patch.object(debug_logs, 'capture', side_effect=capture), patch.object(debug_logs.fcntl, 'flock', wraps=debug_logs.fcntl.flock) as flock_spy:
                 debug_logs.collect(root, build, destination, root)
+                flock_spy.assert_called()
 
             with tarfile.open(destination) as archive:
                 expected = {'journal/current-boot.log', 'journal/previous-boots.log', 'journal/units.log',
@@ -92,17 +103,59 @@ class DebugLogsTest(unittest.TestCase):
             self.assertEqual(json.loads(contents['update-status.json'])['state'], 'download_failed')
             self.assertEqual(json.loads(contents['version.json'])['configured_images'], {'web': image_id})
             self.assertEqual(json.loads(contents['manifest.json'])['sources']['laravel.log'], 'truncated')
-            for secret in (app_key, db_password, feed_token, 'maintenance-owner-fixture', quote(app_key, safe=''),
+            for secret in (app_key, db_password, feed_token, vnish_pw, pool_secret,
+                           'maintenance-owner-fixture', quote(app_key, safe=''),
                            escaped_key, 'environment-value-fixture', 'quoted multi word secret',
                            'unrelated-header-secret', 'url-secret', 'private-key-material', 'unrelated-cookie-secret',
                            'truncated partial credential', 'stack-password-fixture'):
                 self.assertNotIn(secret, '\n'.join(contents.values()))
+
+            (bench_dir / 'config.json').unlink()
+            (bench_dir / 'config.json').symlink_to(root / 'instance.env')
+            with patch.object(debug_logs, 'capture', side_effect=capture), self.assertRaises(OSError):
+                debug_logs.collect(root, build, destination, root)
+            (bench_dir / 'config.json').unlink()
 
             original = destination.read_bytes()
             with patch.object(debug_logs, 'capture', return_value=(b'synthetic secret output', 'truncated')):
                 with self.assertRaisesRegex(ValueError, 'Could not resolve environment'):
                     debug_logs.collect(root, build, destination, root)
             self.assertEqual(destination.read_bytes(), original)
+
+    def test_empty_bench_config_and_base64_prefix_secret_do_not_break_collection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / debug_logs.ARCHIVE
+            (root / 'instance.env').write_text('APP_KEY=base64:Fixture+Key=\nDB_PASSWORD=db-secret-value\n')
+            bench_dir = root / 'bench-config'
+            bench_dir.mkdir()
+            (bench_dir / 'config.json').write_text(json.dumps({'password': 'base64:'}))
+            build = root / 'build.json'
+            build.write_text(json.dumps({'version': '0.1.0-dev.6', 'source_sha': 'a' * 40}))
+
+            def capture(command, limit, **kwargs):
+                if 'config' in command:
+                    return json.dumps({'services': {'web': {
+                        'image': 'sha256:' + 'c' * 64,
+                        'environment': {'APP_KEY': 'base64:Fixture+Key=', 'DB_PASSWORD': 'db-secret-value'},
+                    }}}).encode(), 'collected'
+                if '--list-boots' in command:
+                    return b'', 'unavailable'
+                if '--boot=0' in command:
+                    return b'normal boot text base64: trailing db-secret-value\n', 'collected'
+                return b'clean service output\n', 'collected'
+
+            with patch.object(debug_logs, 'capture', side_effect=capture):
+                debug_logs.collect(root, build, destination, root)
+
+            with tarfile.open(destination) as archive:
+                boot = archive.extractfile('journal/current-boot.log').read().decode()
+            self.assertIn('normal boot text [redacted] trailing [redacted]', boot)
+            self.assertNotIn('n[redacted]o', boot)
+
+            (bench_dir / 'config.json').write_text('{}\n')
+            with patch.object(debug_logs, 'capture', side_effect=capture):
+                debug_logs.collect(root, build, destination, root)
 
     def test_capture_bounds_stdout_and_drops_failed_command_output(self):
         command = [sys.executable, '-c']

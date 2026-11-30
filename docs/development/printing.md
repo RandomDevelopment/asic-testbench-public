@@ -3,9 +3,12 @@
 Issue [#45](https://github.com/RandomDevelopment/asic-testbench/issues/45) adds
 explicit operator submission of a saved PDF through direct IPP or a synthetic
 replay backend. It implements the separation in [ADR-0009](../adr/ADR-0009-independent-report-and-print-state.md).
-Direct IPP exposes capabilities and job identifiers without adding a CUPS daemon,
-spool volume or executable to the appliance. A CUPS queue that exposes the same
-IPP contract can be the configured endpoint.
+The application container uses Direct IPP without bundling CUPS or a spool volume inside that container.
+On `0.1.0-dev.6+` OVA appliances, **Printers > Local CUPS printer bridge** manages an isolated host CUPS
+IPP-Everywhere queue on `172.30.88.1:631` (enforcing `PRINT_LIVE_ENABLED`, `PRINT_TOPOLOGY_REVIEWED`,
+`PRINT_DENIED_NETWORKS`, and `PRINT_DENIED_HOSTS` on the host before probing any target). Older guests upgraded
+only with the updater kit lack host CUPS and firewall admission and do not advertise the bridge. A standalone
+external CUPS queue that exposes the same IPP contract can also be configured as a direct IPP endpoint.
 
 ## Operator use
 
@@ -167,12 +170,31 @@ records its topology review with `PRINT_TOPOLOGY_REVIEWED=true`. Configure
 exclusions for management interfaces, databases, control services, container
 networks and gateways. An empty network-exclusion list blocks live connections.
 Both flags are operational configuration, not evidence of physical compatibility.
-The supplied Compose application network remains internal, and the bundle does not
-forward host `PRINT_*` values to the application containers. Editing the project's
-`.env` file alone cannot enable live printing. A separately reviewed deployment
-override must supply these application environment settings to web, worker and
-scheduler services and configure printer egress. Keep that deployment change
-separate from browser printer setup and follow the
+The supplied standalone `compose.yaml` network remains internal and does not
+forward host `PRINT_*` values to the application containers; editing `.env`
+alone cannot enable live printing on standalone Compose. On packaged
+`0.1.0-dev.6+` OVA appliances, the generated `compose.json` attaches `web`,
+`worker`, and `scheduler` (never `discovery-worker`) to the internal
+`printer-egress` network (`172.30.88.0/24`), forwards `PRINT_*` from
+`instance.env`, and starts with `PRINT_LIVE_ENABLED=false` and
+`PRINT_TOPOLOGY_REVIEWED=false` until the installation reviews site exclusions
+and configures `PRINT_DENIED_NETWORKS` (and optional `PRINT_DENIED_HOSTS`) in
+`instance.env`. Editing `instance.env` triggers `testbench-cups-sync.path` to
+re-validate active bridge queues and immediately reject/disable/delete any CUPS
+queue whose target becomes denied or when live printing is turned off; once
+there is no active bench run or unfinished final pause, run `systemctl restart
+testbench.service` so `web`, `worker`, and `scheduler` recreate with the updated
+`PRINT_*` environment variables. Bridge queue names are immutable once bound to
+a target URI (including case variations); choose a new queue name when configuring
+a replacement printer. The host retains earlier bindings in a 16 KiB record. If
+that record fills, the bridge rejects new bindings and can still revoke tracked
+queues. CUPS pauses queues in both its primary and backup configuration before
+loading its spool. The appliance rechecks site policy before enabling queues or
+starting the application. An independent CUPS restart starts a fresh policy
+check, even if one was already running. The reconciliation service permits
+rapid starts so systemd does not drop that check.
+Provisioning errors appear in printer status. An unresolved revocation blocks
+appliance startup. Keep deployment changes separate from browser printer setup and follow the
 [protected-producer review procedure](ci-gate.md) for Compose changes.
 Do not broaden the database or web container's network as an incidental print fix.
 

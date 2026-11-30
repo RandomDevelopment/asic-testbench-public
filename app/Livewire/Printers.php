@@ -2,7 +2,9 @@
 
 namespace App\Livewire;
 
+use App\Application\AppliancePrinterBridge;
 use App\Application\Printing;
+use App\Infrastructure\Printing\DirectIpp;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
@@ -35,6 +37,12 @@ class Printers extends Component
             $this->backend = 'direct_ipp';
             $this->uri = '';
         }
+        $bridge = app(AppliancePrinterBridge::class);
+        if ($bridge->available()) {
+            $status = $bridge->status();
+            $this->bridgeQueue = $status['queue'] ?? 'HP_DeskJet_2700';
+            $this->bridgeTargetUri = $status['target_uri'] ?? '';
+        }
     }
 
     public string $name = '';
@@ -47,11 +55,23 @@ class Printers extends Component
 
     public string $replayScenario = 'ready';
 
+    public string $bridgeName = 'HP_DeskJet_2700';
+
+    public string $bridgeQueue = 'HP_DeskJet_2700';
+
+    public string $bridgeTargetUri = '';
+
     public function save(): void
     {
         app(Printing::class)->configure($this->actor(), ['name' => $this->name, 'backend' => app()->environment('testing') ? $this->backend : 'direct_ipp', 'uri' => $this->uri, 'credential_ref' => $this->credentialRef === '' ? null : $this->credentialRef, 'replay_scenario' => app()->environment('testing') ? $this->replayScenario : 'ready']);
         $this->name = '';
         session()->flash('status', 'Printer configuration saved. Check its capabilities before printing.');
+    }
+
+    public function saveBridge(): void
+    {
+        $id = app(AppliancePrinterBridge::class)->configure($this->actor(), $this->bridgeName, $this->bridgeQueue, $this->bridgeTargetUri);
+        session()->flash('status', 'CUPS printer bridge saved ('.$id.'). Check capabilities once the bridge status is ready.');
     }
 
     public function check(string $printer): void
@@ -111,11 +131,15 @@ class Printers extends Component
     public function render(): View
     {
         Gate::authorize('print-submit');
+        $bridge = app(AppliancePrinterBridge::class);
 
         return view('livewire.printers', [
             'printers' => $this->printers()->orderBy('name')->get(),
             'jobs' => $this->jobs()->select('print_jobs.*', 'printers.name as printer_name', 'printers.backend')->orderByDesc('print_jobs.id')->simplePaginate(50),
             'checks' => DB::table('printer_checks')->whereIn('id', DB::table('printer_checks')->selectRaw('MAX(id)')->groupBy('printer_id'))->get()->keyBy('printer_id'),
+            'printerBridgeAvailable' => $bridge->available(),
+            'printerBridge' => $bridge->status(),
+            'printerLiveEnabled' => DirectIpp::enabled(),
         ]);
     }
 

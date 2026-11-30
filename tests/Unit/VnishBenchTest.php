@@ -3,7 +3,9 @@
 namespace Tests\Unit;
 
 use App\Domain\BenchTiming;
+use App\Domain\DiscoveryScope;
 use App\Infrastructure\MinerAgent\VnishBench;
+use App\Infrastructure\MinerAgent\VnishBenchConfig;
 use App\Infrastructure\MinerAgent\VnishReadback;
 use PHPUnit\Framework\TestCase;
 
@@ -159,6 +161,67 @@ class VnishBenchTest extends TestCase
             ."ERROR: chain#3 - failed to detect ASIC chips\n"
             .'2026-11-10T13:02:00Z ERROR: chain#3 - failed to detect ASIC chips';
         self::assertSame(['HB2 failed to detect ASIC chips'], VnishReadback::logFaults($lines, strtotime('2026-11-10T13:00:00Z'), strtotime('2026-11-10T13:00:05Z')));
+    }
+
+    public function test_bench_config_reads_file_fallback_honors_env_precedence_and_rejects_symlinks(): void
+    {
+        $dir = sys_get_temp_dir().'/vnish-config-'.bin2hex(random_bytes(6));
+        mkdir($dir, 0700, true);
+        $configPath = $dir.'/config.json';
+        $linkPath = $dir.'/link.json';
+        $envVars = ['TESTBENCH_BENCH_CONFIG', 'VNISH_BENCH_PASSWORD', 'VNISH_POOL_SECRETS', 'VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'];
+        $prior = [];
+        foreach ($envVars as $name) {
+            $prior[$name] = getenv($name);
+            putenv($name.'=');
+        }
+        try {
+            file_put_contents($configPath, json_encode([
+                'password' => 'file-bench-pw',
+                'pool_secrets' => ['pool:primary' => 'file-pool-pw'],
+                'bench_network' => '192.0.2.10/31, 192.0.2.12/30',
+                'denied_networks' => ['127.0.0.0/8', '172.30.88.0/24'],
+            ], JSON_THROW_ON_ERROR));
+            putenv('TESTBENCH_BENCH_CONFIG='.$configPath);
+
+            self::assertSame('file-bench-pw', VnishBenchConfig::password());
+            self::assertSame(['pool:primary' => 'file-pool-pw'], VnishBenchConfig::poolSecrets());
+            self::assertSame('192.0.2.10/31, 192.0.2.12/30', VnishBenchConfig::network());
+            self::assertSame(['192.0.2.10/31', '192.0.2.12/30'], VnishBenchConfig::networks());
+            self::assertSame(['127.0.0.0/8', '172.30.88.0/24'], VnishBenchConfig::deniedNetworks());
+
+            putenv('VNISH_BENCH_PASSWORD=env-bench-pw');
+            putenv('VNISH_POOL_SECRETS='.json_encode(['pool:primary' => 'env-pool-pw'], JSON_THROW_ON_ERROR));
+            putenv('VNISH_BENCH_NETWORK=198.51.100.0/24, 203.0.113.4/30');
+            putenv('VNISH_BENCH_DENIED_NETWORKS=10.0.0.0/8, 169.254.0.0/16');
+            self::assertSame('env-bench-pw', VnishBenchConfig::password());
+            self::assertSame(['pool:primary' => 'env-pool-pw'], VnishBenchConfig::poolSecrets());
+            self::assertSame('198.51.100.0/24, 203.0.113.4/30', VnishBenchConfig::network());
+            self::assertSame(['198.51.100.0/24', '203.0.113.4/30'], VnishBenchConfig::networks());
+            self::assertSame(['10.0.0.0/8', '169.254.0.0/16'], VnishBenchConfig::deniedNetworks());
+
+            self::assertSame(['192.0.2.21/32'], (new DiscoveryScope('192.0.2.21', 30000))->cidrs());
+            self::assertSame(['192.0.2.0/28'], (new DiscoveryScope('192.0.2.0/28', 30000))->cidrs());
+            self::assertSame(['192.0.2.10/31', '192.0.2.12/30', '192.0.2.16/30', '192.0.2.20/32'], (new DiscoveryScope('192.0.2.10-192.0.2.20', 30000))->cidrs());
+            self::assertSame(['0.0.0.0/0'], (new DiscoveryScope('0.0.0.0/0', 30000))->cidrs());
+
+            foreach (['VNISH_BENCH_PASSWORD', 'VNISH_POOL_SECRETS', 'VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'] as $name) {
+                putenv($name.'=');
+            }
+            symlink($configPath, $linkPath);
+            putenv('TESTBENCH_BENCH_CONFIG='.$linkPath);
+            self::assertSame('', VnishBenchConfig::password());
+            self::assertSame([], VnishBenchConfig::poolSecrets());
+            self::assertSame('', VnishBenchConfig::network());
+            self::assertSame([], VnishBenchConfig::deniedNetworks());
+        } finally {
+            foreach ($prior as $name => $value) {
+                putenv($value === false ? $name : $name.'='.$value);
+            }
+            @unlink($linkPath);
+            @unlink($configPath);
+            @rmdir($dir);
+        }
     }
 
     private function info(): array

@@ -122,7 +122,7 @@ class GithubUpdateFeedTest(unittest.TestCase):
     def test_disabled_current_older_or_rolled_back_updates_do_not_download(self):
         for impl, installed, expected in [
             (False, {}, 'automatic_updates_disabled'),
-            (True, {'source_sha': REVISION, 'version': '0.1.0-dev.5', 'sequence': 4}, 'current'),
+            (True, {'source_sha': REVISION, 'version': '0.1.0-dev.6', 'sequence': 4}, 'current'),
             (True, {'source_sha': 'b' * 40, 'sequence': 4}, 'older_update_ignored'),
             (True, {'failed_manifest': REVISION}, 'rolled_back'),
         ]:
@@ -189,16 +189,30 @@ class GithubUpdateFeedTest(unittest.TestCase):
     def test_extract_requires_every_candidate_file_and_enforces_total_size(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            archive = root / 'package.tar.gz'
-            with tarfile.open(archive, 'w:gz') as output:
-                for name in sorted(feed.PACKAGE_FILES):
-                    item = tarfile.TarInfo(name)
-                    item.size = 2
-                    output.addfile(item, io.BytesIO(b'{}'))
-            feed.unpack(archive, root / 'ok')
-            self.assertEqual({p.name for p in (root / 'ok').iterdir()}, feed.PACKAGE_FILES)
-            with patch.object(feed, 'MAX_UNPACKED', 2), self.assertRaises(ValueError):
-                feed.unpack(archive, root / 'too-big')
+            for idx, expected_files in enumerate((feed.PACKAGE_FILES, feed.ALLOWED_PACKAGE_FILES)):
+                archive = root / f'package-{idx}.tar.gz'
+                with tarfile.open(archive, 'w:gz') as output:
+                    for name in sorted(expected_files):
+                        item = tarfile.TarInfo(name)
+                        item.size = 2
+                        output.addfile(item, io.BytesIO(b'{}'))
+                ok_dir = root / f'ok-{idx}'
+                feed.unpack(archive, ok_dir)
+                self.assertEqual({p.name for p in ok_dir.iterdir()}, expected_files)
+                with patch.object(feed, 'MAX_UNPACKED', 2), self.assertRaises(ValueError):
+                    feed.unpack(archive, root / f'too-big-{idx}')
+            for pidx, partial in enumerate((
+                {'manifest.json', 'web.oci', 'proxy.oci'},
+                {'manifest.json', 'web.oci', 'observation-agent.oci'},
+            )):
+                archive = root / f'partial-{pidx}.tar.gz'
+                with tarfile.open(archive, 'w:gz') as output:
+                    for name in sorted(partial):
+                        item = tarfile.TarInfo(name)
+                        item.size = 2
+                        output.addfile(item, io.BytesIO(b'{}'))
+                with self.assertRaises(ValueError):
+                    feed.unpack(archive, root / f'partial-{pidx}')
 
     def test_asset_selection_requires_unique_uploaded_identity_and_sha256(self):
         _, _, release = fixture_client()

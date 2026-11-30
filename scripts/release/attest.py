@@ -38,7 +38,7 @@ SOURCE_PATHS = (*INPUTS, 'app', 'artisan', 'bootstrap/app.php', 'bootstrap/provi
                     'app', 'appliance', 'auth', 'cache', 'database', 'development', 'discovery',
                     'filesystems', 'livewire', 'logging', 'mail', 'miner-agent', 'printing',
                     'profiles', 'queue', 'services', 'session', 'trustedproxy')),
-                'config/firmware-transitions.json', 'database/migrations', 'docker', 'docs/licenses',
+                'config/automatic-update-migrations.json', 'config/firmware-transitions.json', 'database/migrations', 'docker', 'docs/licenses',
                 'miner-agent', 'package.json', 'public', 'resources', 'routes',
                 *('storage/' + name + '/.gitignore' for name in ('app', 'app/private', 'app/public', 'framework',
                     'framework/cache', 'framework/cache/data', 'framework/cache/locks', 'framework/sessions',

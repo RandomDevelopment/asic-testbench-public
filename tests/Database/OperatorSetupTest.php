@@ -2,11 +2,14 @@
 
 namespace Tests\Database;
 
+use App\Application\ApplianceBenchConfig;
 use App\Application\DevelopmentUpdatePreferences;
 use App\Application\OperatorSetup;
 use App\Application\Profiles;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
@@ -139,6 +142,145 @@ class OperatorSetupTest extends TestCase
         $this->post('/settings/profile', $form)->assertConflict();
         self::assertSame($version, DB::table('sites')->where('id', $site)->value('profile_version_id'));
         self::assertSame('luxos', $setup->control()->value('target_firmware'));
+    }
+
+    public function test_appliance_bench_credentials_write_only_ui_and_scope_sync(): void
+    {
+        $benchConfigFile = tempnam(sys_get_temp_dir(), 'tb-bench-cfg-');
+        self::assertNotFalse($benchConfigFile);
+        try {
+            file_put_contents($benchConfigFile, "{}\n");
+            config(['development.appliance_mode' => true, 'appliance.bench_config' => $benchConfigFile]);
+
+            $operator = User::query()->create(['name' => 'Operator', 'email' => 'operator@example.invalid', 'password' => 'offline-test-password', 'administrator' => false]);
+            $this->actingAs($operator)->post('/settings/network/bench-credentials', [
+                'bench_network' => '192.0.2.0/28',
+                'denied_networks' => '127.0.0.0/8',
+            ])->assertForbidden();
+            $this->post('/logout');
+
+            $admin = User::query()->create(['name' => 'Admin', 'email' => 'admin@example.invalid', 'password' => 'offline-test-password', 'administrator' => true]);
+            $this->actingAs($admin)->post('/settings/network/bench-credentials', [
+                'bench_network' => '192.0.2.0/28',
+                'denied_networks' => '127.0.0.0/8',
+            ])->assertConflict();
+            DB::table('appliance_control')->where('id', 1)->update(['setup_completed_at' => now()]);
+            $this->actingAs($admin)->get('/settings/network')->assertOk()->assertSee('Live bench credentials and admission');
+
+            $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+            $this->actingAs($admin)->post('/settings/network', [
+                'settings_revision' => $revision,
+                'miner_scope' => '192.0.2.21',
+                'network_reviewed' => '1',
+            ])->assertRedirect('/settings/network');
+            $stored = json_decode((string) file_get_contents($benchConfigFile), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('192.0.2.21/32', $stored['bench_network']);
+            self::assertSame(ApplianceBenchConfig::DEFAULT_DENIED_NETWORKS, $stored['denied_networks']);
+
+            $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+            $this->actingAs($admin)->post('/settings/network', [
+                'settings_revision' => $revision,
+                'miner_scope' => '192.0.2.10-192.0.2.20',
+                'network_reviewed' => '1',
+            ])->assertRedirect('/settings/network');
+            $stored = json_decode((string) file_get_contents($benchConfigFile), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('192.0.2.10/31, 192.0.2.12/30, 192.0.2.16/30, 192.0.2.20/32', $stored['bench_network']);
+
+            $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+            $this->actingAs($admin)->post('/settings/network', [
+                'settings_revision' => $revision,
+                'miner_scope' => '0.0.0.0/0',
+                'network_reviewed' => '1',
+            ])->assertRedirect('/settings/network')->assertSessionHasErrors('miner_scope');
+            $unchanged = json_decode((string) file_get_contents($benchConfigFile), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('192.0.2.10/31, 192.0.2.12/30, 192.0.2.16/30, 192.0.2.20/32', $unchanged['bench_network']);
+
+            $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+            $this->actingAs($admin)->post('/settings/network', [
+                'settings_revision' => $revision,
+                'miner_scope' => '',
+            ])->assertRedirect('/settings/network');
+            $rawClearedScope = (string) file_get_contents($benchConfigFile);
+            self::assertStringStartsWith('{', trim($rawClearedScope));
+            $stored = json_decode($rawClearedScope, true, flags: JSON_THROW_ON_ERROR);
+            self::assertArrayNotHasKey('bench_network', $stored);
+
+            file_put_contents($benchConfigFile, "{}\n");
+            $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+            $this->actingAs($admin)->post('/settings/network', [
+                'settings_revision' => $revision,
+                'miner_scope' => '',
+            ])->assertRedirect('/settings/network');
+            self::assertSame('{}', trim((string) file_get_contents($benchConfigFile)));
+
+            $this->actingAs($admin)->post('/settings/network/bench-credentials', [
+                'bench_network' => '192.0.2.16/28',
+                'denied_networks' => '127.0.0.0/8, 169.254.0.0/16, 172.30.88.0/24',
+                'vnish_password' => ' synthetic-vnish-unlock-secret ',
+                'pool_secret_ref' => 'pool:primary',
+                'pool_secret_value' => ' synthetic-pool-worker-secret ',
+            ])->assertRedirect('/settings/network');
+
+            $stored = json_decode((string) file_get_contents($benchConfigFile), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(' synthetic-vnish-unlock-secret ', $stored['password']);
+            self::assertSame(' synthetic-pool-worker-secret ', $stored['pool_secrets']['pool:primary']);
+
+            $page = $this->actingAs($admin)->get('/settings/network')->assertOk();
+            $page->assertSee('Configured (write-only)')
+                ->assertSee('pool:primary')
+                ->assertDontSee('synthetic-vnish-unlock-secret')
+                ->assertDontSee('synthetic-pool-worker-secret');
+
+            $runId = (string) Str::ulid();
+            DB::table('observation_runs')->insert([
+                'id' => $runId,
+                'user_id' => $admin->getKey(),
+                'mode' => 'live',
+                'address' => '192.0.2.21',
+                'duration_seconds' => 1800,
+                'state' => 'active',
+                'started_at' => now(),
+            ]);
+            foreach (['active', 'safety_attention'] as $runState) {
+                DB::table('observation_runs')->where('id', $runId)->update(['state' => $runState]);
+                $this->actingAs($admin)->post('/settings/network/bench-credentials', [
+                    'bench_network' => '192.0.2.16/28',
+                    'denied_networks' => '127.0.0.0/8',
+                    'clear_vnish_password' => '1',
+                ])->assertConflict();
+                $revision = (string) DB::table('appliance_control')->where('id', 1)->value('settings_revision');
+                $this->actingAs($admin)->post('/settings/network', [
+                    'settings_revision' => $revision,
+                    'miner_scope' => '',
+                ])->assertConflict();
+            }
+            DB::table('observation_runs')->where('id', $runId)->update(['state' => 'complete', 'ended_at' => now()]);
+
+            $this->actingAs($admin)->post('/settings/network/bench-credentials', [
+                'bench_network' => '192.0.2.16/28',
+                'denied_networks' => 'not-a-cidr',
+                'vnish_password' => 'do-not-flash-vnish',
+                'pool_secret_ref' => 'pool:secondary',
+                'pool_secret_value' => 'do-not-flash-pool',
+            ])->assertRedirect('/settings/network')->assertSessionHasErrors('denied_networks');
+            self::assertNull(session()->getOldInput('vnish_password'));
+            self::assertNull(session()->getOldInput('pool_secret_value'));
+            $this->actingAs($admin)->get('/settings/network')->assertOk()
+                ->assertDontSee('do-not-flash-vnish')
+                ->assertDontSee('do-not-flash-pool');
+
+            $this->actingAs($admin)->post('/settings/network/bench-credentials', [
+                'bench_network' => '192.0.2.16/28',
+                'denied_networks' => '127.0.0.0/8',
+                'clear_vnish_password' => '1',
+                'remove_pool_secret_ref' => 'pool:primary',
+            ])->assertRedirect('/settings/network');
+            $cleared = json_decode((string) file_get_contents($benchConfigFile), true, flags: JSON_THROW_ON_ERROR);
+            self::assertArrayNotHasKey('password', $cleared);
+            self::assertArrayNotHasKey('pool_secrets', $cleared);
+        } finally {
+            @unlink($benchConfigFile);
+        }
     }
 
     /** @param array<string, string> $input */
