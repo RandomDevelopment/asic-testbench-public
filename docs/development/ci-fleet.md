@@ -313,3 +313,7 @@ The workflow runs on `docker-ci` and uses the source's
 write access to the mirror only. To retry a failed sync, dispatch the workflow
 from `main` in the source repository. The push fails if a destination ref would
 need to be overwritten.
+
+The push connects to GitHub SSH on port 443. On Debian fleet runners without
+OpenSSH, the job uses packages verified by Debian's signed APT indexes and
+unpacks them into a temporary directory.

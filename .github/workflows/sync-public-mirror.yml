@@ -71,7 +71,31 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           printf '%s\n' "$PUBLIC_MIRROR_DEPLOY_KEY" > "$work/key"
           unset PUBLIC_MIRROR_DEPLOY_KEY
-          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work/known_hosts"
-          export GIT_SSH_COMMAND="ssh -F /dev/null -i \"$work/key\" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$work/known_hosts\" -o GlobalKnownHostsFile=/dev/null"
-          git -c push.followTags=false push --atomic git@github.com:RandomDevelopment/asic-testbench-public.git \
+
+          ssh_command=ssh
+          if ! command -v ssh >/dev/null; then
+            # The Debian fleet runner omits OpenSSH. Unpack signed packages without sudo.
+            mkdir -p "$work/lists/partial" "$work/packages"
+            printf '%s\n' \
+              'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' \
+              'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' \
+              > "$work/sources.list"
+            apt_options=(-o "Dir::Etc::SourceList=$work/sources.list" -o Dir::Etc::SourceParts=-
+              -o "Dir::State::Lists=$work/lists" -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
+              -o Acquire::Languages=none)
+            (
+              cd "$work/packages"
+              apt-get "${apt_options[@]}" update
+              apt-get "${apt_options[@]}" download openssh-client libedit2 libbsd0 libmd0 libfido2-1 libcbor0.10
+              for package in ./*.deb; do
+                dpkg-deb -x "$package" "$work/ssh"
+              done
+            )
+            lib_dir=("$work"/ssh/usr/lib/*-linux-gnu)
+            ssh_command="env LD_LIBRARY_PATH=\"${lib_dir[0]}\" \"$work/ssh/usr/bin/ssh\""
+          fi
+
+          printf '%s\n' '[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work/known_hosts"
+          export GIT_SSH_COMMAND="$ssh_command -F /dev/null -i \"$work/key\" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$work/known_hosts\" -o GlobalKnownHostsFile=/dev/null"
+          git -c push.followTags=false push --atomic ssh://git@ssh.github.com:443/RandomDevelopment/asic-testbench-public.git \
             HEAD:refs/heads/main 'refs/tags/v*:refs/tags/v*'
