@@ -12,7 +12,7 @@ Python or the GitHub CLI.
 Every eligible same-repository pull request runs the required selection from
 `scripts/ci/plan.json`, including drafts and PR retargeting.
 [Selection and periodic full coverage](ci-fleet.md#avoiding-repeated-work) describe
-the seven conditional infrastructure scenarios. The trusted final verifier independently
+the seven conditional infrastructure scenarios. The final verifier independently
 computes that selection from the exact base/head diff; all other tasks remain required. Planning and
 commit/title validation exclude fork pull requests before requesting a private
 runner. `Verify CI evidence` runs after planning and task jobs, including prerequisite
@@ -44,7 +44,7 @@ after verifying the actual check-run publisher. Keep the separate existing
 `Validate commit messages and PR title` requirement and any approval rules.
 Individual matrix check names are diagnostics; the stable gate aggregates them.
 
-Each shard uses the verifier and plan extracted from its selected trusted producer
+Each shard uses the verifier and plan extracted from the tested commit
 before its ephemeral runner exits. It verifies the source
 revision, run ID, run attempt, source cleanliness, task exit code, cleanup exit
 code, duration and output. It verifies exactly-once repository test inventories and
@@ -52,7 +52,7 @@ rejects missing, failed or skipped required JUnit tests. It also checks nested
 application results. Database work uses thirty case-balanced shards to reduce each job's workload within the existing payload deadline. The full plan contains 54 task shards after combining formatting, syntax and policy into one quality task, splitting browser coverage into five partitions, and splitting container checks into four scenarios. Planning, evidence verification and the final gate bring the Full CI total to 57 jobs.
 The per-job five-minute limit and cleanup requirements are unchanged. Database shards must retain the same content-hashed PHPUnit
 inventory, their deterministic selections, and matching JUnit execution. A missing
-or duplicated database method or dataset fails the gate. The selector and trusted
+or duplicated database method or dataset fails the gate. The selector and
 verifier sort methods by descending expanded case count and then method ID,
 assigning each complete method to the least-loaded shard with index as the tie-breaker.
 They then make one ordered pass over ordinary method pairs, exchanging whole
@@ -108,8 +108,8 @@ source revision, run ID, attempt, task and shard, plus SHA-256 fingerprints of
 complete repository/database inventories where applicable. The existing verifier
 checks deterministic selection and actual execution before emitting a record.
 Workflow commands are disabled while the task runs, then restored with a random
-marker before the trusted verifier executes. Candidate test output cannot supply
-an extra accepted record. Duplicate records fail the final gate.
+marker before the shard verifier executes. Disabling workflow commands prevents test
+output from emitting a receipt during the task. Duplicate records fail the final gate.
 
 The evidence-verification job requires successful plan and matrix prerequisites, reads the exact
 run attempt's jobs and their check annotations, and requires exactly the expected
@@ -218,60 +218,16 @@ Only then enable auto-merge. Keep #93 open until those proofs exist.
 
 A workflow check alone does not enforce merging. Until native protection is
 active, users with merge access can still merge despite a failed gate.
-The verifier and expected plan come from an immutable trusted producer revision.
-The immutable PR base is the first candidate. Additional exact commit SHAs come
-only from `.github/ci-trusted-producers` at that base, never from the proposed
-head or a caller input. The bootstrap adds reviewed commit
-`db48243eaf840d58ef1deb33512e12fe7d363ad7` only when the base predates the gate.
-Before matrix expansion, planning selects the first candidate. Workers and the
-final gate independently select the first candidate whose
-protected producer contents exactly match the tested revision. Those contents
-include CI/testing scripts and `scripts/validate-adrs.py`, Dockerfiles, Compose
-definitions, tool dependencies and test
-configuration. No match fails before the task executes. The final verifier, selection policy and
-plan are extracted from the same selected commit, so the PR cannot redefine
-verification expectations without prior trusted approval.
+Full CI runs the selector, plan and evidence verifier from the exact tested
+commit. For a same-repository PR in this private repository, that commit is the
+PR head. Submit CI scripts, Dockerfiles, Compose definitions, dependencies and
+test configuration in the implementation PR. Review those changes in that PR
+and require Full CI on its current head before merging.
 
-The initial security bootstrap copies the exact admitted producer's four differences from
-base `9e040e1`: `composer.lock`, `scripts/ci/gate.py`, `scripts/testing/database-shard.php`,
-and `scripts/testing/syntax.php`. The lock updates only Symfony HTTP Foundation,
-HTTP Kernel and Routing from 8.1.8 to 8.1.11. The selector and verifier use the
-matching rules described above; syntax validation uses the pinned PHP's multi-file
-lint support without executing source. Taking the complete protected set preserves
-the exact producer match. It does not authorize new trust entries or waive checks.
-The bootstrap must pass normal complete validation before merging. Later logging
-changes still require their own producer admission and current-head acceptance.
-
-The subsequent Laravel 13.40.0 security update changes `composer.json` and
-`composer.lock` from that admitted producer. Those changed producer contents need
-separate admission and complete current-head validation; the earlier approval does
-not cover this update.
-
-To advance producers after this rollout, first publish the proposed producer
-commit for separate review and retain its immutable SHA. Open a separate
-approval PR that adds that full SHA to `.github/ci-trusted-producers` without
-changing producers. Its existing producers still match its base and can pass
-validation. After that approval PR passes review and complete validation and
-merges, reconcile the producer PR with main. Its producer contents can then
-match the preapproved revision. Obtain fresh complete validation on that head.
-Changing the approval file only in the producer PR cannot authorize it. Both
-task and gate also validate the proposed head metadata for full commit SHAs
-and local commit availability before accepting it. Missing metadata, malformed
-SHAs, or nonexistent commits fail the approval PR itself. Proposed entries are
-validation inputs only and never become authorization candidates for that run. Keep
-approved commits reachable and fetched by the full-history checkout. Missing
-commits or malformed SHAs fail validation. Remove superseded approvals in later
-reviewed metadata-only PRs. Approval metadata itself does not authorize merging
-failed checks, change native enforcement, or enable auto-merge.
-The workflow definition itself remains subject to PR review. GitHub's ordinary
-`pull_request` event permits PR changes to that definition; app-bound check names
-alone do not prove which workflow produced them. Native trusted-workflow
-enforcement or a separately owned verifier remains an outstanding enforcement
-requirement. The repository workflow does not claim that capability is active.
-Verified-status consistency does not authenticate the test payload itself. Native
-enforcement must protect the trusted workflow and producer revision, and reviews
-must verify changes to tests and application code. A PR can still change its
-workflow definition until that external prerequisite is active.
+GitHub's ordinary pull request event permits changes to the workflow definition.
+The app-bound check name identifies the publisher. PR review must cover changes
+to the workflow, test payload and evidence verification. Native enforcement of
+an independently owned workflow remains an outstanding requirement.
 
 ## Build image cleanup
 

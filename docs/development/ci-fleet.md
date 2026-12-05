@@ -64,7 +64,7 @@ The selector sorts ordinary methods by descending expanded case count, then by
 method ID. It assigns each method to the shard with the fewest assigned cases,
 breaking ties by shard index. One deterministic pass exchanges equal-case methods
 only when it reduces class/shard combinations, preserving each shard's case count.
-The trusted verifier independently repeats the dedicated selections, balancing
+The verifier independently repeats the dedicated selections, balancing
 and exchanges. Discovery order
 cannot change the selection. All thirty selections must be disjoint and cover
 the complete content-hashed inventory, with matching JUnit execution. The
@@ -183,7 +183,7 @@ still runs if the verifier terminates. The refresh and a final head/base/ref rec
 225-second helper window, including checkout. No payload, cleanup, termination
 grace or five-minute job deadline increases, and task payloads are not retried.
 Each shard's offline verifier receives only the gate and plan extracted from the
-selected trusted producer plus that shard's local evidence. Task results cannot
+tested commit plus that shard's local evidence. Task results cannot
 supply the verifier or API checker. See [temporary evidence and verified statuses](ci-gate.md#temporary-evidence-and-verified-statuses). PR-title and commit
 validation use the base revision's validator, with the existing workflow-embedded
 bootstrap reference when that file is absent. Tag validation still uses the
@@ -248,10 +248,9 @@ GitHub still schedules Actions jobs and hosts check metadata and console logs.
 Account restrictions, unavailable APIs or missing verified statuses can still fail
 required validation. This is not a migration away from Actions orchestration.
 
-The repository-contract routing assertions are protected evidence producers.
-Before the migration can produce accepted full-plan evidence, its immutable
-producer revision needs separate trusted review and approval through the
-[existing producer-approval procedure](ci-gate.md). Keep #118 open until a fresh
+Review repository-contract routing changes in the implementation PR. Full CI
+runs CI scripts and configuration directly from the same-repository PR head.
+Keep #118 open until a fresh
 eligible private-repository PR run at the final reconciled head proves planning,
 all required shards, commit/title validation and the final gate on ci-fleet.
 Record run/job IDs, task and cleanup exit codes and verified-status records. Safe tag
@@ -265,11 +264,10 @@ Related issue: [#129](https://github.com/RandomDevelopment/asic-testbench/issues
 
 Validation runs on opened, reopened and synchronized PRs, including drafts. Marking an already validated draft ready for review does not repeat validation. An edit validates only when the target base changes. Title and description edits do not request Full CI workers or cancel active validation. Their skipped gate is named `CI metadata edit`, so it does not publish a skipped success under the required `Full CI gate` name. Closing a PR does not trigger this workflow. Edits to an already closed PR skip validation under the metadata check name and cannot cancel default-branch work. New validation runs cancel obsolete validation for the same PR, including an already running evidence-verification job. The required `Full CI gate` is a separate small reporter that runs after failed or cancelled verification, requires verification success and explicitly fails on workflow cancellation. It performs no checkout, container execution or API calls, so cancellation cannot publish a skipped success under the required name. The full plan has 54 workers and three orchestration jobs, for 57 Full CI jobs. Commit/title checks have their own cancellation group.
 
-Planning verifies the protected producer files against the immutable base and its approved revisions before expanding the matrix. Workers and the evidence-verification job retain their producer checks. An unapproved producer therefore fails planning instead of scheduling workers that cannot execute.
 
 The canonical full plan has 54 workers. Only PRs limited to eligible test and documentation inputs omit the seven container/lifecycle workers, leaving 47. The reviewed selector is `scripts/ci/selection.py`. Eligible inputs are database/feature/unit-test files, files under `docs/`, and root Markdown files. Database safety guard and quality-policy tests remain exceptions. Changes to `tests/Database/DatabaseLifecycleTest.php` or `tests/Database/CoordinationTest.php` also retain the full plan because lifecycle shard 2/3 runs those probes concurrently. Production application code, including domain/application, Livewire, HTTP, models, resources and routes, always retains the full plan because it can affect production image construction and proxy probes. Infrastructure, dependency, configuration, test-support, CI and unknown inputs also require all scenarios, including mixed changes. Empty diffs also require the full plan. Deletions and both sides of renames count as changed inputs.
 
-The plan and evidence-verification jobs independently compute the NUL-delimited diff between the exact base and head, with external diff helpers and rename detection disabled. Both load the selection policy and canonical plan from the selected trusted producer. Evidence verification does not trust the matrix or a reduced-plan output from the plan job. It rejects missing or unexpected jobs for its independently selected plan. Every selected worker still validates its own cleanup, output and exact revision before emitting evidence.
+The plan and evidence-verification jobs independently compute the NUL-delimited diff between the exact base and head, with external diff helpers and rename detection disabled. Both load the selection policy and canonical plan from the exact tested commit. Evidence verification does not trust the matrix or a reduced-plan output from the plan job. It rejects missing or unexpected jobs for its independently selected plan. Every selected worker still validates its own cleanup, output and exact revision before emitting evidence.
 
 A weekly full validation runs Monday at 05:17 UTC on the default branch. Manual default-branch dispatch and local `./scripts/ci/run.sh full` also use every canonical task. Application/browser/MariaDB coverage and dependency audits remain required for ordinary PRs; only the infrastructure scenarios are conditional. Scheduled coverage does not provide evidence for another PR head or replace fresh required PR validation.
 
@@ -292,6 +290,6 @@ are historical; they do not replace these actual results.
 
 PR #130's final acceptance was cancelled, not successful. Its retained CI
 reductions later passed in the complete PR #151 run. Issue #129 remains open
-until the corrected current counts and browser commands reach main. Current
-main and producer-approval budget failures remain unresolved under #14/#124;
+until the corrected current counts and browser commands reach main. Historical
+budget failures are tracked under #14/#124;
 see the [stage measurements and owner action](ci-budget-investigation.md).

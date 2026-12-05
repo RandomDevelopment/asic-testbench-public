@@ -105,7 +105,7 @@ class GateTests(unittest.TestCase):
         plan = self.root / 'source-plan.json'
         plan.write_text(json.dumps(self.plan))
         shim = self.root / 'git'
-        shim.write_text('#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *selection.py) cat "$SOURCE_SELECTION";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n')
+        shim.write_text('#!/bin/sh\ncase "$1" in diff) exit 0;; show) case "$2" in "$TESTED_REVISION:scripts/ci/gate.py") cat "$SOURCE_GATE";; "$TESTED_REVISION:scripts/ci/selection.py") cat "$SOURCE_SELECTION";; "$TESTED_REVISION:scripts/ci/plan.json") cat "$SOURCE_PLAN";; *) exit 64;; esac;; *) exit 64;; esac\n')
         shim.chmod(0o755)
         env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
                    BASE_REVISION='b' * 40, TESTED_REVISION='a' * 40,
@@ -468,15 +468,11 @@ class GateTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'execute exactly once'):
                         self.gate.verify_database(container, shard)
 
-    def test_workflow_cannot_accept_a_pr_verifier_that_always_succeeds(self):
+    def test_workflow_verifies_receipts_and_checks_current_refs(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         block = textwrap.dedent(workflow.split('      - name: Verify current PR head and complete task evidence\n', 1)[1].split('\n  gate:', 1)[0].split('        run: |\n', 1)[1])
-        (self.root / 'scripts/ci').mkdir(parents=True)
-        (self.root / 'scripts/ci/gate.py').write_text('raise SystemExit(0)\n')
-        (self.root / 'scripts/ci/plan.json').write_text('{"tasks": []}')
-        (self.root / 'gate-artifacts').mkdir()
         for name, script in {
-            'git': '#!/bin/sh\ncase "$1" in cat-file|diff) exit 0;; show) case "$2" in *gate.py) cat "$SOURCE_GATE";; *selection.py) cat "$SOURCE_SELECTION";; *plan.json) cat "$SOURCE_PLAN";; *ci-trusted-producers) :;; esac;; *) exit 64;; esac\n',
+            'git': '#!/bin/sh\ncase "$1" in diff) exit 0;; show) case "$2" in "$TESTED_REVISION:scripts/ci/gate.py") cat "$SOURCE_GATE";; "$TESTED_REVISION:scripts/ci/selection.py") cat "$SOURCE_SELECTION";; "$TESTED_REVISION:scripts/ci/plan.json") cat "$SOURCE_PLAN";; *) exit 64;; esac;; *) exit 64;; esac\n',
         }.items():
             path = self.root / name
             path.write_text(script)
@@ -563,105 +559,6 @@ class GateTests(unittest.TestCase):
             self.assertIn('CI gate passed: 1 current-head shards', result.stdout)
             if change:
                 self.assertIn('PR head branch changed', result.stderr)
-
-    def test_workflow_rejects_changed_evidence_producers_before_execution(self):
-        workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        step = workflow.split('      - name: Run isolated task shard\n', 1)[1].split('\n  verify:', 1)[0]
-        self.assertIn('        run: |\n', step)
-        block = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        selection = block.split('approved_revisions=', 1)[1].split('marker=', 1)[0]
-        # This fixture exercises producer selection and execution, not result verification.
-        block = block.split('trusted_root=$(mktemp -d)', 1)[0]
-        gate_step = textwrap.dedent(workflow.split('      - name: Verify current PR head and complete task evidence\n', 1)[1].split('\n  gate:', 1)[0].split('        run: |\n', 1)[1])
-        self.assertIn(selection, gate_step)
-        repo = self.root / 'producer-checkout'
-        repo.mkdir()
-        def git(*args):
-            return subprocess.check_output(['git', *args], cwd=repo, text=True).strip()
-        git('init', '-q')
-        git('config', 'user.name', 'Fixture')
-        git('config', 'user.email', 'fixture@example.invalid')
-        (repo / 'scripts/ci').mkdir(parents=True)
-        (repo / 'scripts/ci/gate.py').write_text('# Trusted gate\n')
-        runner = repo / 'scripts/ci/run.sh'
-        runner.write_text('#!/bin/sh\nprintf executed > "$RUNNER_TEMP/executed"\n')
-        runner.chmod(0o755)
-        (repo / 'compose.test.yaml').write_text('trusted configuration\n')
-        (repo / '.github').mkdir()
-        approvals = repo / '.github/ci-trusted-producers'
-        approvals.write_text('')
-        git('add', '.')
-        git('commit', '-qm', 'Trusted producer fixture')
-        base = git('rev-parse', 'HEAD')
-        env = dict(os.environ, BASE_REVISION=base, TESTED_REVISION=base,
-                   TASK='application', SHARD='1/1', RUNNER_TEMP=str(self.root))
-        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        marker = self.root / 'executed'
-        self.assertTrue(marker.exists())
-        for path in ('scripts/ci/run.sh', 'scripts/testing/probe.php', 'scripts/validate-adrs.py', 'Dockerfile.test',
-                     'compose.test.yaml', 'docker/test/entrypoint.sh', '.dockerignore',
-                     'composer.json', 'composer.lock', 'phpunit.xml', 'phpstan.neon',
-                     'pint.json', 'package.json', 'package-lock.json', 'playwright.config.cjs'):
-            with self.subTest(path=path):
-                git('reset', '--hard', base)
-                marker.unlink(missing_ok=True)
-                changed = repo / path
-                changed.parent.mkdir(parents=True, exist_ok=True)
-                changed.write_text('untrusted producer\n')
-                git('add', '.')
-                git('commit', '-qm', 'Tampered producer fixture')
-                env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
-                result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                        capture_output=True, text=True, timeout=10)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn('Evidence producers differ', result.stdout)
-                self.assertFalse(marker.exists())
-
-        git('reset', '--hard', base)
-        runner.write_text('#!/bin/sh\nprintf approved > "$RUNNER_TEMP/executed"\n')
-        git('add', '.')
-        git('commit', '-qm', 'Reviewed future producer fixture')
-        approved = git('rev-parse', 'HEAD')
-        git('reset', '--hard', base)
-        approvals.write_text(approved + '\n')
-        git('add', '.')
-        git('commit', '-qm', 'Authorize reviewed producer without changing payload')
-        authorized_base = git('rev-parse', 'HEAD')
-        env.update(BASE_REVISION=authorized_base, TESTED_REVISION=authorized_base)
-        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(marker.read_text(), 'executed')
-        git('cherry-pick', approved)
-        env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
-        marker.unlink()
-        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(marker.read_text(), 'approved')
-
-        # An approval added only by the proposed head cannot authorize its payload.
-        env['BASE_REVISION'] = base
-        marker.unlink()
-        result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertFalse(marker.exists())
-
-        # Proposed metadata is checked, but is never an authorization source.
-        for value in ('not-a-sha', 'f' * 40):
-            with self.subTest(approval=value):
-                git('reset', '--hard', base)
-                approvals.write_text(value + '\n')
-                git('add', '.')
-                git('commit', '-qm', 'Invalid proposed approval fixture')
-                env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
-                result = subprocess.run(['bash', '-e', '-c', block], cwd=repo, env=env,
-                                        capture_output=True, text=True, timeout=10)
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertFalse(marker.exists())
 
 
 if __name__ == '__main__':

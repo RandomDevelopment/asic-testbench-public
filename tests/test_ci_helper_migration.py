@@ -69,8 +69,8 @@ class HelperMigrationTests(unittest.TestCase):
 
     def test_shard_remains_offline_and_gate_uses_extracted_verifier(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        self.assertIn('git show "$trusted_revision:scripts/ci/gate.py"', workflow)
-        self.assertIn('git show "$trusted_revision:scripts/ci/plan.json"', workflow)
+        self.assertIn('git show "$TESTED_REVISION:scripts/ci/gate.py"', workflow)
+        self.assertIn('git show "$TESTED_REVISION:scripts/ci/plan.json"', workflow)
         self.assertIn('CI_HELPER_NETWORK=bridge', workflow)
         self.assertIn('CI_HELPER_TOKEN', workflow)
         self.assertIn('scripts/ci/gate.py --artifacts gate-artifacts', workflow)

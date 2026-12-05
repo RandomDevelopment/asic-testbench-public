@@ -197,7 +197,7 @@ The following surfaces constitute the public API and are subject to SemVer guara
 - Task groups: `fast`, `full`
 - Sharding contract: `shards`, `estimated_minutes_per_shard`
 
-The task plan includes repository, application, database, quality, static analysis, security, browser, container and lifecycle checks. Read [the consuming-project contract](docs/development/ci-fleet.md) and [merge-enforcement limits](docs/development/ci-gate.md). Changes to protected producers require a separately reviewed metadata-only approval PR before their current-head CI can pass. Do not approve your own producer revision.
+The task plan includes repository, application, database, quality, static analysis, security, browser, container and lifecycle checks. Read [the consuming-project contract](docs/development/ci-fleet.md) and [merge-enforcement limits](docs/development/ci-gate.md). Full CI runs CI scripts and configuration from the exact head of a same-repository PR. Review changes to those inputs in the implementation PR and require Full CI on that head before merging.
 
 ### 5. Validator Tooling
 

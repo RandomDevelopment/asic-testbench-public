@@ -25,7 +25,9 @@ This document maps the requested twenty-issue program to existing code and remai
 | [#93](https://github.com/RandomDevelopment/asic-testbench/issues/93) | Automatic CI and the trusted exact-head gate are already merged. Native `main` protection is unavailable under the currently reported private-repository capability. Keep auto-merge disabled until native enforcement and blocking proofs exist. See [CI gate](ci-gate.md). |
 | [#108](https://github.com/RandomDevelopment/asic-testbench/issues/108) | Destination admission is merged in [PR #144](https://github.com/RandomDevelopment/asic-testbench/pull/144). The [threat model](../architecture/threat-model.md#access-and-network-boundaries) links the policy and its tests and identifies the current live boundaries. Review each actual transport and deployment topology before live acceptance. See [destination admission](destination-admission.md). |
 
-The intended delivery is one implementation PR where possible. CI producer inputs require a separate metadata-only approval PR under the existing [producer approval contract](ci-gate.md). That approval must refer to an immutable reviewed revision; adding a revision to the implementation PR cannot authorize itself. Neither PR grants permission to merge failed checks.
+Use one implementation PR where possible. Full CI runs CI producer inputs from
+the exact PR head for same-repository PRs. Review those inputs as part of the
+implementation PR and require [Full CI](ci-gate.md) before merging.
 
 The program has dependencies outside these twenty issues. Immutable report schemas, text/PDF artifacts and correction history are merged. Exact-artifact submission is merged through #45; the current branch adds independent completion, duplicate prevention and recovery through #46 through #48. Live printer compatibility remains unverified. Do not claim representative lifecycle or end-to-end release acceptance until those dependencies are available and verified at the same candidate revision.
 

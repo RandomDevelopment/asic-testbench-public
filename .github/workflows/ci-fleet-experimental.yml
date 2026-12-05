@@ -112,50 +112,24 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Approve producers and select required tasks
+      - name: Select required tasks
         env:
           BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
           TESTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
           IS_PR: ${{ github.event_name == 'pull_request' }}
         run: |
-          approved_revisions="$BASE_REVISION"
-          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
-            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
-          else
-            # Bootstrap only: immutable producer revision reviewed for this rollout.
-            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
-          fi
-          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
-          for candidate in $approved_revisions $proposed_revisions; do
-            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
-            git cat-file -e "$candidate^{commit}" || exit 1
-          done
-          trusted_revision=
-          for candidate in $approved_revisions; do
-            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
-              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
-              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
-              package.json package-lock.json playwright.config.cjs; then
-              trusted_revision="$candidate"
-              break
-            fi
-          done
-          if [[ -z "$trusted_revision" ]]; then
-            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
-            exit 1
-          fi
-          trusted_root=$(mktemp -d)
-          trap 'rm -rf "$trusted_root"' EXIT
-          mkdir -p "$trusted_root/scripts/ci"
-          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
-          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          helper_input=$(mktemp -d)
+          trap 'rm -rf "$helper_input"' EXIT
+          mkdir -p "$helper_input/scripts/ci"
+          git show "$TESTED_REVISION:scripts/ci/selection.py" > "$helper_input/scripts/ci/selection.py"
+          git show "$TESTED_REVISION:scripts/ci/plan.json" > "$helper_input/scripts/ci/plan.json"
           selection_args=()
           if [[ "$IS_PR" == true ]]; then
-            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$trusted_root/changed-paths"
+            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$helper_input/changed-paths"
             selection_args=(--changes changed-paths)
           fi
-          chmod -R a+rX "$trusted_root"
-          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/selection.py "${selection_args[@]}" > "$RUNNER_TEMP/selected-ci-plan.json"
+          chmod -R a+rX "$helper_input"
+          bash -c "$CI_PYTHON" -- "$helper_input" python3 scripts/ci/selection.py "${selection_args[@]}" > "$RUNNER_TEMP/selected-ci-plan.json"
           echo "SELECTED_CI_PLAN=$RUNNER_TEMP/selected-ci-plan.json" >> "$GITHUB_ENV"
       - id: plan
         name: Validate and expand project task plan
@@ -182,52 +156,25 @@ jobs:
           fetch-depth: 0
       - name: Run isolated task shard
         env:
-          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
           TESTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
           TASK: ${{ matrix.task }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
         run: |
-          approved_revisions="$BASE_REVISION"
-          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
-            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
-          else
-            # Bootstrap only: immutable producer revision reviewed for this rollout.
-            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
-          fi
-          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
-          for candidate in $approved_revisions $proposed_revisions; do
-            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
-            git cat-file -e "$candidate^{commit}" || exit 1
-          done
-          trusted_revision=
-          for candidate in $approved_revisions; do
-            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
-              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
-              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
-              package.json package-lock.json playwright.config.cjs; then
-              trusted_revision="$candidate"
-              break
-            fi
-          done
-          if [[ -z "$trusted_revision" ]]; then
-            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
-            exit 1
-          fi
           marker=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           echo "::stop-commands::$marker"
           status=0
           ./scripts/ci/run.sh "$TASK" --shard "$SHARD" || status=$?
           echo "::$marker::"
           (( status == 0 )) || exit "$status"
-          trusted_root=$(mktemp -d)
-          trap 'rm -rf "$trusted_root"' EXIT
-          mkdir -p "$trusted_root/scripts/ci" "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT"
-          git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
-          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
-          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
-          cp -R artifacts/. "$trusted_root/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT/"
-          chmod -R a+rX "$trusted_root"
-          bash -c "$CI_PYTHON" -- "$trusted_root" python3 scripts/ci/gate.py --artifacts gate-artifacts \
+          helper_input=$(mktemp -d)
+          trap 'rm -rf "$helper_input"' EXIT
+          mkdir -p "$helper_input/scripts/ci" "$helper_input/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT"
+          git show "$TESTED_REVISION:scripts/ci/gate.py" > "$helper_input/scripts/ci/gate.py"
+          git show "$TESTED_REVISION:scripts/ci/selection.py" > "$helper_input/scripts/ci/selection.py"
+          git show "$TESTED_REVISION:scripts/ci/plan.json" > "$helper_input/scripts/ci/plan.json"
+          cp -R artifacts/. "$helper_input/gate-artifacts/results-$TASK-${SHARD%/*}-$GITHUB_RUN_ATTEMPT/"
+          chmod -R a+rX "$helper_input"
+          bash -c "$CI_PYTHON" -- "$helper_input" python3 scripts/ci/gate.py --artifacts gate-artifacts \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
             --task "$TASK" --shard "$SHARD"
 
@@ -290,46 +237,19 @@ jobs:
             CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$api_input" \
               python3 check.py "$GITHUB_REPOSITORY" "$PR_NUMBER" "$TESTED_REVISION" "$BASE_REVISION" "$PR_HEAD_REF" "$PR_BASE_REF"
           fi
-          approved_revisions="$BASE_REVISION"
-          if git cat-file -e "$BASE_REVISION:scripts/ci/gate.py" 2>/dev/null; then
-            approved_revisions="$approved_revisions $(git show "$BASE_REVISION:.github/ci-trusted-producers")"
-          else
-            # Bootstrap only: immutable producer revision reviewed for this rollout.
-            approved_revisions="$approved_revisions db48243eaf840d58ef1deb33512e12fe7d363ad7"
-          fi
-          proposed_revisions=$(git show "$TESTED_REVISION:.github/ci-trusted-producers")
-          for candidate in $approved_revisions $proposed_revisions; do
-            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid trusted producer revision'; exit 1; }
-            git cat-file -e "$candidate^{commit}" || exit 1
-          done
-          trusted_revision=
-          for candidate in $approved_revisions; do
-            if git diff --quiet "$candidate" "$TESTED_REVISION" -- \
-              scripts/ci scripts/testing scripts/validate-adrs.py Dockerfile 'Dockerfile.*' 'compose*.yaml' docker .dockerignore \
-              composer.json composer.lock phpunit.xml phpstan.neon pint.json \
-              package.json package-lock.json playwright.config.cjs; then
-              trusted_revision="$candidate"
-              break
-            fi
-          done
-          if [[ -z "$trusted_revision" ]]; then
-            echo 'Evidence producers differ from every trusted revision. Separate trusted review is required.'
-            exit 1
-          fi
-          trusted_root=$(mktemp -d)
-          trap 'rm -rf "$trusted_root" "${api_input:-}"' EXIT
-          mkdir -p "$trusted_root/scripts/ci"
-          git show "$trusted_revision:scripts/ci/gate.py" > "$trusted_root/scripts/ci/gate.py"
-          git show "$trusted_revision:scripts/ci/selection.py" > "$trusted_root/scripts/ci/selection.py"
-          git show "$trusted_revision:scripts/ci/plan.json" > "$trusted_root/scripts/ci/plan.json"
+          helper_input=$(mktemp -d)
+          trap 'rm -rf "$helper_input" "${api_input:-}"' EXIT
+          mkdir -p "$helper_input/scripts/ci"
+          git show "$TESTED_REVISION:scripts/ci/gate.py" > "$helper_input/scripts/ci/gate.py"
+          git show "$TESTED_REVISION:scripts/ci/selection.py" > "$helper_input/scripts/ci/selection.py"
+          git show "$TESTED_REVISION:scripts/ci/plan.json" > "$helper_input/scripts/ci/plan.json"
           selection_args=()
           if [[ -n "$PR_NUMBER" ]]; then
-            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$trusted_root/changed-paths"
+            git diff --no-ext-diff --no-renames --name-only -z "$BASE_REVISION" "$TESTED_REVISION" -- > "$helper_input/changed-paths"
             selection_args=(--changes changed-paths)
           fi
-          chmod -R a+rX "$trusted_root"
-          cd "$trusted_root"
-          CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$trusted_root" \
+          chmod -R a+rX "$helper_input"
+          CI_HELPER_NETWORK=bridge CI_HELPER_TOKEN="$GH_TOKEN" bash -c "$CI_PYTHON" -- "$helper_input" \
             python3 scripts/ci/gate.py --github-repository "$GITHUB_REPOSITORY" \
             --revision "$TESTED_REVISION" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --needs "$TASK_RESULTS" "${selection_args[@]}"

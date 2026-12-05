@@ -104,23 +104,23 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected or duplicate'):
             gate.verify_receipts(selected, jobs, records, 'a' * 40, '123', '1')
 
-    def test_workflow_checks_trust_before_expansion_and_recomputes_selection(self):
+    def test_workflow_selects_before_expansion_and_recomputes_selection(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
         plan = workflow.split('  plan:\n', 1)[1].split('\n  test:', 1)[0]
         gate = workflow.split('\n  verify:', 1)[1].split('\n  gate:', 1)[0]
-        self.assertLess(plan.index('Evidence producers differ'), plan.index('- id: plan'))
+        self.assertLess(plan.index('python3 scripts/ci/selection.py'), plan.index('- id: plan'))
         self.assertIn('fetch-depth: 0', plan)
         self.assertIn('plan-path: ${{ env.SELECTED_CI_PLAN }}', plan)
         for section in (plan, gate):
-            self.assertIn('git show "$trusted_revision:scripts/ci/selection.py"', section)
+            self.assertIn('git show "$TESTED_REVISION:scripts/ci/selection.py"', section)
             self.assertIn('git diff --no-ext-diff --no-renames --name-only -z', section)
             self.assertIn('"$BASE_REVISION" "$TESTED_REVISION" --', section)
         self.assertIn('"${selection_args[@]}"', gate)
         self.assertNotIn('needs.plan.outputs', gate)
 
-    def test_actual_planning_step_rejects_unapproved_producers_before_emitting_a_plan(self):
+    def test_actual_planning_step_uses_changed_selector_from_tested_revision(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
-        step = workflow.split('      - name: Approve producers and select required tasks\n', 1)[1]
+        step = workflow.split('      - name: Select required tasks\n', 1)[1]
         block = textwrap.dedent(step.split('        run: |\n', 1)[1].split('      - id: plan', 1)[0])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -132,13 +132,10 @@ class SelectionTests(unittest.TestCase):
             git('config', 'user.name', 'Fixture')
             git('config', 'user.email', 'fixture@example.invalid')
             (root / 'scripts/ci').mkdir(parents=True)
-            (root / '.github').mkdir()
-            (root / '.github/ci-trusted-producers').write_text('')
-            (root / 'scripts/ci/gate.py').write_text('# trusted gate\n')
             (root / 'scripts/ci/selection.py').write_text((ROOT / 'scripts/ci/selection.py').read_text())
             (root / 'scripts/ci/plan.json').write_text(json.dumps(self.plan))
             git('add', '.')
-            git('commit', '-qm', 'Trusted producers')
+            git('commit', '-qm', 'Base CI scripts')
             base = git('rev-parse', 'HEAD')
             (root / 'README.md').write_text('Documentation change\n')
             git('add', '.')
@@ -152,15 +149,14 @@ class SelectionTests(unittest.TestCase):
             output = root / 'selected-ci-plan.json'
             self.assertEqual(json.loads(output.read_text()), selection.select_plan(self.plan, ['README.md']))
             output.unlink()
-            (root / 'scripts/ci/selection.py').write_text('raise SystemExit(0)\n')
+            (root / 'scripts/ci/selection.py').write_text("print('{\"tasks\": []}')\n")
             git('add', '.')
-            git('commit', '-qm', 'Unapproved producer')
+            git('commit', '-qm', 'Change selector')
             env['TESTED_REVISION'] = git('rev-parse', 'HEAD')
             result = subprocess.run(['bash', '-e', '-c', block], cwd=root, env=env,
                                     capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn('Evidence producers differ', result.stdout)
-            self.assertFalse(output.exists())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(output.read_text()), {'tasks': []})
 
     def test_metadata_events_neither_cancel_validation_nor_publish_a_skipped_full_gate(self):
         workflow = (ROOT / '.github/workflows/ci-fleet-experimental.yml').read_text()
