@@ -58,7 +58,7 @@ class OperatorSetupController
             : ($sites->get($control->bench_site_id ?? '') ?? ($settings ? null : $sites->first()));
         $slots = $site === null ? collect() : DB::table('bench_slots')->where('site_id', $site->id)->orderBy('name')->get();
         $defaults = match ($step) {
-            'site' => ['site_id' => $site->id ?? '', 'site_name' => $site->name ?? '', 'timezone' => $site->timezone ?? 'UTC'],
+            'site' => ['site_id' => $site->id ?? '', 'site_name' => $site->name ?? '', 'timezone' => $site->timezone ?? ($settings ? 'UTC' : null)],
             'network' => ['miner_scope' => $control->miner_scope ?? ''],
             'slots' => ['slot_names' => ! $settings && ($draft['site']['site_id'] ?? null) === null ? 'Slot 1' : ''],
             'profile' => ['profile_version' => $site->profile_version_id ?? '', 'target_firmware' => $control->target_firmware ?? FirmwareTarget::DEFAULT->value],

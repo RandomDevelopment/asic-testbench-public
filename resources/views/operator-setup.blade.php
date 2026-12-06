@@ -71,21 +71,24 @@
                 @endif
                 @break
             @case('site')
-                @if($sites->isNotEmpty())
-                    <label for="site_id">Existing site</label>
-                    <select id="site_id" name="site_id" x-data x-on:change="if ($event.target.value) {
-                        document.getElementById('site_name').value = $event.target.selectedOptions[0].dataset.name;
-                        document.getElementById('timezone').value = $event.target.selectedOptions[0].dataset.timezone;
-                    }">
-                        <option value="">Create a new site</option>
-                        @foreach($sites as $site)
-                            <option value="{{ $site->id }}" data-name="{{ $site->name }}" data-timezone="{{ $site->timezone }}" @selected(old('site_id', $values['site_id']) === $site->id)>{{ $site->name }}</option>
-                        @endforeach
-                    </select>
-                @endif
-                <x-field name="site_name" label="Site name" :value="old('site_name', $values['site_name'])" maxlength="255" required />
-                <x-field name="timezone" label="Site timezone" :value="old('timezone', $values['timezone'])" maxlength="100" required />
-                <p>Use a timezone such as America/Chicago or UTC.</p>
+                <div x-data="{ enhanced: false, error: @js($errors->first('timezone')), ...window.siteTimezone?.(@js(! $settings)) }">
+                    @if($sites->isNotEmpty())
+                        <label for="site_id">Existing site</label>
+                        <select id="site_id" name="site_id" x-on:change="
+                            const site = $event.target.selectedOptions[0];
+                            if (site.value) $refs.siteName.value = site.dataset.name;
+                            if (enhanced) chooseSiteTimezone(site);
+                            else $refs.selection.value = site.value ? site.dataset.timezone : 'UTC';
+                        ">
+                            <option value="">Create a new site</option>
+                            @foreach($sites as $site)
+                                <option value="{{ $site->id }}" data-name="{{ $site->name }}" data-timezone="{{ $site->timezone }}" @selected(old('site_id', $values['site_id']) === $site->id)>{{ $site->name }}</option>
+                            @endforeach
+                        </select>
+                    @endif
+                    <x-field name="site_name" label="Site name" :value="old('site_name', $values['site_name'])" maxlength="255" required x-ref="siteName" />
+                    <x-site-timezone :saved="$values['timezone']" />
+                </div>
                 @break
             @case('network')
                 <p>Optional. Save a single IPv4 address, subnet or start-end range. The bench uses one exact address at a time.</p>

@@ -44,6 +44,24 @@ for (const width of [1280, 375]) {
   });
 }
 
+test('Settings keeps native timezone selection and saves slot edits after setup', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('browser@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password-42');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  const timezone = page.getByRole('combobox', { name: 'Site timezone' });
+  await page.route('**/site-timezone.js', route => route.abort());
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(timezone).toHaveJSProperty('tagName', 'SELECT');
+  await expect(timezone).toHaveValue('Asia/Kolkata');
+  await page.getByLabel('Existing site').selectOption('');
+  await expect(timezone).toHaveValue('UTC');
+  await page.getByRole('link', { name: 'Bench slots', exact: true }).click();
+  await page.getByLabel('Position 2', { exact: true }).fill('Position 3');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByLabel('Position 3', { exact: true })).toHaveValue('Position 3');
+});
+
 test('an expired Observe session pauses updates and offers a reload without a dialog', async ({ page }) => {
   const dialogs = [];
   page.on('dialog', async dialog => {

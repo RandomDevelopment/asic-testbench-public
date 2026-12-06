@@ -178,3 +178,11 @@ body > [role="alert"] ul { margin-block: 0; }
 .setup-restart { margin-top: 1rem; }
 .setup-restart summary { display: list-item; width: fit-content; padding-inline-start: 1.375rem; }
 .setup-restart p { margin-block: .625rem; }
+
+.onboarding #timezone-hint { color: var(--setup-muted); }
+.onboarding .timezone-results { z-index: 3; }
+.onboarding .timezone-results ul,
+.onboarding .timezone-empty:not(:empty) { border-color: var(--setup-line); }
+.onboarding .timezone-results li:hover,
+.onboarding .timezone-results [aria-selected="true"] { background: #e9f1f7; }
+.onboarding .timezone-results small { color: var(--setup-muted); }
