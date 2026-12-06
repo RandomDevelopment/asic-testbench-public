@@ -6,11 +6,14 @@ The policy for [#108](https://github.com/RandomDevelopment/asic-testbench/issues
 [DestinationAdmission](../../app/Domain/DestinationAdmission.php). The policy evaluates supplied
 addresses and opens no connections. Live consumers use it at the socket boundary.
 
-- The [S21 reader](../../app/Infrastructure/MinerAgent/S21Observation.php) and
-  [VNish bench](../../app/Infrastructure/MinerAgent/VnishBench.php) admit literal miner addresses
-  within the configured bench networks. Both apply the configured site exclusions. VNish keeps its
-  exact-target identity and fencing checks for mutations. The HTTP transport checks the connected
-  peer in libcurl's pre-request callback.
+- The [S21 reader](../../app/Infrastructure/MinerAgent/S21Observation.php),
+  [AsicRs client](../../app/Infrastructure/MinerAgent/AsicRsClient.php),
+  [VNish bench](../../app/Infrastructure/MinerAgent/VnishBench.php), and Rust
+  [asic-rs admission policy](../../miner-agent/asic-rs/src/admission.rs) admit literal miner
+  addresses and discovery scopes within the configured bench networks and apply site exclusions
+  plus intrinsic forbidden ranges. `AsicRsClient` also restricts its own HTTP calls to loopback
+  (`127.0.0.1` or `[::1]`) with proxy support disabled. VNish keeps exact-target identity and
+  fencing checks for mutations, and HTTP transport checks connected peers via libcurl.
 - [Direct IPP](printing.md#live-configuration-and-credentials) validates the actual peer.
   The appliance's patched CUPS checks the separate printer connection during setup, jobs and
   status polling. It reads exact queue grants produced by the shared policy.

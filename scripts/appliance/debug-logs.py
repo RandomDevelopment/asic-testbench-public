@@ -61,10 +61,55 @@ def capture(command, limit, *, include_stderr=False):
         return data, 'collected'
 
 
+def is_substring_secret(value):
+    return isinstance(value, str) and len(value) >= 5 and value.lower() not in {'root', 'admin'}
+
+
+def secret_variants(values):
+    variants = {
+        encoded
+        for value in values
+        if value
+        for encoded in (
+            value, quote(value, safe=''), quote_plus(value, safe=''),
+            json.dumps(value)[1:-1], json.dumps(value)[1:-1].replace('/', r'\/'),
+        )
+        if encoded
+    }
+    return sorted(variants, key=lambda value: (-len(value), value))
+
+
+def parse_json_object(raw):
+    if not isinstance(raw, str) or not raw.strip().startswith('{'):
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def secret_values(compose_config, trust, instance=None):
     values = {value for service in compose_config['services'].values()
               for key, value in service.get('environment', {}).items()
               if key not in PUBLIC_ENV and isinstance(value, str) and len(value) >= 8}
+    for service in compose_config['services'].values():
+        env = service.get('environment', {})
+        for env_key in ('VNISH_BENCH_PASSWORD', 'BITMAIN_BENCH_PASSWORD'):
+            secret_value = env.get(env_key)
+            if isinstance(secret_value, str) and secret_value != '':
+                values.add(secret_value)
+        if parsed_auth := parse_json_object(env.get('ASIC_RS_AUTH_JSON')):
+            for entry in parsed_auth.values():
+                if isinstance(entry, dict):
+                    for field in ('password', 'token'):
+                        secret_value = entry.get(field)
+                        if isinstance(secret_value, str) and secret_value != '':
+                            values.add(secret_value)
+        if parsed_pools := parse_json_object(env.get('VNISH_POOL_SECRETS')):
+            for secret_value in parsed_pools.values():
+                if isinstance(secret_value, str) and secret_value != '':
+                    values.add(secret_value)
     legacy = trust / 'github-read-token'
     if legacy.exists() or legacy.is_symlink():
         # Redact historical journal entries from guests that installed the retired private feed.
@@ -89,9 +134,18 @@ def secret_values(compose_config, trust, instance=None):
                 parsed = json.loads(raw)
                 if not isinstance(parsed, dict):
                     raise ValueError('Invalid bench configuration file')
-                password_value = parsed.get('password')
-                if isinstance(password_value, str) and password_value != '':
-                    values.add(password_value)
+                for key in ('password', 'stock_password'):
+                    secret_value = parsed.get(key)
+                    if isinstance(secret_value, str) and secret_value != '':
+                        values.add(secret_value)
+                firmware_auth = parsed.get('firmware_auth')
+                if isinstance(firmware_auth, dict):
+                    for entry in firmware_auth.values():
+                        if isinstance(entry, dict):
+                            for key in ('password', 'token'):
+                                secret_value = entry.get(key)
+                                if isinstance(secret_value, str) and secret_value != '':
+                                    values.add(secret_value)
                 pool_secrets = parsed.get('pool_secrets')
                 if isinstance(pool_secrets, dict):
                     for secret in pool_secrets.values():
@@ -102,25 +156,25 @@ def secret_values(compose_config, trust, instance=None):
         for value in tuple(values)
         if value.startswith('base64:') and (stripped := value.removeprefix('base64:'))
     )
-    variants = {
-        encoded
-        for value in values
-        if value
-        for encoded in (
-            value, quote(value, safe=''), quote_plus(value, safe=''),
-            json.dumps(value)[1:-1], json.dumps(value)[1:-1].replace('/', r'\/'),
-        )
-        if encoded
-    }
-    return sorted(variants, key=lambda value: (-len(value), value))
+    substring_values = {value for value in values if is_substring_secret(value)}
+    line_values = {value for value in values if value and not is_substring_secret(value)}
+    return (secret_variants(substring_values), secret_variants(line_values))
 
 
 def redact(text, secrets):
+    substring_secrets, line_secrets = secrets
     text = TERMINAL_CONTROL.sub('', text)
     text = PRIVATE_KEY.sub(REDACTED, text)
-    for secret in secrets:
+    for secret in substring_secrets:
         text = text.replace(secret, REDACTED)
-    return '\n'.join(REDACTED if len(line) > 16384 or CREDENTIAL_LINE.search(line) else line for line in text.split('\n'))
+    multiline = [secret for secret in line_secrets if '\n' in secret or '\r' in secret]
+    single_line = [secret for secret in line_secrets if '\n' not in secret and '\r' not in secret]
+    for secret in multiline:
+        text = text.replace(secret, REDACTED)
+    return '\n'.join(
+        REDACTED if len(line) > 16384 or CREDENTIAL_LINE.search(line) or any(secret in line for secret in single_line) else line
+        for line in text.split('\n')
+    )
 
 
 def read_json(path):

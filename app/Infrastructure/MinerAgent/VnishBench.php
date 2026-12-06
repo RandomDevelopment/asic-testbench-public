@@ -12,7 +12,7 @@ final class VnishBench
 {
     private const WRITES = ['pools', 'sensors', 'restart', 'reboot', 'resume', 'pause'];
 
-    public function __construct(private Closure $log, private ?Closure $transport = null) {}
+    public function __construct(private Closure $log, private ?Closure $transport = null, private ?AsicRsClient $asicRs = null) {}
 
     /** @param array<string,mixed> $command
      * @return array<string,mixed>
@@ -30,20 +30,10 @@ final class VnishBench
         }
         $deadline = self::clock() + ($deadline - $wallClock);
         $read = fn (string $endpoint, ?string $token = null) => $this->request($address, $deadline, $endpoint, token: $token);
-        try {
-            $info = $read('info');
-        } catch (RuntimeException $failure) {
-            if ($operation !== 'identify' || ! in_array($failure->getMessage(), ['miner_request_rejected', 'miner_unavailable'], true) || $this->transport !== null) {
-                throw $failure;
-            }
-
-            $other = $this->identifyOtherFirmware($address, $deadline);
-            if ($other['family'] === null && $failure->getMessage() === 'miner_unavailable') {
-                throw $failure;
-            }
-
-            return ['identity' => $other];
+        if ($operation === 'identify' && $this->transport === null) {
+            return ['identity' => $this->identifyViaAsicRs($address, $deadline, $read)];
         }
+        $info = $read('info');
         // Public /info can establish an unsupported model without an unlock.
         if (! $this->isCandidate($info)) {
             if ($operation !== 'identify') {
@@ -86,9 +76,9 @@ final class VnishBench
             $sample = VnishReadback::sample($data, $status, $info, $identity, $pools);
             if (($data['miner'] ?? null) === null && $sample['reported_state'] === 'stopped' && $this->transport === null) {
                 try {
-                    $fallback = (new S21Observation)->readHashrate($address, min($deadline, self::clock() + 3000),
+                    $fallback = (new S21Observation($this->asicRs))->readHashrate($address, min($deadline, self::clock() + 3000),
                         fn ($action, $fields) => ($this->log)($action === 'error' ? 'response' : $action,
-                            ['method' => 'TCP', 'endpoint' => 'cgminer:4028/summary'] + array_intersect_key($fields, array_flip(['bytes', 'elapsed_ms', 'error_type', 'error_code']))));
+                            ['method' => 'POST', 'endpoint' => 'asic-rs:/telemetry'] + array_intersect_key($fields, array_flip(['bytes', 'elapsed_ms', 'error_type', 'error_code']))));
                     $sample['hashrate_ths'] = $fallback;
                     $sample['summary_state'] = $fallback === 0.0 ? 'stopped' : null;
                 } catch (\Throwable) {
@@ -204,33 +194,49 @@ final class VnishBench
         return ['acknowledged' => true];
     }
 
-    /** @return array<string,mixed> */
-    private function identifyOtherFirmware(string $address, int $deadline): array
+    /** @param Closure(string, ?string=): array<string, mixed> $read
+     * @return array<string, mixed>
+     */
+    private function identifyViaAsicRs(string $address, int $deadline, Closure $read): array
     {
-        $identity = ['address' => $address, 'supported' => false, 'label' => null, 'family' => null, 'brand' => null, 'version' => null];
-        foreach ([
-            ['/cgi-bin/get_system_info.cgi', 'Bitmain stock', 80, null],
-            ['/api/v1/version/', 'Braiins OS', 80, null],
-            ['/api', 'LuxOS', 8080, ['command' => 'version']],
-        ] as [$endpoint, $family, $port, $body]) {
-            try {
-                $data = $this->request($address, $deadline, $endpoint, $body, port: $port);
-            } catch (RuntimeException|\JsonException) {
-                continue;
-            }
-            $model = VnishReadback::identifier($data['minertype'] ?? $data['model'] ?? $data['VERSION'][0]['Type'] ?? null);
-            $version = match ($family) {
-                'Bitmain stock' => VnishReadback::identifier($data['system_kernel_version'] ?? $data['system_filesystem_version'] ?? null),
-                'Braiins OS' => VnishReadback::identifier($data['firmware_version'] ?? $data['version'] ?? $data['bos']['version'] ?? null),
-                'LuxOS' => strcasecmp((string) ($data['VERSION'][0]['Description'] ?? ''), 'LuxOS') === 0
-                    ? VnishReadback::identifier($data['VERSION'][0]['LUXOS'] ?? $data['VERSION'][0]['CGMiner'] ?? null) : null,
-            };
-            if ($model !== null || $version !== null) {
-                return array_replace($identity, ['label' => $model, 'family' => $family, 'version' => $version]);
+        $remaining = $deadline - self::clock();
+        if ($remaining <= 0) {
+            throw new RuntimeException('timeout');
+        }
+        $started = self::clock();
+        ($this->log)('request', ['method' => 'POST', 'endpoint' => 'asic-rs:/identify']);
+        $status = 0;
+        try {
+            $identified = ($this->asicRs ?? new AsicRsClient)->identify($address, max(500, min(30000, $remaining)));
+            $status = 200;
+        } finally {
+            ($this->log)('response', ['method' => 'POST', 'endpoint' => 'asic-rs:/identify', 'http_status' => $status, 'elapsed_ms' => self::clock() - $started]);
+        }
+        if (($identified['firmware_family'] ?? null) === 'vnish' && ($identified['evidence_format'] ?? null) === 'vnish-info'
+            && is_string($identified['raw_evidence'] ?? null)) {
+            $info = CanonicalJson::decode($identified['raw_evidence']);
+            if (is_array($info)) {
+                if (! $this->isCandidate($info)) {
+                    return VnishReadback::identity($address, $info, []);
+                }
+
+                return VnishReadback::identity($address, $info, $read('model'));
             }
         }
 
-        return $identity;
+        return [
+            'address' => $address,
+            'supported' => false,
+            'label' => VnishReadback::identifier($identified['model'] ?? null),
+            'family' => VnishReadback::identifier($identified['firmware'] ?? $identified['firmware_family'] ?? null),
+            'brand' => VnishReadback::identifier($identified['distributor'] ?? null),
+            'version' => VnishReadback::identifier($identified['version'] ?? null),
+            'make' => VnishReadback::identifier($identified['make'] ?? null),
+            'mac' => is_string($identified['mac'] ?? null) ? $identified['mac'] : null,
+            'serial' => VnishReadback::identifier($identified['serial'] ?? null),
+            'board' => VnishReadback::identifier($identified['control_board'] ?? null),
+            'supports_pools_config' => (bool) ($identified['supports_pools_config'] ?? false),
+        ];
     }
 
     /** @param array<string,mixed> $sample */

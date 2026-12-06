@@ -91,7 +91,14 @@ class BenchTests
         $this->admit($address);
         $id = (string) Str::ulid();
         $this->agent->event('Read saved details clicked', $id, ['operator_id' => $actor->getKey(), 'address' => $address]);
-        $identity = $this->agent->exchange($id, ['operation' => 'identify', 'address' => $address])['identity'];
+        try {
+            $identity = $this->agent->exchange($id, ['operation' => 'identify', 'address' => $address])['identity'];
+        } catch (Throwable $failure) {
+            if ($failure->getMessage() === 'auth_failed') {
+                throw ValidationException::withMessages(['address' => 'Miner authentication failed. Check the configured firmware credentials.']);
+            }
+            throw $failure;
+        }
         if (! ($identity['supported'] ?? false)) {
             throw ValidationException::withMessages(['address' => 'This miner is not supported yet. Start can record the installed model and firmware.']);
         }
@@ -244,6 +251,11 @@ class BenchTests
     private function identify(stdClass $run, array $p, array $context, ?array $identity, ?string $error): void
     {
         $p['identity_reads']++;
+        if ($error === 'auth_failed') {
+            $this->terminal($run, $p, $context, 'BLOCKED', 'Miner authentication failed. Check the configured firmware credentials.');
+
+            return;
+        }
         if ($identity !== null && ((isset($context['preview']) && CanonicalJson::encode($identity) !== CanonicalJson::encode($context['preview'])) ||
             (isset($p['first_identity']) && CanonicalJson::encode($p['first_identity']) !== CanonicalJson::encode($identity)))) {
             $this->terminal($run, $p, $context, 'BLOCKED', 'The live identity changed. Check the physical miner and address.');

@@ -106,6 +106,8 @@ class DevelopmentMvpTest extends TestCase
             ->push(['mode' => 'live', 'data' => ['vnish-info' => $read(array_replace($vnish, ['fw_version' => '1.11.0']))]])
             ->push(['mode' => 'live', 'data' => ['bitmain-system-info' => $read(array_replace($stock, ['platform' => null]))]])
             ->push(['mode' => 'live', 'data' => ['vnish-info' => $read(array_replace($s19, ['fw_version' => '1.9.0']))]])
+            ->push(['mode' => 'live', 'data' => ['asicrs' => $read(['firmware' => 'braiins', 'firmware_version' => '3.0.0', 'model' => 'Antminer S19j Pro'])]])
+            ->push(['mode' => 'unavailable', 'data' => null, 'error' => 'auth_failed'], 422)
             ->pushFailedConnection(),
         ]);
         $start = Livewire::actingAs($actor)->test(FirmwarePlanning::class)
@@ -139,12 +141,14 @@ class DevelopmentMvpTest extends TestCase
         $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('newer than the latest compatible catalog release');
         $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSet('firmwarePlan.path.status', 'verified')
             ->assertSee('Confirm the control board');
-        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Target release 1.10.0')
+        $start->set('targetOverride', '')->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Target release 1.10.0')
             ->assertSee('separate NAND archive')->assertSet('firmwarePlan.package', null);
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Stop before vendor removal or HashCore');
+        $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('Miner authentication failed');
         $start->call('plan')->assertSet('firmwarePlan.status', 'refused')->assertSee('identity read failed');
         self::assertNull(DB::table('appliance_control')->value('target_firmware'));
         self::assertSame(0, DB::table('observation_runs')->count());
-        Http::assertSentCount(13);
+        Http::assertSentCount(15);
     }
 
     public function test_replay_observation_is_saved_as_a_diagnostic_and_never_a_pass(): void
@@ -407,10 +411,112 @@ class DevelopmentMvpTest extends TestCase
     {
         config(['development.live_enabled' => true, 'development.observation_token' => str_repeat('x', 32)]);
         $actor = app(Accounts::class)->bootstrap('operator@example.invalid', 'Operator', 'unique-test-password-123');
-        Http::fake(['observation-agent:8082/*' => Http::response(['mode' => 'unsupported', 'data' => null, 'error' => 'unsupported'], 422)]);
+        Http::fake(['observation-agent:8082/*' => Http::sequence()
+            ->push(['mode' => 'unsupported', 'data' => null, 'error' => 'unsupported'], 422)
+            ->push(['mode' => 'unavailable', 'data' => null, 'error' => 'auth_failed'], 422)]);
         $id = app(Observations::class)->start($actor, 'live', '192.0.2.21', 1, true);
         app(Observations::class)->tick();
         self::assertSame('unsupported', DB::table('observation_samples')->where('run_id', $id)->value('mode'));
+        $authRun = app(Observations::class)->start($actor, 'live', '192.0.2.22', 1, true);
+        app(Observations::class)->tick();
+        $authSample = DB::table('observation_samples')->where('run_id', $authRun)->first();
+        self::assertSame('unavailable', $authSample->mode);
+        self::assertSame('auth_failed', $authSample->error);
+
+        // Diagnostic export must preserve asic-rs-0.8.11 samples and auth_failed error codes without leaking identifiers.
+        $asicRsRun = $this->diagnosticRun($actor->getKey());
+        $asicRsAddress = '192.0.2.23';
+        $asicRsMac = '02:aa:bb:cc:dd:23';
+        $asicRsSerial = 'S21PRO-SER-0023';
+        $asicRsWorker = 'customer-acct.worker23';
+        DB::table('observation_runs')->where('id', $asicRsRun)->update([
+            'mode' => 'live',
+            'address' => $asicRsAddress,
+            'report' => null,
+        ]);
+        DB::table('observation_samples')->insert([
+            [
+                'id' => (string) Str::ulid(),
+                'run_id' => $asicRsRun,
+                'mode' => 'live',
+                'observed_at' => '2026-10-10 12:01:00',
+                'data' => json_encode([
+                    'adapter' => 'asic-rs-0.8.11',
+                    'address' => $asicRsAddress,
+                    'make' => 'AntMiner',
+                    'model' => 'Antminer S21 Pro',
+                    'firmware' => 'AntMiner Stock',
+                    'firmware_family' => 'stock',
+                    'firmware_version' => '1.3.6',
+                    'mac' => $asicRsMac,
+                    'serial' => $asicRsSerial,
+                    'hostname' => 'miner-host-secret',
+                    'control_board' => 'aml',
+                    'hashrate_ths' => 234.5,
+                    'expected_hashrate_ths' => 234.0,
+                    'power_w' => 3510.0,
+                    'efficiency' => 15.0,
+                    'is_mining' => true,
+                    'reported_state' => 'mining',
+                    'supports_pools_config' => true,
+                    'boards' => [[
+                        'chain' => 1,
+                        'position' => 0,
+                        'chips' => 108,
+                        'expected_chips' => 108,
+                        'hashrate_ths' => 78.1,
+                        'active' => true,
+                        'tuned' => true,
+                        'reported_state' => 'active',
+                        'serial' => 'BOARD-SER-01',
+                    ]],
+                    'fans' => [['id' => 0, 'rpm' => 4200]],
+                    'fans_rpm' => [4200],
+                    'pools' => [[
+                        'position' => 0,
+                        'url' => 'stratum+tcp://pool.secret-host.invalid:3333',
+                        'user' => $asicRsWorker,
+                        'active' => true,
+                        'alive' => true,
+                        'accepted' => 100,
+                        'rejected' => 1,
+                    ]],
+                    'messages' => [[
+                        'timestamp' => 1700000000,
+                        'code' => 1,
+                        'severity' => 'error',
+                        'message' => 'Firmware reported a critical error',
+                    ]],
+                ], JSON_THROW_ON_ERROR),
+                'error' => null,
+            ],
+            [
+                'id' => (string) Str::ulid(),
+                'run_id' => $asicRsRun,
+                'mode' => 'unavailable',
+                'observed_at' => '2026-10-10 12:02:00',
+                'data' => null,
+                'error' => 'auth_failed',
+            ],
+        ]);
+
+        $bundle = $this->diagnosticsArchive(
+            $this->actingAs($actor)->get('/observe/diagnostics?'.http_build_query([
+                'runs' => [$asicRsRun],
+                'categories' => ['samples', 'logs'],
+            ]))->assertOk()
+        );
+        self::assertSame(['asic-rs-0.8.11'], $bundle['manifest.json']['component_versions']['observation_adapters']);
+        self::assertCount(1, $bundle['observations.json'][0]['samples']);
+        self::assertSame(234.5, $bundle['observations.json'][0]['samples'][0]['data']['hashrate_ths']);
+        self::assertSame([4200], array_column($bundle['observations.json'][0]['samples'][0]['data']['fans'], 'rpm'));
+        $errorCodes = array_column($bundle['errors.json'], 'code');
+        self::assertContains('auth_failed', $errorCodes);
+        self::assertContains('Firmware reported a critical error', $errorCodes);
+        $rawBundle = json_encode($bundle, JSON_THROW_ON_ERROR);
+        foreach ([$asicRsAddress, $asicRsMac, $asicRsSerial, $asicRsWorker, 'miner-host-secret', 'BOARD-SER-01', 'pool.secret-host.invalid'] as $private) {
+            self::assertStringNotContainsString($private, $rawBundle);
+        }
     }
 
     public function test_diagnostics_rejects_an_export_above_the_memory_budget(): void

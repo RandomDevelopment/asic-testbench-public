@@ -114,7 +114,13 @@ if compose.exists() and existing_state not in ('activating', 'rolling_back', 'ba
             web_volumes.append(mount)
             changed=True
     if 'observation-agent' in document['services']:
-        agent_volumes = document['services']['observation-agent'].setdefault('volumes', [])
+        agent_service = document['services']['observation-agent']
+        agent_env = agent_service.setdefault('environment', {})
+        for key in ('BITMAIN_BENCH_USERNAME', 'BITMAIN_BENCH_PASSWORD', 'ASIC_RS_AUTH_JSON'):
+            if key not in agent_env:
+                agent_env[key] = f'${{{key}:-}}'
+                changed = True
+        agent_volumes = agent_service.setdefault('volumes', [])
         agent_mount = f'{p}/bench-config:/run/testbench-bench:ro'
         if agent_mount not in agent_volumes:
             agent_volumes.append(agent_mount)

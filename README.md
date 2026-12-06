@@ -4,7 +4,7 @@ ASIC Testbench is a self-contained Linux appliance for preparing, testing, docum
 
 The primary deployment is MegaMiner's physical test bench, but the same application supports Random Development, customer, and generic/custom configuration profiles.
 
-> Status: Development MVP. Fresh appliances open directly into the application, with optional password protection in Administration. The browser includes an experimental observation-only S21 TCP read path and labeled replay. A local OVA build and signed application auto-updater are described in [the MVP guide](docs/development/mvp.md). Hardware compatibility, VirtualBox acceptance and production-safe miner control are not established.
+> Status: Development MVP. Fresh appliances open directly into the application, with optional password protection in Administration. Live discovery, authenticated identify, telemetry, and pool operations run inside `observation-agent` through bundled `asic-rs` `0.8.11`, alongside labeled replay fixtures in tests. A local OVA build and signed application auto-updater are described in [the MVP guide](docs/development/mvp.md). Production-safe firmware upgrades and VirtualBox acceptance remain separate checks.
 
 ## Goals
 
@@ -28,7 +28,7 @@ The primary deployment is MegaMiner's physical test bench, but the same applicat
 - Livewire
 - MariaDB
 - Docker and OCI images
-- ASIC.rs miner access
+- ASIC.rs (`asic-rs` 0.8.11) miner access inside `observation-agent`
 - HashCore Toolkit adapter
 - Braiins Toolbox adapter
 - CUPS or direct IPP printing
@@ -129,7 +129,7 @@ The stable `Full CI gate` checks every required shard at the current PR head and
 
 See [ci-fleet commands and reviewed source revisions](docs/development/ci-fleet.md) and [application test isolation](docs/development/application.md).
 
-The [read-only miner-agent contract](docs/development/miner-agent.md) runs an authenticated replay service on the private container network. Its tests use the approved synthetic corpus and fake transports. Live ASIC.rs access and mutations require later implementation and separate authorization.
+The [miner-agent contract](docs/development/miner-agent.md) covers both the authenticated replay service used by synthetic fixtures and the `observation-agent` service bundling `asic-rs` `0.8.11` for live discovery, authenticated identify, telemetry, and pool configuration within configured networks.
 
 The [firmware-driver contract](docs/development/firmware-drivers.md) adds signed exact-target synthetic transitions, optional stock intermediates, configuration readback, dry-run planning, and read-only reconciliation. Administrators manage reviewed immutable manifests and private local artifacts at `/firmware-catalog`. Profile selection pins exact catalog IDs; planning and each mutation stage recheck artifact bytes and revocation. Workflows expose transition history and safe diagnostic downloads. The [replay coverage document](docs/development/firmware-replay.md) lists the remaining capture gaps. It does not establish vendor or hardware compatibility.
 

@@ -7,6 +7,7 @@ use App\Domain\DestinationAdmission;
 use App\Domain\DestinationDenied;
 use App\Domain\DestinationPurpose;
 use App\Domain\DiscoveryScope;
+use App\Infrastructure\MinerAgent\AsicRsClient;
 use App\Infrastructure\MinerAgent\VnishBench;
 use App\Infrastructure\MinerAgent\VnishBenchConfig;
 use App\Infrastructure\MinerAgent\VnishHttp;
@@ -221,7 +222,7 @@ class VnishBenchTest extends TestCase
         mkdir($dir, 0700, true);
         $configPath = $dir.'/config.json';
         $linkPath = $dir.'/link.json';
-        $envVars = ['TESTBENCH_BENCH_CONFIG', 'VNISH_BENCH_PASSWORD', 'VNISH_POOL_SECRETS', 'VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'];
+        $envVars = ['TESTBENCH_BENCH_CONFIG', 'VNISH_BENCH_PASSWORD', 'BITMAIN_BENCH_USERNAME', 'BITMAIN_BENCH_PASSWORD', 'VNISH_POOL_SECRETS', 'VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'];
         $prior = [];
         foreach ($envVars as $name) {
             $prior[$name] = getenv($name);
@@ -230,6 +231,8 @@ class VnishBenchTest extends TestCase
         try {
             file_put_contents($configPath, json_encode([
                 'password' => 'file-bench-pw',
+                'stock_username' => 'file-stock-user',
+                'stock_password' => 'file-stock-pw',
                 'pool_secrets' => ['pool:primary' => 'file-pool-pw'],
                 'bench_network' => '192.0.2.10/31, 192.0.2.12/30',
                 'denied_networks' => ['127.0.0.0/8', '172.30.88.0/24'],
@@ -237,16 +240,22 @@ class VnishBenchTest extends TestCase
             putenv('TESTBENCH_BENCH_CONFIG='.$configPath);
 
             self::assertSame('file-bench-pw', VnishBenchConfig::password());
+            self::assertSame('file-stock-user', VnishBenchConfig::stockUsername());
+            self::assertSame('file-stock-pw', VnishBenchConfig::stockPassword());
             self::assertSame(['pool:primary' => 'file-pool-pw'], VnishBenchConfig::poolSecrets());
             self::assertSame('192.0.2.10/31, 192.0.2.12/30', VnishBenchConfig::network());
             self::assertSame(['192.0.2.10/31', '192.0.2.12/30'], VnishBenchConfig::networks());
             self::assertSame(['127.0.0.0/8', '172.30.88.0/24'], VnishBenchConfig::deniedNetworks());
 
             putenv('VNISH_BENCH_PASSWORD=env-bench-pw');
+            putenv('BITMAIN_BENCH_USERNAME=env-stock-user');
+            putenv('BITMAIN_BENCH_PASSWORD=env-stock-pw');
             putenv('VNISH_POOL_SECRETS='.json_encode(['pool:primary' => 'env-pool-pw'], JSON_THROW_ON_ERROR));
             putenv('VNISH_BENCH_NETWORK=198.51.100.0/24, 203.0.113.4/30');
             putenv('VNISH_BENCH_DENIED_NETWORKS=10.0.0.0/8, 169.254.0.0/16');
             self::assertSame('env-bench-pw', VnishBenchConfig::password());
+            self::assertSame('env-stock-user', VnishBenchConfig::stockUsername());
+            self::assertSame('env-stock-pw', VnishBenchConfig::stockPassword());
             self::assertSame(['pool:primary' => 'env-pool-pw'], VnishBenchConfig::poolSecrets());
             self::assertSame('198.51.100.0/24, 203.0.113.4/30', VnishBenchConfig::network());
             self::assertSame(['198.51.100.0/24', '203.0.113.4/30'], VnishBenchConfig::networks());
@@ -273,6 +282,51 @@ class VnishBenchTest extends TestCase
             @unlink($linkPath);
             @unlink($configPath);
             @rmdir($dir);
+        }
+    }
+
+    public function test_identify_delegates_to_asic_rs_for_non_vnish_and_auth_failed(): void
+    {
+        $names = ['VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'];
+        $prior = [];
+        foreach ($names as $name) {
+            $prior[$name] = getenv($name);
+        }
+        putenv('VNISH_BENCH_NETWORK=192.0.2.0/28');
+        putenv('VNISH_BENCH_DENIED_NETWORKS=127.0.0.0/8');
+        try {
+            $stockAgent = new VnishBench(static fn () => null, null, new AsicRsClient(static function (string $path): array {
+                self::assertSame('/identify', $path);
+
+                return [
+                    'identity' => [
+                        'address' => '192.0.2.10',
+                        'make' => 'AntMiner',
+                        'model' => 'Antminer S21',
+                        'firmware' => 'AntMiner Stock',
+                        'firmware_family' => 'stock',
+                        'distributor' => null,
+                        'version' => '20240501',
+                        'mac' => '02:00:00:00:00:01',
+                        'serial' => 'SER001',
+                        'control_board' => 'aml',
+                        'supports_pools_config' => false,
+                    ],
+                ];
+            }));
+            $deadline = (int) floor(microtime(true) * 1000) + 20000;
+            $result = $stockAgent->execute(['operation' => 'identify', 'address' => '192.0.2.10', 'deadline_ms' => $deadline], '');
+            self::assertFalse($result['identity']['supported']);
+            self::assertSame('AntMiner Stock', $result['identity']['family']);
+            self::assertSame('Antminer S21', $result['identity']['label']);
+
+            $authFailAgent = new VnishBench(static fn () => null, null, new AsicRsClient(static fn (): array => ['data' => null, 'error' => 'auth_failed']));
+            $this->expectExceptionMessage('auth_failed');
+            $authFailAgent->execute(['operation' => 'identify', 'address' => '192.0.2.10', 'deadline_ms' => $deadline], '');
+        } finally {
+            foreach ($prior as $name => $value) {
+                putenv($value === false ? $name : $name.'='.$value);
+            }
         }
     }
 

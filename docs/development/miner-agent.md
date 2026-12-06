@@ -68,11 +68,9 @@ Structured stdout logs contain only validated correlation ID, allowlisted operat
 
 ## Versioning and safety boundary
 
-The separate live S21 and VNish bench adapters use the [destination-admission contract](destination-admission.md)
-for configured literal miner IPs. Their offline tests cover denied destinations and the transport
-boundary. Site verification under #59 and operator authorization remain separate requirements.
+The separate live S21 and MegaMiner bench adapters use [destination admission](destination-admission.md) and the bundled `asic-rs` `0.8.11` runtime inside `observation-agent` for configured literal miner IPs and admitted discovery ranges. Offline tests cover denied destinations, auth failures, and the loopback transport boundary. Site verification under #59 and operator authorization remain separate requirements.
 
-Unknown versions, operations, extra keys, addresses, ranges, target lists, and shell text fail closed. Capability discovery advertises reads only. There are no pool/settings writes, pause, resume, firmware, discovery, or arbitrary-command endpoints. Issue [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) owns later mutations after identity, leases, authorization, and persisted workflows exist. Issues #30 through #40 own firmware adapters.
+In the Contract 1.0 replay service (`miner-agent:8081`), unknown versions, operations, extra keys, addresses, ranges, target lists, and shell text fail closed. Capability discovery advertises reads only, with no pool/settings writes, pause, resume, firmware, discovery, or arbitrary-command endpoints. Live `observation-agent:8082` operations are governed separately below. Issue [#36](https://github.com/RandomDevelopment/asic-testbench/issues/36) owns later mutations after identity, leases, authorization, and persisted workflows exist. Issues #30 through #40 own firmware adapters.
 
 Keep contract 1.0 stable. Adding a fixture, changing normalization, or widening capabilities requires new shared contract tests, reviewed provenance/redaction, and an explicit version revision. A live transport/backend requires separate operator authorization and the safety review described above. Never substitute live access when a replay fails.
 
@@ -92,6 +90,12 @@ The shared tests exercise the same service and client schemas in process. Larave
 The existing application task automatically discovers unit and feature tests. The runtime container shard builds the isolated agent image and streams `scripts/testing/agent-probe.php` into `php /dev/stdin` at `/workspace` to run all six reads without a network transport. The probe is not shipped in the agent image and checks that executable test probes are absent. Existing project cleanup owns the image and container. Syntax, formatter, static analysis and source policy include the router and contract code. CI needs no live token, hardware, firmware binary, runner configuration change or LAN.
 
 
-## Live MegaMiner bench agent
+## Live observation and MegaMiner bench agent
 
-The appliance observation agent offers a separate `POST /v1/bench` contract for the [MegaMiner bench](../operations/megaminer-bench.md). Its envelope authenticates the body, run ID and deadline. Commands are limited to identity and measurements, three-pool replacement, the approved sensor setting, required restart, resume and final pause. A write checks the expected identity again before using its exact IPv4 address. The application commits the fenced slot and MAC claim and the attempt record first. It reconciles interrupted attempts through fresh reads and the persisted final pause path. The agent reads its VNish and pool secrets from the private instance environment and logs bounded metadata for every exchange.
+The `observation-agent` container runs `/usr/local/bin/asic-rs-agent` (`asic-rs` `0.8.11`) bound to `127.0.0.1:8083` with a per-boot random internal bearer token (`ASIC_RS_INTERNAL_TOKEN`), supervising the PHP server on `0.0.0.0:8082`. Both the PHP layer (`VnishBenchConfig`, `AsicRsClient`) and the Rust daemon (`AdmissionPolicy`) enforce `VNISH_BENCH_NETWORK` and `VNISH_BENCH_DENIED_NETWORKS` before scanning or contacting a miner.
+
+- `POST /v1/discover` runs bounded, credential-free read-only `MinerFactory` scans across an admitted `DiscoveryScope` (up to 1,024 hosts), skips denied or forbidden addresses, and returns a `truncated` flag when the scan deadline expires before every host completes.
+- `POST /v1/identify` and `POST /v1/firmware` perform authenticated identification against an exact target with configured credentials (`VNISH_BENCH_PASSWORD`, `BITMAIN_BENCH_USERNAME`, `BITMAIN_BENCH_PASSWORD`, `ASIC_RS_AUTH_JSON`, and `/run/testbench-bench/config.json`) and report `auth_failed` explicitly instead of masking authentication failures as `unsupported`.
+- `POST /v1/telemetry` and `POST /v1/observe` read miner telemetry via `asic-rs` `get_data_checked()`.
+- `POST /v1/pools` supports read-only pool reads and HMAC-signed (`pools-v1`), 30-second `deadline_ms`, mandatory `expected_identity`-verified pool writes on firmwares where `supports_pools_config` is true.
+- `POST /v1/bench` runs the HMAC-signed (`bench-v1`) [MegaMiner bench](../operations/megaminer-bench.md) flow using `asic-rs` for `identify` (and stopped-state hashrate fallback), while MegaMiner VNish pool settings (`restart_required`/`reboot_required` apply flags), sensor settings, restart, reboot, resume, and pause stay under the fenced bench agent.

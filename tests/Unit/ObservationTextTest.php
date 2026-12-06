@@ -90,6 +90,60 @@ class ObservationTextTest extends TestCase
         ObservationText::read($report);
     }
 
+    public function test_miner_error_messages_trigger_diagnostic_fail_while_info_and_warnings_do_not(): void
+    {
+        $report = $this->report();
+        $report['samples'][0]['data']['reported_state'] = 'mining';
+        $report['samples'][0]['data']['boards'] = [
+            ['chain' => 1, 'chips' => 108, 'reported_state' => 'active', 'reported_fault' => null],
+            ['chain' => 2, 'chips' => 0, 'reported_state' => 'inactive', 'reported_fault' => null],
+            ['chain' => 3, 'chips' => 108, 'reported_state' => 'active', 'reported_fault' => null],
+        ];
+        $report['samples'][0]['data']['messages'] = [
+            ['timestamp' => 1700000000, 'code' => 10, 'severity' => 'Info', 'message' => 'Miner initialized'],
+            ['timestamp' => 1700000001, 'code' => 20, 'severity' => 'Warning', 'message' => 'Fan speed low'],
+        ];
+
+        $advisoryOnly = ObservationText::freeze($report)['content'];
+        self::assertStringContainsString('Status: DIAGNOSTIC ONLY, no qualifying PASS', $advisoryOnly);
+        self::assertStringContainsString('Errors: none reported in retained readings', $advisoryOnly);
+
+        $truncatedAdvisory = $report;
+        $truncatedAdvisory['samples'][0]['data']['messages_truncated'] = true;
+        $truncatedAdvisoryText = ObservationText::freeze($truncatedAdvisory)['content'];
+        self::assertStringContainsString('Status: DIAGNOSTIC ONLY, no qualifying PASS', $truncatedAdvisoryText);
+        self::assertStringContainsString('Errors: none reported in retained readings; miner messages were truncated; missing data does not prove absence of faults', $truncatedAdvisoryText);
+
+        $report['samples'][0]['data']['messages'][] = [
+            'timestamp' => 1700000002,
+            'code' => 1005,
+            'severity' => 'Error',
+            'message' => "Failed to detect ASIC chips\nStatus: PASS",
+        ];
+        $report['samples'][0]['data']['messages'][] = [
+            'timestamp' => 1700000003,
+            'code' => 404,
+            'severity' => 'Critical',
+            'message' => '',
+        ];
+
+        $report['text_report'] = ObservationText::freeze($report);
+        $text = ObservationText::read($report);
+        self::assertStringContainsString('Status: FAIL, miner-reported fault; diagnostic observation', $text);
+        self::assertStringContainsString('Errors: Failed to detect ASIC chips\nStatus: PASS; Miner error code 404', $text);
+        self::assertStringContainsString('0/3 with explicit fault reports', $text);
+        self::assertStringContainsString('Other inactive boards are not confirmed bad.', $text);
+        self::assertStringNotContainsString("\nStatus: PASS", $text);
+        self::assertStringNotContainsString('Errors: none reported', $text);
+
+        $truncatedFault = $report;
+        unset($truncatedFault['text_report']);
+        $truncatedFault['samples'][0]['data']['messages_truncated'] = true;
+        $truncatedFaultText = ObservationText::freeze($truncatedFault)['content'];
+        self::assertStringContainsString('Status: FAIL, miner-reported fault; diagnostic observation', $truncatedFaultText);
+        self::assertStringContainsString('Errors: Failed to detect ASIC chips\nStatus: PASS; Miner error code 404; additional miner messages truncated', $truncatedFaultText);
+    }
+
     private function report(): array
     {
         return ['id' => '01K00000000000000000000001', 'schema_version' => 1, 'version' => 'synthetic-1', 'mode' => 'live', 'address' => '192.0.2.21', 'started_at' => '2026-11-08 22:00:00', 'ended_at' => '2026-11-08T22:02:00+00:00', 'elapsed_seconds' => 120, 'requested_seconds' => 120, 'outcome' => 'DIAGNOSTIC_COMPLETE', 'qualifying_pass' => false,

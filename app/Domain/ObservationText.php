@@ -118,20 +118,42 @@ final class ObservationText
      */
     private static function faults(array $report): array
     {
+        $faultStates = ['failure', 'failed', 'error', 'errored', 'fault'];
+        $faultSeverities = ['error', 'errored', 'critical', 'fatal', 'failure', 'failed', 'fault'];
         $faults = [];
         foreach ($report['samples'] as $sample) {
             if ($sample['mode'] !== $report['mode'] || ! is_array($sample['data'])) {
                 continue;
             }
             $data = $sample['data'];
-            if (in_array(strtolower($data['reported_state'] ?? ''), ['failure', 'failed', 'error', 'fault'], true)) {
+            if (is_string($data['reported_state'] ?? null) && in_array(strtolower($data['reported_state']), $faultStates, true)) {
                 $faults[] = 'Miner reported '.self::text($data['reported_state']);
             }
-            foreach ($data['boards'] ?? [] as $board) {
+            foreach (is_array($data['boards'] ?? null) ? $data['boards'] : [] as $board) {
+                if (! is_array($board)) {
+                    continue;
+                }
                 if (! empty($board['reported_fault'])) {
                     $faults[] = 'HB'.self::text($board['chain'] ?? null).': '.self::text($board['reported_fault']);
-                } elseif (in_array(strtolower($board['reported_state'] ?? ''), ['failure', 'failed', 'error', 'fault'], true)) {
+                } elseif (is_string($board['reported_state'] ?? null) && in_array(strtolower($board['reported_state']), $faultStates, true)) {
                     $faults[] = 'HB'.self::text($board['chain'] ?? null).' reported '.self::text($board['reported_state']);
+                }
+            }
+            foreach (is_array($data['messages'] ?? null) ? $data['messages'] : [] as $message) {
+                if (! is_array($message)) {
+                    continue;
+                }
+                $severity = $message['severity'] ?? $message['level'] ?? null;
+                if (! is_string($severity) || ! in_array(strtolower(trim($severity)), $faultSeverities, true)) {
+                    continue;
+                }
+                $detail = $message['message'] ?? $message['text'] ?? $message['description'] ?? null;
+                if (is_string($detail) && trim($detail) !== '') {
+                    $faults[] = self::text(trim($detail));
+                } elseif (is_scalar($message['code'] ?? null) && trim((string) $message['code']) !== '') {
+                    $faults[] = 'Miner error code '.self::text(trim((string) $message['code']));
+                } else {
+                    $faults[] = 'Miner reported '.self::text(trim($severity));
                 }
             }
         }
@@ -143,6 +165,18 @@ final class ObservationText
     private static function missing(array $report): int
     {
         return count(array_filter($report['samples'], fn ($sample) => $sample['mode'] !== $report['mode'] || ! is_array($sample['data'])));
+    }
+
+    /** @param array<string, mixed> $report */
+    private static function messagesTruncated(array $report): bool
+    {
+        foreach ($report['samples'] as $sample) {
+            if ($sample['mode'] === $report['mode'] && is_array($sample['data']) && ($sample['data']['messages_truncated'] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array<string, mixed> $report */
@@ -173,6 +207,7 @@ final class ObservationText
         $efficiency = is_numeric($rate) && $rate > 0 && is_numeric($power) ? self::measure($power / $rate, 'J/TH').', calculated from the same sample' : 'unavailable';
         $fans = $reading['fans_rpm'] ?? [];
         $faults = self::faults($report);
+        $truncatedMessages = self::messagesTruncated($report);
         $replay = $report['mode'] === 'replay';
         $lines = ['MINER TEST REPORT', 'Date: '.self::date($report['started_at']),
             'Source: '.($replay ? 'REPLAY, synthetic sample data; no hardware result' : 'LIVE, read-only observation'),
@@ -191,7 +226,7 @@ final class ObservationText
             'Other inactive boards are not confirmed bad.', 'Board hash: '.($boardHash === [] ? 'unavailable' : implode(', ', $boardHash)),
             'Temps: '.($temperatures === [] ? 'unavailable' : implode('; ', $temperatures)),
             'Fans: '.($fans === [] ? 'unavailable' : implode(' / ', array_map(fn ($rpm) => self::number($rpm, 0), $fans)).' RPM'), '',
-            'Errors: '.($faults === [] ? 'none reported in retained readings; missing data does not prove absence of faults' : implode('; ', $faults)),
+            'Errors: '.($faults === [] ? 'none reported in retained readings; '.($truncatedMessages ? 'miner messages were truncated; ' : '').'missing data does not prove absence of faults' : implode('; ', $faults).($truncatedMessages ? '; additional miner messages truncated' : '')),
             'Fault light: unavailable', 'Warm-up: not tracked; no five-minute warm-up or stabilized test is established.',
             'Result: '.($replay ? 'Synthetic replay. ' : '').$status,
             'Qualification: observation only. A qualifying PASS requires 30 continuous healthy minutes under the full test profile.',

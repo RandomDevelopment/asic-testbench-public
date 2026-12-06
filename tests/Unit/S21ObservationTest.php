@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Domain\DestinationDenied;
+use App\Infrastructure\MinerAgent\AsicRsClient;
 use App\Infrastructure\MinerAgent\S21Observation;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -75,6 +76,46 @@ class S21ObservationTest extends TestCase
                 self::fail('Unsafe target was accepted.');
             } catch (DestinationDenied|RuntimeException) {
                 self::assertTrue(true);
+            }
+        }
+    }
+
+    public function test_read_and_firmware_delegate_to_asic_rs_and_surface_auth_failed(): void
+    {
+        $names = ['VNISH_BENCH_NETWORK', 'VNISH_BENCH_DENIED_NETWORKS'];
+        $prior = [];
+        foreach ($names as $name) {
+            $prior[$name] = getenv($name);
+        }
+        putenv('VNISH_BENCH_NETWORK=192.0.2.0/28');
+        putenv('VNISH_BENCH_DENIED_NETWORKS=127.0.0.0/8');
+        try {
+            $telemetryReader = new S21Observation(new AsicRsClient(static function (string $path): array {
+                self::assertSame('/telemetry', $path);
+
+                return ['telemetry' => ['model' => 'Antminer S21', 'hashrate_ths' => 198.4, 'power_w' => 3480.0, 'boards' => []]];
+            }));
+            $data = $telemetryReader->read('192.0.2.10');
+            self::assertSame(198.4, $data['hashrate_ths']);
+            self::assertSame(198.4, $telemetryReader->readHashrate('192.0.2.10', intdiv(hrtime(true), 1000000) + 5000, static fn () => null));
+
+            $firmwareReader = new S21Observation(new AsicRsClient(static fn (): array => [
+                'identity' => [
+                    'firmware_family' => 'vnish',
+                    'evidence_format' => 'vnish-info',
+                    'raw_evidence' => '{"fw_name":"vnish","build_name":"megaminer","fw_version":"1.3.6","model":"Antminer S21","platform":"aml"}',
+                ],
+            ]));
+            $reads = $firmwareReader->readFirmware('192.0.2.10');
+            self::assertSame(['vnish-info'], array_keys($reads));
+            self::assertSame(200, $reads['vnish-info']['status']);
+
+            $authFailReader = new S21Observation(new AsicRsClient(static fn (): array => ['data' => null, 'error' => 'auth_failed']));
+            $this->expectExceptionMessage('auth_failed');
+            $authFailReader->readFirmware('192.0.2.10');
+        } finally {
+            foreach ($prior as $name => $value) {
+                putenv($value === false ? $name : $name.'='.$value);
             }
         }
     }

@@ -27,3 +27,4 @@ __pycache__/
 /bootstrap/cache/*.php
 
 /artifacts/
+/miner-agent/asic-rs/target/

@@ -24,7 +24,11 @@ final class FirmwareTransitionPlanner
         $families = [];
         $conflict = false;
         $identityGap = null;
-        foreach (['vnish-info' => 'vnish', 'bitmain-system-info' => 'stock', 'braiins' => 'braiins', 'luxos' => 'luxos'] as $format => $expectedFamily) {
+        $formats = ['vnish-info' => 'vnish', 'bitmain-system-info' => 'stock', 'braiins' => 'braiins', 'luxos' => 'luxos'];
+        if (array_key_exists('asicrs', $reads)) {
+            $formats['asicrs'] = null;
+        }
+        foreach ($formats as $format => $expectedFamily) {
             $read = $reads[$format] ?? [];
             if (! is_array($read)) {
                 $read = [];
@@ -39,14 +43,14 @@ final class FirmwareTransitionPlanner
             $this->recordRead($run, $format, $read, $classification);
             if ($format === 'bitmain-system-info' && ($read['status'] ?? null) === 401) {
                 $identityGap = 'Bitmain system information requires authentication. The live planning reader has no Bitmain credentials.';
-            } elseif (in_array($format, ['braiins', 'luxos'], true) && $classification !== null && $classification['confidence'] === 'unknown') {
+            } elseif (in_array($format, ['braiins', 'luxos', 'asicrs'], true) && $classification !== null && $classification['confidence'] === 'unknown') {
                 $identityGap ??= 'A vendor identity endpoint returned an unverified response shape. Firmware removal is refused.';
             }
             if ($classification === null) {
                 continue;
             }
             $conflict = $conflict || $classification['confidence'] === 'conflicting'
-                || ($classification['family'] !== null && $classification['family'] !== $expectedFamily);
+                || ($expectedFamily !== null && $classification['family'] !== null && $classification['family'] !== $expectedFamily);
             if ($classification['family'] !== null) {
                 $families[] = $classification['family'];
             }

@@ -6,6 +6,8 @@ use App\Domain\DestinationAdmission;
 use App\Domain\DestinationDenied;
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
+use App\Domain\DiscoveryScope;
+use InvalidArgumentException;
 
 final class VnishBenchConfig
 {
@@ -35,6 +37,77 @@ final class VnishBenchConfig
         $stored = self::read()['password'] ?? '';
 
         return is_string($stored) ? $stored : '';
+    }
+
+    public static function stockUsername(): string
+    {
+        $configured = getenv('BITMAIN_BENCH_USERNAME');
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+        $stored = self::read()['stock_username'] ?? '';
+
+        return is_string($stored) && $stored !== '' ? $stored : 'root';
+    }
+
+    public static function stockPassword(): string
+    {
+        $configured = getenv('BITMAIN_BENCH_PASSWORD');
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+        $stored = self::read()['stock_password'] ?? '';
+
+        return is_string($stored) && $stored !== '' ? $stored : 'root';
+    }
+
+    public static function asicRsUrl(): string
+    {
+        $configured = getenv('ASIC_RS_URL');
+
+        return is_string($configured) && $configured !== '' ? rtrim($configured, '/') : 'http://127.0.0.1:8083';
+    }
+
+    public static function asicRsToken(): string
+    {
+        $configured = getenv('ASIC_RS_INTERNAL_TOKEN');
+
+        return is_string($configured) ? $configured : '';
+    }
+
+    /** @return list<string> */
+    public static function admitScope(DiscoveryScope $scope, int $now, int $deadline, int $timeout, int $bytes): array
+    {
+        $networks = self::networks();
+        $excluded = self::deniedNetworks();
+        if ($networks === [] || $excluded === [] || $scope->count < 1 || $scope->count > 1024 || $deadline <= $now) {
+            throw new DestinationDenied;
+        }
+        $rule = ['purpose' => DestinationPurpose::MinerRead, 'host' => null, 'networks' => $networks,
+            'scheme' => 'http', 'port' => 80, 'timeout_ms' => $timeout, 'max_response_bytes' => $bytes];
+        try {
+            $allowPolicy = new DestinationPolicy([$rule], []);
+            $policy = new DestinationPolicy([$rule], $excluded);
+        } catch (InvalidArgumentException) {
+            throw new DestinationDenied;
+        }
+        $admitted = [];
+        for ($index = 0; $index < $scope->count; $index++) {
+            $address = $scope->addressAt($index);
+            $uri = 'http://'.$address.':80/';
+            // Every host in the requested scope must sit within the allowed network list.
+            $allowPolicy->admit(DestinationPurpose::MinerRead, $uri, [$address], $now, $deadline);
+            try {
+                $policy->admit(DestinationPurpose::MinerRead, $uri, [$address], $now, $deadline);
+                $admitted[] = $address;
+            } catch (DestinationDenied) {
+            }
+        }
+        if ($admitted === []) {
+            throw new DestinationDenied;
+        }
+
+        return $admitted;
     }
 
     /** @return array<string, string> */

@@ -4,7 +4,7 @@ ASIC Testbench's original source code is released under The Unlicense. That lice
 
 ## Vendor tools
 
-HashCore Toolkit and Braiins Toolbox remain separate vendor downloads. No release has admitted a redistributable archive for either tool. The [component records](docs/licenses/components.md) also identify the ASIC.rs reference, distribution status, and available upstream notices.
+HashCore Toolkit and Braiins Toolbox remain separate vendor downloads. No release has admitted a redistributable archive for either tool. `asic-rs` `0.8.11` (Apache-2.0, pinned in [Cargo.toml](miner-agent/asic-rs/Cargo.toml) and [Cargo.lock](miner-agent/asic-rs/Cargo.lock)) is compiled into `/usr/local/bin/asic-rs-agent` inside `observation-agent`, with its upstream license notice at [docs/licenses/asic-rs.txt](docs/licenses/asic-rs.txt). See [component records](docs/licenses/components.md) for distribution status and container notices.
 
 ## Artifact Record
 

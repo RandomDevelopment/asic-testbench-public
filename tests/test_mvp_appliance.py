@@ -135,6 +135,9 @@ class AppliancePackageTest(unittest.TestCase):
                     self.assertEqual(env.pop(key), value)
                 self.assertEqual(upgraded['services'][role].pop('networks'), ['application', 'printer-egress'])
             self.assertEqual(upgraded['services']['web'].pop('volumes'), self.web_mounts(instance))
+            agent_env = upgraded['services']['observation-agent']['environment']
+            for key in ('BITMAIN_BENCH_USERNAME', 'BITMAIN_BENCH_PASSWORD', 'ASIC_RS_AUTH_JSON'):
+                self.assertEqual(agent_env.pop(key), f'${{{key}:-}}')
             self.assertEqual(upgraded['services']['observation-agent'].pop('volumes'), [f'{instance}/bench-config:/run/testbench-bench:ro'])
             self.assertIn('printer-egress', upgraded.pop('networks'))
             self.assertEqual(upgraded, document)

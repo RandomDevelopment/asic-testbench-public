@@ -17,7 +17,18 @@ final class ObservationDiagnosticPolicy
 
     private const ACTIONS = ['bench_Start_clicked', 'bench_Start_refused', 'bench_Abort_clicked', 'bench_Stop_verification_clicked', 'bench_test_scheduled', 'bench_mutation_intent_persisted', 'bench_step_claimed', 'bench_step_result', 'bench_identity_refused', 'bench_identity_verified_and_leased', 'bench_reading_saved', 'bench_step_failed', 'bench_outcome_determined', 'bench_closeout_recorded', 'bench_agent_request', 'bench_agent_response', 'bench_agent_error', 'bench_miner_request', 'bench_miner_response', 'bench_report_opened', 'bench_print_job', 'bench_observation_diagnostics_previewed', 'bench_observation_diagnostics_requested'];
 
-    private const ERROR_CODES = ['unsupported', 'unavailable', 'agent_unconfigured', 'agent_response_invalid', 'agent_response_too_large', 'authentication_failed', 'identity_changed', 'identity_unverified', 'invalid_board_evidence', 'interrupted_step', 'invalid_command', 'invalid_fences', 'lease_or_identity_lost', 'pool_readback_mismatch', 'incomplete_pool_configuration', 'sensor_setting_unavailable', 'sensor_readback_mismatch', 'invalid_pool_configuration', 'pool_credential_unavailable', 'settings_acknowledgement_invalid', 'miner_unavailable', 'miner_request_rejected', 'miner_response_invalid', 'agent_network_unconfigured'];
+    private const ERROR_CODES = [
+        'unsupported', 'unavailable', 'auth_failed', 'destination_denied', 'unknown_firmware', 'timeout',
+        'pools_config_unsupported', 'pool_write_failed', 'agent_internal_error', 'invalid_agent_url',
+        'response_too_large', 'malformed_response', 'invalid_request', 'invalid_address', 'invalid_scope', 'range_too_large',
+        'agent_unconfigured', 'agent_response_invalid', 'agent_response_too_large', 'authentication_failed',
+        'identity_changed', 'identity_unverified', 'invalid_board_evidence', 'interrupted_step', 'invalid_command',
+        'invalid_fences', 'lease_or_identity_lost', 'pool_readback_mismatch', 'incomplete_pool_configuration',
+        'sensor_setting_unavailable', 'sensor_readback_mismatch', 'invalid_pool_configuration', 'pool_credential_unavailable',
+        'settings_acknowledgement_invalid', 'miner_unavailable', 'miner_request_rejected', 'miner_response_invalid', 'agent_network_unconfigured',
+    ];
+
+    private const FAULT_SEVERITIES = ['error', 'errored', 'critical', 'fatal', 'failure', 'failed', 'fault'];
 
     private int $omittedFields = 0;
 
@@ -85,20 +96,23 @@ final class ObservationDiagnosticPolicy
     public function sample(stdClass $data, bool $bench): ?array
     {
         if ($bench ? ! in_array($data->phase ?? null, ['warm_up', 'measuring', 'closeout'], true) :
-            ! in_array($data->adapter ?? null, ['s21-cgminer-read-1.0', 's21-cgminer-read-1.1'], true)) {
+            ! in_array($data->adapter ?? null, ['s21-cgminer-read-1.0', 's21-cgminer-read-1.1', 'asic-rs-0.8.11'], true)) {
             return null;
         }
 
         return $this->project($data, [
-            'adapter' => ['s21-cgminer-read-1.0', 's21-cgminer-read-1.1'],
+            'adapter' => ['s21-cgminer-read-1.0', 's21-cgminer-read-1.1', 'asic-rs-0.8.11'],
             'model' => 'model', 'mac' => 'mac', 'serial' => 'serial', 'address' => 'network', 'pool_worker' => 'worker',
             'firmware_version' => 'version', 'firmware_build' => 'build',
-            'phase' => ['warm_up', 'measuring', 'closeout'], 'hashrate_ths' => 'number', 'power_w' => 'number', 'efficiency' => 'number',
+            'phase' => ['warm_up', 'measuring', 'closeout'], 'hashrate_ths' => 'number', 'expected_hashrate_ths' => 'number',
+            'power_w' => 'number', 'efficiency' => 'number',
+            'average_temperature_c' => 'number', 'fluid_temperature_c' => 'number', 'outlet_fluid_temperature_c' => 'number',
             'accepted' => 'number', 'rejected' => 'number', 'uptime_seconds' => 'number', 'hardware_errors' => 'int',
             'runtime_seconds' => 'int', 'mining_seconds' => 'int', 'restart_count' => 'int', 'active_pool' => 'bool',
+            'is_mining' => 'bool', 'supports_pools_config' => 'bool', 'messages_truncated' => 'bool',
             'reported_state' => self::STATES, 'summary_state' => self::STATES, 'fault_light' => 'bool',
             'boards' => 'boards', 'fans' => 'fans', 'fans_rpm' => 'rpm', 'pools' => 'pools',
-        ], ['compatibility', 'faults', 'messages']);
+        ], ['compatibility', 'faults', 'messages', 'make', 'firmware', 'firmware_family', 'api_version', 'hostname', 'control_board', 'operating_state']);
     }
 
     /** @return array<string,mixed>|null */
@@ -137,14 +151,24 @@ final class ObservationDiagnosticPolicy
     public function faults(?stdClass $data): array
     {
         $faults = [];
-        foreach ([$data->errors ?? [], $data->faults ?? [], $data->messages ?? []] as $messages) {
+        foreach (['errors' => $data->errors ?? [], 'faults' => $data->faults ?? [], 'messages' => $data->messages ?? []] as $source => $messages) {
             if (! is_array($messages) || count($messages) > 32) {
                 $this->omittedFields++;
 
                 continue;
             }
             foreach ($messages as $message) {
-                $faults[] = $this->fault($message) ?? 'unrecognized_fault';
+                if ($message instanceof stdClass) {
+                    $severity = $message->severity ?? $message->level ?? null;
+                    if (($source === 'messages' || property_exists($message, 'severity') || property_exists($message, 'level'))
+                        && (! is_string($severity) || ! in_array(strtolower(trim($severity)), self::FAULT_SEVERITIES, true))) {
+                        continue;
+                    }
+                    $rawMessage = $message->message ?? $message->text ?? $message->description ?? null;
+                } else {
+                    $rawMessage = $message;
+                }
+                $faults[] = $this->fault($rawMessage) ?? 'unrecognized_fault';
             }
         }
         $boards = $data->boards ?? null;
@@ -211,7 +235,10 @@ final class ObservationDiagnosticPolicy
             'bool' => is_bool($value) ? $value : null,
             'version' => self::version($value),
             'build' => is_string($value) && preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/', $value) ? $value : null,
-            'model' => is_string($value) && strlen($value) <= 80 && preg_match('/\A(?:Bitmain )?(?:Antminer )?(?:S21(?: (?:Pro|XP|Hyd\.?|[0-9]{2,3}T))?|S19j ?Pro)(?: \(Vnish [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\))?\z/i', $value) ? $value : null,
+            'model' => is_string($value) && strlen($value) <= 80 && preg_match(
+                '/\A(?:(?:Bitmain )?(?:Antminer )?(?:[STLZDK][0-9]{1,2}[A-Za-z0-9+.-]{0,10})|(?:MicroBT )?WhatsMiner M[0-9]{2}[A-Za-z0-9+.-]{0,10}|(?:Canaan )?Avalon(?:Miner)? [A-Za-z0-9.-]{1,14}|(?:Bitaxe|Auradine|IceRiver|Goldshell) [A-Za-z0-9+.-]{1,16})(?: (?:Pro|XP|Hyd\.?|Hydro|Plus|Ultra|Mini|Max|SE|Imm\.?|[0-9]{2,3}T)){0,3}(?: \(Vnish [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\))?\z/i',
+                $value
+            ) ? $value : null,
             'network' => $this->network($value),
             'mac' => is_string($value) && preg_match('/\A(?:[a-f0-9]{12}|(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2})\z/i', $value)
                 ? $this->alias('mac', strtolower(str_replace([':', '-'], '', $value))) : null,
@@ -224,19 +251,22 @@ final class ObservationDiagnosticPolicy
                 'supported' => 'bool', 'worker_suffix' => 'worker',
             ]) : null,
             'boards' => $this->rows($value, [
-                'id' => 'chain', 'chain' => 'chain', 'state' => self::STATES, 'reported_state' => self::STATES,
-                'hashrate_ths' => 'number', 'active' => 'bool', 'chips' => 'number', 'expected_chips' => 'int',
-                'temperature_c' => 'number', 'pcb_temp_c' => 'number', 'chip_temp_c' => 'number', 'asic_count' => 'number', 'pcb' => 'temperature_range', 'chip' => 'temperature_range',
-                'chip_indicators' => 'indicators', 'hardware_errors' => 'int',
+                'id' => 'chain', 'chain' => 'chain', 'position' => 'position', 'state' => self::STATES, 'reported_state' => self::STATES,
+                'hashrate_ths' => 'number', 'expected_hashrate_ths' => 'number', 'active' => 'bool', 'tuned' => 'bool',
+                'chips' => 'number', 'expected_chips' => 'int',
+                'temperature_c' => 'number', 'pcb_temp_c' => 'number', 'chip_temp_c' => 'number',
+                'inlet_chip_temp_c' => 'number', 'outlet_chip_temp_c' => 'number',
+                'asic_count' => 'number', 'pcb' => 'temperature_range', 'chip' => 'temperature_range',
+                'chip_indicators' => 'indicators', 'hardware_errors' => 'int', 'serial' => 'serial',
             ], ['reported_fault']),
             'temperature_range' => $value instanceof stdClass ? $this->project($value, ['min' => 'int', 'max' => 'int']) : null,
             'indicators' => $value instanceof stdClass ? $this->project($value, ['red' => 'int', 'orange' => 'int', 'grey' => 'int']) : null,
             'fans' => $this->rows($value, ['id' => 'position', 'rpm' => 'int', 'state' => self::STATES]),
             'rpm' => is_array($value) && count($value) <= 16 ? array_map(fn ($rpm) => $this->field($rpm, 'number'), $value) : null,
             'pools' => $this->rows($value, [
-                'id' => 'position', 'type' => ['UserPool', 'DevFeePool'], 'status' => self::STATES, 'configured_pool' => 'bool',
-                'accepted' => 'int', 'rejected' => 'int', 'stale' => 'int', 'worker' => 'worker',
-            ]),
+                'id' => 'position', 'position' => 'position', 'type' => ['UserPool', 'DevFeePool'], 'status' => self::STATES, 'configured_pool' => 'bool',
+                'active' => 'bool', 'alive' => 'bool', 'accepted' => 'int', 'rejected' => 'int', 'stale' => 'int', 'worker' => 'worker', 'user' => 'worker',
+            ], ['url']),
             default => null,
         };
     }

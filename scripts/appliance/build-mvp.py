@@ -289,7 +289,7 @@ def build_compose(base, ids):
     services['proxy']['networks'] = ['application', 'ingress']
     services['observation-agent'] = {
         'image': ids['observation-agent'], 'pull_policy': 'never',
-        'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}', 'VNISH_BENCH_PASSWORD': '${VNISH_BENCH_PASSWORD:-}', 'VNISH_POOL_SECRETS': '${VNISH_POOL_SECRETS:-}', 'VNISH_BENCH_NETWORK': '${VNISH_BENCH_NETWORK:-}', 'VNISH_BENCH_DENIED_NETWORKS': '${VNISH_BENCH_DENIED_NETWORKS:-}'},
+        'environment': {'MINER_AGENT_TOKEN': '${MINER_AGENT_TOKEN:?required}', 'VNISH_BENCH_PASSWORD': '${VNISH_BENCH_PASSWORD:-}', 'BITMAIN_BENCH_USERNAME': '${BITMAIN_BENCH_USERNAME:-}', 'BITMAIN_BENCH_PASSWORD': '${BITMAIN_BENCH_PASSWORD:-}', 'ASIC_RS_AUTH_JSON': '${ASIC_RS_AUTH_JSON:-}', 'VNISH_POOL_SECRETS': '${VNISH_POOL_SECRETS:-}', 'VNISH_BENCH_NETWORK': '${VNISH_BENCH_NETWORK:-}', 'VNISH_BENCH_DENIED_NETWORKS': '${VNISH_BENCH_DENIED_NETWORKS:-}'},
         'volumes': ['/var/lib/testbench/instance/bench-config:/run/testbench-bench:ro'],
         'user': '65534:65534', 'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'],
         'restart': 'no', 'networks': ['application', 'miner-read'],

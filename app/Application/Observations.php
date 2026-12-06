@@ -114,6 +114,7 @@ class Observations
             $reason = match (true) {
                 $failure instanceof DestinationDenied => 'The exact miner address is outside the allowed read destinations.',
                 $failure->getMessage() === 'live_disabled' => 'Live miner access is disabled in this deployment.',
+                $failure->getMessage() === 'auth_failed' => 'Miner authentication failed. Check the configured firmware credentials.',
                 default => 'The live firmware identity read failed. Check miner reachability and observation agent setup.',
             };
             $plan = ['status' => 'refused', 'message' => $reason];
@@ -170,8 +171,9 @@ class Observations
                 try {
                     $data = $mode === 'replay' ? $this->replay() : $this->live($run->address, $run->id);
                 } catch (\Throwable $failure) {
-                    $mode = $failure instanceof Failure && $failure->getMessage() === 'unsupported' ? 'unsupported' : 'unavailable';
-                    $error = $mode;
+                    $code = $failure instanceof Failure ? $failure->getMessage() : 'unavailable';
+                    $mode = $code === 'unsupported' ? 'unsupported' : 'unavailable';
+                    $error = in_array($code, ['unsupported', 'auth_failed'], true) ? $code : $mode;
                 }
                 $sampleId = (string) Str::ulid();
                 DB::table('observation_samples')->insert(['id' => $sampleId, 'run_id' => $run->id, 'observed_at' => now(), 'mode' => $mode, 'data' => $data === null ? null : CanonicalJson::encode($data), 'error' => $error]);
@@ -211,12 +213,18 @@ class Observations
             BenchLog::record('miner read response', $run, [
                 'operation' => $operation, 'http_status' => $response->status(), 'response_bytes' => strlen($response->body()),
                 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),
-                'result' => match ($result['mode'] ?? null) {
-                    'live' => 'live', 'unsupported' => 'unsupported', default => 'unavailable'
+                'result' => match (true) {
+                    ($result['mode'] ?? null) === 'live' => 'live',
+                    ($result['mode'] ?? null) === 'unsupported' => 'unsupported',
+                    ($result['error'] ?? null) === 'auth_failed' => 'auth_failed',
+                    default => 'unavailable',
                 },
             ]);
             if (is_array($result) && ($result['mode'] ?? null) === 'unsupported') {
                 throw new Failure('unsupported');
+            }
+            if (is_array($result) && ($result['error'] ?? null) === 'auth_failed') {
+                throw new Failure('auth_failed');
             }
             if (! $response->successful() || ! is_array($result) || ($result['mode'] ?? null) !== 'live' || ! is_array($result['data'] ?? null)) {
                 throw new RuntimeException;

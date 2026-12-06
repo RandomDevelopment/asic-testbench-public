@@ -137,7 +137,8 @@ class BenchTestTest extends TestCase
         Http::fake(['http://observation-agent:8082/v1/bench' => Http::sequence()
             ->push(['data' => ['identity' => $this->identity()]])
             ->push(['data' => ['identity' => array_replace($this->identity(), ['mac' => '02:d8:47:2b:0a:aa'])]])
-            ->push(['data' => ['identity' => array_replace($this->identity(), ['supported' => false, 'family' => 'Braiins OS'])]])]);
+            ->push(['data' => ['identity' => array_replace($this->identity(), ['supported' => false, 'family' => 'Braiins OS'])]])
+            ->push(['data' => null, 'error' => 'auth_failed'], 422)]);
         $service = app(BenchTests::class);
         $input = ['owner' => '', 'rating' => '', 'minutes' => 30, 'keep_running' => false, 'authorized' => true];
         $run = $service->start($actor, $address, $slot, $input, null);
@@ -151,7 +152,12 @@ class BenchTestTest extends TestCase
         $progress = CanonicalJson::decode($this->runRow($run)->bench_progress);
         self::assertSame('UNSUPPORTED', $progress['outcome']);
         self::assertSame('Braiins OS', $progress['installed']['family']);
-        Http::assertSentCount(3);
+        $authRun = $service->start($actor, $address, $slot, $input, null);
+        $service->advance($authRun);
+        $authProgress = CanonicalJson::decode($this->runRow($authRun)->bench_progress);
+        self::assertSame('BLOCKED', $authProgress['outcome']);
+        self::assertSame('Miner authentication failed. Check the configured firmware credentials.', $authProgress['reason']);
+        Http::assertSentCount(4);
     }
 
     public function test_interrupted_pool_intent_requires_independent_pause_and_missing_metadata_refuses_print(): void

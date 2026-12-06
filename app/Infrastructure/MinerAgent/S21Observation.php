@@ -3,7 +3,6 @@
 namespace App\Infrastructure\MinerAgent;
 
 use App\Domain\DestinationAdmission;
-use App\Domain\DestinationDenied;
 use App\Domain\DestinationPolicy;
 use App\Domain\DestinationPurpose;
 use Closure;
@@ -12,6 +11,8 @@ use RuntimeException;
 final class S21Observation
 {
     public const FIRMWARE_PARSER = 'firmware-identity-read-1.0';
+
+    public function __construct(private ?AsicRsClient $asicRs = null) {}
 
     public static function admission(string $address, int $now, ?int $deadline = null): DestinationAdmission
     {
@@ -28,120 +29,71 @@ final class S21Observation
     /** @return array<string, mixed> */
     public function read(string $address, ?Closure $log = null): array
     {
-        return self::normalize($this->commands($address, ['version', 'summary', 'stats'], $log));
+        $started = hrtime(true);
+        $log?->__invoke('request', ['command' => 'telemetry', 'address' => $address]);
+        try {
+            $telemetry = $this->client()->telemetry($address, 7500);
+            $log?->__invoke('response', ['command' => 'telemetry', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+
+            return $telemetry;
+        } catch (\Throwable $failure) {
+            $log?->__invoke('error', ['command' => 'telemetry', 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+            throw $failure;
+        }
     }
 
     public function readHashrate(string $address, int $deadline, Closure $log): ?float
     {
-        $responses = $this->commands($address, ['summary'], $log, $deadline);
-        $summary = $responses['summary']['SUMMARY'][0] ?? [];
-
-        return self::hashrate($summary);
-    }
-
-    /** @param list<string> $commands
-     * @return array<string,mixed>
-     */
-    private function commands(string $address, array $commands, ?Closure $log, ?int $deadline = null): array
-    {
-        $now = self::clock();
-        $deadline = min($deadline ?? PHP_INT_MAX, $now + 8000);
-        $responses = [];
-        foreach ($commands as $command) {
-            $started = hrtime(true);
-            $log?->__invoke('request', ['command' => $command, 'address' => $address]);
-            $admission = VnishBenchConfig::admit($address, 'tcp://'.$address.':4028', DestinationPurpose::MinerRead, 'tcp', 4028, self::clock(), $deadline, 8000, 262144);
-            $remaining = $admission->remainingMs(self::clock());
-            $socket = @stream_socket_client('tcp://'.$address.':4028', $errno, $error, min(2, $remaining / 1000));
-            if ($socket === false) {
-                $log?->__invoke('error', ['command' => $command, 'error_code' => 'connect_failed', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
-                throw new RuntimeException('unavailable');
-            }
-            try {
-                $peer = stream_socket_get_name($socket, true);
-                if (! is_string($peer) || ! preg_match('/^([0-9.]+):([0-9]+)$/D', $peer, $parts)) {
-                    throw new RuntimeException('peer_unavailable');
-                }
-                $admission->assertPeer($parts[1], (int) $parts[2], self::clock());
-                stream_set_timeout($socket, 0, min(1000000, $admission->remainingMs(self::clock()) * 1000));
-                $request = json_encode(['command' => $command], JSON_THROW_ON_ERROR);
-                if (fwrite($socket, $request) !== strlen($request)) {
-                    throw new RuntimeException('unavailable');
-                }
-                $body = '';
-                while (! feof($socket)) {
-                    $remaining = $admission->remainingMs(self::clock());
-                    stream_set_timeout($socket, intdiv($remaining, 1000), ($remaining % 1000) * 1000);
-                    $chunk = fread($socket, min(8192, $admission->maxResponseBytes - strlen($body) + 1));
-                    if ($chunk === false || ($chunk === '' && ! feof($socket))) {
-                        throw new RuntimeException('unavailable');
-                    }
-                    $admission->assertResponse(200, strlen($body) + strlen($chunk), self::clock());
-                    $body .= $chunk;
-                    if (str_contains($body, "\0")) {
-                        break;
-                    }
-                }
-                $log?->__invoke('response', ['command' => $command, 'bytes' => strlen($body), 'sha256' => hash('sha256', $body), 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
-                $responses[$command] = json_decode(rtrim($body, "\0\r\n "), true, 16, JSON_THROW_ON_ERROR);
-                if (! is_array($responses[$command])) {
-                    throw new RuntimeException('unsupported_response');
-                }
-            } catch (\Throwable $failure) {
-                $log?->__invoke('error', ['command' => $command, 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
-                throw $failure;
-            } finally {
-                fclose($socket);
-            }
+        $started = hrtime(true);
+        $log('request', ['command' => 'telemetry', 'address' => $address]);
+        $remaining = $deadline - self::clock();
+        if ($remaining <= 0) {
+            $log('error', ['command' => 'telemetry', 'error_type' => RuntimeException::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+            throw new RuntimeException('timeout');
         }
+        $timeout = max(500, min(10000, $remaining));
+        try {
+            $telemetry = $this->client()->telemetry($address, $timeout);
+            $log('response', ['command' => 'telemetry', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
 
-        return $responses;
+            return self::number($telemetry['hashrate_ths'] ?? null);
+        } catch (\Throwable $failure) {
+            $log('error', ['command' => 'telemetry', 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+            throw $failure;
+        }
     }
 
     /** @return array<string, array{observed_at: string, elapsed_ms: int, status: int, evidence: string|null}> */
     public function readFirmware(string $address, ?Closure $log = null): array
     {
-        $now = self::clock();
-        VnishBenchConfig::admit($address, 'http://'.$address.':80/', DestinationPurpose::MinerRead, 'http', 80, $now, $now + 1500, 1500, 6144);
-        $deadline = $now + 6000;
-        $reads = [];
-        foreach ([
-            'vnish-info' => [80, '/api/v1/info'],
-            'bitmain-system-info' => [80, '/cgi-bin/get_system_info.cgi'],
-            'braiins' => [80, '/api/v1/version/'],
-            'luxos' => [8080, '/api'],
-        ] as $format => [$port, $path]) {
-            $started = hrtime(true);
-            $log?->__invoke('request', ['command' => $format, 'address' => $address, 'port' => $port]);
-            try {
-                $response = $this->firmwareResponse($address, $port, $path, $deadline);
-            } catch (DestinationDenied) {
-                $response = ['status' => 0, 'evidence' => null];
-            }
-            $log?->__invoke('response', ['command' => $format, 'status' => $response['status'], 'bytes' => strlen($response['evidence'] ?? ''), 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
-            $reads[$format] = $response + [
-                'observed_at' => gmdate(DATE_ATOM),
-                'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000),
-            ];
+        $started = hrtime(true);
+        $log?->__invoke('request', ['command' => 'identify', 'address' => $address]);
+        try {
+            $identified = $this->client()->identify($address, 8000);
+        } catch (\Throwable $failure) {
+            $log?->__invoke('error', ['command' => 'identify', 'error_type' => $failure::class, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
+            throw $failure;
         }
+        $evidence = is_string($identified['raw_evidence'] ?? null) ? $identified['raw_evidence'] : null;
+        $format = is_string($identified['evidence_format'] ?? null) && $identified['evidence_format'] !== ''
+            ? $identified['evidence_format']
+            : 'asicrs';
+        $elapsedMs = (int) ((hrtime(true) - $started) / 1000000);
+        $log?->__invoke('response', ['command' => 'identify', 'status' => 200, 'bytes' => strlen($evidence ?? ''), 'elapsed_ms' => $elapsedMs]);
 
-        return $reads;
+        return [
+            $format => [
+                'status' => 200,
+                'evidence' => $evidence,
+                'observed_at' => gmdate(DATE_ATOM),
+                'elapsed_ms' => $elapsedMs,
+            ],
+        ];
     }
 
-    /** @return array{status: int, evidence: string|null} */
-    private function firmwareResponse(string $address, int $port, string $path, int $deadline): array
+    private function client(): AsicRsClient
     {
-        $uri = "http://$address:$port$path";
-        $now = self::clock();
-        $admission = VnishBenchConfig::admit($address, $uri, DestinationPurpose::MinerRead, 'http', $port, $now, $deadline, 1300, 6144);
-        $luxos = $path === '/api';
-        ['status' => $status, 'body' => $body] = VnishHttp::exchange($admission, $path, self::clock(...), 750,
-            $luxos ? '{"command":"version"}' : null, $luxos ? ['Content-Type: application/json'] : []);
-        if ($status !== 200) {
-            return ['status' => $status, 'evidence' => null];
-        }
-
-        return ['status' => $status, 'evidence' => json_decode($body) instanceof \stdClass ? $body : null];
+        return $this->asicRs ??= new AsicRsClient;
     }
 
     /** @param array<string, mixed> $responses
