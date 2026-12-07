@@ -50,10 +50,10 @@ class AsicRsClientTest extends TestCase
                 ];
             });
 
-            $result = $client->discover(new DiscoveryScope('192.0.2.0/29', 4500));
+            $result = $client->discover(new DiscoveryScope('192.0.2.0/29', 4500), excluded: ['192.0.2.2']);
             self::assertCount(1, $calls);
             self::assertSame('/discover', $calls[0][0]);
-            self::assertSame(['scope' => '192.0.2.0/29', 'timeout_ms' => 4500], $calls[0][1]);
+            self::assertSame(['scope' => '192.0.2.0/29', 'timeout_ms' => 4500, 'excluded' => ['192.0.2.2']], $calls[0][1]);
             self::assertSame('192.0.2.10', $result['miners'][0]['address']);
 
             try {
@@ -284,6 +284,10 @@ PHP;
             self::assertSame(422, $code);
             self::assertSame('unavailable', $badJson['mode']);
             self::assertSame('invalid_request', $badJson['error']);
+
+            [$code, $unsigned] = $post('/v1/discover', '{"scope":"192.0.2.0/28"}', ['X-Testbench-Run: '.$run]);
+            self::assertSame(422, $code);
+            self::assertSame('invalid_request', $unsigned['error']);
 
             $slot = '01J123456789ABCDEFGHJKMNPR';
             $missingDeadline = json_encode([

@@ -60,6 +60,41 @@ class AppliancePackageTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Composer lock does not match'):
                 mvp.verify_web_image('image-id', version)
 
+    def test_console_checks_running_web_even_when_saved_compose_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'bench-config').mkdir()
+            (root / 'instance.env').touch()
+            (root / 'compose.json').write_text('invalid compose file')
+            docker = root / 'docker'
+            docker.write_text(f'''#!/bin/bash
+set -eu
+case "$1" in
+  ps)
+    [[ "$3" == 'label=com.docker.compose.project.config_files={root}/compose.json' ]]
+    [[ "$5" == 'label=com.docker.compose.service=web' ]]
+    echo a0009cf3abcd ;;
+  exec)
+    [[ "$*" == 'exec --workdir /workspace a0009cf3abcd php artisan app:setup-status --no-ansi --no-interaction' ]]
+    [[ "${{STATUS_EXIT:-0}}" == 0 ]] || exit "$STATUS_EXIT"
+    echo 'Setup complete.' ;;
+  *) exit 2 ;;
+esac
+''')
+            docker.chmod(0o755)
+            command = [
+                'python3', '-B', str(APPLIANCE_DIR / 'console_banner.py'),
+                '--instance', str(root), '--address-file', str(root / 'address.json'),
+                '--issue', str(root / 'issue'), '--tty', str(root / 'tty1'), '--serial', str(root / 'ttyS0'),
+            ]
+            env = {**os.environ, 'PATH': f'{root}:{os.environ["PATH"]}'}
+            subprocess.run(command, env=env, check=True, capture_output=True)
+            self.assertIn('Setup complete.', (root / 'issue').read_text())
+            self.assertIn('links', json.loads((root / 'bench-config/network.json').read_bytes()))
+            failed = subprocess.run(command, env={**env, 'STATUS_EXIT': '5'}, check=True, capture_output=True, text=True)
+            self.assertIn('setup status command exited with status 5', failed.stderr)
+            self.assertNotIn('Setup complete.', (root / 'issue').read_text())
+
     def create_host_bridge_root(self, host_root):
         (host_root / 'usr/sbin').mkdir(parents=True, exist_ok=True)
         (host_root / 'usr/sbin/cupsd').write_text('')

@@ -12,6 +12,8 @@ import socket
 import struct
 import subprocess
 import tempfile
+import sys
+import time
 import textwrap
 
 VERSIONS = {
@@ -302,21 +304,43 @@ def is_usable_ipv4(address):
     )
 
 
-def collect_ipv4_addresses():
-    """Read unique usable IPv4 addresses from non-virtual interfaces without shelling out to `ip`."""
-    found = []
+def collect_ipv4_links():
+    links = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
         for _, name in socket.if_nameindex():
             if name == 'lo' or name.startswith(('docker', 'br-', 'veth')):
                 continue
             try:
-                response = fcntl.ioctl(connection.fileno(), 0x8915, struct.pack('256s', name.encode()[:15]))
-                address = socket.inet_ntoa(response[20:24])
-            except OSError:
+                interface = struct.pack('256s', name.encode()[:15])
+                flags = struct.unpack_from('H', fcntl.ioctl(connection.fileno(), 0x8913, interface), 16)[0]
+                if flags & 0x41 != 0x41:
+                    continue
+                address = socket.inet_ntoa(fcntl.ioctl(connection.fileno(), 0x8915, interface)[20:24])
+                mask = socket.inet_ntoa(fcntl.ioctl(connection.fileno(), 0x891b, interface)[20:24])
+                prefix = ipaddress.IPv4Network('0.0.0.0/' + mask).prefixlen
+            except (OSError, ValueError):
                 continue
-            if is_usable_ipv4(address) and address not in found:
-                found.append(address)
-    return found
+            if is_usable_ipv4(address) and prefix > 0:
+                links[address] = {'address': address, 'prefix': prefix}
+    return links
+
+
+def collect_ipv4_addresses():
+    return list(collect_ipv4_links())
+
+
+def publish_miner_network(directory, links):
+    if not directory.is_dir():
+        return
+    path = directory / 'network.json'
+    try:
+        gateways = sorted({socket.inet_ntoa(bytes.fromhex(row[2])[::-1])
+                           for line in Path('/proc/net/route').read_text().splitlines()[1:]
+                           if (row := line.split()) and int(row[3], 16) & 2})
+        payload = {'recorded_at': int(time.time()), 'links': list(links.values()), 'gateways': gateways}
+        atomic_write(path, json.dumps(payload), mode=0o640, group=directory.stat().st_gid)
+    except (OSError, ValueError):
+        print('Unable to refresh appliance network status.', file=sys.stderr)
 
 
 def read_http_port(env_path):
@@ -435,27 +459,38 @@ def collect_service_lines(instance):
     compose_file = instance / 'compose.json'
     if not (env_file.is_file() and compose_file.is_file()):
         return ['Application initialization is still in progress.']
+    fallback = [
+        'Service: could not check setup and database status from the console.',
+        'Check the web address or the testbench-console service journal.',
+    ]
     try:
-        result = subprocess.run(
-            [
-                'timeout', '5s', 'docker', 'compose',
-                '--env-file', str(env_file), '-f', str(compose_file),
-                'exec', '-T', 'web', 'php', 'artisan', 'app:setup-status', '--no-ansi',
-            ],
-            capture_output=True,
-            text=True,
-            timeout=8,
-            check=False,
+        listed = subprocess.run(
+            ['docker', 'ps', '--filter', f'label=com.docker.compose.project.config_files={compose_file}',
+             '--filter', 'label=com.docker.compose.service=web', '--format', '{{.ID}}'],
+            capture_output=True, text=True, timeout=5, check=False,
         )
-    except (OSError, subprocess.SubprocessError):
-        return ['Service: setup status unavailable. Check the web address.']
+        container = listed.stdout.strip()
+        if listed.returncode != 0 or not re.fullmatch(r'[0-9a-f]{12,64}', container):
+            print('The console could not identify one running appliance web container.', file=sys.stderr)
+            return fallback
+        result = subprocess.run(
+            ['docker', 'exec', '--workdir', '/workspace', container, 'php', 'artisan',
+             'app:setup-status', '--no-ansi', '--no-interaction'],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as failure:
+        print(f'The console setup status check failed ({type(failure).__name__}).', file=sys.stderr)
+        return fallback
     if result.returncode != 0:
-        return ['Service: setup status unavailable. Check the web address.']
-    status_lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    return ['Service: application and database available.', *status_lines]
+        print(f'The console setup status command exited with status {result.returncode}.', file=sys.stderr)
+        return fallback
+    status = result.stdout.strip()
+    if status not in ('Setup complete.', 'Setup incomplete. Open the browser wizard.'):
+        return fallback
+    return ['Service: application and database available.', status]
 
 
-def atomic_write(path, content, mode=0o644):
+def atomic_write(path, content, mode=0o644, group=None):
     if path.is_symlink():
         raise ValueError(f'Refusing to write through symlink: {path}')
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -464,6 +499,8 @@ def atomic_write(path, content, mode=0o644):
         try:
             stream.write(content.encode('utf-8'))
             stream.flush()
+            if group is not None:
+                os.fchown(stream.fileno(), -1, group)
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
             os.replace(temporary, path)
@@ -498,9 +535,11 @@ def refresh(
     service_lines=None,
     hostname=None,
 ):
-    resolved_addresses = collect_ipv4_addresses() if addresses is None else [
-        addr for addr in addresses if is_usable_ipv4(addr)
-    ]
+    if addresses is None:
+        links = collect_ipv4_links()
+        publish_miner_network(instance / 'bench-config', links)
+        addresses = links
+    resolved_addresses = [addr for addr in addresses if is_usable_ipv4(addr)]
     port = read_http_port(instance / 'instance.env')
     urls = [format_url(addr, port) for addr in resolved_addresses]
     publish_address(address_file, urls)

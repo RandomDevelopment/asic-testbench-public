@@ -4,7 +4,9 @@ namespace App\Application;
 
 use App\Domain\DiscoveryScope;
 use App\Domain\FirmwareTarget;
+use App\Infrastructure\ApplianceNetwork;
 use App\Infrastructure\DhcpNetwork;
+use App\Infrastructure\MinerAgent\MinerDiscovery;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +52,12 @@ class OperatorSetup
 
     public function dhcpScope(): string
     {
-        return app(DhcpNetwork::class)->scope((string) config('discovery.dhcp_lease_directory'));
+        return app(DhcpNetwork::class)->scope((string) config('discovery.dhcp_lease_directory'), MinerDiscovery::MINIMUM_PREFIX);
+    }
+
+    public function connectedScope(): string
+    {
+        return ApplianceNetwork::read()?->suggestion(MinerDiscovery::MINIMUM_PREFIX) ?? '';
     }
 
     /** @return array<string, mixed> */

@@ -26,6 +26,7 @@ class FirmwareClassifierTest extends TestCase
     {
         yield 'stock' => [['make' => 'Bitmain', 'model' => 'Antminer S21', 'firmware' => 'Stock', 'firmware_version' => 'FR-1.12(251009-S21)'], 'asicrs', 'stock', null, 'confirmed'];
         yield 'stock system-info' => [['fw_name' => 'stock', 'minertype' => 'Antminer S21', 'system_filesystem_version' => 'FR-1.12(251009-S21)'], 'bitmain-system-info', 'stock', null, 'confirmed'];
+        yield 'stock system-info alias alone' => [['firmware' => 'stock', 'minertype' => 'Antminer S21', 'system_filesystem_version' => 'FR-1.12(251009-S21)'], 'bitmain-system-info', null, null, 'unknown'];
         yield 'stock wrapper without family' => [['make' => 'Bitmain', 'model' => 'Antminer S21', 'firmware' => null, 'firmware_version' => 'FR-1.12(251009-S21)'], 'asicrs', 'stock', null, 'probable'];
         yield 'stock system-info without family' => [['manufacturer' => 'Bitmain', 'minertype' => 'Antminer S21', 'system_filesystem_version' => 'FR-1.12(251009-S21)'], 'bitmain-system-info', 'stock', null, 'probable'];
         yield 'stock wrapper model conflict without family' => [['make' => 'Bitmain', 'model' => 'Antminer S19', 'firmware_version' => 'FR-1.12(251009-S21)'], 'asicrs', null, null, 'conflicting'];

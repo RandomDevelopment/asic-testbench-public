@@ -53,7 +53,7 @@
                     <dl>
                         <dt>Appliance address</dt><dd>{{ $applianceAddress['display'] }}</dd>
                         <dt>Service status</dt><dd>Web and database available</dd>
-                        <dt>Miner network</dt><dd>{{ $dhcp === '' ? 'No supported DHCP subnet detected.' : 'DHCP subnet available to review.' }}</dd>
+                        <dt>Miner network</dt><dd>{{ $dhcp !== '' ? "DHCP subnet $dhcp available to review." : ($connectedScope !== '' ? "Connected subnet $connectedScope available to review." : 'No single subnet detected. You can enter a range in Miner network.') }}</dd>
                     </dl>
                     @if($applianceAddress['url'] !== null)
                         <x-appliance-address-qr :url="$applianceAddress['url']" />
@@ -101,6 +101,8 @@
                     <x-field name="miner_scope" label="Miner address or range" :value="old('miner_scope', $values['miner_scope'])" maxlength="64" x-ref="scope" />
                     @if($dhcp !== '')
                         <button type="button" @class(['setup-secondary' => ! $settings]) x-on:click="$refs.scope.value = @js($dhcp)">Use DHCP subnet {{ $dhcp }}</button>
+                    @elseif($connectedScope !== '')
+                        <button type="button" @class(['setup-secondary' => ! $settings]) x-on:click="$refs.scope.value = @js($connectedScope)">Use connected subnet {{ $connectedScope }}</button>
                     @endif
                 </div>
                 <label><input type="checkbox" name="network_reviewed" value="1" @checked(old('network_reviewed'))> I have reviewed this miner network.</label>
@@ -233,7 +235,7 @@
                 </div>
                 <aside class="setup-callout" aria-labelledby="setup-authorization">
                     <h4 id="setup-authorization">Miner authorization</h4>
-                    <p>Starting an observation requires separate authorization for the exact miner. Setup leaves discovery, firmware changes and miner controls disabled.</p>
+                    <p>Bench can look for miners using read-only probes on the reviewed network. Starting a test requires separate authorization for the exact miner.</p>
                 </aside>
                 <label><input type="checkbox" name="reviewed" value="1" required> I have reviewed these settings.</label>
                 @break

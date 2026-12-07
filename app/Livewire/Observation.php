@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Application\BenchDiscovery;
+use App\Application\BenchLog;
 use App\Application\BenchTests;
 use App\Application\Observations;
 use App\Application\OperatorSetup;
@@ -14,6 +16,7 @@ use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -42,6 +45,31 @@ class Observation extends Component
     public ?array $identityPreview = null;
 
     public bool $authorized = false;
+
+    public function discover(BenchDiscovery $discovery, OperatorSetup $setup, bool $force = false): void
+    {
+        abort_if($setup->pending(), 403);
+        $discovery->requestScan($this->actor(), $setup->control()->first(), $force);
+    }
+
+    public function selectDiscovered(string $address, BenchDiscovery $discovery, OperatorSetup $setup): void
+    {
+        abort_if($setup->pending(), 403);
+        $actor = $this->actor();
+        Gate::forUser($actor)->authorize('discovery');
+        $control = $setup->control()->first();
+        $scan = $discovery->disabled($control->miner_scope) === null ? $discovery->latest($control) : null;
+        if ($scan === null || ($scan['deadline'] ?? null) !== null || ! ($scan['miners'][$address]['reachable'] ?? false)) {
+            $this->addError('address', 'The miner is no longer in the current results. Rescan or enter its IPv4 address manually.');
+
+            return;
+        }
+        $this->resetErrorBag('address');
+        $this->address = $address;
+        $this->updatedAddress();
+        $this->authorized = false;
+        BenchLog::record('discovered miner selected', $scan['run'], ['operator_id' => $actor->getKey(), 'address' => $address]);
+    }
 
     public function recall(BenchTests $tests): void
     {
@@ -126,7 +154,7 @@ class Observation extends Component
         return $actor;
     }
 
-    public function render(OperatorSetup $setup): View
+    public function render(OperatorSetup $setup, BenchDiscovery $discovery): View
     {
         $control = $setup->control()->first();
         $runs = Observations::listedLiveRuns()->get(['id', 'address', 'state', 'started_at', 'ended_at', 'duration_seconds', 'bench_slot_id', 'stage', 'bench_context', 'bench_progress', 'print_ready', DB::raw('report IS NOT NULL as has_report'), DB::raw("JSON_UNQUOTE(JSON_EXTRACT(report, '$.text_report.status')) as report_status")]);
@@ -139,11 +167,14 @@ class Observation extends Component
             $run->elapsed_seconds = max(0, (int) Carbon::parse($run->started_at)->diffInSeconds($run->ended_at === null ? now() : Carbon::parse($run->ended_at)));
         }
         $site = $setup->site($control);
+        $discoveryDisabled = $discovery->disabled($control->miner_scope);
 
         return view('livewire.observation', [
             'runs' => $runs, 'latest' => $latest, 'site' => $site,
             'benchSlots' => $site === null ? collect() : DB::table('bench_slots')->where('site_id', $site->id)->orderBy('name')->pluck('name', 'id'),
             'scope' => $control->miner_scope, 'benchEnabled' => config('development.live_enabled') && config('development.bench_enabled') && $control->miner_scope !== null,
+            'discoveryDisabled' => $discoveryDisabled,
+            'discoveryScan' => $discoveryDisabled === null ? $discovery->latest($control) : null,
             'printer' => DB::table('printers')->where(['id' => $this->printerId($setup), 'backend' => 'direct_ipp'])->value('name'),
             'printerAvailable' => DirectIpp::enabled(),
             'printJobs' => DB::table('print_jobs')->whereIn('observation_run_id', $runs->pluck('id'))->latest('id')->get(['id', 'state', 'reason', 'observation_run_id'])->groupBy('observation_run_id'),

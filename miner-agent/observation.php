@@ -3,7 +3,9 @@
 use App\Domain\CanonicalJson;
 use App\Domain\DestinationDenied;
 use App\Domain\DiscoveryScope;
+use App\Infrastructure\ApplianceNetwork;
 use App\Infrastructure\MinerAgent\AsicRsClient;
+use App\Infrastructure\MinerAgent\MinerDiscovery;
 use App\Infrastructure\MinerAgent\S21Observation;
 use App\Infrastructure\MinerAgent\VnishBench;
 use App\Infrastructure\MinerAgent\VnishBenchConfig;
@@ -12,7 +14,8 @@ use App\Infrastructure\MinerAgent\VnishReadback;
 foreach (['DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy', 'DiscoveryScope', 'CanonicalJson'] as $class) {
     require __DIR__.'/../app/Domain/'.$class.'.php';
 }
-foreach (['AsicRsClient', 'S21Observation', 'VnishReadback', 'VnishBenchConfig', 'VnishHttp', 'VnishBench'] as $class) {
+require __DIR__.'/../app/Infrastructure/ApplianceNetwork.php';
+foreach (['AsicRsClient', 'MinerDiscovery', 'S21Observation', 'VnishReadback', 'VnishBenchConfig', 'VnishHttp', 'VnishBench'] as $class) {
     require __DIR__.'/../app/Infrastructure/MinerAgent/'.$class.'.php';
 }
 header('Content-Type: application/json');
@@ -100,8 +103,11 @@ try {
                 if (array_diff(array_keys($input), ['scope', 'timeout_ms']) !== []) {
                     throw new RuntimeException('invalid_scope');
                 }
+                if (! $validRun || ! hash_equals(hash_hmac('sha256', "discover-v1\n".$run."\n".$body, $configured), $_SERVER['HTTP_X_TESTBENCH_SIGNATURE'] ?? '')) {
+                    throw new RuntimeException('invalid_request');
+                }
                 $scopeRaw = $input['scope'] ?? null;
-                $timeoutMs = $input['timeout_ms'] ?? 10000;
+                $timeoutMs = $input['timeout_ms'] ?? 18000;
                 if (! is_string($scopeRaw) || ! is_int($timeoutMs)) {
                     throw new RuntimeException('invalid_scope');
                 }
@@ -110,10 +116,21 @@ try {
                 } catch (InvalidArgumentException) {
                     throw new RuntimeException('invalid_scope');
                 }
+                $network = ApplianceNetwork::read();
+                if ($network === null) {
+                    throw new RuntimeException('network_status_unavailable');
+                }
+                $excluded = MinerDiscovery::excludedAddresses($scope, $network);
+                if (ApplianceNetwork::overlapsContainer($scope)) {
+                    throw new RuntimeException('container_subnet_overlap');
+                }
                 $logAgent('request', ['command' => 'discover', 'scope' => $scope->input]);
-                $result = $client->discover($scope, $scope->timeoutMs);
-                $miners = is_array($result['miners'] ?? null) ? $result['miners'] : [];
-                $truncated = (bool) ($result['truncated'] ?? false);
+                $result = $client->discover($scope, excluded: $excluded);
+                $miners = $result['miners'] ?? null;
+                $truncated = $result['truncated'] ?? null;
+                if (! is_array($miners) || ! array_is_list($miners) || ! is_bool($truncated)) {
+                    throw new RuntimeException('malformed_response');
+                }
                 $logAgent('response', ['command' => 'discover', 'found' => count($miners), 'truncated' => $truncated, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1000000)]);
                 echo json_encode(['mode' => 'live', 'miners' => $miners, 'truncated' => $truncated, 'data' => $miners, 'error' => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 

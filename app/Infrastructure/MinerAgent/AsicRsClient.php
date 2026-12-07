@@ -18,17 +18,22 @@ final class AsicRsClient
 
     public function __construct(private ?Closure $transport = null, private ?string $runId = null) {}
 
-    /** @return array<string, mixed> */
-    public function discover(DiscoveryScope $scope, ?int $timeoutMs = null): array
+    /** @param list<string> $excluded
+     * @return array<string, mixed>
+     */
+    public function discover(DiscoveryScope $scope, ?int $timeoutMs = null, array $excluded = []): array
     {
         $timeout = max(500, min(30000, $timeoutMs ?? $scope->timeoutMs));
         $now = self::clock();
-        VnishBenchConfig::admitScope($scope, $now, $now + $timeout, $timeout, self::MAX_DISCOVERY_BYTES);
+        $admitted = VnishBenchConfig::admitScope($scope, $now, $now + $timeout, $timeout, self::MAX_DISCOVERY_BYTES);
+        if (array_diff($admitted, $excluded) === []) {
+            throw new RuntimeException('no_admitted_addresses');
+        }
 
         return $this->request('/discover', [
             'scope' => $scope->input,
             'timeout_ms' => $timeout,
-        ], $timeout, self::MAX_DISCOVERY_BYTES);
+        ] + ($excluded === [] ? [] : ['excluded' => $excluded]), $timeout, self::MAX_DISCOVERY_BYTES);
     }
 
     /** @return array<string, mixed> */

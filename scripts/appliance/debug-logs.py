@@ -234,8 +234,10 @@ def collect(instance, build, destination, trust):
                 add('journal/previous-boots.log', '', 'no previous boots' if boot_state == 'collected' else 'unavailable')
             log('journal/units.log', [*journal, *(f'--unit={unit}' for unit in UNITS)], 2 * MIB)
             for service in SERVICES:
-                log(f'compose/{service}.log', [*compose, 'logs', '--no-color', '--timestamps', '--tail=2000', service],
-                    MIB, include_stderr=True)
+                # A full discovery scan emits up to 4,096 request and response records.
+                lines, size = (5000, 2 * MIB) if service == 'observation-agent' else (2000, MIB)
+                log(f'compose/{service}.log', [*compose, 'logs', '--no-color', '--timestamps', f'--tail={lines}', service],
+                    size, include_stderr=True)
             log('laravel.log', [*compose, 'exec', '-T', '--user', '65534:65534', 'web',
                                'tail', '-c', str(MIB + 1), '/workspace/storage/logs/laravel.log'], MIB, tail=True)
             add('update-status.json', json.dumps(status, indent=2) + '\n', 'unavailable' if status.get('state') == 'unavailable' else 'collected')

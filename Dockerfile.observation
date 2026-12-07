@@ -10,7 +10,8 @@ WORKDIR /workspace
 ENV PHP_CLI_SERVER_WORKERS=3
 COPY --from=rust-builder /usr/local/bin/asic-rs-agent /usr/local/bin/asic-rs-agent
 COPY app/Domain/Destination*.php app/Domain/DiscoveryScope.php app/Domain/CanonicalJson.php app/Domain/
-COPY app/Infrastructure/MinerAgent/AsicRsClient.php app/Infrastructure/MinerAgent/S21Observation.php app/Infrastructure/MinerAgent/Vnish*.php app/Infrastructure/MinerAgent/
+COPY app/Infrastructure/ApplianceNetwork.php app/Infrastructure/
+COPY app/Infrastructure/MinerAgent/MinerDiscovery.php app/Infrastructure/MinerAgent/AsicRsClient.php app/Infrastructure/MinerAgent/S21Observation.php app/Infrastructure/MinerAgent/Vnish*.php app/Infrastructure/MinerAgent/
 COPY miner-agent/observation.php miner-agent/observation.php
 USER 65534:65534
 CMD ["/usr/local/bin/asic-rs-agent", "serve", "--listen", "127.0.0.1:8083", "--supervise-php"]

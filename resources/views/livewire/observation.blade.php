@@ -5,9 +5,51 @@
         <p>{{ $site->name }} · {{ $site->timezone }}</p>
     @endif
 
+    <section aria-labelledby="miner-discovery-heading" @if($discoveryDisabled === null) wire:init="discover" wire:poll.120s.visible="discover" @endif>
+        <h3 id="miner-discovery-heading">Miner discovery</h3>
+        @if($scope)<p>Reviewed miner network: {{ $scope }}.</p>@endif
+        @if($discoveryDisabled !== null)
+            <p role="status">Discovery is disabled. {{ $discoveryDisabled }}</p>
+        @else
+            @php($scanning = ($discoveryScan['deadline'] ?? null) !== null)
+            <button type="button" wire:click="discover(true)" wire:loading.attr="disabled" wire:target="discover" @disabled($scanning)>Rescan</button>
+            <div wire:key="bench-discovery-{{ $scanning ? 'pending' : 'result' }}" @if($scanning) wire:poll.2s.visible @endif>
+                @if($scanning)
+                    <p role="status">Scanning the reviewed miner network…</p>
+                @elseif($discoveryScan === null)
+                    <p role="status">Waiting to scan the reviewed network.</p>
+                @else
+                    @if($discoveryScan['at'] !== null)
+                        @php($scannedAt = \Illuminate\Support\Carbon::createFromTimestamp($discoveryScan['at'], $site->timezone ?? 'UTC'))
+                        <p>Last scanned <time datetime="{{ $scannedAt->toIso8601String() }}">{{ $scannedAt->format('Y-m-d H:i:s T') }}</time>.</p>
+                    @endif
+                    @if($discoveryScan['error'] !== null)
+                        <p role="alert">Scan failed. {{ $discoveryScan['error'] }}</p>
+                    @elseif(! in_array(true, array_column($discoveryScan['miners'], 'reachable'), true))
+                        <p role="status">No miners found. Check that the miner is online and that the appliance can reach the miner LAN.</p>
+                    @endif
+                    @if($discoveryScan['miners'] !== [])
+                        <ul>
+                            @foreach($discoveryScan['miners'] as $miner)
+                                <li wire:key="discovered-{{ $miner['address'] }}">
+                                    <strong>{{ $miner['model'] }}</strong> · {{ $miner['firmware'] }} {{ $miner['version'] }}<br>
+                                    {{ $miner['address'] }} · MAC {{ $miner['mac'] ?? 'Unavailable' }} · Hostname {{ $miner['hostname'] ?? 'Unavailable' }}<br>
+                                    @if($miner['reachable'])
+                                        Reachable · <button type="button" wire:click="selectDiscovered('{{ $miner['address'] }}')" wire:loading.attr="disabled">Use {{ $miner['address'] }}</button>
+                                    @else
+                                        Unreachable at last scan
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                @endif
+            </div>
+        @endif
+    </section>
+
     <h3>Start a test</h3>
     <p>Connect an Antminer S21 or S19j Pro running MegaMiner VNish. Bench replaces its pools, tests it, then verifies that mining has stopped.</p>
-    @if($scope)<p>Reviewed miner network: {{ $scope }}.</p>@endif
     @unless($benchEnabled)
         <p role="status">Live bench controls are unavailable. @can('administrative-configuration')<a href="{{ route('operator-settings', ['step' => 'network']) }}">Network settings</a>.@endcan</p>
     @endunless
@@ -19,6 +61,7 @@
             <div>
                 <label for="observation-address">Exact miner IPv4 address</label>
                 <input id="observation-address" wire:model.blur="address" inputmode="decimal" maxlength="15" required>
+                <small>You can enter the IPv4 address manually.</small>
             </div>
             <div>
                 <label for="bench-slot">Physical bench slot</label>

@@ -37,5 +37,6 @@ Schedule::call(fn (BenchTests $tests) => $tests->enqueue())->name('megaminer-ben
 Schedule::call(fn (Observations $observations) => $observations->tick())->name('observations:sample')->everyTenSeconds();
 
 Artisan::command('app:setup-status', function (OperatorSetup $setup): void {
-    $this->line($setup->pending() ? 'Setup incomplete. Open the browser wizard.' : 'Setup complete.');
+    $control = $setup->control()->firstOrFail();
+    $this->line($control->setup_completed_at === null ? 'Setup incomplete. Open the browser wizard.' : 'Setup complete.');
 })->purpose('Show whether appliance browser setup is complete');

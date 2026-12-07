@@ -26,8 +26,6 @@ use crate::server::utc_now;
 
 const DISCOVER_CONCURRENCY: usize = 256;
 const DISCOVER_CONNECT_MS: u64 = 450;
-const DISCOVER_IDENT_MS: u64 = 3500;
-const DISCOVER_DATA_MS: u64 = 2500;
 const DISCOVER_WEB_PROBE_MS: u64 = 1200;
 const DEFAULT_OP_TIMEOUT_MS: u64 = 10_000;
 const MAX_OP_TIMEOUT_MS: u64 = 30_000;
@@ -47,6 +45,7 @@ pub enum AgentError {
     DestinationDenied,
     AuthFailed,
     MinerUnavailable,
+    NetworkUnreachable,
     UnknownFirmware,
     IdentityChanged,
     PoolsConfigUnsupported,
@@ -67,6 +66,7 @@ impl AgentError {
             Self::DestinationDenied => "destination_denied",
             Self::AuthFailed => "auth_failed",
             Self::MinerUnavailable => "miner_unavailable",
+            Self::NetworkUnreachable => "network_unreachable",
             Self::UnknownFirmware => "unknown_firmware",
             Self::IdentityChanged => "identity_changed",
             Self::PoolsConfigUnsupported => "pools_config_unsupported",
@@ -347,30 +347,53 @@ pub async fn discover_scope(
         .admission
         .admit_scope(scope, MAX_DISCOVERY_ADDRESSES)?;
     let deadline = Instant::now() + clamp_timeout(timeout_ms);
-    discover_targets(targets, deadline).await
+    discover_targets(targets, deadline, None).await
 }
 
 pub async fn discover_targets(
     targets: Vec<Ipv4Addr>,
     deadline: Instant,
+    run_id: Option<&str>,
 ) -> Result<DiscoverResult, AgentError> {
     remaining_or_timeout(deadline)?;
 
-    let factory = build_discovery_factory()
-        .with_connectivity_timeout(Duration::from_millis(DISCOVER_CONNECT_MS))
-        .with_connectivity_retries(0)
-        .with_identification_timeout(Duration::from_millis(DISCOVER_IDENT_MS))
-        .with_concurrent_limit(DISCOVER_CONCURRENCY);
-
+    let target_count = targets.len();
     let mut stream = stream::iter(targets)
-        .map(|ip| {
-            let factory = factory.clone();
-            async move { probe_discovery_target(&factory, ip).await }
+        .map(|ip| async move {
+            let started = Instant::now();
+            if let Some(run_id) = run_id {
+                eprintln!(
+                    "{}",
+                    json!({
+                        "at": utc_now(),
+                        "run_id": run_id,
+                        "discovery_action": "request",
+                        "address": ip,
+                    })
+                );
+            }
+            let result = probe_discovery_target(ip).await;
+            if let Some(run_id) = run_id {
+                eprintln!(
+                    "{}",
+                    json!({
+                        "at": utc_now(),
+                        "run_id": run_id,
+                        "discovery_action": "response",
+                        "address": ip,
+                        "matched": matches!(&result, Ok(Some(_))),
+                        "network_unreachable": result.is_err(),
+                        "elapsed_ms": started.elapsed().as_millis(),
+                    })
+                );
+            }
+            result
         })
         .buffer_unordered(DISCOVER_CONCURRENCY);
 
     let mut miners = Vec::new();
     let mut truncated = false;
+    let mut network_failures = 0;
     loop {
         let Some(remaining) = deadline
             .checked_duration_since(Instant::now())
@@ -381,8 +404,9 @@ pub async fn discover_targets(
         };
 
         match timeout(remaining, stream.next()).await {
-            Ok(Some(Some(miner))) => miners.push(miner),
-            Ok(Some(None)) => {}
+            Ok(Some(Ok(Some(miner)))) => miners.push(miner),
+            Ok(Some(Ok(None))) => {}
+            Ok(Some(Err(()))) => network_failures += 1,
             Ok(None) => break,
             Err(_) => {
                 truncated = true;
@@ -391,89 +415,57 @@ pub async fn discover_targets(
         }
     }
 
+    if target_count > 0 && network_failures == target_count {
+        return Err(AgentError::NetworkUnreachable);
+    }
     miners.sort_by_key(|m| m.address.parse::<Ipv4Addr>().map(u32::from).unwrap_or(0));
     Ok(DiscoverResult { miners, truncated })
 }
 
-async fn probe_discovery_target(factory: &MinerFactory, ip: Ipv4Addr) -> Option<DiscoveredMiner> {
+async fn probe_discovery_target(ip: Ipv4Addr) -> Result<Option<DiscoveredMiner>, ()> {
     let ip_addr = IpAddr::V4(ip);
-    if let Ok(Some(miner)) = factory.scan_miner(ip_addr).await {
-        let info = miner.get_device_info();
-        let data = timeout(Duration::from_millis(DISCOVER_DATA_MS), miner.get_data_checked())
-            .await
-            .ok()
-            .and_then(|res| res.ok())
-            .map(|checked| checked.data);
+    match timeout(
+        Duration::from_millis(DISCOVER_CONNECT_MS),
+        TcpStream::connect(SocketAddr::new(ip_addr, 80)),
+    )
+    .await
+    {
+        Ok(Ok(_)) => {}
+        Ok(Err(error))
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NetworkDown | std::io::ErrorKind::NetworkUnreachable
+            ) =>
+        {
+            return Err(());
+        }
+        _ => return Ok(None),
+    }
 
-        let vnish_info = if info.firmware == "VNish" {
-            timeout(
-                Duration::from_millis(1200),
-                miner.get_api_result(&MinerCommand::WebAPI {
-                    command: "info",
-                    parameters: None,
-                }),
-            )
-            .await
-            .ok()
-            .and_then(|res| res.ok())
-        } else {
-            None
-        };
-
-        let distributor = vnish_info.as_ref().and_then(vnish_distributor);
-
-        let is_megaminer = distributor
-            .as_deref()
-            .is_some_and(|b| b.eq_ignore_ascii_case("megaminer"));
-
-        let firmware_label = if is_megaminer {
-            "MegaMiner VNish".to_string()
-        } else {
-            info.firmware.clone()
-        };
-
-        let firmware_family = normalize_firmware_family(&info.firmware);
-        let version = data
-            .as_ref()
-            .and_then(|d| d.firmware_version.clone())
-            .or_else(|| {
-                vnish_info
-                    .as_ref()
-                    .and_then(|v| v.get("fw_version").and_then(Value::as_str))
-                    .map(ToString::to_string)
-            });
-
-        return Some(DiscoveredMiner {
-            address: ip.to_string(),
-            reachable: true,
-            mac: data
-                .as_ref()
-                .and_then(|d| d.mac.map(|m| m.to_string().to_lowercase())),
-            make: info.make,
-            model: info.model,
-            firmware: firmware_label,
-            firmware_family,
-            distributor,
-            version,
-            hostname: data.as_ref().and_then(|d| d.hostname.clone()),
-            serial: data.as_ref().and_then(|d| d.serial_number.clone()),
-            control_board: data
-                .as_ref()
-                .and_then(|d| d.control_board_version.as_ref().map(|c| c.name.clone())),
-            auth_status: "not_attempted".to_string(),
-        });
+    // The miner factory can use firmware default credentials. These asic-rs
+    // reads use literal addresses, send no credentials, and follow no redirects.
+    let read = |path| {
+        timeout(
+            Duration::from_millis(DISCOVER_WEB_PROBE_MS),
+            send_web_command_on_port(&ip_addr, path, 80),
+        )
+    };
+    let (vnish, stock) = tokio::join!(read("/api/v1/info"), read("/cgi-bin/get_system_info.cgi"));
+    for (reply, family) in [(vnish, "vnish"), (stock, "stock")] {
+        if let Ok(Some((body, _, status))) = reply
+            && status.is_success()
+            && body.len() <= MAX_RAW_EVIDENCE_BYTES
+            && let Ok(info) = serde_json::from_str::<Value>(&body)
+            && let Some(miner) = discovery_identity(ip, family, &info)
+        {
+            return Ok(Some(miner));
+        }
     }
 
     // If port 80 is open and returns an unauthenticated 401/403 miner web challenge
     // (for example stock AntMiner with closed cgminer 4028), surface auth_required.
-    if check_port_open(ip, 80, Duration::from_millis(DISCOVER_CONNECT_MS)).await
-        && let Some((body, headers, status)) = timeout(
-            Duration::from_millis(DISCOVER_WEB_PROBE_MS),
-            send_web_command_on_port(&ip_addr, "/", 80),
-        )
-        .await
-        .ok()
-        .flatten()
+    if let Ok(Some((body, headers, status))) = read("/").await
+        && body.len() <= MAX_RAW_EVIDENCE_BYTES
         && (status.as_u16() == 401 || status.as_u16() == 403)
     {
         let auth_header = headers
@@ -490,7 +482,7 @@ async fn probe_discovery_target(factory: &MinerFactory, ip: Ipv4Addr) -> Option<
         let registry = default_firmware_registry();
         if let Some(fw) = registry.iter().find(|fw| fw.identify_web(&web_resp)) {
             let fw_name = fw.to_string();
-            return Some(DiscoveredMiner {
+            return Ok(Some(DiscoveredMiner {
                 address: ip.to_string(),
                 reachable: true,
                 mac: None,
@@ -504,11 +496,120 @@ async fn probe_discovery_target(factory: &MinerFactory, ip: Ipv4Addr) -> Option<
                 serial: None,
                 control_board: None,
                 auth_status: "auth_required".to_string(),
-            });
+            }));
         }
     }
 
-    None
+    Ok(None)
+}
+
+fn discovery_identity(ip: Ipv4Addr, family: &str, info: &Value) -> Option<DiscoveredMiner> {
+    let (model, firmware, version, mac, hostname, distributor) = if family == "vnish" {
+        let name = non_empty_str(info.get("fw_name"))?;
+        let version = non_empty_str(info.get("fw_version"))?;
+        let network = info.pointer("/system/network_status");
+        if !name.eq_ignore_ascii_case("vnish")
+            || network
+                .and_then(|value| value.get("ip"))
+                .is_some_and(|address| address.as_str().and_then(|ip| ip.parse().ok()) != Some(ip))
+        {
+            return None;
+        }
+        let distributor = vnish_distributor(info);
+        let firmware = if distributor
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case("megaminer"))
+        {
+            "MegaMiner VNish"
+        } else {
+            "VNish"
+        };
+        (
+            non_empty_str(info.get("miner")).or_else(|| non_empty_str(info.get("model")))?,
+            firmware,
+            version,
+            non_empty_str(network.and_then(|value| value.get("mac"))),
+            non_empty_str(network.and_then(|value| value.get("hostname"))),
+            distributor,
+        )
+    } else {
+        let model = non_empty_str(info.get("minertype"))?;
+        let version = non_empty_str(info.get("system_filesystem_version"))?;
+        let mac = non_empty_str(info.get("macaddr"))?;
+        // Stock replies can omit firmware labels. Require a Bitmain product
+        // build and reject contradictory labels when they are present.
+        let model_key = model.to_ascii_lowercase();
+        let product = model_key.strip_prefix("antminer ")?;
+        let (release, build) = version.strip_prefix("FR-")?.split_once('(')?;
+        let digits =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        let (date, build_product) = build.strip_suffix(')')?.split_once('-')?;
+        if !(2..=3).contains(&release.split('.').count())
+            || !release.split('.').all(digits)
+            || date.len() != 6
+            || !digits(date)
+            || normalize_model_key(product).replace(' ', "") != build_product.to_ascii_lowercase()
+            || info.get("make").is_some_and(|value| {
+                !value
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("bitmain"))
+            })
+            || ["fw_name", "firmware", "firmware_family"]
+                .into_iter()
+                .any(|field| {
+                    info.get(field).is_some_and(|value| {
+                        !value.as_str().is_some_and(|name| {
+                            ["stock", "bitmain", "bitmain stock", "antminer stock"]
+                                .iter()
+                                .any(|stock| name.eq_ignore_ascii_case(stock))
+                        })
+                    })
+                })
+        {
+            return None;
+        }
+        (
+            model,
+            "Stock",
+            version,
+            Some(mac),
+            non_empty_str(info.get("hostname")),
+            None,
+        )
+    };
+
+    let mac = mac.filter(|address| {
+        address.len() == 17
+            && address != "00:00:00:00:00:00"
+            && address.as_bytes()[1].is_ascii_hexdigit()
+            && !b"13579bBdDfF".contains(&address.as_bytes()[1])
+            && address.bytes().enumerate().all(|(index, byte)| {
+                if index % 3 == 2 {
+                    byte == b':'
+                } else {
+                    byte.is_ascii_hexdigit()
+                }
+            })
+    });
+    if family == "stock" && mac.is_none() {
+        return None;
+    }
+
+    Some(DiscoveredMiner {
+        address: ip.to_string(),
+        reachable: true,
+        mac: mac.map(|address| address.to_ascii_lowercase()),
+        make: "Bitmain".to_string(),
+        model,
+        firmware: firmware.to_string(),
+        firmware_family: family.to_string(),
+        distributor,
+        version: Some(version),
+        hostname,
+        serial: None,
+        control_board: None,
+        auth_status: "not_attempted".to_string(),
+    })
 }
 
 pub async fn identify_miner(
@@ -1465,6 +1566,38 @@ fn classify_miner_error(err: &anyhow::Error, fallback: AgentError) -> AgentError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovery_identity_requires_consistent_firmware_and_address_evidence() {
+        let ip = Ipv4Addr::new(192, 0, 2, 8);
+        let mut stock = json!({
+            "minertype": "Antminer S19j Pro",
+            "system_filesystem_version": "FR-1.12(251009-S19jPro)",
+            "macaddr": "02:00:00:00:ab:cd",
+            "hostname": "stock-miner",
+        });
+        let identity = discovery_identity(ip, "stock", &stock).unwrap();
+        assert_eq!(identity.firmware, "Stock");
+        assert_eq!(identity.hostname.as_deref(), Some("stock-miner"));
+        stock["firmware"] = json!("Braiins OS");
+        assert!(discovery_identity(ip, "stock", &stock).is_none());
+        stock.as_object_mut().unwrap().remove("firmware");
+        stock["minertype"] = json!("Antminer S21");
+        assert!(discovery_identity(ip, "stock", &stock).is_none());
+
+        let mut vnish = json!({
+            "model": "S21",
+            "fw_name": "VNish",
+            "build_name": "MegaMiner",
+            "fw_version": "1.3.6",
+            "system": {"network_status": {"ip": "192.0.2.8", "mac": "02:00:00:00:ab:cd"}},
+        });
+        let identity = discovery_identity(ip, "vnish", &vnish).unwrap();
+        assert_eq!(identity.firmware, "MegaMiner VNish");
+        assert_eq!(identity.version.as_deref(), Some("1.3.6"));
+        vnish["system"]["network_status"]["ip"] = json!("192.0.2.9");
+        assert!(discovery_identity(ip, "vnish", &vnish).is_none());
+    }
 
     #[test]
     fn normalize_firmware_and_model_handles_variants() {
