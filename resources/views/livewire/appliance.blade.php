@@ -1,6 +1,11 @@
 <div wire:poll.10s>
     <x-feedback />
     <h2>Appliance status</h2>
+    <h3>Appliance address</h3>
+    <p><code>{{ $applianceAddress['display'] }}</code></p>
+    @if($applianceAddress['url'] !== null)
+        <x-appliance-address-qr :url="$applianceAddress['url']" />
+    @endif
     @if(is_dir(dirname(config('appliance.debug_archive'))))
         <h3>Testbench application and host debug logs</h3>
         @php($debugSnapshot = @filemtime(config('appliance.debug_archive')))

@@ -91,6 +91,7 @@ class AppliancePackageTest(unittest.TestCase):
     def web_mounts(self, instance):
         return [
             '/run/testbench-debug:/run/testbench-debug:ro',
+            '/run/testbench-network:/run/testbench-network:ro',
             f'{instance}/update-public:/run/testbench-update:ro',
             f'{instance}/update-preferences:/run/testbench-update-preferences:rw',
             f'{instance}/bench-config:/run/testbench-bench:rw',
@@ -364,6 +365,8 @@ class AppliancePackageTest(unittest.TestCase):
             self.assertIn('printer-egress', compose['services'][role]['networks'])
             self.assertIn('PRINT_LIVE_ENABLED', compose['services'][role]['environment'])
         self.assertNotIn('printer-egress', compose['services']['discovery-worker']['networks'])
+        self.assertIn('/run/testbench-network:/run/testbench-network:ro',
+                      compose['services']['web']['volumes'])
         self.assertIn('/var/lib/testbench/instance/bench-config:/run/testbench-bench:ro',
                       compose['services']['observation-agent']['volumes'])
 
@@ -749,12 +752,272 @@ class AppliancePackageTest(unittest.TestCase):
 
     def test_console_collects_ipv4_without_an_optional_ip_command(self):
         import ipaddress
-        source = (APPLIANCE_DIR / 'console.sh').read_text()
-        code = source.split("<<'PYADDR'\n", 1)[1].split('\nPYADDR', 1)[0]
-        result = subprocess.run(['python3', '-B', '-c', code], capture_output=True, text=True, check=True)
-        for address in result.stdout.split():
+        banner_spec = importlib.util.spec_from_file_location('console_banner', APPLIANCE_DIR / 'console_banner.py')
+        console_banner = importlib.util.module_from_spec(banner_spec)
+        banner_spec.loader.exec_module(console_banner)
+        for address in console_banner.collect_ipv4_addresses():
             self.assertEqual(ipaddress.ip_address(address).version, 4)
-        self.assertNotIn('$(ip ', source)
+            self.assertTrue(console_banner.is_usable_ipv4(address))
+        self.assertNotIn('$(ip ', (APPLIANCE_DIR / 'console.sh').read_text())
+        self.assertNotIn('$(ip ', (APPLIANCE_DIR / 'console_banner.py').read_text())
+
+    def test_console_banner_renders_offline_qr_updates_on_ip_change_and_hides_without_ipv4(self):
+        banner_spec = importlib.util.spec_from_file_location('console_banner', APPLIANCE_DIR / 'console_banner.py')
+        console_banner = importlib.util.module_from_spec(banner_spec)
+        banner_spec.loader.exec_module(console_banner)
+
+        for ip in ('127.0.0.1', '169.254.1.2', '0.0.0.0', '224.0.0.1', '255.255.255.255', 'not-an-ip'):
+            self.assertFalse(console_banner.is_usable_ipv4(ip))
+        for ip in ('10.0.3.116', '192.168.100.250', '172.16.0.10'):
+            self.assertTrue(console_banner.is_usable_ipv4(ip))
+
+        for url, expected_size in (
+            ('http://1.1.1.1', 21),
+            ('http://10.0.3.116/', 25),
+            ('http://192.168.100.250:8080/', 29),
+            ('http://192.168.100.250:8080/long-version-four-roundtrip-check/', 33),
+        ):
+            qr_lines, width = console_banner.render_qr_lines(url)
+            self.assertEqual(width, expected_size + 8)
+            self.assertEqual(self._decode_console_qr(qr_lines, expected_size), url)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            instance = root / 'instance'
+            instance.mkdir()
+            (instance / 'instance.env').write_text('TESTBENCH_HTTP_PORT=80\n')
+            address_file = root / 'network/address.json'
+            issue_file = root / 'issue'
+            tty_file = root / 'tty1'
+            serial_file = root / 'ttyS0'
+            tty_file.touch()
+            serial_file.touch()
+
+            first = console_banner.refresh(
+                instance=instance, address_file=address_file, issue_path=issue_file,
+                tty_path=tty_file, serial_path=serial_file,
+                addresses=['127.0.0.1', '10.0.3.116', '169.254.4.5'],
+                service_lines=['Service: application and database available.', 'Setup incomplete. Open the browser wizard.'],
+                hostname='asic-testbench',
+            )
+            self.assertEqual(first['urls'], ['http://10.0.3.116/'])
+            self.assertEqual(json.loads(address_file.read_text()), {'url': 'http://10.0.3.116/', 'urls': ['http://10.0.3.116/']})
+            issue_lines = issue_file.read_text().splitlines()
+            self.assertLessEqual(len(issue_lines), 22)
+            self.assertTrue(all(len(re.sub(r'\x1b\[[0-9;]*m', '', line)) <= 80 for line in issue_lines))
+            self.assertNotIn('\\', issue_file.read_text())
+            self.assertIn('http://10.0.3.116/', issue_file.read_text())
+            self.assertEqual(self._decode_console_qr(issue_lines, 25), 'http://10.0.3.116/')
+            self.assertTrue(tty_file.read_text().startswith('\x1b[H\x1b[2J'))
+            self.assertTrue(serial_file.is_file())
+
+            # Unchanged address and status do not rewrite TTYs unless forced.
+            tty_file.write_text('marker')
+            serial_file.write_text('marker')
+            console_banner.refresh(
+                instance=instance, address_file=address_file, issue_path=issue_file,
+                tty_path=tty_file, serial_path=serial_file,
+                addresses=['10.0.3.116'],
+                service_lines=['Service: application and database available.', 'Setup incomplete. Open the browser wizard.'],
+                hostname='asic-testbench',
+            )
+            self.assertEqual(tty_file.read_text(), 'marker')
+            self.assertEqual(serial_file.read_text(), 'marker')
+
+            # DHCP renewal / bridged vs NAT address change refreshes both address.json and console QR.
+            console_banner.refresh(
+                instance=instance, address_file=address_file, issue_path=issue_file,
+                tty_path=tty_file, serial_path=serial_file,
+                addresses=['192.168.50.25'],
+                service_lines=['Service: application and database available.', 'Setup complete.'],
+                hostname='asic-testbench',
+            )
+            self.assertEqual(json.loads(address_file.read_text()), {'url': 'http://192.168.50.25/', 'urls': ['http://192.168.50.25/']})
+            updated_lines = issue_file.read_text().splitlines()
+            self.assertEqual(self._decode_console_qr(updated_lines, 25), 'http://192.168.50.25/')
+            self.assertIn('http://192.168.50.25/', tty_file.read_text())
+            self.assertIn('http://192.168.50.25/', serial_file.read_text())
+
+            # Without a usable IPv4, the QR is hidden and address.json records empty urls.
+            console_banner.refresh(
+                instance=instance, address_file=address_file, issue_path=issue_file,
+                tty_path=tty_file, serial_path=serial_file,
+                addresses=['127.0.0.1', '169.254.1.2'],
+                service_lines=['Application initialization is still in progress.'],
+                hostname='asic-testbench',
+            )
+            self.assertEqual(json.loads(address_file.read_text()), {'url': None, 'urls': []})
+            no_ip_banner = issue_file.read_text()
+            self.assertIn('Network: waiting for an IPv4 address.', no_ip_banner)
+            for glyph in ('\u2588', '\u2580', '\u2584'):
+                self.assertNotIn(glyph, no_ip_banner)
+
+            # Custom TESTBENCH_HTTP_PORT is reflected in URLs while invalid values fall back to 80.
+            (instance / 'instance.env').write_text('TESTBENCH_HTTP_PORT=8080\n')
+            self.assertEqual(console_banner.read_http_port(instance / 'instance.env'), 8080)
+            custom_port = console_banner.refresh(
+                instance=instance, address_file=address_file, issue_path=issue_file,
+                tty_path=tty_file, serial_path=serial_file,
+                addresses=['10.0.3.116'],
+                service_lines=['Service: application and database available.'],
+                hostname='asic-testbench',
+            )
+            self.assertEqual(custom_port['urls'], ['http://10.0.3.116:8080/'])
+            self.assertEqual(self._decode_console_qr(issue_file.read_text().splitlines(), 25), 'http://10.0.3.116:8080/')
+            for bad_port in ('0', '99999', 'abc'):
+                (instance / 'instance.env').write_text(f'TESTBENCH_HTTP_PORT={bad_port}\n')
+                self.assertEqual(console_banner.read_http_port(instance / 'instance.env'), 80)
+
+    @staticmethod
+    def _decode_console_qr(lines, expected_size):
+        quiet = 4
+        prefix = '\x1b[1;37;40m'
+        qr_rows = []
+        for line in lines:
+            if not line.startswith(prefix):
+                break
+            body, _, _ = line[len(prefix):].partition('\x1b[0m')
+            qr_rows.append(body)
+        width = len(qr_rows[0])
+        assert width == expected_size + (quiet * 2), f'Unexpected QR width {width}'
+        assert all(len(row) == width for row in qr_rows)
+        modules_rows = []
+        for row in qr_rows:
+            top_row, bot_row = [], []
+            for ch in row:
+                if ch == '\u2588':
+                    top_row.append(False); bot_row.append(False)
+                elif ch == '\u2580':
+                    top_row.append(False); bot_row.append(True)
+                elif ch == '\u2584':
+                    top_row.append(True); bot_row.append(False)
+                elif ch == ' ':
+                    top_row.append(True); bot_row.append(True)
+                else:
+                    raise AssertionError(f'Unexpected QR glyph {ch!r}')
+            modules_rows.extend((top_row, bot_row))
+        for r in range(len(modules_rows)):
+            for c in range(width):
+                if r < quiet or r >= quiet + expected_size or c < quiet or c >= quiet + expected_size:
+                    assert modules_rows[r][c] is False, f'Quiet zone not light at ({r}, {c})'
+        matrix = [row[quiet:quiet + expected_size] for row in modules_rows[quiet:quiet + expected_size]]
+        size = expected_size
+        version = (size - 17) // 4
+
+        copy1 = 0
+        for col in (0, 1, 2, 3, 4, 5, 7, 8):
+            copy1 = (copy1 << 1) | int(matrix[8][col])
+        for row in (7, 5, 4, 3, 2, 1, 0):
+            copy1 = (copy1 << 1) | int(matrix[row][8])
+        copy2 = 0
+        for i in range(7):
+            copy2 = (copy2 << 1) | int(matrix[size - 1 - i][8])
+        for i in range(8):
+            copy2 = (copy2 << 1) | int(matrix[8][size - 8 + i])
+        assert copy1 == copy2
+        raw_fmt = copy1 ^ 0x5412
+        rem = raw_fmt
+        for bit in range(14, 9, -1):
+            if rem & (1 << bit):
+                rem ^= 0x537 << (bit - 10)
+        assert rem == 0
+        data_fmt = raw_fmt >> 10
+        assert (data_fmt >> 3) == 0
+        mask = data_fmt & 0x7
+
+        reserved = [[False] * size for _ in range(size)]
+        for top, left in ((0, 0), (0, size - 7), (size - 7, 0)):
+            for dr in range(-1, 8):
+                for dc in range(-1, 8):
+                    if 0 <= top + dr < size and 0 <= left + dc < size:
+                        reserved[top + dr][left + dc] = True
+        for cr in {1: (), 2: (6, 18), 3: (6, 22), 4: (6, 26)}[version]:
+            for cc in {1: (), 2: (6, 18), 3: (6, 22), 4: (6, 26)}[version]:
+                if not reserved[cr][cc]:
+                    for dr in range(-2, 3):
+                        for dc in range(-2, 3):
+                            reserved[cr + dr][cc + dc] = True
+        for i in range(8, size - 8):
+            reserved[6][i] = reserved[i][6] = True
+        assert matrix[(4 * version) + 9][8] is True
+        reserved[(4 * version) + 9][8] = True
+        for i in range(9):
+            reserved[8][i] = reserved[i][8] = True
+        for i in range(size - 8, size):
+            reserved[8][i] = True
+        for i in range(size - 7, size):
+            reserved[i][8] = True
+
+        bits = []
+        upward = True
+        right = size - 1
+        while right >= 1:
+            if right == 6:
+                right = 5
+            for step in range(size):
+                row = (size - 1 - step) if upward else step
+                for offset in (0, 1):
+                    col = right - offset
+                    if reserved[row][col]:
+                        continue
+                    if mask == 0:
+                        m = (row + col) % 2 == 0
+                    elif mask == 1:
+                        m = row % 2 == 0
+                    elif mask == 2:
+                        m = col % 3 == 0
+                    elif mask == 3:
+                        m = (row + col) % 3 == 0
+                    elif mask == 4:
+                        m = ((row // 2) + (col // 3)) % 2 == 0
+                    elif mask == 5:
+                        m = ((row * col) % 2) + ((row * col) % 3) == 0
+                    elif mask == 6:
+                        m = (((row * col) % 2) + ((row * col) % 3)) % 2 == 0
+                    else:
+                        m = (((row + col) % 2) + ((row * col) % 3)) % 2 == 0
+                    bits.append(int(matrix[row][col] ^ m))
+            upward = not upward
+            right -= 2
+
+        blocks, dpb, epb = {1: (1, 16, 10), 2: (1, 28, 16), 3: (1, 44, 26), 4: (2, 32, 18)}[version]
+        codewords = [
+            sum(bits[(i * 8) + b] << (7 - b) for b in range(8))
+            for i in range(blocks * (dpb + epb))
+        ]
+        data_blocks = [[] for _ in range(blocks)]
+        ec_blocks = [[] for _ in range(blocks)]
+        idx = 0
+        for _ in range(dpb):
+            for b in range(blocks):
+                data_blocks[b].append(codewords[idx]); idx += 1
+        for _ in range(epb):
+            for b in range(blocks):
+                ec_blocks[b].append(codewords[idx]); idx += 1
+
+        exp = [0] * 512
+        log = [0] * 256
+        val = 1
+        for i in range(255):
+            exp[i] = val; log[val] = i
+            val <<= 1
+            if val & 0x100:
+                val ^= 0x11D
+        for i in range(255, 512):
+            exp[i] = exp[i - 255]
+        for b in range(blocks):
+            blk = data_blocks[b] + ec_blocks[b]
+            for root in range(epb):
+                eval_ = 0
+                x = exp[root]
+                for coeff in blk:
+                    eval_ = coeff if eval_ == 0 else (exp[log[eval_] + log[x]] ^ coeff)
+                assert eval_ == 0
+
+        data_bits = [((byte >> s) & 1) for blk in data_blocks for byte in blk for s in range(7, -1, -1)]
+        assert sum(data_bits[i] << (3 - i) for i in range(4)) == 0b0100
+        count = sum(data_bits[4 + i] << (7 - i) for i in range(8))
+        return bytes(sum(data_bits[12 + (i * 8) + b] << (7 - b) for b in range(8)) for i in range(count)).decode('utf-8')
 
     def test_appliance_database_retains_the_pinned_base_and_bounded_wait(self):
         source = (Path(__file__).resolve().parents[1] / 'Dockerfile.appliance-database').read_text()

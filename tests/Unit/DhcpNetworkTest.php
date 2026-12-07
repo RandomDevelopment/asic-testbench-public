@@ -46,4 +46,17 @@ class DhcpNetworkTest extends TestCase
         file_put_contents($this->directory.'/3', "ADDRESS=192.0.2.2\nNETMASK=255.255.255.0\n");
         $this->assertSame('192.0.2.0/24', $network->scope($this->directory));
     }
+
+    public function test_addresses_extracts_unique_usable_ipv4_addresses_only(): void
+    {
+        $network = new DhcpNetwork;
+        $this->assertSame([], $network->addresses($this->directory.'/missing'));
+
+        file_put_contents($this->directory.'/2', "ADDRESS=192.0.2.143\nNETMASK=255.255.0.0\n");
+        file_put_contents($this->directory.'/3', "ADDRESS=10.0.3.116\nNETMASK=255.255.255.0\n");
+        file_put_contents($this->directory.'/4', "ADDRESS=169.254.1.2\nNETMASK=255.255.0.0\n");
+        file_put_contents($this->directory.'/5', "ADDRESS=127.0.0.1\nNETMASK=255.0.0.0\n");
+        file_put_contents($this->directory.'/6', "ADDRESS=10.0.3.116\nNETMASK=255.255.255.0\n");
+        $this->assertSame(['10.0.3.116', '192.0.2.143'], $network->addresses($this->directory));
+    }
 }

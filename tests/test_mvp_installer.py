@@ -39,6 +39,7 @@ class UpdaterInstallationTest(unittest.TestCase):
             self.assertFalse((root / 'etc/testbench-release').exists())
             self.assertTrue((root / 'usr/lib/testbench-release/debug-logs.py').is_file())
             self.assertTrue((root / 'usr/lib/testbench-release/cups-sync.py').is_file())
+            self.assertTrue((root / 'usr/lib/testbench-release/console_banner.py').is_file())
             self.assertTrue((root / 'etc/systemd/system/testbench-cups-sync.service').is_file())
             self.assertTrue((root / 'etc/systemd/system/testbench-cups-sync.path').is_file())
             self.assertEqual((root / 'usr/local/sbin/testbench-start').stat().st_mode & 0o777, 0o755)

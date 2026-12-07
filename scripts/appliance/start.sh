@@ -103,6 +103,7 @@ if compose.exists() and existing_state not in ('activating', 'rolling_back', 'ba
         changed=True
     mounts = [
         '/run/testbench-debug:/run/testbench-debug:ro',
+        '/run/testbench-network:/run/testbench-network:ro',
         f'{p}/update-public:/run/testbench-update:ro',
         f'{p}/update-preferences:/run/testbench-update-preferences:rw',
         f'{p}/bench-config:/run/testbench-bench:rw',
@@ -213,7 +214,7 @@ fi
 if [[ "$state" == 'activating' || "$state" == 'rolling_back' ]]; then
   if [[ ! -f /usr/lib/testbench-release/update.py ]]; then
     echo 'Appliance update helper is missing during interrupted update; refusing startup.' >&2
-    /usr/local/sbin/testbench-console
+    /usr/local/sbin/testbench-console --force-tty
     exit 1
   fi
   "${compose[@]}" up -d --wait --wait-timeout 900 database
@@ -221,7 +222,7 @@ if [[ "$state" == 'activating' || "$state" == 'rolling_back' ]]; then
 elif [[ "$state" == 'backing_up' ]]; then
   if [[ ! -f /usr/lib/testbench-release/update.py ]]; then
     echo 'Appliance update helper is missing during interrupted backup; refusing startup.' >&2
-    /usr/local/sbin/testbench-console
+    /usr/local/sbin/testbench-console --force-tty
     exit 1
   fi
   python3 -B /usr/lib/testbench-release/update.py --instance "$instance" --recover-only
@@ -230,12 +231,12 @@ state="$(update_state)"
 if [[ "$state" == 'recovery_required' ]]; then
   stop_app_services
   echo 'Appliance update requires inspection before starting application services.' >&2
-  /usr/local/sbin/testbench-console
+  /usr/local/sbin/testbench-console --force-tty
   exit 1
 elif [[ "$state" == 'activating' || "$state" == 'rolling_back' || "$state" == 'backing_up' ]]; then
   stop_app_services
   echo 'Appliance update recovery did not resolve; refusing startup.' >&2
-  /usr/local/sbin/testbench-console
+  /usr/local/sbin/testbench-console --force-tty
   exit 1
 fi
 # Bundled images are a development-release exception. Data stays on its own disk.
@@ -251,8 +252,8 @@ fi
 if [[ "$(update_state)" == 'release_pending' ]]; then
   if [[ ! -f /usr/lib/testbench-release/update.py ]] || ! python3 -B /usr/lib/testbench-release/update.py --instance "$instance" --recover-only || [[ "$(update_state)" == 'recovery_required' ]]; then
     stop_app_services
-    /usr/local/sbin/testbench-console
+    /usr/local/sbin/testbench-console --force-tty
     exit 1
   fi
 fi
-/usr/local/sbin/testbench-console
+/usr/local/sbin/testbench-console --force-tty

@@ -276,6 +276,7 @@ def build_compose(base, ids):
     services['web']['volumes'] = [
         *services['web'].get('volumes', []),
         '/run/testbench-debug:/run/testbench-debug:ro',
+        '/run/testbench-network:/run/testbench-network:ro',
         '/var/lib/testbench/instance/update-public:/run/testbench-update:ro',
         '/var/lib/testbench/instance/update-preferences:/run/testbench-update-preferences:rw',
         '/var/lib/testbench/instance/bench-config:/run/testbench-bench:rw',
@@ -346,6 +347,7 @@ def build(args):
         shutil.copyfile(ROOT / 'scripts/appliance/update.py', root / 'usr/lib/testbench-release/update.py')
         shutil.copyfile(ROOT / 'scripts/appliance/feed.py', root / 'usr/lib/testbench-release/feed.py')
         shutil.copyfile(ROOT / 'scripts/appliance/printer_admission.py', root / 'usr/lib/testbench-release/printer_admission.py')
+        shutil.copyfile(ROOT / 'scripts/appliance/console_banner.py', root / 'usr/lib/testbench-release/console_banner.py')
         (root / 'usr/lib/testbench-release/policy').mkdir(exist_ok=True)
         for name in ('DestinationDenied', 'DestinationPurpose', 'DestinationAdmission', 'DestinationPolicy'):
             shutil.copyfile(ROOT / f'app/Domain/{name}.php', root / f'usr/lib/testbench-release/policy/{name}.php')
@@ -358,10 +360,16 @@ def build(args):
         units = root / 'etc/systemd/system'
         (units / 'testbench.service').write_text('[Unit]\nDescription=ASIC Testbench development application\nAfter=docker.service network-online.target cups.service\nWants=cups.service\nRequires=docker.service\nRequiresMountsFor=/var/lib/testbench\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/sbin/testbench-start\nTimeoutStartSec=1800\nRestart=on-failure\nRestartSec=30\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n')
         (units / 'multi-user.target.wants/testbench.service').symlink_to('../testbench.service')
-        (units / 'testbench-console.service').write_text('[Unit]\nDescription=ASIC Testbench console URL\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/testbench-console\n')
+        (units / 'testbench-console.service').write_text(
+            '[Unit]\nDescription=ASIC Testbench console URL\nAfter=network-online.target\nStartLimitIntervalSec=0\n'
+            '[Service]\nType=oneshot\nRuntimeDirectory=testbench-network\nRuntimeDirectoryMode=0755\nRuntimeDirectoryPreserve=yes\n'
+            'ExecStart=/usr/local/sbin/testbench-console\n'
+        )
         (units / 'testbench-console.timer').write_text('[Unit]\nDescription=Refresh appliance address\n[Timer]\nOnBootSec=15\nOnUnitActiveSec=30\n[Install]\nWantedBy=timers.target\n')
+        (units / 'testbench-console.path').write_text('[Unit]\nDescription=Watch appliance DHCP leases\n[Path]\nPathChanged=/run/systemd/netif/leases\nMakeDirectory=no\n[Install]\nWantedBy=multi-user.target\n')
         (units / 'timers.target.wants').mkdir(exist_ok=True)
         (units / 'timers.target.wants/testbench-console.timer').symlink_to('../testbench-console.timer')
+        (units / 'multi-user.target.wants/testbench-console.path').symlink_to('../testbench-console.path')
         for name in ['testbench-update.service', 'testbench-update.timer']:
             shutil.copyfile(ROOT / 'scripts/appliance' / name, units / name)
         (units / 'timers.target.wants/testbench-update.timer').symlink_to('../testbench-update.timer')

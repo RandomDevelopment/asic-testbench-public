@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Application\ApplianceAddress;
 use App\Application\ApplianceBenchConfig;
 use App\Application\AppliancePrinterBridge;
 use App\Application\DevelopmentUpdatePreferences;
@@ -23,6 +24,7 @@ class OperatorSetupController
         DevelopmentUpdatePreferences $updates,
         ApplianceBenchConfig $benchConfig,
         AppliancePrinterBridge $printerBridge,
+        ApplianceAddress $applianceAddress,
         ?string $step = null,
     ): mixed {
         $settings = $request->routeIs('operator-settings');
@@ -74,7 +76,7 @@ class OperatorSetupController
             'returnToReview' => ! $settings && $step !== 'review' && $draft['step'] === 'review' && $request->query('return') === 'review',
             'newSlotNames' => $step === 'review' ? $setup->slotNames($draft['slots']['slot_names'] ?? '') : [], 'currentProfileId' => $site->profile_version_id ?? null,
             'draft' => $draft, 'values' => ($draft[$step] ?? []) + $defaults, 'sites' => $sites, 'slots' => $slots,
-            'dhcp' => $setup->dhcpScope(), 'printerAvailable' => DirectIpp::enabled(), 'updatePreferencesAvailable' => $updates->available(),
+            'dhcp' => $setup->dhcpScope(), 'applianceAddress' => $applianceAddress->resolve($request), 'printerAvailable' => DirectIpp::enabled(), 'updatePreferencesAvailable' => $updates->available(),
             'benchConfigAvailable' => $benchConfig->available(), 'benchConfig' => $benchConfig->status(),
             'printerBridgeAvailable' => $printerBridge->available(),
             'profiles' => DB::table('profile_versions')->join('profiles', 'profiles.id', '=', 'profile_versions.profile_id')->select('profile_versions.id', 'profiles.name', 'profile_versions.version')->orderBy('profiles.name')->orderByDesc('profile_versions.version')->get()->keyBy('id'),

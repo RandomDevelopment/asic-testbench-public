@@ -120,6 +120,39 @@ body > [role="alert"] ul { margin-block: 0; }
 .onboarding dt { color: var(--setup-muted); font-size: .875rem; font-weight: 650; }
 .onboarding dd { margin: 0; }
 .onboarding dd + dt { margin-top: .5rem; }
+.setup-access-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem 1.5rem;
+    margin-bottom: 1rem;
+}
+.setup-access-summary dl { flex: 1 1 16rem; min-width: 0; }
+.appliance-qr {
+    margin: 0;
+    padding: .625rem;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--setup-line);
+    border-radius: .625rem;
+    background: #fff;
+}
+.appliance-qr img {
+    display: block;
+    width: min(11rem, 100%);
+    height: auto;
+    background: #fff;
+    image-rendering: pixelated;
+}
+.appliance-qr figcaption {
+    margin-top: .375rem;
+    max-width: 14rem;
+    color: var(--setup-muted);
+    font-size: .8125rem;
+    line-height: 1.35;
+}
 .setup-review {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));

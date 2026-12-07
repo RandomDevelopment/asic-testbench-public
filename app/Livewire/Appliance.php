@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Application\ApplianceAddress;
 use App\Application\Backups;
 use App\Application\DevelopmentUpdatePreferences;
 use App\Models\User;
@@ -66,6 +67,7 @@ class Appliance extends Component
         $preferences = app(DevelopmentUpdatePreferences::class);
 
         return view('livewire.appliance', [
+            'applianceAddress' => app(ApplianceAddress::class)->resolve(request()),
             'developmentUpdate' => $preferences->status(),
             'automaticUpdates' => $preferences->automatic(),
             'updatePreferencesAvailable' => $preferences->available(),

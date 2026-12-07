@@ -9,6 +9,8 @@ return [
     'printer_bridge' => '/run/testbench-printer/queue.json',
     'printer_bridge_status' => '/run/testbench-printer/status.json',
     'printer_bridge_gateway' => '172.30.88.1',
+    'address_file' => env('APPLIANCE_ADDRESS_FILE', '/run/testbench-network/address.json'),
+    'http_port' => (int) env('TESTBENCH_HTTP_PORT', 80),
     'debug_archive' => '/run/testbench-debug/testbench-debug-logs.tar.gz',
     'backup_root' => storage_path('app/private/backups'),
     'candidate_root' => storage_path('app/private/releases'),

@@ -6,6 +6,7 @@ use App\Application\ApplianceBenchConfig;
 use App\Application\DevelopmentUpdatePreferences;
 use App\Application\OperatorSetup;
 use App\Application\Profiles;
+use App\Domain\QrCode;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -332,6 +333,110 @@ class OperatorSetupTest extends TestCase
             self::assertArrayNotHasKey('pool_secrets', $cleared);
         } finally {
             @unlink($benchConfigFile);
+        }
+    }
+
+    public function test_appliance_address_qr_uses_live_state_updates_on_change_and_hides_without_usable_ipv4(): void
+    {
+        $addressFile = tempnam(sys_get_temp_dir(), 'tb-addr-');
+        $leaseDir = sys_get_temp_dir().'/tb-addr-leases-'.bin2hex(random_bytes(6));
+        self::assertNotFalse($addressFile);
+        mkdir($leaseDir);
+        try {
+            Http::preventStrayRequests();
+            config([
+                'development.appliance_mode' => true,
+                'appliance.address_file' => $addressFile,
+                'discovery.dhcp_lease_directory' => $leaseDir,
+            ]);
+
+            file_put_contents($addressFile, json_encode(['url' => 'http://10.0.3.116/', 'urls' => ['http://10.0.3.116/']]));
+            $onboarding = $this->get('/onboarding')->assertOk()
+                ->assertSeeText('http://10.0.3.116/')
+                ->assertSee('alt="QR code for appliance web address http://10.0.3.116/"', false)
+                ->assertSee('src="'.QrCode::svgDataUri('http://10.0.3.116/').'"', false)
+                ->assertDontSee('Open on another device');
+            $this->assertStringNotContainsString('http://cdn', $onboarding->getContent());
+
+            file_put_contents($addressFile, json_encode(['url' => 'http://192.168.50.25/', 'urls' => ['http://192.168.50.25/']]));
+            $this->get('/onboarding')->assertOk()
+                ->assertSeeText('http://192.168.50.25/')
+                ->assertSee('alt="QR code for appliance web address http://192.168.50.25/"', false)
+                ->assertSee('src="'.QrCode::svgDataUri('http://192.168.50.25/').'"', false);
+
+            file_put_contents($addressFile, json_encode(['url' => null, 'urls' => []]));
+            $this->get('/onboarding')->assertOk()
+                ->assertSeeText('No usable IPv4 address available.')
+                ->assertDontSee('alt="QR code for appliance web address', false)
+                ->assertDontSee('data:image/svg+xml;base64,', false);
+
+            // Symlinked or unreadable published address files must not fall through to leases or request hosts.
+            unlink($addressFile);
+            file_put_contents($leaseDir.'/2', "ADDRESS=192.0.2.143\nNETMASK=255.255.255.0\n");
+            symlink($leaseDir.'/2', $addressFile);
+            $this->get('/onboarding')->assertOk()
+                ->assertSeeText('No usable IPv4 address available.')
+                ->assertDontSee('data:image/svg+xml;base64,', false);
+
+            // When no published address file exists, DHCP lease fallback resolves the live IP.
+            unlink($addressFile);
+            $this->get('/onboarding')->assertOk()
+                ->assertSeeText('http://192.0.2.143/')
+                ->assertSee('alt="QR code for appliance web address http://192.0.2.143/"', false);
+
+            // Preserve an active non-default published request port when its host matches a leased IPv4 address.
+            $this->get('http://192.0.2.143:8080/onboarding')->assertOk()
+                ->assertSeeText('http://192.0.2.143:8080/')
+                ->assertSee('alt="QR code for appliance web address http://192.0.2.143:8080/"', false)
+                ->assertSee('src="'.QrCode::svgDataUri('http://192.0.2.143:8080/').'"', false);
+
+            // Unleased request hosts must still fall back to the leased address rather than trusting the Host header.
+            $this->get('http://198.51.100.77:8080/onboarding')->assertOk()
+                ->assertSeeText('http://192.0.2.143/')
+                ->assertSee('alt="QR code for appliance web address http://192.0.2.143/"', false)
+                ->assertDontSee('alt="QR code for appliance web address http://198.51.100.77', false);
+
+            DB::table('appliance_control')->where('id', 1)->update(['setup_completed_at' => now()]);
+            file_put_contents($addressFile, json_encode(['url' => 'http://10.0.3.116/', 'urls' => ['http://10.0.3.116/']]));
+            $this->get('/bench')->assertOk()
+                ->assertSeeText('Open on another device')
+                ->assertSee('alt="QR code for appliance web address http://10.0.3.116/"', false)
+                ->assertSee('src="'.QrCode::svgDataUri('http://10.0.3.116/').'"', false);
+            $this->get('/appliance')->assertOk()
+                ->assertSeeText('Appliance address')
+                ->assertSeeText('http://10.0.3.116/')
+                ->assertSee('alt="QR code for appliance web address http://10.0.3.116/"', false)
+                ->assertSee('src="'.QrCode::svgDataUri('http://10.0.3.116/').'"', false);
+
+            file_put_contents($addressFile, json_encode(['url' => null, 'urls' => []]));
+            $this->get('/bench')->assertOk()
+                ->assertDontSee('Open on another device')
+                ->assertDontSee('data:image/svg+xml;base64,', false);
+            $this->get('/appliance')->assertOk()
+                ->assertSeeText('No usable IPv4 address available.')
+                ->assertDontSee('alt="QR code for appliance web address', false)
+                ->assertDontSee('data:image/svg+xml;base64,', false);
+
+            // Published URLs containing credentials, tokens, or paths are rejected.
+            file_put_contents($addressFile, json_encode([
+                'url' => 'http://user:secret@10.0.3.116/?token=abc',
+                'urls' => ['http://user:secret@10.0.3.116/?token=abc', 'http://10.0.3.116/onboarding?setup_code=abc'],
+            ]));
+            $this->get('/appliance')->assertOk()
+                ->assertSeeText('No usable IPv4 address available.')
+                ->assertDontSee('data:image/svg+xml;base64,', false);
+
+            Http::assertNothingSent();
+        } finally {
+            if (is_link($addressFile) || is_file($addressFile)) {
+                unlink($addressFile);
+            }
+            foreach (glob($leaseDir.'/*') ?: [] as $path) {
+                unlink($path);
+            }
+            if (is_dir($leaseDir)) {
+                rmdir($leaseDir);
+            }
         }
     }
 

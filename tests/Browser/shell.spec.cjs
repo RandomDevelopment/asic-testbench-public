@@ -18,6 +18,13 @@ for (const width of [1280, 375]) {
     await expect(page.getByRole('navigation', { name: 'Application' }).getByRole('link')).toHaveText(['Bench', 'Settings']);
     await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toHaveCount(0);
     await expect(page.getByText('Firmware planning', { exact: true })).toHaveCount(0);
+    const deviceQr = page.getByRole('contentinfo').locator('details.appliance-device-qr');
+    await deviceQr.locator('summary').click();
+    const footerQr = deviceQr.getByRole('img', { name: 'QR code for appliance web address http://192.0.2.143/' });
+    await expect(footerQr).toBeVisible();
+    await expect(footerQr).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
+    await expect(deviceQr).toContainText('http://192.0.2.143/');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.goto('/bench/replay');
     await expect(page.getByLabel('Discovery address or range')).toHaveValue('192.0.2.0/24');
     await page.getByLabel('Discovery address or range').fill('198.51.100.0/28');
@@ -34,6 +41,11 @@ for (const width of [1280, 375]) {
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.getByRole('link', { name: 'Appliance status', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Appliance status', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Appliance address', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').locator('p code').first()).toHaveText('http://192.0.2.143/');
+    const applianceQr = page.getByRole('img', { name: 'QR code for appliance web address http://192.0.2.143/' });
+    await expect(applianceQr).toBeVisible();
+    expect(await applianceQr.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(page.getByText('The appliance updater is unavailable.', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Log out', exact: true }).click();

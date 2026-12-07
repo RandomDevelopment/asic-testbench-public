@@ -49,11 +49,16 @@
         @unless($settings)<div class="setup-fields">@endunless
         @switch($step)
             @case('access')
-                <dl>
-                    <dt>Appliance address</dt><dd>{{ request()->getSchemeAndHttpHost() }}</dd>
-                    <dt>Service status</dt><dd>Web and database available</dd>
-                    <dt>Miner network</dt><dd>{{ $dhcp === '' ? 'No supported DHCP subnet detected.' : 'DHCP subnet available to review.' }}</dd>
-                </dl>
+                <div class="setup-access-summary">
+                    <dl>
+                        <dt>Appliance address</dt><dd>{{ $applianceAddress['display'] }}</dd>
+                        <dt>Service status</dt><dd>Web and database available</dd>
+                        <dt>Miner network</dt><dd>{{ $dhcp === '' ? 'No supported DHCP subnet detected.' : 'DHCP subnet available to review.' }}</dd>
+                    </dl>
+                    @if($applianceAddress['url'] !== null)
+                        <x-appliance-address-qr :url="$applianceAddress['url']" />
+                    @endif
+                </div>
                 @if(auth()->user()->appliance_local)
                     <p>Open access gives anyone who can reach this appliance access to settings and saved results. Use a trusted LAN or require an administrator password.</p>
                     <fieldset x-data="{ mode: @js(old('access', $values['access'] ?? '')) }">

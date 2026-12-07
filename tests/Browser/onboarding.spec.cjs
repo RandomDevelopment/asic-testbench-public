@@ -10,6 +10,11 @@ test('the site timezone picker searches offline and saves a selection across bro
   const freshPage = await restarted.newPage();
   try {
     await expect(page.getByRole('heading', { name: 'First-run setup' })).toBeVisible();
+    await expect(page.getByRole('definition').filter({ hasText: 'http://192.0.2.143/' })).toBeVisible();
+    const setupQr = page.getByRole('img', { name: 'QR code for appliance web address http://192.0.2.143/' });
+    await expect(setupQr).toBeVisible();
+    await expect(setupQr).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
+    expect(await setupQr.evaluate((img) => img.complete && img.naturalWidth > 0 && img.getBoundingClientRect().width >= 150)).toBe(true);
     await expect(page.getByText(/Open access gives anyone/)).toBeVisible();
     await page.getByRole('radio', { name: 'Keep access open' }).check();
     await continueSetup();
