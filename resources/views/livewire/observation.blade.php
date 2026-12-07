@@ -1,4 +1,4 @@
-<div wire:poll.10s>
+<div wire:poll.3s>
     <h2>Bench</h2>
     <x-feedback />
     @if($site)
@@ -49,7 +49,7 @@
     </section>
 
     <h3>Start a test</h3>
-    <p>Connect an Antminer S21 or S19j Pro running MegaMiner VNish. Bench replaces its pools, tests it, then verifies that mining has stopped.</p>
+    <p>Bench identifies the miner first. On an Antminer S21 or S19j Pro running MegaMiner VNish, it replaces the pools, runs the test, and verifies that mining has stopped.</p>
     @unless($benchEnabled)
         <p role="status">Live bench controls are unavailable. @can('administrative-configuration')<a href="{{ route('operator-settings', ['step' => 'network']) }}">Network settings</a>.@endcan</p>
     @endunless
@@ -90,7 +90,7 @@
         <button type="button" wire:click="recall" wire:loading.attr="disabled" wire:target="start,recall" @disabled(! $benchEnabled)>Read saved details</button>
         <span wire:loading wire:target="start,recall" role="status">Checking miner…</span>
         @if($identityPreview !== null)
-            <p>{{ $identityPreview['label'] }} · {{ strtoupper($identityPreview['mac']) }} · Serial {{ $identityPreview['serial'] ?? 'unavailable' }}</p>
+            <p>{{ \App\Domain\BenchTimeline::detected($identityPreview) }}. Serial {{ $identityPreview['serial'] ?? 'unavailable' }}.</p>
         @endif
     </form>
 
@@ -102,43 +102,61 @@
     @endif
     @forelse($runs as $run)
         <article wire:key="observation-{{ $run->id }}" class="bench-run">
-            <h4>{{ $run->unit['label'] ?? $run->test['installed']['label'] ?? $latest[$run->id]['data']['model'] ?? 'Miner' }} · {{ $run->address }}</h4>
+            <h4>{{ $run->unit['label'] ?? $latest[$run->id]['data']['model'] ?? 'Miner' }} · {{ $run->address }}</h4>
             <p>Run <code>{{ $run->id }}</code>. Started {{ $run->started_at }} UTC.</p>
             @if($run->test !== null)
-                @if($run->state === 'active')
-                    <p role="status">{{ match ($run->stage) {
-                        'identify' => 'Verifying miner identity',
-                        'pools' => 'Replacing and verifying pools',
-                        'sensors', 'restart', 'reboot', 'verify_preparation' => 'Verifying pre-test settings',
-                        'resume' => 'Resuming mining',
-                        'warm_up' => 'Warming up and checking stability',
-                        'measuring' => 'Measuring hashrate',
-                        'pause', 'verify_stop' => 'Verifying mining has stopped',
-                        default => 'Test in progress',
-                    } }}.</p>
-                    @if($run->stage === 'measuring')
-                        <progress aria-label="Measured test progress" value="{{ $run->test['elapsed'] ?? 0 }}" max="{{ $run->duration_seconds }}"></progress>
-                        <p>{{ intdiv($run->test['elapsed'] ?? 0, 60) }} of {{ intdiv($run->duration_seconds, 60) }} measured minutes.</p>
-                    @endif
-                    @if(! isset($run->test['outcome']) && ! ($run->test['abort'] ?? false))
-                        <button type="button" wire:click="stop('{{ $run->id }}')" wire:loading.attr="disabled">Stop test</button>
-                    @endif
-                @else
-                    <p role="status">{{ $run->report_status ?? ($run->test['outcome'] === 'UNSUPPORTED' ? 'Not supported yet.' : $run->test['outcome']) }}
-                        @if($run->test['outcome'] !== 'UNSUPPORTED' && $run->test['reason'] !== '') {{ $run->test['reason'] }} @endif
-                    </p>
+                @if($run->timeline !== [])
+                    <ol aria-label="Run timeline">
+                        @foreach($run->timeline as $step)
+                            @php($label = \App\Domain\BenchTimeline::label($step['stage']))
+                            <li @if($step['status'] === 'In progress') aria-current="step" @endif>
+                                {{ $label }}. {{ $step['status'] }}.
+                                @if(isset($step['started_at']))
+                                    {{ number_format(max(0, ($step['finished_at'] ?? now()->getTimestampMs()) - $step['started_at']) / 1000, 1) }} s.
+                                @endif
+                                @if(isset($run->stage_progress[$step['stage']]))
+                                    @php([$value, $max, $unit] = $run->stage_progress[$step['stage']])
+                                    <progress aria-label="{{ $label }} progress" value="{{ min($value, $max) }}" max="{{ $max }}"></progress>
+                                    <span>{{ $value }} of {{ $max }} {{ $unit }}.</span>
+                                @elseif($step['status'] === 'In progress')
+                                    <progress aria-label="{{ $label }} in progress"></progress>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ol>
                 @endif
-                @if($unit = $run->unit ?? $run->test['installed'] ?? null)
-                    <p>Firmware: {{ trim(($unit['brand'] === 'megaminer' ? 'MegaMiner VNish' : ($unit['family'] ?? 'Unknown')).' '.($unit['version'] ?? '')) }}.
-                        @if($run->unit !== null) MAC {{ strtoupper($unit['mac']) }} · Serial {{ $unit['serial'] ?? 'unavailable' }}.@endif
+                @if(isset($run->test['outcome']))
+                    @php($unidentified = $run->test['outcome'] === 'UNSUPPORTED' && empty($run->unit['family']))
+                    <p role="status">{{ $unidentified ? 'Identification incomplete' : $run->test['outcome'] }}.
+                        @if(isset($run->test['error_code'])) <code>{{ $run->test['error_code'] }}</code>. @endif
+                        @if($unidentified)
+                            No firmware identity was recorded. Start a new run to retry identification.
+                        @elseif(($run->test['reason'] ?? '') === 'Not supported yet.')
+                            Detected {{ \App\Domain\BenchTimeline::detected($run->unit) }}.
+                        @else
+                            {{ $run->test['reason'] ?? '' }}
+                        @endif
+                    </p>
+                @elseif(! ($run->test['abort'] ?? false) && $run->state === 'active')
+                    <button type="button" wire:click="stop('{{ $run->id }}')" wire:loading.attr="disabled">Stop test</button>
+                @endif
+                @if($run->unit !== null)
+                    <p>Detected {{ \App\Domain\BenchTimeline::detected($run->unit) }}.
+                        @if(isset($run->unit['mac'])) MAC {{ strtoupper($run->unit['mac']) }}.@endif
+                        Serial {{ $run->unit['serial'] ?? 'unavailable' }}.
                     </p>
                 @endif
                 @if(($run->test['safety'] ?? null) === 'verified_stopped')
                     <p>Mining stopped. Readback confirmed zero hashrate.</p>
                 @elseif(($run->test['safety'] ?? null) === 'left_running')
                     <p>Mining left running as requested.</p>
+                @elseif(($run->test['safety'] ?? null) === 'no_effect')
+                    <p>Bench made no changes to the miner.</p>
                 @elseif($run->state === 'safety_attention')
                     <p role="alert">Safety attention required. Bench could not verify the miner stopped. Check the physical miner.</p>
+                    @if(isset($run->test['safety_error_code']))
+                        <p><code>{{ $run->test['safety_error_code'] }}</code>. {{ \App\Domain\BenchTimeline::failureReason($run->test['safety_error_code']) }}</p>
+                    @endif
                     <button type="button" wire:click="verifyStopped('{{ $run->id }}')" wire:loading.attr="disabled">Verify stopped state</button>
                 @endif
                 @can('administrative-configuration')

@@ -9,12 +9,13 @@ use App\Application\Observations;
 use App\Application\OperatorSetup;
 use App\Application\Printing;
 use App\Application\VnishBenchAgent;
+use App\Domain\BenchTimeline;
+use App\Domain\BenchTiming;
 use App\Domain\CanonicalJson;
 use App\Domain\DestinationDenied;
 use App\Infrastructure\Printing\DirectIpp;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -79,8 +80,8 @@ class Observation extends Component
             $this->identityPreview = $history['identity'];
             $this->owner = $history['owner'] ?? '';
             $this->rating = $history['rating'] === null ? '' : (string) $history['rating'];
-        } catch (RuntimeException|DestinationDenied) {
-            $this->addError('address', 'Could not verify the live identity for this address.');
+        } catch (RuntimeException $failure) {
+            $this->addError('address', BenchTimeline::failureReason($failure->getMessage()) ?? 'Could not verify the live identity for this address.');
         }
     }
 
@@ -157,14 +158,23 @@ class Observation extends Component
     public function render(OperatorSetup $setup, BenchDiscovery $discovery): View
     {
         $control = $setup->control()->first();
-        $runs = Observations::listedLiveRuns()->get(['id', 'address', 'state', 'started_at', 'ended_at', 'duration_seconds', 'bench_slot_id', 'stage', 'bench_context', 'bench_progress', 'print_ready', DB::raw('report IS NOT NULL as has_report'), DB::raw("JSON_UNQUOTE(JSON_EXTRACT(report, '$.text_report.status')) as report_status")]);
+        $runs = Observations::listedLiveRuns()->get(['id', 'address', 'state', 'started_at', 'duration_seconds', 'bench_slot_id', 'stage', 'step_token', 'bench_context', 'bench_progress', 'print_ready', DB::raw('report IS NOT NULL as has_report'), DB::raw("JSON_UNQUOTE(JSON_EXTRACT(report, '$.text_report.status')) as report_status")]);
         $latest = [];
         foreach ($runs as $run) {
             $sample = DB::table('observation_samples')->where('run_id', $run->id)->whereIn('mode', ['live', 'unsupported', 'unavailable'])->orderByDesc('id')->first();
             $latest[$run->id] = $sample === null ? null : ['at' => $sample->observed_at, 'mode' => $sample->mode, 'data' => $sample->mode === 'live' && $sample->data !== null ? json_decode($sample->data, true) : null];
             $run->test = $run->bench_progress === null ? null : CanonicalJson::decode($run->bench_progress);
-            $run->unit = $run->bench_context === null ? null : (CanonicalJson::decode($run->bench_context)['identity'] ?? null);
-            $run->elapsed_seconds = max(0, (int) Carbon::parse($run->started_at)->diffInSeconds($run->ended_at === null ? now() : Carbon::parse($run->ended_at)));
+            $run->unit = ($run->bench_context === null ? null : (CanonicalJson::decode($run->bench_context)['identity'] ?? null))
+                ?? $run->test['installed'] ?? null;
+            $run->timeline = $run->test['timeline'] ?? [];
+            if ($run->test !== null && $run->state === 'active' && $run->timeline === []) {
+                $run->timeline[] = ['stage' => $run->stage, 'status' => $run->step_token === null ? 'Pending' : 'In progress'];
+            }
+            $run->stage_progress = [
+                'identify' => [$run->test['identity_confirmations'] ?? 0, $run->test['identity_required'] ?? 2, 'matching identity reads'],
+                'warm_up' => [$run->test['warm_seconds'] ?? 0, BenchTiming::WARMUP, 'seconds of continuous hashing'],
+                'measuring' => [$run->test['elapsed'] ?? 0, $run->duration_seconds, 'measured seconds'],
+            ];
         }
         $site = $setup->site($control);
         $discoveryDisabled = $discovery->disabled($control->miner_scope);

@@ -319,6 +319,24 @@ class VnishBenchTest extends TestCase
             self::assertFalse($result['identity']['supported']);
             self::assertSame('AntMiner Stock', $result['identity']['family']);
             self::assertSame('Antminer S21', $result['identity']['label']);
+            self::assertSame('s21', $result['identity']['model']);
+            self::assertSame('SER001', $result['identity']['serial']);
+
+            foreach (['sn123' => 'SN123', 'unknown' => null, 'invalid serial' => null] as $serial => $expectedSerial) {
+                $otherVnish = new VnishBench(static fn () => null, null, new AsicRsClient(static fn (): array => [
+                    'identity' => [
+                        'model' => 'Antminer S21', 'firmware_family' => 'vnish', 'serial' => $serial,
+                        'distributor' => 'other-vnish-build', 'evidence_format' => 'vnish-info',
+                        'raw_evidence' => '{"fw_name":"VNish","build_name":"other-vnish-build","model":"s21"}',
+                    ],
+                ]));
+                $result = $otherVnish->execute(['operation' => 'identify', 'address' => '192.0.2.10', 'deadline_ms' => $deadline], '');
+                self::assertFalse($result['identity']['supported']);
+                self::assertSame('s21', $result['identity']['model']);
+                self::assertSame($expectedSerial, $result['identity']['serial']);
+                self::assertSame('vnish', $result['identity']['family']);
+                self::assertSame('other-vnish-build', $result['identity']['brand']);
+            }
 
             $authFailAgent = new VnishBench(static fn () => null, null, new AsicRsClient(static fn (): array => ['data' => null, 'error' => 'auth_failed']));
             $this->expectExceptionMessage('auth_failed');

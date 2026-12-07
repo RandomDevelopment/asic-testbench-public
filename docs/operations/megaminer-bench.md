@@ -1,6 +1,6 @@
 # MegaMiner bench testing
 
-The timed bench supports plain Antminer S21 and S19j Pro miners that identify themselves as MegaMiner VNish through the miner API. Start shows the available installed firmware information on unsupported units. No firmware image is written.
+Bench uses the asic-rs sidecar to identify stock Bitmain firmware through HTTP Digest and VNish through its unlock API. It displays the model, installed firmware, and serial when the miner supplies them. The timed VNish workflow also requires the existing identity readbacks from the miner API. Timed testing supports plain Antminer S21 and S19j Pro miners already running MegaMiner VNish. A stock S21 or S19j Pro stops at firmware preflight because the appliance lacks an approved live installer. See the [firmware transition guide](../firmware-transitions.md).
 
 ## Set up the bench
 
@@ -21,7 +21,7 @@ The timed bench supports plain Antminer S21 and S19j Pro miners that identify th
    | `ASIC_RS_AUTH_JSON` | Optional JSON map of firmware name (`"Braiins"`, `"LuxOS"`, etc.) to `{"username","password"}` or `{"token"}` entries. |
    | `VNISH_POOL_SECRETS` | A JSON object that maps configured `pool:name` references to their passwords. Omit when no references are used. |
 
-   Non-empty environment variables take precedence over `/run/testbench-bench/config.json`. Keep credentials in the agent's configuration or environment rather than application tables or logs.
+   Non-empty environment variables take precedence over `/run/testbench-bench/config.json`. For appliances with custom stock credentials, a host administrator can set `stock_username` and `stock_password` in `/var/lib/testbench/instance/bench-config/config.json` while Bench is idle. Preserve the file permissions and keep credentials out of application tables and logs.
 
 ### Miner discovery
 
@@ -34,7 +34,7 @@ Bench shows only miners that answered with recognized identity data. It marks a 
 ## Run and print
 
 1. Plug the miner into its physical slot. Open Bench, choose a reachable miner or enter its exact IPv4 address, and select the slot. Confirm the target and authorize the test. Use **Read saved details** to recall the sticker and owner for a verified unit, or enter them from the chassis and work order. Change the duration if needed. The default is 30 minutes and the maximum is 24 hours. Leave **Keep mining after a completed test** unchecked for normal closeout.
-2. Click **Start**. Bench verifies identity twice, at least 15 seconds apart, and allows up to three reads. The worker holds a fenced reservation for the MAC and slot. An identity conflict or conflicting reservation blocks the run. Bench reads back all three pools before mining, preserves other miscellaneous settings when setting `ignore_broken_sensors` on 1.3.3 and 1.3.6, and reauthenticates after applying any requested restart. Warm-up starts after resume. Bench checks that the running miner uses an active configured pool.
+2. Click **Start**. The run timeline shows current and completed stages, elapsed time, and progress supported by live readings. Failure messages include a code and what to check. Bench requires two matching identity reads, at least 15 seconds apart, before proceeding toward a timed test. It allows up to three reads, including any temporary read failure. The worker holds a fenced reservation for the MAC and slot before any write. An identity conflict or conflicting reservation blocks the run. Bench reads back all three pools before mining, preserves other miscellaneous settings when setting `ignore_broken_sensors` on 1.3.3 and 1.3.6, and reauthenticates after applying any requested restart. Warm-up starts after resume. Bench checks that the running miner uses an active configured pool.
 3. Bench requires five minutes of observed active hashing and two ready observations at least 60 seconds apart within 20 minutes of resume. It starts measurement from a fresh clock baseline and samples every 180 seconds, with a final reading at the requested end. PASS requires the full interval on the wall and miner clocks, three active boards, no critical fault, and at least 90% of the sticker rating at each measured reading. Chip indicators are informational. A generic resume timeout is blocked. A confirmed protection fault ends the test and requests an immediate stop.
 4. Check the closeout message. Bench reads back the exact miner's stopped state and zero hashrate before reporting that mining stopped. An explicit leave-running request applies to a completed test without a protection fault. If Bench reports safety attention, check the unit physically and keep its slot assigned. After checking or stopping it physically, choose **Verify stopped state** to request another readback. Bench keeps active runs and unresolved stop checks in the list alongside the 20 most recent live runs.
 5. Use **View report** or **Download text report** to get the retained sheet. **Print** requires a PASS or FAIL sheet, a serial, sticker rating and owner, and completed closeout. CUPS acceptance alone does not mark a job printed. Bench waits for a fresh IPP query that confirms completion of the original job.

@@ -4,6 +4,8 @@ Choose **Target firmware** during first-run setup. The default is the latest com
 
 The planner reads the selected miner and looks up one path in [the transition map](../config/firmware-transitions.json). The tables include same-family changes to a different version. The S21 Pro and S19 family sections are placeholders. An explicitly requested family can be kept when its installed identity is confirmed. For MegaMiner VNish, the installed build, model, board and version must match the selected compatible package. The configuration step still belongs in the run after a match or a successful transition. The planner produces an advisory result. Use the miner's own interface for any separately authorized settings and pool changes.
 
+Bench Start identifies stock Bitmain firmware. For an S21 or S19j Pro, it checks install readiness and reports `firmware_install_unavailable` before writing to the miner. The procedure status in the map describes the historical procedure. Live Bench installation requires an approved tool, a compatible package and hardware validation. See [MegaMiner bench testing](operations/megaminer-bench.md).
+
 - **Verified** means the procedure is documented in the imported OpenClaw routine for the stated source and model. It is subject to the exact package and identity checks below. The app has no live flashing validation for these paths.
 - **Unverified** means the available records do not establish a usable procedure or a standalone recovery path.
 - **Refused** means the procedure cannot continue to removal or installation. A plan cannot chain around a refused stage.

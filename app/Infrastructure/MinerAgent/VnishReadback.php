@@ -60,7 +60,7 @@ final class VnishReadback
         };
     }
 
-    private static function serial(mixed $value): ?string
+    public static function serial(mixed $value): ?string
     {
         $serial = self::identifier($value);
 

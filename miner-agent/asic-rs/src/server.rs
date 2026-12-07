@@ -397,6 +397,33 @@ mod tests {
         (status, json)
     }
 
+    const STOCK_DIGEST_CHALLENGE: &str =
+        "WWW-Authenticate: Digest realm=\"antMiner Configuration\", nonce=\"stock-test-nonce\"\r\n";
+
+    // RFC 2069 MD5 responses for the test username, password, nonce and request path.
+    fn authenticated_stock_body(path: &str, request: &str) -> Option<&'static str> {
+        let (digest, body) = match path {
+            "/cgi-bin/miner_type.cgi" => (
+                "7c2ec5da152b2dd6cfe912b9ca0b69ec",
+                r#"{"miner_type":"Antminer S21"}"#,
+            ),
+            "/cgi-bin/get_system_info.cgi" => (
+                "c0ae571d2c1ce96204f88865e479e697",
+                r#"{"minertype":"Antminer S21","system_filesystem_version":"2024-12-09","serial_no":"STOCK123","macaddr":"02:aa:bb:cc:dd:14"}"#,
+            ),
+            _ => return None,
+        };
+        request
+            .lines()
+            .any(|line| {
+                let (name, value) = line.split_once(':').unwrap_or_default();
+                name.eq_ignore_ascii_case("authorization")
+                    && value.trim_start().starts_with("Digest ")
+                    && value.contains(&format!("response=\"{digest}\""))
+            })
+            .then_some(body)
+    }
+
     async fn spawn_mock_server(
         ip: Ipv4Addr,
         responses: Vec<(&'static str, u16, &'static str, &'static str)>,
@@ -442,6 +469,12 @@ mod tests {
                         .unwrap_or(("", 404, "", "{}"))
                 };
 
+                let matched = if matched.2 == STOCK_DIGEST_CHALLENGE {
+                    authenticated_stock_body(req_path, &req_str)
+                        .map_or(matched, |body| (matched.0, 200, "", body))
+                } else {
+                    matched
+                };
                 let resp = format!(
                     "HTTP/1.1 {} OK\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
                     matched.1,
@@ -539,7 +572,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mock_vnish_and_stock_401_end_to_end() {
+    async fn mock_vnish_and_stock_auth_end_to_end() {
         let vnish_ip = Ipv4Addr::new(127, 0, 10, 11);
         let stock_401_ip = Ipv4Addr::new(127, 0, 10, 12);
         let generic_401_ip = Ipv4Addr::new(127, 0, 10, 13);
@@ -610,6 +643,28 @@ mod tests {
         .await
         .unwrap();
 
+        let stock_digest_handle = spawn_mock_server(
+            Ipv4Addr::new(127, 0, 10, 14),
+            vec![
+                ("/", 401, STOCK_DIGEST_CHALLENGE, "Unauthorized"),
+                (
+                    "/cgi-bin/miner_type.cgi",
+                    401,
+                    STOCK_DIGEST_CHALLENGE,
+                    "Unauthorized",
+                ),
+                (
+                    "/cgi-bin/get_system_info.cgi",
+                    401,
+                    STOCK_DIGEST_CHALLENGE,
+                    "Unauthorized",
+                ),
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+
         let generic_handle = spawn_mock_server(
             generic_401_ip,
             vec![("/", 401, "WWW-Authenticate: Basic realm=\"Router\"\r\n", "Unauthorized")],
@@ -626,7 +681,7 @@ mod tests {
             vec!["127.0.10.254/32".to_string()],
             "right-pw",
             "root",
-            "wrong-pw",
+            "digest-test-password",
         )
         .unwrap();
         let state = ServerState::new(token.clone(), false, Some(cfg));
@@ -731,6 +786,20 @@ mod tests {
         assert_eq!(status, 200, "{ok_write}");
         assert_eq!(ok_write["applied"], true);
 
+        let (status, stock) = send_http(
+            port,
+            "POST",
+            "/identify",
+            Some(&token),
+            r#"{"address":"127.0.10.14"}"#,
+        )
+        .await;
+        assert_eq!(status, 200, "{stock}");
+        assert_eq!(stock["identity"]["model"], "S21");
+        assert_eq!(stock["identity"]["firmware"], "AntMiner Stock");
+        assert_eq!(stock["identity"]["serial"], "STOCK123");
+        assert_eq!(stock["identity"]["auth_status"], "authenticated");
+
         let (status, denied_auth) = send_http(
             port,
             "POST",
@@ -784,6 +853,7 @@ mod tests {
 
         vnish_handle.abort();
         stock_handle.abort();
+        stock_digest_handle.abort();
         generic_handle.abort();
     }
 }
