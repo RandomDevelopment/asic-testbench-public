@@ -81,9 +81,9 @@ class OperatorSetup
     }
 
     /** @param array<string, mixed> $input */
-    public function save(User $actor, string $step, array $input, bool $settings, bool $editing = false): bool
+    public function save(User $actor, string $step, array $input, bool $settings, bool $editing = false, bool $discoveredPrinter = false): bool
     {
-        return DB::transaction(function () use ($actor, $step, $input, $settings, $editing): bool {
+        return DB::transaction(function () use ($actor, $step, $input, $settings, $editing, $discoveredPrinter): bool {
             DB::table('identity_registry')->where('id', 1)->lockForUpdate()->first();
             $control = $this->control()->lockForUpdate()->first();
             if ($settings) {
@@ -135,6 +135,28 @@ class OperatorSetup
             $protect = $protect && $values['access'] === 'protected';
             if ($protect) {
                 app(Accounts::class)->protectAppliance($actor, $values['email'], $values['password']);
+            }
+            if ($step === 'printer' && $discoveredPrinter && filled($values['uri'] ?? null)) {
+                $bridge = app(AppliancePrinterBridge::class);
+                $host = trim((string) parse_url($values['uri'], PHP_URL_HOST), '[]');
+                if ($bridge->available() && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+                    throw ValidationException::withMessages(['uri' => 'The local CUPS bridge requires an IPv4 printer address.']);
+                }
+                if ($bridge->stagesDiscoveredUri($values['uri'])) {
+                    if (filled($values['credential_ref'] ?? null)) {
+                        throw ValidationException::withMessages(['credential_ref' => 'Local CUPS bridge queues cannot use an installation-managed printer credential.']);
+                    }
+                    try {
+                        $printer = $bridge->stageDiscovered($actor, $values['printer_name'], $values['uri']);
+                    } catch (ValidationException $failure) {
+                        if ($failure->validator->errors()->has('bridgeTargetUri')) {
+                            throw ValidationException::withMessages(['uri' => $failure->validator->errors()->first('bridgeTargetUri')]);
+                        }
+
+                        throw $failure;
+                    }
+                    $values = ['printer_id' => $printer, 'printer_reviewed' => '1'];
+                }
             }
             $draft[$step] = $step === 'access' ? ['access' => $values['access']] : $values;
             if (! $editing) {

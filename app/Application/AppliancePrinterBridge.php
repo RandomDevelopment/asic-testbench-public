@@ -72,6 +72,7 @@ class AppliancePrinterBridge
         $queues = [];
         $hasError = false;
         $hasPending = false;
+        $policyPending = $topState === 'pending_policy';
         $firstError = $topState === 'error' ? $topError : null;
         if ($topState === 'error' && $statusQueues === []) {
             $hasError = true;
@@ -90,29 +91,45 @@ class AppliancePrinterBridge
             } elseif ($topState === 'error' && $statusQueues === []) {
                 $queues[$queue] = ['state' => 'error', 'target_uri' => $targetUri, 'error' => $topError];
             } else {
-                $queues[$queue] = ['state' => 'pending', 'target_uri' => $targetUri, 'error' => null];
+                $queues[$queue] = ['state' => $policyPending ? 'pending_policy' : 'pending', 'target_uri' => $targetUri, 'error' => null];
                 $hasPending = true;
             }
         }
 
         $primaryQueue = (string) (array_key_exists('HP_DeskJet_2700', $queues) ? 'HP_DeskJet_2700' : array_key_first($queues));
-        $state = $hasError ? 'error' : ($hasPending ? 'pending' : 'ready');
+        $state = $hasError ? 'error' : ($hasPending ? ($policyPending ? 'pending_policy' : 'pending') : 'ready');
 
         return [
             'state' => $state,
             'queue' => $primaryQueue,
             'target_uri' => $queues[$primaryQueue]['target_uri'] ?? null,
             'queues' => $queues,
-            'updated_at' => $hasPending ? null : $updatedAt,
+            'updated_at' => $hasPending && ! $policyPending ? null : $updatedAt,
             'error' => $hasError ? $firstError : null,
         ];
     }
 
-    public function configure(User $actor, string $displayName, string $queue, string $targetUri): string
+    public function stagesDiscoveredUri(string $uri): bool
+    {
+        $host = parse_url($uri, PHP_URL_HOST);
+
+        return $this->available()
+            && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            && $host !== config('appliance.printer_bridge_gateway');
+    }
+
+    public function stageDiscovered(User $actor, string $displayName, string $targetUri): string
+    {
+        $queue = 'lan_'.substr(hash('sha256', $targetUri), 0, 60);
+
+        return $this->configure($actor, $displayName, $queue, $targetUri, stage: true);
+    }
+
+    public function configure(User $actor, string $displayName, string $queue, string $targetUri, bool $stage = false): string
     {
         Gate::forUser($actor)->authorize('administrative-configuration');
         abort_unless($this->available(), 404);
-        if (! DirectIpp::enabled()) {
+        if (! $stage && ! DirectIpp::enabled()) {
             throw ValidationException::withMessages(['bridgeTargetUri' => 'Live printing and reviewed network exclusions must be enabled before configuring the CUPS bridge.']);
         }
 

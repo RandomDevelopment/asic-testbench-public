@@ -171,6 +171,11 @@ def install_printer_bridge(root):
         '    Allow 127.0.0.1\n'
         '    Allow 172.30.88.0/24\n'
         '  </Limit>\n'
+        '  <Limit CUPS-Get-Printers>\n'
+        '    Order allow,deny\n'
+        '    Allow localhost\n'
+        '    Allow 127.0.0.1\n'
+        '  </Limit>\n'
         '  <Limit Validate-Job Cancel-Jobs Cancel-My-Jobs Close-Job CUPS-Get-Document>\n'
         '    AuthType Default\n'
         '    Require user @SYSTEM\n'
@@ -191,6 +196,23 @@ def install_printer_bridge(root):
     release_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / 'cups-sync.py', release_dir / 'cups-sync.py')
     units = root / 'etc/systemd/system'
+    units.mkdir(parents=True, exist_ok=True)
+    avahi = root / 'etc/avahi'
+    avahi.mkdir(parents=True, exist_ok=True)
+    (avahi / 'avahi-daemon.conf').write_text(
+        '[server]\ndeny-interfaces=lo,docker0\n'
+        '[wide-area]\nenable-wide-area=no\n'
+        '[publish]\ndisable-publishing=yes\n'
+        '[reflector]\nenable-reflector=no\n'
+    )
+    shutil.copyfile(source / 'printer-discovery.py', release_dir / 'printer-discovery.py')
+    for name in ('testbench-printer-discovery.socket', 'testbench-printer-discovery@.service'):
+        shutil.copyfile(source / name, units / name)
+    sockets = units / 'sockets.target.wants'
+    sockets.mkdir(parents=True, exist_ok=True)
+    socket_link = sockets / 'testbench-printer-discovery.socket'
+    if not socket_link.is_symlink():
+        socket_link.symlink_to('../testbench-printer-discovery.socket')
     cups_dropin = units / 'cups.service.d'
     cups_dropin.mkdir(parents=True, exist_ok=True)
     (cups_dropin / 'testbench-hold.conf').write_text(
@@ -320,6 +342,8 @@ def build(args):
         with tarfile.open(args.rootfs) as archive:
             archive.extractall(root, filter='fully_trusted')
         require_admitted_cups(root)
+        if not (root / 'usr/bin/avahi-browse').is_file():
+            raise ValueError('Rebuild the development rootfs with printer discovery dependencies')
         app = root / 'opt/testbench'
         app.mkdir(parents=True)
         base = json.loads(subprocess.check_output(
@@ -387,9 +411,14 @@ def build(args):
         firewall = root / 'etc/nftables.conf'
         firewall_text = firewall.read_text()
         cups_rule = 'iifname "br-*" ip saddr 172.30.88.0/24 ip daddr 172.30.88.1 tcp dport 631 accept;'
-        firewall_text = firewall_text.replace('tcp dport { 80, 443 } accept; }', f'tcp dport {{ 80, 443 }} accept; {cups_rule} }}')
+        mdns_rules = ' '.join(
+            f'iifname "{interface}" {family} daddr {group} udp sport 5353 udp dport 5353 accept;'
+            for interface in ('en*', 'eth*')
+            for family, group in (('ip', '224.0.0.251'), ('ip6', 'ff02::fb'))
+        )
+        firewall_text = firewall_text.replace('tcp dport { 80, 443 } accept; }', f'tcp dport {{ 80, 443 }} accept; {cups_rule} {mdns_rules} }}')
         firewall_text = firewall_text.replace('policy drop; }\n}', 'policy drop; iifname "docker0" accept; oifname "docker0" accept; iifname "br-*" accept; oifname "br-*" accept; }\n}')
-        if cups_rule not in firewall_text or 'oifname "br-*" accept' not in firewall_text:
+        if cups_rule not in firewall_text or mdns_rules not in firewall_text or 'oifname "br-*" accept' not in firewall_text:
             raise ValueError('Failed to configure appliance nftables rules')
         firewall.write_text(firewall_text)
         disk = destination / 'testbench.raw'

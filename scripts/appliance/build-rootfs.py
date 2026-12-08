@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='asic-mvp-debian-') as temporary:
     context = Path(temporary)
     shutil.copytree(ROOT / 'scripts/release', context / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
     recipe = bootstrap.build_definition(definition)
-    recipe = recipe[:recipe.index('RUN find /rootfs')].replace('--include=', '--include=grub-pc,docker-cli,e2fsprogs,cups,cups-client,cups-filters,php8.4-cli,')
+    recipe = recipe[:recipe.index('RUN find /rootfs')].replace('--include=', '--include=grub-pc,docker-cli,e2fsprogs,cups,cups-client,cups-filters,avahi-daemon,avahi-utils,iproute2,python3-cups,php8.4-cli,')
     recipe += '''RUN sed -n 's/^deb /deb-src /p' /etc/apt/sources.list > /etc/apt/sources.list.d/cups-source.list \\
  && apt-get update && apt-get install -y --no-install-recommends build-essential \\
  && apt-get build-dep -y cups
@@ -49,5 +49,5 @@ RUN cd /tmp/testbench-cups/cups-2.4.10 && patch --fuzz=0 -p1 < ../cups-destinati
     recipe += 'RUN tar -C /rootfs -cf /output/rootfs.tar . && cp -L /rootfs/vmlinuz /output/vmlinuz && cp -L /rootfs/initrd.img /output/initrd.img\nFROM scratch\nCOPY --from=0 /output/ /\n'
     (context / 'Dockerfile').write_text(recipe)
     subprocess.run(['docker', 'buildx', 'build', '--platform', 'linux/amd64', '--output', 'type=local,dest=' + str(args.output.resolve()), str(context)], check=True)
-    evidence = {'definition': definition, 'recipe_sha256': hashlib.sha256(recipe.encode()).hexdigest(), 'development_exception': 'BIOS, Docker CLI, CUPS, PHP CLI and their dependencies resolve from the same signed snapshot. CUPS includes the repository destination-admission patch.', 'cups_patch_sha256': {name: hashlib.sha256((ROOT / 'scripts/appliance' / name).read_bytes()).hexdigest() for name in ('cups-destination.patch', 'cups-destination.h')}, 'reproducibility_tested': False}
+    evidence = {'definition': definition, 'recipe_sha256': hashlib.sha256(recipe.encode()).hexdigest(), 'development_exception': 'BIOS, Docker CLI, CUPS, Avahi, iproute2, Python CUPS bindings, PHP CLI and their dependencies resolve from the same signed snapshot. CUPS includes the repository destination-admission patch.', 'cups_patch_sha256': {name: hashlib.sha256((ROOT / 'scripts/appliance' / name).read_bytes()).hexdigest() for name in ('cups-destination.patch', 'cups-destination.h')}, 'reproducibility_tested': False}
     (args.output / 'definition.json').write_text(json.dumps(evidence, indent=2))

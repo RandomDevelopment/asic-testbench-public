@@ -26,10 +26,10 @@
                     <p>Live printing is disabled until the installation configures <code>PRINT_LIVE_ENABLED=true</code>, <code>PRINT_TOPOLOGY_REVIEWED=true</code>, and site <code>PRINT_DENIED_NETWORKS</code> in <code>instance.env</code> and restarts <code>testbench.service</code>.</p>
                 @endif
                 <dl>
-                    <dt>Bridge status</dt><dd>{{ $printerBridge['state'] }}@if($printerBridge['error']) ({{ str_replace('_', ' ', $printerBridge['error']) }})@endif</dd>
+                    <dt>Bridge status</dt><dd>{{ $printerBridge['state'] === 'pending_policy' ? 'Pending printing policy' : $printerBridge['state'] }}@if($printerBridge['error']) ({{ str_replace('_', ' ', $printerBridge['error']) }})@endif</dd>
                     @if($printerBridge['queues'] !== [])
                         @foreach($printerBridge['queues'] as $queueName => $queueInfo)
-                            <dt>CUPS queue {{ $queueName }}</dt><dd>{{ $queueInfo['target_uri'] }} — {{ $queueInfo['state'] }}@if($queueInfo['error']) ({{ str_replace('_', ' ', $queueInfo['error']) }})@endif</dd>
+                            <dt>CUPS queue {{ $queueName }}</dt><dd>{{ $queueInfo['target_uri'] }} — {{ $queueInfo['state'] === 'pending_policy' ? 'Pending printing policy' : $queueInfo['state'] }}@if($queueInfo['error']) ({{ str_replace('_', ' ', $queueInfo['error']) }})@endif</dd>
                         @endforeach
                     @endif
                 </dl>

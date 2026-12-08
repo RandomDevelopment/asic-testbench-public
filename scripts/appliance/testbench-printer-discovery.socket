@@ -1,0 +1,14 @@
+[Unit]
+Description=ASIC Testbench read-only printer discovery socket
+RequiresMountsFor=/var/lib/testbench
+
+[Socket]
+ListenStream=/var/lib/testbench/instance/printer-bridge/discovery.sock
+Accept=yes
+SocketGroup=nogroup
+SocketMode=0660
+RemoveOnStop=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

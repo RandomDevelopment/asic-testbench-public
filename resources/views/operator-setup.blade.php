@@ -159,9 +159,25 @@
                 <x-target-firmware name="target_firmware" :selected="old('target_firmware', $values['target_firmware'])" required />
                 @break
             @case('printer')
-                <p>Optional. Choose a saved IPP printer or enter a new one. Setup sends no printer requests.</p>
-                @if($printerBridgeAvailable)
-                    <p>Local CUPS printer bridge is available for IPP-Everywhere LAN printers.@if($settings) Manage it on <a href="{{ route('printers') }}">Printers</a>.@else Configure it on Printers after setup.@endif</p>
+                @if($settings)
+                    <p>Choose a saved IPP printer or enter its URI.</p>
+                    @if($printerBridgeAvailable)
+                        <p>Manage local CUPS queues on <a href="{{ route('printers') }}">Printers</a>.</p>
+                    @endif
+                @else
+                    <p>Optional. Choose a printer or enter its address manually. Setup sends no print jobs.</p>
+                    <input type="hidden" name="discovered_uri" value="{{ old('discovered_uri') }}">
+                    <input type="hidden" name="discovery_proof" value="{{ old('discovery_proof') }}">
+                    @if($printerBridgeAvailable)
+                        <p>Discovered IPv4 printers use the local CUPS bridge. Queues wait for the appliance printing policy before activation.</p>
+                    @endif
+                    <div data-printer-discovery="{{ route('operator-setup.discover-printers') }}" @if($printerBridgeAvailable) data-printer-bridge @endif hidden>
+                        <label for="discovered-printer">Discovered printers</label>
+                        <select id="discovered-printer" disabled></select>
+                        <p role="status"></p>
+                        <button type="button" class="setup-secondary">Rescan</button>
+                    </div>
+                    <script src="{{ asset('printer-discovery.js') }}" defer></script>
                 @endif
                 @unless($printerAvailable)
                     <p>This deployment can save a printer for later. Printing requires a reviewed installation with IPP network access enabled.</p>
@@ -175,7 +191,10 @@
                         @endforeach
                     </select>
                 @endif
-                <p>For CUPS, include the server address and the printer's queue path in the URI.</p>
+                @unless($settings)
+                    <details id="manual-printer" @if(filled(old('uri', $values['uri'] ?? null)) || $errors->hasAny(['printer_name', 'uri', 'credential_ref'])) open @endif>
+                        <summary>Enter a printer manually</summary>
+                @endunless
                 <x-field name="printer_name" label="New printer name" :value="old('printer_name', $values['printer_name'] ?? null)" maxlength="255" />
                 <x-field name="uri" label="Printer URI" :value="old('uri', $values['uri'] ?? null)" maxlength="1024" />
                 <label for="credential_ref">Printer credential</label>
@@ -183,6 +202,9 @@
                     <option value="">None</option>
                     <option value="primary" @selected(old('credential_ref', $values['credential_ref'] ?? null) === 'primary')>Installation-managed credential (IPPS)</option>
                 </select>
+                @unless($settings)
+                    </details>
+                @endunless
                 <label><input type="checkbox" name="printer_reviewed" value="1" @checked(old('printer_reviewed'))> I have reviewed the printer and authorize operator print requests.</label>
                 @break
             @case('updates')

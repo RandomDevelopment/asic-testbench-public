@@ -1,0 +1,19 @@
+[Unit]
+Description=ASIC Testbench read-only printer discovery
+Wants=avahi-daemon.service cups.service
+After=avahi-daemon.service cups.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -B /usr/lib/testbench-release/printer-discovery.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=11s
+MemoryMax=64M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK

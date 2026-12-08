@@ -3,10 +3,12 @@
 namespace Tests\Database;
 
 use App\Application\ApplianceBenchConfig;
+use App\Application\AppliancePrinterBridge;
 use App\Application\DevelopmentUpdatePreferences;
 use App\Application\OperatorSetup;
 use App\Application\Profiles;
 use App\Domain\QrCode;
+use App\Infrastructure\Printing\PrinterDiscovery;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -28,6 +30,7 @@ class OperatorSetupTest extends TestCase
             Http::preventStrayRequests();
             $this->get('/bench')->assertRedirect('/onboarding');
             $this->get('/onboarding?step=review')->assertNotFound();
+            $this->postJson('/onboarding/printer/discover')->assertNotFound();
             $setup = app(OperatorSetup::class);
 
             $this->from('/onboarding')->post('/onboarding/access', [
@@ -52,6 +55,15 @@ class OperatorSetupTest extends TestCase
             $this->step('network', ['miner_scope' => '192.0.2.0/28', 'network_reviewed' => '1']);
             $this->step('slots', ['slot_names' => "Position 1\nPosition 2"]);
             $this->step('profile', ['profile_version' => 'preset:MegaMiner', 'target_firmware' => 'stock']);
+            $printer = ['name' => 'Bench printer', 'model' => 'IPP model', 'uri' => 'ipp://192.0.2.10:631/ipp/print'];
+            $this->mock(PrinterDiscovery::class)->shouldReceive('scan')->once()
+                ->andReturn(['printers' => [$printer], 'error' => null]);
+            $scanRevision = $this->revision();
+            $this->postJson('/onboarding/printer/discover', ['uri' => 'ignored'])
+                ->assertOk()->assertJsonFragment($printer)->assertJsonPath('error', null);
+            self::assertSame($scanRevision, $this->revision());
+            $this->postJson('/onboarding/printer', ['revision' => $scanRevision, 'printer_name' => $printer['name'], 'uri' => $printer['uri']])
+                ->assertUnprocessable()->assertJsonValidationErrors('printer_reviewed');
             $this->step('printer', ['printer_name' => 'Bench printer', 'uri' => 'ipp://192.0.2.10:631/ipp/print', 'printer_reviewed' => '1']);
             $this->from('/onboarding')->post('/onboarding/updates', ['revision' => $this->revision(), 'automatic' => '1'])
                 ->assertSessionHasErrors('update_reviewed');
@@ -108,6 +120,7 @@ class OperatorSetupTest extends TestCase
             Http::assertNothingSent();
             $this->post('/onboarding/reset', ['revision' => 'new'])->assertNotFound();
             $this->get('/onboarding')->assertNotFound();
+            $this->postJson('/onboarding/printer/discover')->assertNotFound();
             $this->get('/onboarding/update')->assertNotFound();
             $slot = DB::table('bench_slots')->where('name', 'Position 2')->sole();
             $this->post('/settings/slots', [
@@ -132,6 +145,78 @@ class OperatorSetupTest extends TestCase
         } finally {
             unlink($preferences);
             unlink($status);
+        }
+    }
+
+    public function test_reviewed_discovered_lan_target_stages_a_bridge_queue_without_enabling_printing(): void
+    {
+        $queueFile = tempnam(sys_get_temp_dir(), 'tb-printer-queue-');
+        $statusFile = tempnam(sys_get_temp_dir(), 'tb-printer-status-');
+        try {
+            file_put_contents($queueFile, '{}');
+            config([
+                'development.appliance_mode' => true, 'appliance.printer_bridge' => $queueFile,
+                'appliance.printer_bridge_status' => $statusFile, 'printing.live_enabled' => false,
+            ]);
+            $this->get('/bench')->assertRedirect('/onboarding');
+            $setup = app(OperatorSetup::class);
+            $setup->control()->update(['setup_draft' => json_encode(['step' => 'printer', 'revision' => 'new'])]);
+            $target = 'ipps://192.0.2.10:631/ipp/print';
+            $selected = ['printer_name' => 'Discovered printer', 'uri' => $target, 'discovered_uri' => $target];
+            $this->postJson('/onboarding/printer', $selected + ['revision' => 'new', 'printer_reviewed' => '1'])
+                ->assertUnprocessable()->assertJsonValidationErrors('uri');
+            $ipv6 = 'ipp://[fd00:1::20]:631/ipp/print';
+            $this->mock(PrinterDiscovery::class)->shouldReceive('scan')->times(3)
+                ->andReturn(
+                    ['printers' => [
+                        ['name' => 'Discovered printer', 'model' => '', 'uri' => $target],
+                        ['name' => 'IPv6 printer', 'model' => '', 'uri' => $ipv6],
+                    ], 'error' => null],
+                    ['printers' => [], 'error' => null],
+                    ['printers' => [[
+                        'name' => 'Local CUPS queue', 'model' => '',
+                        'uri' => 'ipp://172.30.88.1:631/printers/lan_'.substr(hash('sha256', $target), 0, 60),
+                    ]], 'error' => null],
+                );
+            $scan = $this->postJson('/onboarding/printer/discover')->assertOk();
+            $selected['discovery_proof'] = $scan->json('printers.0.proof');
+            $this->postJson('/onboarding/printer/discover')->assertOk();
+            $this->postJson('/onboarding/printer', [
+                'revision' => 'new', 'printer_name' => 'IPv6 printer', 'uri' => $ipv6,
+                'discovered_uri' => $ipv6, 'discovery_proof' => $scan->json('printers.1.proof'), 'printer_reviewed' => '1',
+            ])->assertUnprocessable()->assertJsonValidationErrors('uri');
+            $this->postJson('/onboarding/printer', $selected + ['revision' => 'new'])
+                ->assertUnprocessable()->assertJsonValidationErrors('printer_reviewed');
+            $this->postJson('/onboarding/printer', $selected + ['revision' => 'new', 'printer_reviewed' => '1', 'credential_ref' => 'primary'])
+                ->assertUnprocessable()->assertJsonValidationErrors('credential_ref');
+            self::assertSame('{}', file_get_contents($queueFile));
+            $this->step('printer', $selected + ['printer_reviewed' => '1']);
+            $queues = json_decode(file_get_contents($queueFile), true)['queues'];
+            $queue = array_key_first($queues);
+            self::assertSame([$queue => $target], $queues);
+            $printer = DB::table('printers')->sole();
+            $localUri = 'ipp://172.30.88.1:631/printers/'.$queue;
+            self::assertSame($localUri, $printer->uri);
+            self::assertNull($printer->credential_ref);
+            self::assertSame($printer->id, $setup->draft($setup->control()->sole())['printer']['printer_id']);
+            self::assertNull($setup->control()->value('bench_printer_id'));
+            self::assertSame(0, DB::table('print_jobs')->count());
+
+            file_put_contents($statusFile, '{"state":"pending_policy","updated_at":123}');
+            $status = app(AppliancePrinterBridge::class)->status();
+            self::assertSame('pending_policy', $status['state']);
+            self::assertSame('pending_policy', $status['queues'][$queue]['state']);
+            self::assertNull($status['error']);
+
+            $local = $this->postJson('/onboarding/printer/discover')->assertOk();
+            $this->post('/onboarding/printer?edit=1', [
+                'revision' => $this->revision(), 'printer_name' => 'Local CUPS queue',
+                'uri' => $localUri, 'discovered_uri' => $localUri, 'discovery_proof' => $local->json('printers.0.proof'), 'printer_reviewed' => '1',
+            ])->assertRedirect('/onboarding?step=updates')->assertSessionHasNoErrors();
+            self::assertSame($queues, json_decode(file_get_contents($queueFile), true)['queues']);
+        } finally {
+            unlink($statusFile);
+            unlink($queueFile);
         }
     }
 

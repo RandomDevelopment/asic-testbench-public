@@ -150,12 +150,62 @@ test('protected first-run setup validates and locks after launch', async ({ page
   await page.getByLabel('Slot names').fill('Position 1\nPosition 2');
   await continueSetup();
   await expect(page.getByRole('heading', { name: 'Default profile and firmware' })).toBeVisible();
+  const printer = { name: 'LAN printer', model: 'IPP model', uri: 'ipp://192.0.2.10:631/ipp/print' };
+  let finishFirstScan;
+  const scanning = new Promise(resolve => { finishFirstScan = resolve; });
+  const scans = [
+    { printers: [], error: null },
+    { printers: [], error: 'Could not list local CUPS queues.' },
+    { printers: [{ ...printer, proof: 'initial-proof' }], error: null },
+    { printers: [{ ...printer, proof: 'refreshed-proof' }], error: null },
+    { printers: [], error: null },
+    { printers: [printer], error: null },
+  ];
+  await page.route('**/onboarding/printer/discover', async route => {
+    await scanning;
+    await route.fulfill({ json: scans.shift() });
+  });
   await continueSetup();
   await expect(page.getByRole('heading', { name: 'Printer' })).toBeVisible();
+  await expect(page.getByText('Scanning for printers…')).toBeVisible();
+  finishFirstScan();
+  await expect(page.getByText('No printers found.')).toBeVisible();
+  await page.getByText('Enter a printer manually', { exact: true }).click();
+  await page.getByLabel('New printer name').fill('Manual printer');
+  await page.getByLabel('Printer URI').fill('ipp://192.0.2.11:631/ipp/print');
+  await page.getByRole('button', { name: 'Rescan' }).click();
+  await expect(page.getByText('Scan failed. Could not list local CUPS queues.')).toBeVisible();
+  await expect(page.getByLabel('Printer URI')).toHaveValue('ipp://192.0.2.11:631/ipp/print');
+  await page.getByRole('button', { name: 'Rescan' }).click();
+  const discovered = page.getByLabel('Discovered printers');
+  await expect(discovered.locator('option').last()).toHaveText(`${printer.name} · ${printer.model} · ${printer.uri}`);
+  await discovered.selectOption('0');
+  await expect(page.getByLabel('New printer name')).toHaveValue(printer.name);
+  await expect(page.getByLabel('Printer URI')).toHaveValue(printer.uri);
+  const authorize = page.getByRole('checkbox', { name: /authorize operator print requests/ });
+  await expect(authorize).not.toBeChecked();
+  await authorize.check();
+  await page.getByLabel('New printer name').fill('Renamed printer');
+  await page.getByRole('button', { name: 'Rescan' }).click();
+  await expect(page.locator('input[name="discovery_proof"]')).toHaveValue('refreshed-proof');
+  await expect(page.getByLabel('New printer name')).toHaveValue('Renamed printer');
+  await expect(authorize).toBeChecked();
+  await page.getByRole('button', { name: 'Rescan' }).click();
+  await expect(discovered.locator('option:checked')).toHaveText(/Renamed printer .* Selected earlier/);
+  await expect(authorize).toBeChecked();
+  await discovered.selectOption('');
+  await expect(page.getByLabel('Printer URI')).toHaveValue('');
+  await expect(page.getByLabel('New printer name')).toHaveValue('');
+  await expect(authorize).not.toBeChecked();
+  await page.getByRole('button', { name: 'Rescan' }).click();
+  await expect(discovered.locator('option').last()).toHaveText(`${printer.name} · ${printer.model} · ${printer.uri}`);
+  await discovered.selectOption('0');
+  await authorize.check();
   await continueSetup();
   await expect(page.getByRole('heading', { name: 'Update policy' })).toBeVisible();
   await continueSetup();
   await expect(page.getByRole('heading', { name: 'Review and launch' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Printer', exact: true })).toContainText(printer.name);
   await expect(page.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('value', '8');
   await expect(page.getByRole('list', { name: 'New slots' }).getByRole('listitem')).toHaveText(['Position 1', 'Position 2']);
   await expect(page.getByRole('region', { name: 'Site', exact: true }).locator('dd')).toHaveText(['Onboarding bench', 'Asia/Kolkata']);

@@ -414,12 +414,19 @@ esac
             self.assertIn('Allow 172.30.88.0/24', cupsd)
             self.assertIn('DefaultEncryption Never', cupsd)
             self.assertIn('<Location /jobs>', cupsd)
+            self.assertIn('  <Limit CUPS-Get-Printers>\n    Order allow,deny\n    Allow localhost\n    Allow 127.0.0.1\n  </Limit>', cupsd)
+            discovery_socket = root / 'etc/systemd/system/sockets.target.wants/testbench-printer-discovery.socket'
+            self.assertTrue(discovery_socket.is_symlink())
+            self.assertIn('SocketMode=0660', discovery_socket.read_text())
+            self.assertIn('disable-publishing=yes', (root / 'etc/avahi/avahi-daemon.conf').read_text())
             self.assertNotIn('Order deny,allow', cupsd)
             policy_section = cupsd.split('<Policy default>', 1)[1].split('</Policy>', 1)[0]
             self.assertIn('JobPrivateAccess all', policy_section)
             limits = re.findall(r'<Limit ([^>]+)>(.*?)</Limit>', policy_section, flags=re.DOTALL)
-            self.assertEqual(len(limits), 3)
-            bridge_ops, admin_ops, fallback_ops = limits
+            self.assertEqual(len(limits), 4)
+            bridge_ops, discovery_ops, admin_ops, fallback_ops = limits
+            self.assertEqual(discovery_ops[0], 'CUPS-Get-Printers')
+            self.assertNotIn('172.30.88.0/24', discovery_ops[1])
             self.assertEqual(bridge_ops[0].split(), ['Print-Job', 'Get-Printer-Attributes', 'Get-Job-Attributes', 'Cancel-Job'])
             self.assertIn('Allow 172.30.88.0/24', bridge_ops[1])
             self.assertEqual(admin_ops[0].split(), ['Validate-Job', 'Cancel-Jobs', 'Cancel-My-Jobs', 'Close-Job', 'CUPS-Get-Document'])
@@ -491,6 +498,25 @@ esac
             self.assertEqual(queues['Offline']['error'], 'cups_sync_failed')
             self.assertEqual(queues['Ready']['state'], 'ready')
 
+    def test_staged_cups_queue_waits_for_policy_then_activates(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config, status, env_file = (root / name for name in ('queue.json', 'status.json', 'instance.env'))
+            target = 'ipp://192.0.2.20:631/ipp/print'
+            config.write_text(json.dumps({'queues': {'Office': target}}))
+            with patch.object(cups_sync, 'run_command') as command:
+                for live, reviewed in (('false', 'true'), ('true', 'false')):
+                    env_file.write_text(f'PRINT_LIVE_ENABLED={live}\nPRINT_TOPOLOGY_REVIEWED={reviewed}\n')
+                    self.assertEqual(cups_sync.sync(config, status, env_file), 0)
+                    self.assertEqual(json.loads(status.read_text())['state'], 'pending_policy')
+                    self.assertIsNone(json.loads(status.read_text())['error'])
+                    self.assertEqual(cups_sync.GRANTS.read_bytes(), b'')
+                command.assert_not_called()
+                env_file.write_text('PRINT_LIVE_ENABLED=true\nPRINT_TOPOLOGY_REVIEWED=true\nPRINT_DENIED_NETWORKS=127.0.0.0/8\n')
+                self.assertEqual(cups_sync.sync(config, status, env_file), 0)
+                command.assert_any_call(['lpadmin', '-p', 'Office', '-v', target, '-m', 'everywhere'])
+                self.assertEqual(json.loads(status.read_text())['queues']['Office']['state'], 'ready')
+
     def test_cups_boot_with_disabled_policy_requires_revocation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -505,6 +531,11 @@ esac
                 with patch.object(cups_sync, 'run_command', side_effect=OSError), self.assertRaises(SystemExit) as blocked:
                     cups_sync.main()
                 self.assertEqual(blocked.exception.code, 1)
+                self.assertEqual(json.loads(status.read_text())['error'], 'cups_revoke_failed')
+                self.assertEqual(cups_sync.GRANTS.read_bytes(), b'')
+                with patch.object(cups_sync, 'run_command', side_effect=OSError):
+                    self.assertEqual(cups_sync.sync(config, status, env_file), 1)
+                self.assertEqual(cups_sync.read_managed(managed)['active_queues'], {'office': 'Office'})
                 with patch.object(cups_sync, 'run_command') as command, self.assertRaises(SystemExit) as released:
                     cups_sync.main()
                 command.assert_any_call(['lpadmin', '-x', 'Office'])
@@ -748,7 +779,8 @@ esac
             ):
                 env_file.write_text(bad_env)
                 with patch.object(cups_sync, 'run_command') as run_cmd:
-                    self.assertEqual(cups_sync.sync(config, status, env_file), 1)
+                    pending = '=false' in bad_env
+                    self.assertEqual(cups_sync.sync(config, status, env_file), int(not pending))
                     if bad_env.startswith('PRINT_LIVE_ENABLED=false'):
                         self.assertEqual(
                             [call.args[0] for call in run_cmd.call_args_list],
@@ -756,7 +788,7 @@ esac
                         )
                     else:
                         run_cmd.assert_not_called()
-                self.assertEqual(json.loads(status.read_text())['state'], 'error')
+                self.assertEqual(json.loads(status.read_text())['state'], 'pending_policy' if pending else 'error')
 
             config.write_text('{"queues":{"Q":"ipp://192.0.2.20:631/ipp","Q":"ipp://192.0.2.21:631/ipp"}}')
             with patch.object(cups_sync, 'run_command') as run_cmd:

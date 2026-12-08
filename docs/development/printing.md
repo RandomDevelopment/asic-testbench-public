@@ -10,6 +10,39 @@ IPP-Everywhere queue on `172.30.88.1:631` (enforcing `PRINT_LIVE_ENABLED`, `PRIN
 only with the updater kit lack host CUPS and firewall admission and do not advertise the bridge. A standalone
 external CUPS queue that exposes the same IPP contract can also be configured as a direct IPP endpoint.
 
+## Discovering printers in first-run setup
+
+The Printer step browses `_ipp._tcp` and `_ipps._tcp` in the mDNS `local` domain and
+lists queues from the appliance CUPS Unix socket. The appliance host resolves
+service records locally and keeps advertised IPs on the wired interface's
+subnets. Selecting an entry fills its name and URI. Use manual entry for
+printers that do not advertise a compatible address and resource path, or
+when discovery is unavailable. IPPS still requires a certificate valid for
+the selected address. The scan does not test printer capabilities or submit jobs.
+
+Discovery requires an OVA built with Avahi and the host discovery socket.
+Applying a web-image update to an older appliance leaves manual entry available.
+The scanner writes result counts and failure reasons to the host journal, included
+in the appliance debug log archive. The existing authorization and network
+admission requirements apply to subsequent printer requests.
+
+On the stock OVA, continuing with an authorized, discovered IPv4 LAN printer
+stages an immutable CUPS queue and saves its local bridge URI. Selecting a
+queue already listed by CUPS uses that queue directly. The final setup review
+assigns the saved printer to the bench. Bridge queues can be inspected on
+**Printers** and use no installation-managed credential. Manual entry and
+installations without a bridge keep direct IPP behavior, which requires
+reviewed printer egress for an external destination. Discovered IPv6 printers
+are unavailable for selection on the stock OVA because the bridge requires IPv4.
+
+A staged queue shows **Pending printing policy** while either live printing or
+the topology review is off. Once the host administrator enables both flags and
+sets the required site network exclusions in `instance.env`, the bridge
+reconciles the queue and admits its exact destination before provisioning it.
+Restart `testbench.service` as described below to enable application print
+requests. Turning either flag off clears grants and revokes active queues.
+A failed revocation reports an error and fails the reconciliation service.
+
 ## Operator use
 
 1. Open **Settings > Printers** as an administrator. Enter a name and URI with a
@@ -180,7 +213,7 @@ alone cannot enable live printing on standalone Compose. On packaged
 `PRINT_TOPOLOGY_REVIEWED=false` until the installation reviews site exclusions
 and configures `PRINT_DENIED_NETWORKS` (and optional `PRINT_DENIED_HOSTS`) in
 `instance.env`. Editing `instance.env` triggers `testbench-cups-sync.path` to
-re-validate active bridge queues and immediately reject/disable/delete any CUPS
+re-validate active bridge queues and immediately reject, disable and delete any CUPS
 queue whose target becomes denied or when live printing is turned off; once
 there is no active bench run or unfinished final pause, run `systemctl restart
 testbench.service` so `web`, `worker`, and `scheduler` recreate with the updated

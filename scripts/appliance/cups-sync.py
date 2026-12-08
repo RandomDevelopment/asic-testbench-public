@@ -393,15 +393,16 @@ def sync(config_path, status_path, env_path=DEFAULT_ENV_PATH, *, boot=False):
     except BridgeError as error:
         revoked = revoke_queues(list(active_queues), active_queues)
         save_managed(managed_path, bound_targets, active_queues)
+        policy_pending = revoked and str(error) == 'printing_disabled'
         write_status(status_path, {
-            'state': 'error',
+            'state': 'pending_policy' if policy_pending else 'error',
             'queue': None,
             'target_uri': None,
             'queues': {},
             'updated_at': int(time.time()),
-            'error': str(error) if revoked else 'cups_revoke_failed',
+            'error': None if policy_pending else (str(error) if revoked else 'cups_revoke_failed'),
         })
-        return int(not boot or not revoked)
+        return int(not policy_pending and (not boot or not revoked))
 
     by_lower = {}
     invalid_queue_error = False
