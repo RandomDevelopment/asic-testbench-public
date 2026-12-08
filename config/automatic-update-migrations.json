@@ -172,6 +172,10 @@
     "2026_11_27_000002_add_megaminer_bench_tests.php": {
       "sha256": "c2699605a27c5837df529aab4a303c50c5b9239901804cce2a3ed39044d08b47",
       "classification": "manual_only"
+    },
+    "2026_12_07_000000_add_site_keep_mining_default.php": {
+      "sha256": "e34ddf3459d3d0bef89adbe01391484583d53c4c01ade8d115160dd950ff9849",
+      "classification": "additive"
     }
   }
 }

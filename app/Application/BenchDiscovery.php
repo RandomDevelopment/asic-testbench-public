@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Domain\CanonicalJson;
 use App\Domain\DiscoveryScope;
 use App\Infrastructure\MinerAgent\MinerDiscovery;
+use App\Infrastructure\MinerAgent\VnishReadback;
 use App\Jobs\ScanBenchNetwork;
 use App\Models\User;
 use GuzzleHttp\Psr7\FnStream;
@@ -54,6 +55,39 @@ final class BenchDiscovery
         }
 
         return $scan;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function selectedMiner(stdClass $control, string $address, ?string $run = null): ?array
+    {
+        $scan = $this->disabled($control->miner_scope) === null ? $this->latest($control) : null;
+        if ($scan === null || ($run !== null && ($scan['deadline'] !== null || $scan['run'] !== $run))
+            || ! ($scan['miners'][$address]['reachable'] ?? false)) {
+            return null;
+        }
+
+        $miner = $scan['miners'][$address];
+        if (! isset($miner['mac']) && ! isset($miner['serial'])) {
+            return null;
+        }
+
+        return $miner + ['run' => $scan['run']];
+    }
+
+    /** @param array{address:string,mac:?string,serial:?string}|null $selection
+     * @return array<string,mixed>|null
+     */
+    public function currentSelection(stdClass $control, string $address, ?array $selection): ?array
+    {
+        if ($selection === null || $selection['address'] !== $address) {
+            return null;
+        }
+        $miner = $this->selectedMiner($control, $address);
+        if ($miner === null || ($miner['mac'] ?? null) !== $selection['mac'] || ($miner['serial'] ?? null) !== $selection['serial']) {
+            return null;
+        }
+
+        return $miner;
     }
 
     public function requestScan(User $actor, stdClass $control, bool $force): void
@@ -179,6 +213,7 @@ final class BenchDiscovery
                 if (($row['firmware_family'] ?? null) === 'stock') {
                     $miner['firmware'] = 'Stock';
                 }
+                $miner['serial'] = VnishReadback::serial($row['serial'] ?? null);
                 if ($miner['mac'] !== null) {
                     $miner['mac'] = strtoupper($miner['mac']);
                 }

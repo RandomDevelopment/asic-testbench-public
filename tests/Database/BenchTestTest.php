@@ -8,19 +8,200 @@ use App\Application\Printing;
 use App\Application\Profiles;
 use App\Domain\CanonicalJson;
 use App\Domain\ObservationText;
+use App\Livewire\Observation;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\Support\ReusesDatabaseSchema;
 use Tests\TestCase;
 
 class BenchTestTest extends TestCase
 {
     use ReusesDatabaseSchema;
+
+    public function test_discovered_slot_match_authorizes_start_and_binds_the_live_identity(): void
+    {
+        [$actor, $slot] = $this->setupBench();
+        $site = DB::table('bench_slots')->where('id', $slot)->value('site_id');
+        $otherSlot = app(Benches::class)->createSlot($actor, $site, 'Position 2');
+        $identity = $this->identity();
+        $service = app(BenchTests::class);
+        Http::preventStrayRequests();
+        $readback = $identity;
+        Http::fake(['http://observation-agent:8082/v1/bench' => function (Request $request) use (&$readback) {
+            $data = match ($request->data()['operation']) {
+                'identify' => ['identity' => $readback],
+                'pause', 'sample' => ['sample' => $this->sample(0, 0, true)],
+            };
+
+            return Http::response(['data' => $data, 'error' => null, 'events' => []]);
+        }]);
+        $schedule = fn (string $address, string $position): string => $service->start($actor, $address, $position, [
+            'owner' => '', 'rating' => '', 'minutes' => 30, 'keep_running' => false, 'authorized' => true,
+        ], null);
+        $verifyInSlot = function (string $position, ?string $run = null) use ($service, $schedule, $identity, $actor): string {
+            $run ??= $schedule($identity['address'], $position);
+            $service->advance($run);
+            $this->travel(15)->seconds();
+            $service->advance($run);
+            $service->abort($actor, $run);
+            $service->advance($run);
+            $service->advance($run);
+            $this->travel(10)->seconds();
+            $service->advance($run);
+            self::assertSame('complete', $this->runRow($run)->state);
+
+            return $run;
+        };
+        $prior = $verifyInSlot($slot);
+        self::assertSame($identity['mac'], $this->runRow($prior)->mac);
+
+        $scan = (string) Str::ulid();
+        $address = $identity['address'];
+        $scanResult = [
+            'run' => $scan, 'at' => now()->timestamp, 'deadline' => null, 'error' => null,
+            'miners' => [$address => ['address' => $address, 'reachable' => true, 'mac' => strtoupper($identity['mac']),
+                'serial' => $identity['serial'], 'model' => 'Antminer S21', 'firmware' => 'VNish', 'version' => '1.3.6', 'hostname' => null]],
+        ];
+        $cacheKey = static fn (int $revision): string => 'bench-discovery:'.hash('sha256', $revision.'|192.168.20.0/24');
+        Cache::put($cacheKey(0), $scanResult);
+
+        $component = Livewire::actingAs($actor)->test(Observation::class)
+            ->set('address', $address)->set('slot', $slot)
+            ->assertSee('authorize the test')->call('start')->assertHasErrors('authorized')
+            ->call('selectDiscovered', $address, (string) Str::ulid())->assertHasErrors('address')
+            ->assertSet('discoverySelection', null)
+            ->call('selectDiscovered', $address, $scan)->set('slot', $otherSlot)
+            ->assertSee('authorize the test')->call('start')->assertHasErrors('authorized')
+            ->set('slot', $slot)->assertSee('authorize the test')->call('start')->assertHasErrors('authorized');
+        $this->get('/settings/slots')->assertOk()->assertSee('Confirm '.$identity['mac']);
+        $this->post('/settings/slots', [
+            'settings_revision' => '0', 'expected_site' => $site, 'slot_placements' => [$slot => $prior],
+        ])->assertRedirect('/settings/slots');
+        Cache::put($cacheKey(1), $scanResult);
+        $component->call('$refresh')->assertDontSee('authorize the test')
+            ->assertSet('discoveredSerial', $identity['serial'])->assertSet('rating', '')
+            ->assertDontSee('Printing requires');
+
+        $readback['mac'] = '02:d8:47:2b:0a:df';
+        $component->call('recall')->assertHasErrors('address')->assertSet('identityPreview', null);
+        $readback = $identity;
+
+        $this->post('/settings/slots', [
+            'settings_revision' => '1', 'expected_site' => $site, 'slot_placements' => [$slot => 'clear'],
+        ])->assertRedirect('/settings/slots');
+        Cache::put($cacheKey(2), $scanResult);
+        $component->call('start')->assertHasErrors('authorized');
+        $this->post('/settings/slots', [
+            'settings_revision' => '2', 'expected_site' => $site, 'slot_placements' => [$slot => $prior],
+        ])->assertRedirect('/settings/slots');
+        $rescan = (string) Str::ulid();
+        Cache::put($cacheKey(3), array_replace($scanResult, ['run' => $rescan]));
+        self::assertSame(1, DB::table('observation_runs')->count());
+
+        $printer = (string) Str::ulid();
+        DB::table('printers')->insert(['id' => $printer, 'name' => 'Bench printer', 'backend' => 'direct_ipp',
+            'uri' => 'ipp://192.0.2.10/ipp/print', 'replay_scenario' => '', 'created_by' => $actor->id, 'created_at' => now(),
+        ]);
+        DB::table('appliance_control')->where('id', 1)->update(['bench_printer_id' => $printer]);
+        $component->call('$refresh')->assertSee('Printing requires');
+        $component->call('start')->assertHasNoErrors();
+        $run = DB::table('observation_runs')->where('id', '!=', $prior)->sole();
+        self::assertFalse(CanonicalJson::decode($run->bench_context)['keep_running']);
+
+        $readback['mac'] = '02:d8:47:2b:0a:df';
+        $service->advance($run->id);
+        self::assertSame('identify', Http::recorded()->last()[0]->data()['operation']);
+        self::assertSame('identity_changed', CanonicalJson::decode($this->runRow($run->id)->bench_progress)['error_code']);
+
+        $readback['serial'] = 'REPLACEMENT';
+        $replacement = $verifyInSlot($slot);
+        self::assertSame($readback['mac'], $this->runRow($replacement)->mac);
+        self::assertNull(DB::table('bench_slots')->where('id', $slot)->value('bench_placement_run_id'));
+        $readback = $identity;
+        $returned = $verifyInSlot($slot);
+        self::assertSame($identity['mac'], $this->runRow($returned)->mac);
+        $component->call('selectDiscovered', $address, $rescan)
+            ->assertSee('authorize the test')->call('start')->assertHasErrors('authorized');
+
+        $verifyInSlot($otherSlot);
+        $this->from('/settings/slots')->post('/settings/slots', [
+            'settings_revision' => '3', 'expected_site' => $site, 'slot_placements' => [$slot => $returned],
+        ])->assertRedirect('/settings/slots')->assertSessionHasErrors('slot_placements');
+        $returned = $verifyInSlot($slot);
+        $this->post('/settings/slots', [
+            'settings_revision' => '3', 'expected_site' => $site, 'slot_placements' => [$slot => $returned],
+        ])->assertRedirect('/settings/slots');
+        $readback = array_replace($identity, [
+            'family' => 'AntMiner Stock', 'supported' => false, 'mac' => '02:D8:47:2B:0A:FA', 'serial' => str_repeat('S', 81),
+        ]);
+        $stockRun = $this->runRow($verifyInSlot($slot));
+        self::assertSame('02:d8:47:2b:0a:fa', $stockRun->verified_mac);
+        self::assertNull($stockRun->verified_serial);
+        self::assertNull(DB::table('bench_slots')->where('id', $slot)->value('bench_placement_run_id'));
+        $this->get('/settings/slots')->assertOk()->assertDontSee('Confirm '.$identity['mac']);
+        $this->from('/settings/slots')->post('/settings/slots', [
+            'settings_revision' => '4', 'expected_site' => $site, 'slot_placements' => [$slot => $returned],
+        ])->assertRedirect('/settings/slots')->assertSessionHasErrors('slot_placements');
+
+        $readback = $identity;
+        $returned = $verifyInSlot($slot);
+        $this->post('/settings/slots', [
+            'settings_revision' => '4', 'expected_site' => $site, 'slot_placements' => [$slot => $returned],
+        ])->assertRedirect('/settings/slots');
+        $readback = array_replace($identity, [
+            'family' => 'AntMiner Stock', 'supported' => false, 'mac' => null, 'serial' => null,
+        ]);
+        $anonymousStock = $this->runRow($verifyInSlot($slot));
+        self::assertNotNull($anonymousStock->bench_verification_sequence);
+        self::assertNull(DB::table('bench_slots')->where('id', $slot)->value('bench_placement_run_id'));
+        self::assertNull($service->latestVerifiedRun($slot));
+
+        $readback = $identity;
+        $olderStart = $schedule('192.168.20.11', $slot);
+        $this->travel(1)->seconds();
+        $newerStart = $verifyInSlot($otherSlot);
+        $verifyInSlot($slot, $olderStart);
+        self::assertNull($service->latestVerifiedRun($otherSlot));
+        self::assertSame($olderStart, $service->latestVerifiedRun($slot)?->id);
+        $this->from('/settings/slots')->post('/settings/slots', [
+            'settings_revision' => '5', 'expected_site' => $site, 'slot_placements' => [$otherSlot => $newerStart],
+        ])->assertRedirect('/settings/slots')->assertSessionHasErrors('slot_placements');
+    }
+
+    public function test_manual_start_uses_site_default_and_remembers_an_explicit_override(): void
+    {
+        [$actor, $slot] = $this->setupBench();
+        $site = DB::table('bench_slots')->where('id', $slot)->value('site_id');
+        $this->actingAs($actor)->post('/settings/profile', [
+            'settings_revision' => '0', 'expected_site' => $site, 'target_firmware' => 'stock', 'keep_mining_default' => '1',
+        ])->assertRedirect('/settings/profile');
+        $this->get('/settings/profile')->assertOk()->assertSee('value="1" selected>Keep mining', false);
+
+        $otherSlot = app(Benches::class)->createSlot($actor, $site, 'Position 2');
+        Livewire::actingAs($actor)->test(Observation::class)
+            ->set('address', '192.168.20.10')->set('slot', $slot)->set('authorized', true)
+            ->call('start')->assertHasNoErrors()
+            ->set('address', '192.168.20.11')->set('slot', $otherSlot)->set('authorized', true)
+            ->set('keepMining', 'stop')->call('start')->assertHasNoErrors()->assertSet('keepMining', 'stop');
+        $oldTab = Livewire::actingAs($actor)->test(Observation::class)->assertSet('keepMining', 'stop');
+        $newSite = app(Benches::class)->createSite($actor, 'Second site', 'UTC');
+        $newSlot = app(Benches::class)->createSlot($actor, $newSite, 'Position 1');
+        DB::table('appliance_control')->where('id', 1)->update(['bench_site_id' => $newSite]);
+        $oldTab->set('address', '192.168.20.12')->set('slot', $newSlot)->set('authorized', true)
+            ->call('start')->assertHasErrors('slot');
+        Livewire::actingAs($actor)->test(Observation::class)->assertSet('keepMining', 'site');
+        self::assertSame(2, DB::table('observation_runs')->count());
+        $contexts = DB::table('observation_runs')->pluck('bench_context', 'address');
+        self::assertTrue(CanonicalJson::decode($contexts['192.168.20.10'])['keep_running']);
+        self::assertFalse(CanonicalJson::decode($contexts['192.168.20.11'])['keep_running']);
+    }
 
     public function test_full_interval_remembers_early_underperformance_and_waits_for_stopped_readback(): void
     {
@@ -94,6 +275,10 @@ class BenchTestTest extends TestCase
         $row = $this->runRow($run);
         self::assertSame('complete', $row->state);
         self::assertEquals(1, $row->print_ready);
+        $identity = $this->identity();
+        $discovered = ['mac' => strtoupper($identity['mac']), 'serial' => $identity['serial']];
+        self::assertSame(188.0, $service->discoveredRating($discovered));
+        self::assertNull($service->discoveredRating(array_replace($discovered, ['serial' => 'DIFFERENT'])));
         $report = CanonicalJson::decode($row->report);
         $sheet = ObservationText::read($report);
         self::assertSame('FAIL', $report['outcome']);

@@ -112,6 +112,19 @@
                     @foreach($slots as $slot)
                         <label for="slot-{{ $slot->id }}">{{ $slot->name }}</label>
                         <input id="slot-{{ $slot->id }}" name="slot_renames[{{ $slot->id }}]" value="{{ old('slot_renames.'.$slot->id, $slot->name) }}" maxlength="255" required>
+                        @php($verified = $placements[$slot->id])
+                        @if($verified || $slot->bench_placement_run_id)
+                            <label for="placement-{{ $slot->id }}">Miner placement for {{ $slot->name }}</label>
+                            <select id="placement-{{ $slot->id }}" name="slot_placements[{{ $slot->id }}]">
+                                <option value="">{{ $slot->bench_placement_run_id ? 'Leave saved placement' : 'No saved placement' }}</option>
+                                @if($verified && $verified->id !== $slot->bench_placement_run_id)
+                                    <option value="{{ $verified->id }}">Confirm {{ $verified->mac }}{{ $verified->serial ? ' · '.$verified->serial : '' }} in this slot</option>
+                                @endif
+                                @if($slot->bench_placement_run_id)
+                                    <option value="clear">Clear saved placement</option>
+                                @endif
+                            </select>
+                        @endif
                     @endforeach
                 @elseif($slots->isNotEmpty())
                     <ul>@foreach($slots as $slot)<li>{{ $slot->name }}</li>@endforeach</ul>
@@ -121,6 +134,14 @@
                 <p>Enter one physical slot per line.</p>
                 @break
             @case('profile')
+                @if($settings && $expectedSite)
+                    @php($keepMiningDefault = (string) old('keep_mining_default', $values['keep_mining_default']))
+                    <label for="keep_mining_default">After a completed test</label>
+                    <select id="keep_mining_default" name="keep_mining_default">
+                        <option value="0" @selected($keepMiningDefault === '0')>Stop mining</option>
+                        <option value="1" @selected($keepMiningDefault === '1')>Keep mining</option>
+                    </select>
+                @endif
                 @php($selectedProfile = old('profile_version', $values['profile_version']))
                 <label for="profile_version">Default test profile</label>
                 <select id="profile_version" name="profile_version">

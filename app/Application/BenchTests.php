@@ -12,6 +12,7 @@ use App\Infrastructure\MinerAgent\VnishBench;
 use App\Infrastructure\MinerAgent\VnishReadback;
 use App\Jobs\AdvanceBenchTest;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -27,10 +28,11 @@ class BenchTests
 
     public function __construct(private VnishBenchAgent $agent, private WorkflowLeases $leases) {}
 
-    /** @param array{owner:string,rating:string,minutes:int,keep_running:bool,authorized:bool} $input
+    /** @param array{owner:string,rating:string,minutes:int,keep_running:?bool,authorized:bool} $input
      * @param  array<string,mixed>|null  $preview
+     * @param  array{address:string,mac:?string,serial:?string}|null  $selection
      */
-    public function start(User $actor, string $address, string $slot, array $input, ?array $preview): string
+    public function start(User $actor, string $address, string $slot, array $input, ?array $preview, ?array $selection = null, ?string $expectedSite = null): string
     {
         Gate::forUser($actor)->authorize('workflow-approval');
         $id = (string) Str::ulid();
@@ -38,18 +40,28 @@ class BenchTests
         try {
             Validator::make($input + ['address' => $address, 'slot' => $slot], [
                 'address' => 'required|ipv4', 'slot' => 'required|ulid', 'minutes' => 'required|integer|min:30|max:1440',
-                'rating' => 'nullable|numeric|min:0.01|max:10000', 'keep_running' => 'boolean', 'authorized' => 'accepted',
+                'rating' => 'nullable|numeric|min:0.01|max:10000', 'keep_running' => 'nullable|boolean',
                 'owner' => ['nullable', 'string', 'max:80', 'regex:/^[\pL\pN ._()-]+$/uD'],
             ])->validate();
 
-            DB::transaction(function () use ($actor, $id, $address, $slot, $input, $preview): void {
+            DB::transaction(function () use ($actor, $id, $address, $slot, $input, $preview, $selection, $expectedSite): void {
                 $this->lockRegistry();
                 app(Maintenance::class)->assertAvailable();
                 $this->admit($address);
                 $control = app(OperatorSetup::class)->control()->first();
                 $site = app(OperatorSetup::class)->site($control);
+                if ($expectedSite !== null && $expectedSite !== $site?->id) {
+                    throw ValidationException::withMessages(['slot' => 'The active site changed. Reload Bench before starting.']);
+                }
                 if ($site === null || ! DB::table('bench_slots')->where(['site_id' => $site->id, 'id' => $slot])->exists()) {
                     throw ValidationException::withMessages(['slot' => 'Choose a configured physical bench slot.']);
+                }
+                $discovered = app(BenchDiscovery::class)->currentSelection($control, $address, $selection);
+                if ($selection !== null && $discovered === null) {
+                    throw ValidationException::withMessages(['address' => 'Discovery results changed. Choose the miner again or enter its address manually.']);
+                }
+                if (! $input['authorized'] && ! $this->matchesSlot($discovered, $slot)) {
+                    throw ValidationException::withMessages(['authorized' => 'Confirm you have identified the miner in the selected slot.']);
                 }
                 if ($this->leases->liveConflicts([$slot], [])->exists() || $this->leases->incompleteRuns([], [$slot])->exists() ||
                     DB::table('observation_runs')->where('address', $address)->whereIn('state', ['active', 'safety_attention'])->exists()) {
@@ -65,8 +77,9 @@ class BenchTests
                     'bench_slot_id' => $slot, 'bench_profile_id' => $profile, 'state' => 'active', 'stage' => 'identify',
                     'started_at' => now(), 'due_at' => now(), 'duration_seconds' => $input['minutes'] * 60,
                     'bench_context' => CanonicalJson::encode(['owner' => $input['owner'] === '' ? null : trim($input['owner']),
-                        'rating' => $input['rating'] === '' ? null : (float) $input['rating'], 'keep_running' => $input['keep_running'],
-                        'timezone' => $site->timezone, 'protocol' => BenchTiming::VERSION, 'preview' => $preview]),
+                        'rating' => $input['rating'] === '' ? null : (float) $input['rating'], 'keep_running' => $input['keep_running'] ?? (bool) $site->keep_mining_default,
+                        'timezone' => $site->timezone, 'protocol' => BenchTiming::VERSION, 'preview' => $preview,
+                        'discovered_identity' => $discovered === null ? null : ['mac' => $discovered['mac'] ?? null, 'serial' => $discovered['serial'] ?? null]]),
                     'bench_progress' => CanonicalJson::encode(BenchTimeline::advance(['identity_reads' => 0], 'identify', now()->getTimestampMs()))]);
             });
         } catch (Throwable $failure) {
@@ -82,8 +95,129 @@ class BenchTests
         return $id;
     }
 
-    /** @return array<string,mixed> */
-    public function recall(User $actor, string $address, bool $authorized): array
+    /** @param array<string,mixed>|null $discovered */
+    public function matchesSlot(?array $discovered, string $slot): bool
+    {
+        if ($discovered === null || (! isset($discovered['mac']) && ! isset($discovered['serial']))) {
+            return false;
+        }
+
+        $slotRecord = DB::table('bench_slots')->where('id', $slot)->first();
+        if ($slotRecord === null || $slotRecord->bench_placement_run_id === null) {
+            return false;
+        }
+
+        $atSlot = $this->verifiedRuns()->where(['id' => $slotRecord->bench_placement_run_id, 'bench_slot_id' => $slot])->first();
+        $latest = $this->latestPlacementEvidence($slot);
+        if ($atSlot === null || $latest === null || $latest->verified_mac !== $atSlot->mac || $latest->verified_serial !== $atSlot->serial
+            || ! $this->matchesDiscovered(['mac' => $atSlot->mac, 'serial' => $atSlot->serial], $discovered)) {
+            return false;
+        }
+        try {
+            $this->verifyRegistry($atSlot, $slotRecord);
+        } catch (LeaseFailure) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** @param array<string,mixed> $identity */
+    private function recordVerifiedPlacement(stdClass $run, array $identity): void
+    {
+        // The caller holds the registry lock across the read and update.
+        $runs = DB::table('observation_runs');
+        $sequence = (int) (clone $runs)->max('bench_verification_sequence') + 1;
+        $runs->where('id', $run->id)->update([
+            'bench_verification_sequence' => $sequence, 'verified_mac' => $identity['mac'], 'verified_serial' => $identity['serial'],
+        ]);
+        $previous = DB::table('observation_runs')->select('id')->where(function ($query) use ($run, $identity): void {
+            $query->where(function ($sameSlot) use ($run, $identity): void {
+                $sameSlot->where('bench_slot_id', $run->bench_slot_id)
+                    ->whereRaw('NOT (mac <=> ? AND serial <=> ?)', [$identity['mac'], $identity['serial']]);
+            })->orWhere(function ($otherSlot) use ($run, $identity): void {
+                $otherSlot->where('bench_slot_id', '!=', $run->bench_slot_id)->where(function ($target) use ($identity): void {
+                    $target->whereRaw('mac = ?', [$identity['mac']]);
+                    if ($identity['serial'] !== null) {
+                        $target->orWhere('serial', $identity['serial']);
+                    }
+                });
+            });
+        });
+        $cleared = DB::table('bench_slots')->whereIn('bench_placement_run_id', $previous)
+            ->update(['bench_placement_run_id' => null, 'updated_at' => now()]);
+        if ($cleared !== 0) {
+            DB::afterCommit(fn () => $this->agent->event('conflicting slot placements cleared', $run->id, ['count' => $cleared]));
+        }
+    }
+
+    public function latestVerifiedRun(string $slot): ?stdClass
+    {
+        $latest = $this->latestPlacementEvidence($slot);
+
+        return $latest?->mac === null ? null : $latest;
+    }
+
+    private function latestPlacementEvidence(string $slot): ?stdClass
+    {
+        $runs = $this->verifiedRuns();
+        $latest = (clone $runs)->where('bench_slot_id', $slot)->first(['id', 'mac', 'serial', 'verified_mac', 'verified_serial']);
+        if ($latest === null) {
+            return null;
+        }
+        $latestSlot = $runs->where(function ($target) use ($latest): void {
+            $target->whereRaw('verified_mac = ?', [$latest->verified_mac]);
+            if ($latest->verified_serial !== null) {
+                $target->orWhere('verified_serial', $latest->verified_serial);
+            }
+        })->value('bench_slot_id');
+
+        return $latestSlot === $slot ? $latest : null;
+    }
+
+    private function verifiedRuns(): Builder
+    {
+        return DB::table('observation_runs')->where('mode', 'live')->whereNotNull('bench_verification_sequence')
+            ->latest('bench_verification_sequence');
+    }
+
+    /** @param array<string,mixed> $discovered */
+    public function discoveredRating(array $discovered): ?float
+    {
+        if (! isset($discovered['mac'], $discovered['serial'])) {
+            return null;
+        }
+
+        foreach (DB::table('observation_runs')->where([
+            'mode' => 'live', 'state' => 'complete', 'mac' => strtolower($discovered['mac']), 'serial' => strtoupper($discovered['serial']),
+        ])->whereNotNull('report')->orderByDesc('id')->limit(20)->pluck('bench_context') as $retained) {
+            $rating = CanonicalJson::decode($retained)['rating'] ?? null;
+            if ($rating !== null) {
+                return round((float) $rating, 2);
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string,mixed> $identity
+     * @param  array<string,mixed>  $discovered
+     */
+    private function matchesDiscovered(array $identity, array $discovered): bool
+    {
+        foreach (['mac', 'serial'] as $field) {
+            if (isset($discovered[$field]) && (! isset($identity[$field]) || strcasecmp($discovered[$field], $identity[$field]) !== 0)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @param array<string,mixed>|null $discovered
+     * @return array<string,mixed>
+     */
+    public function recall(User $actor, string $address, bool $authorized, ?array $discovered = null): array
     {
         Gate::forUser($actor)->authorize('workflow-approval');
         if (! $authorized) {
@@ -99,6 +233,10 @@ class BenchTests
                 throw ValidationException::withMessages(['address' => 'Miner authentication failed. Check the configured firmware credentials.']);
             }
             throw $failure;
+        }
+        if ($discovered !== null && ! $this->matchesDiscovered($identity, $discovered)) {
+            $this->agent->event('saved details refused', $id, ['error_code' => 'identity_changed']);
+            throw ValidationException::withMessages(['address' => 'The miner identity changed. Choose the miner again before reading saved details.']);
         }
         if (! ($identity['supported'] ?? false)) {
             return ['identity' => $identity, 'owner' => null, 'rating' => null];
@@ -267,7 +405,8 @@ class BenchTests
 
             return;
         }
-        if ($identity !== null && ((isset($context['preview']) && CanonicalJson::encode($identity) !== CanonicalJson::encode($context['preview'])) ||
+        if ($identity !== null && (! $this->matchesDiscovered($identity, $context['discovered_identity'] ?? []) ||
+            (isset($context['preview']) && CanonicalJson::encode($identity) !== CanonicalJson::encode($context['preview'])) ||
             (isset($p['first_identity']) && CanonicalJson::encode($p['first_identity']) !== CanonicalJson::encode($identity)))) {
             $this->failure($run, $p, $context, 'identity_changed');
 
@@ -286,6 +425,10 @@ class BenchTests
         if ($identity !== null && isset($p['first_identity'])) {
             $p['identity_confirmations'] = 2;
             if ($stockCandidate) {
+                $this->recordVerifiedPlacement($run, [
+                    'mac' => VnishReadback::mac($identity['mac'] ?? null),
+                    'serial' => VnishReadback::serial($identity['serial'] ?? null),
+                ]);
                 $p['installed'] = $identity;
                 unset($p['first_identity']);
                 if ($p['abort'] ?? false) {
@@ -310,6 +453,7 @@ class BenchTests
                     $actor = User::query()->findOrFail($run->user_id);
                     $lease = $this->leases->acquire($actor, null, $run->bench_slot_id, $identity['mac'], $run->id, 120);
                     DB::table('observation_runs')->where('id', $run->id)->update(['bench_claim_id' => $lease['id']]);
+                    $this->recordVerifiedPlacement($run, $identity);
                     $run->bench_claim_id = $lease['id'];
                 });
                 $run->mac = $identity['mac'];
@@ -694,7 +838,7 @@ class BenchTests
     private function history(array $identity): array
     {
         if ($identity['serial'] !== null) {
-            foreach (DB::table('observation_runs')->where('mac', $identity['mac'])->where('state', 'complete')->whereNotNull('report')
+            foreach (DB::table('observation_runs')->where(['mode' => 'live', 'mac' => $identity['mac'], 'state' => 'complete'])->whereNotNull('report')
                 ->orderByDesc('id')->limit(20)->pluck('bench_context') as $retained) {
                 $previous = CanonicalJson::decode($retained);
                 if ($this->sameUnit($identity, $previous['identity'])) {

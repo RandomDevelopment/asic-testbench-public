@@ -23,14 +23,12 @@ final class VnishReadback
         }
 
         $network = $info['system']['network_status'] ?? [];
-        $mac = self::identifier($network['mac'] ?? null);
+        $mac = self::mac($network['mac'] ?? null);
         $platform = self::identifier($info['platform'] ?? null);
         $serial = self::serial($info['serial'] ?? null);
         $modelSerial = self::serial($model['serial'] ?? null);
         $unit = $info['hr_measure'] ?? null;
-        if (! is_string($mac) || ! preg_match('/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/iD', $mac) ||
-            $mac === '00:00:00:00:00:00' || (hexdec(substr($mac, 0, 2)) & 1) !== 0 ||
-            ($network['ip'] ?? null) !== $address || self::model($model['model'] ?? null) !== $code ||
+        if ($mac === null || ($network['ip'] ?? null) !== $address || self::model($model['model'] ?? null) !== $code ||
             ($platform !== ($model['platform'] ?? null)) || ! in_array($platform, ['aml', 'bb', 'cv', 'stm', 'xil'], true) ||
             ($serial !== null && $modelSerial !== null && $serial !== $modelSerial) ||
             ! is_string($version) || ! preg_match('/^\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.-]+)?$/D', $version) ||
@@ -41,7 +39,7 @@ final class VnishReadback
 
         $metering = $model['overclock']['power_metering'] ?? null;
 
-        return $identity + ['supported' => true, 'mac' => strtolower($mac), 'model' => $code, 'serial' => $serial ?? $modelSerial,
+        return $identity + ['supported' => true, 'mac' => $mac, 'model' => $code, 'serial' => $serial ?? $modelSerial,
             'board' => $platform, 'unit' => $unit, 'expected_boards' => 3, 'chips_per_board' => self::integer($model['chain']['chips_per_chain'] ?? null),
             'power_metering' => is_bool($metering) ? $metering : null];
     }
@@ -60,11 +58,19 @@ final class VnishReadback
         };
     }
 
+    public static function mac(mixed $value): ?string
+    {
+        $mac = self::identifier($value);
+
+        return $mac !== null && preg_match('/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/iD', $mac)
+            && $mac !== '00:00:00:00:00:00' && (hexdec(substr($mac, 0, 2)) & 1) === 0 ? strtolower($mac) : null;
+    }
+
     public static function serial(mixed $value): ?string
     {
         $serial = self::identifier($value);
 
-        return $serial !== null && preg_match('/^[A-Za-z0-9._-]{3,80}$/D', $serial) &&
+        return $serial !== null && preg_match('/^[A-Za-z0-9._-]{3,80}$/D', $serial) && preg_match('/[A-Za-z1-9]/', $serial) &&
             ! in_array(strtolower($serial), ['unknown', 'unavailable', 'none', 'null', 'n/a', 'notavailable'], true) ? strtoupper($serial) : null;
     }
 

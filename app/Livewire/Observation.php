@@ -39,7 +39,28 @@ class Observation extends Component
 
     public string $owner = '';
 
-    public bool $keepRunning = false;
+    public string $keepMining = 'site';
+
+    #[Locked]
+    public string $keepMiningSite = '';
+
+    /** @var array{address:string,mac:?string,serial:?string}|null */
+    #[Locked]
+    public ?array $discoverySelection = null;
+
+    #[Locked]
+    public ?string $discoveredSerial = null;
+
+    public function mount(OperatorSetup $setup): void
+    {
+        $this->keepMiningSite = (string) $setup->control()->value('bench_site_id');
+        $this->keepMining = session()->get($this->keepMiningKey(), 'site');
+    }
+
+    private function keepMiningKey(): string
+    {
+        return 'bench.keep_mining.'.$this->actor()->getKey().'.'.$this->keepMiningSite;
+    }
 
     /** @var array<string,mixed>|null */
     #[Locked]
@@ -53,33 +74,42 @@ class Observation extends Component
         $discovery->requestScan($this->actor(), $setup->control()->first(), $force);
     }
 
-    public function selectDiscovered(string $address, BenchDiscovery $discovery, OperatorSetup $setup): void
+    public function selectDiscovered(string $address, string $run, BenchDiscovery $discovery, OperatorSetup $setup): void
     {
         abort_if($setup->pending(), 403);
         $actor = $this->actor();
         Gate::forUser($actor)->authorize('discovery');
         $control = $setup->control()->first();
-        $scan = $discovery->disabled($control->miner_scope) === null ? $discovery->latest($control) : null;
-        if ($scan === null || ($scan['deadline'] ?? null) !== null || ! ($scan['miners'][$address]['reachable'] ?? false)) {
-            $this->addError('address', 'The miner is no longer in the current results. Rescan or enter its IPv4 address manually.');
+        $miner = $discovery->selectedMiner($control, $address, $run);
+        if ($miner === null) {
+            $this->addError('address', 'Choose an identified miner from the current scan or enter its IPv4 address manually.');
 
             return;
         }
-        $this->resetErrorBag('address');
+        $this->resetErrorBag();
         $this->address = $address;
         $this->updatedAddress();
-        $this->authorized = false;
-        BenchLog::record('discovered miner selected', $scan['run'], ['operator_id' => $actor->getKey(), 'address' => $address]);
+        $this->discoverySelection = ['address' => $address, 'mac' => $miner['mac'] ?? null, 'serial' => $miner['serial'] ?? null];
+        $this->discoveredSerial = $miner['serial'] ?? null;
+        $this->rating = (string) (app(BenchTests::class)->discoveredRating($miner) ?? '');
+        BenchLog::record('discovered miner selected', $miner['run'], ['operator_id' => $actor->getKey(), 'address' => $address]);
     }
 
-    public function recall(BenchTests $tests): void
+    public function recall(BenchTests $tests, BenchDiscovery $discovery, OperatorSetup $setup): void
     {
         $this->resetErrorBag();
+        $discovered = $this->discoveredMiner($discovery, $setup);
+        if ($this->discoverySelection !== null && $discovered === null) {
+            $this->addError('address', 'Discovery results changed. Choose the miner again before reading saved details.');
+
+            return;
+        }
         try {
-            $history = $tests->recall($this->actor(), trim($this->address), $this->authorized);
+            $history = $tests->recall($this->actor(), trim($this->address), $this->authorized
+                || $tests->matchesSlot($discovered, $this->slot), $discovered);
             $this->identityPreview = $history['identity'];
             $this->owner = $history['owner'] ?? '';
-            $this->rating = $history['rating'] === null ? '' : (string) $history['rating'];
+            $this->rating = $history['rating'] === null ? $this->rating : (string) $history['rating'];
         } catch (RuntimeException $failure) {
             $this->addError('address', BenchTimeline::failureReason($failure->getMessage()) ?? 'Could not verify the live identity for this address.');
         }
@@ -87,23 +117,32 @@ class Observation extends Component
 
     public function updatedAddress(): void
     {
-        if ($this->identityPreview !== null && $this->identityPreview['address'] !== trim($this->address)) {
-            $this->identityPreview = null;
-            $this->owner = '';
-            $this->rating = '';
-            $this->authorized = false;
-        }
+        $this->reset('identityPreview', 'owner', 'rating', 'authorized', 'discoverySelection', 'discoveredSerial');
+    }
+
+    public function updatedSlot(): void
+    {
+        $this->authorized = false;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function discoveredMiner(BenchDiscovery $discovery, OperatorSetup $setup): ?array
+    {
+        return $discovery->currentSelection($setup->control()->first(), trim($this->address), $this->discoverySelection);
     }
 
     public function start(BenchTests $tests): void
     {
         $this->resetErrorBag();
+        $this->validate(['keepMining' => 'required|in:site,stop,keep']);
         try {
             $tests->start($this->actor(), trim($this->address), $this->slot, [
                 'owner' => trim($this->owner), 'rating' => trim($this->rating), 'minutes' => $this->minutes,
-                'keep_running' => $this->keepRunning, 'authorized' => $this->authorized,
-            ], $this->identityPreview);
-            $this->reset('authorized', 'address', 'rating', 'owner', 'keepRunning', 'identityPreview');
+                'keep_running' => $this->keepMining === 'site' ? null : $this->keepMining === 'keep', 'authorized' => $this->authorized,
+            ], $this->identityPreview, $this->discoverySelection, $this->keepMiningSite);
+            session()->put($this->keepMiningKey(), $this->keepMining);
+            $this->reset('address');
+            $this->updatedAddress();
             session()->flash('status', 'Test started. Bench will verify the miner identity first.');
         } catch (RuntimeException|DestinationDenied) {
             $this->addError('operation', 'Cannot start. Check the exact miner address, physical slot, and live bench settings.');
@@ -184,6 +223,7 @@ class Observation extends Component
             'benchSlots' => $site === null ? collect() : DB::table('bench_slots')->where('site_id', $site->id)->orderBy('name')->pluck('name', 'id'),
             'scope' => $control->miner_scope, 'benchEnabled' => config('development.live_enabled') && config('development.bench_enabled') && $control->miner_scope !== null,
             'discoveryDisabled' => $discoveryDisabled,
+            'requiresConfirmation' => ! app(BenchTests::class)->matchesSlot($this->discoveredMiner($discovery, $setup), $this->slot),
             'discoveryScan' => $discoveryDisabled === null ? $discovery->latest($control) : null,
             'printer' => DB::table('printers')->where(['id' => $this->printerId($setup), 'backend' => 'direct_ipp'])->value('name'),
             'printerAvailable' => DirectIpp::enabled(),

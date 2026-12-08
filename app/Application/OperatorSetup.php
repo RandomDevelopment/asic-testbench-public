@@ -174,8 +174,10 @@ class OperatorSetup
                 'slot_names' => 'nullable|string|max:2000',
                 'slot_renames' => 'sometimes|array|max:100',
                 'slot_renames.*' => 'required|string|max:255|distinct:ignore_case',
+                'slot_placements' => 'sometimes|array|max:100',
+                'slot_placements.*' => ['nullable', 'string', 'max:26'],
             ],
-            'profile' => ['profile_version' => 'nullable|string|max:100', 'target_firmware' => ['required', Rule::enum(FirmwareTarget::class)]],
+            'profile' => ['keep_mining_default' => 'sometimes|boolean', 'profile_version' => 'nullable|string|max:100', 'target_firmware' => ['required', Rule::enum(FirmwareTarget::class)]],
             'printer' => [
                 'printer_id' => ['nullable', 'ulid', Rule::exists('printers', 'id')->where('backend', 'direct_ipp')],
                 'printer_name' => 'nullable|required_with:uri|string|max:255',
@@ -275,6 +277,18 @@ class OperatorSetup
                     ])->validate();
                     $slots->where('id', $id)->update(['name' => $name, 'updated_at' => now()]);
                 }
+                foreach (array_filter($values['slot_placements'] ?? []) as $id => $placement) {
+                    $slot = DB::table('bench_slots')->where(['site_id' => $siteId, 'id' => $id]);
+                    abort_unless(Str::isUlid($id) && $slot->exists(), 422);
+                    if ($placement !== 'clear' && app(BenchTests::class)->latestVerifiedRun($id)?->id !== $placement) {
+                        throw ValidationException::withMessages(['slot_placements' => 'The latest verified miner changed. Reload Settings and confirm the physical placement again.']);
+                    }
+                    $slot->update(['bench_placement_run_id' => $placement === 'clear' ? null : $placement, 'updated_at' => now()]);
+                    $logId = $placement === 'clear' ? (string) Str::ulid() : $placement;
+                    DB::afterCommit(fn () => BenchLog::record('slot placement updated', $logId, [
+                        'operator_id' => $actor->getKey(), 'slot' => $id, 'cleared' => $placement === 'clear',
+                    ]));
+                }
                 foreach ($this->slotNames($values['slot_names'] ?? '') as $name) {
                     if (! DB::table('bench_slots')->where('site_id', $siteId)->where('name', $name)->exists()) {
                         app(Benches::class)->createSlot($actor, $siteId, $name);
@@ -292,6 +306,9 @@ class OperatorSetup
                             ->where('profiles.name', substr($version, 7))->orderBy('profile_versions.version')->value('profile_versions.id');
                     }
                     $profiles->select($actor, $siteId, $version);
+                }
+                if ($siteId !== null && isset($values['keep_mining_default'])) {
+                    DB::table('sites')->where('id', $siteId)->update(['keep_mining_default' => $values['keep_mining_default'], 'updated_at' => now()]);
                 }
                 $this->control()->update(['target_firmware' => $values['target_firmware']]);
                 break;

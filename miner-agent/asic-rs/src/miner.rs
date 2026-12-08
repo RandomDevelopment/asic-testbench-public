@@ -606,7 +606,12 @@ fn discovery_identity(ip: Ipv4Addr, family: &str, info: &Value) -> Option<Discov
         distributor,
         version: Some(version),
         hostname,
-        serial: None,
+        serial: if family == "vnish" {
+            non_empty_str(info.get("serial"))
+        } else {
+            non_empty_str(info.get("serial_no"))
+                .or_else(|| non_empty_str(info.get("serinum")))
+        },
         control_board: None,
         auth_status: "not_attempted".to_string(),
     })
@@ -1575,10 +1580,12 @@ mod tests {
             "system_filesystem_version": "FR-1.12(251009-S19jPro)",
             "macaddr": "02:00:00:00:ab:cd",
             "hostname": "stock-miner",
+            "serinum": "STOCKSERIAL",
         });
         let identity = discovery_identity(ip, "stock", &stock).unwrap();
         assert_eq!(identity.firmware, "Stock");
         assert_eq!(identity.hostname.as_deref(), Some("stock-miner"));
+        assert_eq!(identity.serial.as_deref(), Some("STOCKSERIAL"));
         stock["firmware"] = json!("Braiins OS");
         assert!(discovery_identity(ip, "stock", &stock).is_none());
         stock.as_object_mut().unwrap().remove("firmware");
@@ -1590,11 +1597,13 @@ mod tests {
             "fw_name": "VNish",
             "build_name": "MegaMiner",
             "fw_version": "1.3.6",
+            "serial": "VNISHSERIAL",
             "system": {"network_status": {"ip": "192.0.2.8", "mac": "02:00:00:00:ab:cd"}},
         });
         let identity = discovery_identity(ip, "vnish", &vnish).unwrap();
         assert_eq!(identity.firmware, "MegaMiner VNish");
         assert_eq!(identity.version.as_deref(), Some("1.3.6"));
+        assert_eq!(identity.serial.as_deref(), Some("VNISHSERIAL"));
         vnish["system"]["network_status"]["ip"] = json!("192.0.2.9");
         assert!(discovery_identity(ip, "vnish", &vnish).is_none());
     }
