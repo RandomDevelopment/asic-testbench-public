@@ -144,9 +144,6 @@ class FirmwareTransitionTest extends TestCase
 
     public function test_verified_firmware_then_independent_safety_uses_fresh_destination_bound_sources_once(): void
     {
-        if (! class_exists('App\Application\TerminalSafety')) {
-            $this->markTestSkipped('TerminalSafety is a separately owned feature; this test must execute after integration.');
-        }
         $target = $this->transition();
         $this->assertSame('verified', app(ExactTargets::class)->execute($target['manifest'])['state']);
         $firmwareEffects = DB::table('target_evidence')->where('phase', 'firmware_effect')->count();

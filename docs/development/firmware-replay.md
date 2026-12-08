@@ -19,6 +19,8 @@ python3 tests/scripts/validate-fixtures.py
 
 The PHP golden tests compare actual classifications, stage order, readback, effects, and recovery with the saved expectations. The Python repository check independently validates case hashes and scans the manifest and captured payloads for sensitive content. Both run in their existing complete suites. The PHP runner records elapsed time and exit codes in `artifacts/testing/`, alongside its JUnit reports. Captures normally require a second-party redaction review. The operator waived it for these two cases.
 
+The offline repository suite also checks for direct `class_exists('App\…')` guards that skip PHPUnit tests after the corresponding class file exists. Remove those guards so PHPUnit runs the tests.
+
 ## Capture and compatibility limits
 
 The Antminer S21 188T bench unit running MegaMiner VNish 1.3.6 has fixture-backed read-only observation coverage.
