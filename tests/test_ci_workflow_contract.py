@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 
@@ -183,6 +184,11 @@ def main():
     except Exception as e:
         print(f"\n=== TEST ERROR ===\n{e}")
         return 1
+
+
+class WorkflowContractTests(unittest.TestCase):
+    def test_workflow_contract(self):
+        self.assertEqual(main(), 0)
 
 
 if __name__ == "__main__":

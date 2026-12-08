@@ -30,6 +30,17 @@ class ShardTests(unittest.TestCase):
             sizes = [len(part) for part in partitions]
             self.assertLessEqual(max(sizes) - min(sizes), 1)
 
+    def test_every_test_module_is_discovered(self):
+        files = {path.stem for path in (ROOT / 'tests').glob('test_*.py')}
+        discovered = {test.id().split('.')[0] for test in runner.discover_tests()}
+        missing = sorted(files - discovered)
+        self.assertEqual(
+            missing, [],
+            'scripts/ci/run-tests.py only loads unittest.TestCase modules, so these '
+            'tests/test_*.py files never run in repository-contract shards. Add a '
+            'TestCase to each one (a main() script is not discovered): ' + ', '.join(missing),
+        )
+
     def test_cli_inventory_matches_discovery(self):
         for shard in ('1/1', '1/2', '2/2', '1/4', '2/4', '3/4', '4/4',
                       *(f'{index}/8' for index in range(1, 9))):

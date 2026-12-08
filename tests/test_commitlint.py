@@ -7,6 +7,7 @@ Uses only Python standard library.
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 
@@ -569,6 +570,11 @@ def main():
     except Exception as e:
         print(f"\n=== TEST ERROR ===\n{e}")
         return 1
+
+
+class CommitlintContractTests(unittest.TestCase):
+    def test_commitlint_contract(self):
+        self.assertEqual(main(), 0)
 
 
 if __name__ == "__main__":
