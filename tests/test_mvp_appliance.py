@@ -408,7 +408,18 @@ esac
     def test_install_printer_bridge_writes_cups_config_and_enables_units(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            key = root / 'etc/ssl/private/ssl-cert-snakeoil.key'
+            cert = root / 'etc/ssl/certs/ssl-cert-snakeoil.pem'
+            for path in (key, cert):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b'disposable test file')
+            link = cert.with_name('12345678.0')
+            link.symlink_to(cert.name)
+            ca = cert.with_name('ca-certificates.crt')
+            ca.touch()
             mvp.install_printer_bridge(root)
+            self.assertEqual(list(key.parent.iterdir()), [])
+            self.assertEqual(list(cert.parent.iterdir()), [ca])
             cupsd = (root / 'etc/cups/cupsd.conf').read_text()
             self.assertIn('Listen 0.0.0.0:631', cupsd)
             self.assertIn('Allow 172.30.88.0/24', cupsd)

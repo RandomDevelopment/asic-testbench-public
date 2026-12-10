@@ -128,6 +128,18 @@ def install_debug_logs(root):
 
 
 def install_printer_bridge(root):
+    # Debian's CUPS dependency generates a local TLS identity while installing packages.
+    ssl = root / 'etc/ssl'
+    certs = ssl / 'certs'
+    private = ssl / 'private'
+    if any(path.is_symlink() for path in (root / 'etc', ssl, certs, private)):
+        raise ValueError('Unexpected symlink in the guest TLS directories')
+    (private / 'ssl-cert-snakeoil.key').unlink(missing_ok=True)
+    cert = certs / 'ssl-cert-snakeoil.pem'
+    cert.unlink(missing_ok=True)
+    for link in certs.glob('*'):
+        if link.is_symlink() and link.readlink() == Path(cert.name):
+            link.unlink()
     source = ROOT / 'scripts/appliance'
     cups_etc = root / 'etc/cups'
     cups_etc.mkdir(parents=True, exist_ok=True)
