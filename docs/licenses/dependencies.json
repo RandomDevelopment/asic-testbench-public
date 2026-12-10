@@ -541,18 +541,18 @@
       }
     },
     "composer:nesbot/carbon": {
-      "archive_sha256": "b788d5fe6d06131a14cd83931a1f54cd71de8d724dc77c890e8d5ed5816150d1",
+      "archive_sha256": "b922c1d471a183157f69178fd3f09a7efc39f504e42d6858624696dce84f3797",
       "files": {
         "LICENSE": "57a20d90f47d71dbfbb681c33f909bdc9e3ba2b82eeb187be1ed19a4910a23c5"
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/CarbonPHP/carbon/zipball/94cfc34887f07ab5c0efa07914c8f527544e3224",
+        "download": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
         "license": "MIT",
-        "pin": "94cfc34887f07ab5c0efa07914c8f527544e3224",
+        "pin": "43b160763c066ffa86450b215fde6253e5c866b1",
         "source": "https://github.com/CarbonPHP/carbon.git",
-        "source_revision": "94cfc34887f07ab5c0efa07914c8f527544e3224",
-        "version": "3.14.2"
+        "source_revision": "43b160763c066ffa86450b215fde6253e5c866b1",
+        "version": "3.15.2"
       }
     },
     "composer:nette/schema": {
@@ -1468,6 +1468,21 @@
         "source": "https://github.com/symfony/polyfill-php86.git",
         "source_revision": "8840df45b24f33a49dc419fa18dc0057231ae1d8",
         "version": "v1.43.0"
+      }
+    },
+    "composer:symfony/polyfill-time": {
+      "archive_sha256": "b860d31c6189c197a2cb782f63aee6b8fd5a528558c8b5c990f6f67bc62a65e4",
+      "files": {
+        "LICENSE": "adc974d85813a3a1781d5ffa83a2ca9a6f0e6776a2a5e4b00c6bc8cc20eb1c59"
+      },
+      "lock": {
+        "distribution": "bundled in the application image",
+        "download": "https://api.github.com/repos/symfony/polyfill-time/zipball/ac9f1ed802dd58f37e720388130c088434aa09fc",
+        "license": "MIT",
+        "pin": "ac9f1ed802dd58f37e720388130c088434aa09fc",
+        "source": "https://github.com/symfony/polyfill-time.git",
+        "source_revision": "ac9f1ed802dd58f37e720388130c088434aa09fc",
+        "version": "v1.42.0"
       }
     },
     "composer:symfony/polyfill-uuid": {
