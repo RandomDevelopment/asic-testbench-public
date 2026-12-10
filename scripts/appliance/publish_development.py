@@ -121,25 +121,29 @@ def publish(target, directory, revision, sequence):
     command = ('--repo', TARGET)
     expected = {name: 'sha256:' + digest for name, digest in hashes.items()}
     if assets is None:
-        gh('release', 'create', TAG, *map(str, files), *command, '--target', revision, '--prerelease',
-           '--title', 'Development downloads',
-           '--notes', 'VirtualBox appliances and opt-in application updates. Each asset filename identifies its source commit.')
+        # Create the channel before uploading so retries never inherit an unfinished draft.
+        gh('api', '--method', 'POST', f'repos/{TARGET}/releases',
+           '-f', f'tag_name={TAG}', '-f', f'target_commitish={revision}', '-F', 'draft=false', '-F', 'prerelease=true',
+           '-f', 'name=Development downloads',
+           '-f', 'body=VirtualBox appliances and opt-in application updates. Each asset filename identifies its source commit.')
+    existing = uploaded(current)
+    if ova.name in existing and sidecar.name in existing:
+        remote = gh('release', 'download', TAG, *command, '--pattern', sidecar.name, '--output', '-')
+        require(remote == f'{existing[ova.name][7:]}  {ova.name}\n', 'Published OVA and checksum disagree')
+        expected.update({name: existing[name] for name in (ova.name, sidecar.name)})
     else:
-        existing = uploaded(current)
-        if ova.name in existing and sidecar.name in existing:
-            remote = gh('release', 'download', TAG, *command, '--pattern', sidecar.name, '--output', '-')
-            require(remote == f'{existing[ova.name][7:]}  {ova.name}\n', 'Published OVA and checksum disagree')
-            expected.update({name: existing[name] for name in (ova.name, sidecar.name)})
-        else:
-            # A failed upload can leave a single side of the pair. Remove the old checksum first.
-            if any(asset['name'] == sidecar.name for asset in current):
-                gh('release', 'delete-asset', TAG, sidecar.name, *command, '--yes')
-            gh('release', 'upload', TAG, str(ova), str(sidecar), *command, '--clobber')
-        if bundle.name in existing:
-            expected[bundle.name] = existing[bundle.name]
-        else:
-            gh('release', 'upload', TAG, str(bundle), *command, '--clobber')
-    current = release_assets()
+        if any(asset['name'] == ova.name for asset in current):
+            gh('release', 'delete-asset', TAG, ova.name, *command, '--yes')
+        if existing.get(sidecar.name) != expected[sidecar.name]:
+            gh('release', 'upload', TAG, str(sidecar), *command, '--clobber')
+            require(uploaded(release_assets() or []).get(sidecar.name) == expected[sidecar.name],
+                    'GitHub did not confirm the OVA checksum upload')
+        gh('release', 'upload', TAG, str(ova), *command)
+    if bundle.name in existing:
+        expected[bundle.name] = existing[bundle.name]
+    else:
+        gh('release', 'upload', TAG, str(bundle), *command, '--clobber')
+    current = release_assets() or []
     confirmed = uploaded(current)
     require(all(confirmed.get(name) == digest for name, digest in expected.items()), 'GitHub did not confirm all release asset digests')
     # Each asset type keeps the current release and its most recent complete predecessor.

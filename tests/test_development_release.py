@@ -68,8 +68,6 @@ class DevelopmentReleaseTest(unittest.TestCase):
 
     def test_pruning_waits_for_verified_upload_and_keeps_previous_pairs(self):
         files, hashes = publisher.release_files(self.directory, REVISION, 12)
-        def asset(name, digest, asset_id):
-            return {'name': name, 'digest': 'sha256:' + digest, 'id': asset_id, 'state': 'uploaded'}
         old = []
         for sequence in (10, 11):
             ova = f'asic-testbench-0.1.0-dev.6-{sequence}-{REVISION}-amd64.ova'
@@ -78,7 +76,7 @@ class DevelopmentReleaseTest(unittest.TestCase):
         new = [asset(path.name, hashes[path.name], index) for index, path in enumerate(files, start=100)]
         for verified in (False, True):
             with (self.subTest(verified=verified), patch.object(publisher, 'require_mirror'),
-                  patch.object(publisher, 'release_assets', side_effect=[old, old + (new if verified else new[:-1])]),
+                  patch.object(publisher, 'release_assets', side_effect=[old, old + new[1:2], old + (new if verified else new[:-1])]),
                   patch.object(publisher, 'gh', return_value='') as gh, patch('builtins.print')):
                 if verified:
                     publisher.publish(TARGET, self.directory, REVISION, 12)
@@ -88,3 +86,23 @@ class DevelopmentReleaseTest(unittest.TestCase):
                 deleted = [call.args[-1] for call in gh.call_args_list if call.args[:1] == ('api',)]
                 expected = [f'repos/{TARGET}/releases/assets/{number}' for number in (1, 2, 3)] if verified else []
                 self.assertEqual(deleted, expected)
+
+    def test_first_publication_can_retry_after_only_the_checksum_uploads(self):
+        files, hashes = publisher.release_files(self.directory, REVISION, 12)
+        published = [asset(path.name, hashes[path.name], index) for index, path in enumerate(files, start=1)]
+        with (patch.object(publisher, 'require_mirror'), patch.object(publisher, 'release_assets',
+              side_effect=[None, [], published[1:2], published]),
+              patch.object(publisher, 'gh', return_value='') as gh, patch('builtins.print')):
+            with self.assertRaisesRegex(ValueError, 'did not confirm the OVA checksum'):
+                publisher.publish(TARGET, self.directory, REVISION, 12)
+            create, upload_checksum = [call.args for call in gh.call_args_list]
+            self.assertEqual(create[:4], ('api', '--method', 'POST', f'repos/{TARGET}/releases'))
+            self.assertIn('draft=false', create)
+            self.assertEqual(upload_checksum[:4], ('release', 'upload', 'development', str(self.checksum)))
+            gh.reset_mock()
+            publisher.publish(TARGET, self.directory, REVISION, 12)
+            self.assertEqual([call.args[3] for call in gh.call_args_list], [str(files[0]), str(files[2])])
+
+
+def asset(name, digest, asset_id):
+    return {'name': name, 'digest': 'sha256:' + digest, 'id': asset_id, 'state': 'uploaded'}

@@ -8,7 +8,7 @@ The primary deployment is MegaMiner's physical test bench, but the same applicat
 
 ## Download the OVA
 
-Open [the public GitHub releases page](https://github.com/RandomDevelopment/asic-testbench-public/releases) and select **Development downloads**. Download the AMD64 `.ova` with the highest sequence number and its matching `.ova.sha256` file into the same directory. The filename includes the application version, sequence number and source commit.
+Open [the public GitHub releases page](https://github.com/RandomDevelopment/asic-testbench-public/releases) and select **Development downloads**. Choose the highest sequence number that has both an AMD64 `.ova` and a matching `.ova.sha256` file. Download both into the same directory. The filename includes the application version, sequence number and source commit.
 
 Replace the example filename with the one you downloaded. Import the appliance after the checksum passes.
 

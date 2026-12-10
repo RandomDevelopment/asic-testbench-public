@@ -79,16 +79,28 @@ sudo e2fsck -fn "${loop}p1"
 sudo e2fsck -fn "${loop}p2"
 sudo mount -o ro,noload "${loop}p1" "$work/root"
 sudo mount -o ro,noload "${loop}p2" "$work/data"
-test "$(sudo ls -A "$work/data")" = lost+found
-test -z "$(sudo ls -A "$work/data/lost+found")"
-test -z "$(sudo ls -A "$work/root/var/lib/testbench")"
+data_entries=$(sudo ls -A "$work/data")
+test "$data_entries" = lost+found
+for dir in "$work/data/lost+found" "$work/root/var/lib/testbench"; do
+    sudo test -d "$dir"
+    sudo test ! -L "$dir"
+    entries=$(sudo ls -A "$dir")
+    test -z "$entries"
+done
 for id in etc/machine-id var/lib/dbus/machine-id; do
     sudo test -f "$work/root/$id"
     sudo test ! -L "$work/root/$id"
     sudo test ! -s "$work/root/$id"
 done
-for path in etc/ssh root/.ssh etc/ssl/private var/lib/systemd/random-seed; do
-    test -z "$(sudo find "$work/root/$path" -type f -print 2>/dev/null || sudo test ! -e "$work/root/$path")"
+sudo test ! -e "$work/root/var/lib/systemd/random-seed"
+sudo test ! -L "$work/root/var/lib/systemd/random-seed"
+for path in etc/ssh root/.ssh etc/ssl/private; do
+    sudo test ! -L "$work/root/$path"
+    if sudo test -e "$work/root/$path"; then
+        sudo test -d "$work/root/$path"
+        entries=$(sudo find "$work/root/$path" -mindepth 1 ! -type d -print -quit)
+        test -z "$entries"
+    fi
 done
 for shadow in shadow shadow- gshadow gshadow-; do
     if sudo test -f "$work/root/etc/$shadow"; then
