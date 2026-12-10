@@ -5,129 +5,138 @@ on:
     workflows: [Full CI]
     types: [completed]
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/development-release.yml'
+      - 'scripts/appliance/build-development-release.sh'
+      - 'scripts/appliance/build-mvp.py'
+      - 'scripts/appliance/build-rootfs.py'
+      - 'scripts/appliance/publish_development.py'
+      - 'tests/test_development_release.py'
 
 permissions: {}
 
+env:
+  TARGET: RandomDevelopment/asic-testbench-public
+  REVISION: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+
 jobs:
   build:
+    name: Build and verify development downloads
     if: >-
       github.repository == 'RandomDevelopment/asic-testbench' &&
-      !github.event.repository.private &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.conclusion == 'success'
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
-    env:
-      REVISION: ${{ github.event.workflow_run.head_sha }}
+      sequence: ${{ steps.build.outputs.sequence }}
     steps:
-      - name: Fetch the exact public source revision
+      - name: Check out the workflow's source
+        if: github.event_name == 'workflow_run'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          path: automation
+          persist-credentials: false
+      - name: Verify Full CI and mirror ancestry
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
+          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -Eeuo pipefail
+          python3 -B automation/scripts/appliance/publish_development.py source --revision "$REVISION" \
+            --run "$CI_RUN" --attempt "$CI_ATTEMPT"
+          python3 -B automation/scripts/appliance/publish_development.py mirror --revision "$REVISION" --target "$TARGET"
+      - name: Fetch the tested source anonymously from public main
+        if: github.event_name == 'workflow_run'
         env:
           GIT_TERMINAL_PROMPT: '0'
         run: |
           set -Eeuo pipefail
-          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
-          git init --quiet
-          git fetch --no-tags https://github.com/RandomDevelopment/asic-testbench.git "$REVISION"
-          git checkout --detach "$REVISION"
-      - name: Build the checked application and package its OCI images
+          git init --quiet source
+          git -C source fetch --no-tags https://github.com/RandomDevelopment/asic-testbench-public.git refs/heads/main
+          git -C source merge-base --is-ancestor "$REVISION" FETCH_HEAD
+          git -C source checkout --detach "$REVISION"
+      - name: Check out the PR head for a read-only dry run
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          path: source
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install disk packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fdisk grub-pc-bin grub2-common qemu-utils
+      - name: Build and verify the OVA and update bundle
+        id: build
+        working-directory: source
         run: |
           set -Eeuo pipefail
-          builder="development-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker buildx create --name "$builder" --driver docker-container
-          trap 'docker buildx rm "$builder"' EXIT
-          docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
-            --build-arg "APP_REVISION=$REVISION" --output "type=oci,dest=$RUNNER_TEMP/web.oci" .
-          docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
-            --file Dockerfile.observation --output "type=oci,dest=$RUNNER_TEMP/observation-agent.oci" .
-          docker buildx build --builder "$builder" --platform linux/amd64 --provenance=false --sbom=false \
-            --file Dockerfile.proxy --output "type=oci,dest=$RUNNER_TEMP/proxy.oci" .
-          python3 -B scripts/appliance/package-update.py --image "$RUNNER_TEMP/web.oci" \
-            --observation-image "$RUNNER_TEMP/observation-agent.oci" \
-            --proxy-image "$RUNNER_TEMP/proxy.oci" \
-            --revision "$REVISION" --output "$RUNNER_TEMP/development-bundle"
-      - name: Upload the exact build output
+          sequence=$(git rev-list --first-parent --count "$REVISION")
+          echo "sequence=$sequence" >> "$GITHUB_OUTPUT"
+          bash scripts/appliance/build-development-release.sh "$REVISION" "$RUNNER_TEMP/development-assets"
+          python3 -B scripts/appliance/publish_development.py dry-run --target "$TARGET" --revision "$REVISION" \
+            --sequence "$sequence" --directory "$RUNNER_TEMP/development-assets" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Transfer verified assets to the publish job
+        if: github.event_name == 'workflow_run'
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: development-bundle-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/development-bundle/*.tar.gz
+          name: development-assets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/development-assets/
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
 
   publish:
+    if: github.event_name == 'workflow_run'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     concurrency:
       group: publish-development-release
       cancel-in-progress: false
       queue: max
     permissions:
-      contents: write
+      contents: read
       actions: read
     steps:
-      - name: Retrieve the build output
+      - name: Check out the workflow's source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Retrieve the verified assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.build.outputs.artifact }}
           merge-multiple: true
-          path: ${{ runner.temp }}/development-bundle
-      - name: Publish the development bundle
+          path: ${{ runner.temp }}/development-assets
+      - name: Recheck the source gate before publication
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          REVISION: ${{ github.event.workflow_run.head_sha }}
           CI_RUN: ${{ github.event.workflow_run.id }}
           CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
-          set -Eeuo pipefail
-          [[ "$REVISION" =~ ^[a-f0-9]{40}$ && "$CI_RUN" =~ ^[0-9]+$ && "$CI_ATTEMPT" =~ ^[0-9]+$ ]]
-          gate_run=$(gh api "repos/$GH_REPO/actions/runs/$CI_RUN/attempts/$CI_ATTEMPT/jobs" --paginate \
-            --jq '.jobs[] | select(.name == "Full CI gate" and .conclusion == "success") | .head_sha')
-          [[ "$gate_run" == "$REVISION" ]]
-          relation=$(gh api "repos/$GH_REPO/compare/$REVISION...main?per_page=1" --jq .status)
-          if [[ "$relation" != ahead && "$relation" != identical ]]; then
-            echo 'The tested revision is outside current main history. Skipping publication.'
-            exit 0
-          fi
-          shopt -s nullglob
-          files=("$RUNNER_TEMP"/development-bundle/*.tar.gz)
-          [[ "${#files[@]}" == 1 ]]
-          bundle=${files[0]}
-          name=${bundle##*/}
-          [[ "$name" =~ ^testbench-update-([1-9][0-9]{0,14})-"$REVISION"\.tar\.gz$ ]]
-          sequence=${BASH_REMATCH[1]}
-          if release=$(gh api "repos/$GH_REPO/releases/tags/development"); then
-            jq -e '.draft == false and .prerelease == true' <<< "$release" >/dev/null
-            latest=$(jq '[.assets[] | select(.state == "uploaded") |
-              .name | select(test("^testbench-update-[1-9][0-9]{0,14}-[0-9a-f]{40}\\.tar\\.gz$")) |
-              split("-")[2] | tonumber] | max // 0' <<< "$release")
-            if (( latest > sequence )); then
-              echo 'A newer tested revision is already published.'
-              exit 0
-            fi
-            jq -e --arg prefix "testbench-update-$sequence-" --arg name "$name" \
-              'all(.assets[]; .name == $name or (.name | startswith($prefix) | not))' <<< "$release" >/dev/null
-            if jq -e --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and (.digest | type == "string"))' <<< "$release" >/dev/null; then
-              echo 'Revision already published.'
-            else
-              gh release upload development "$bundle" --clobber
-            fi
-          else
-            gh release create development "$bundle" --target "$REVISION" --prerelease \
-              --title 'Development updates' --notes 'Application bundles for the opt-in development update channel. Each asset filename identifies its source commit.'
-          fi
-          # Keep the current and previous uploaded bundles so an in-progress download can finish.
-          release=$(gh api "repos/$GH_REPO/releases/tags/development")
-          jq -e --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and (.digest | test("^sha256:[0-9a-f]{64}$")))' <<< "$release" >/dev/null
-          jq -r '[.assets[] | select(.name | test("^testbench-update-[1-9][0-9]{0,14}-[0-9a-f]{40}\\.tar\\.gz$"))] |
-            sort_by(.name | split("-")[2] | tonumber) | reverse | .[2:][] | .id' <<< "$release" > "$RUNNER_TEMP/superseded-assets"
-          while IFS= read -r id; do
-            [[ "$id" =~ ^[0-9]+$ ]]
-            gh api --method DELETE "repos/$GH_REPO/releases/assets/$id"
-          done < "$RUNNER_TEMP/superseded-assets"
+          python3 -B scripts/appliance/publish_development.py source --revision "$REVISION" \
+            --run "$CI_RUN" --attempt "$CI_ATTEMPT"
+      - name: Publish to the public mirror
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_MIRROR_RELEASE_TOKEN }}
+          SEQUENCE: ${{ needs.build.outputs.sequence }}
+        run: |
+          python3 -B scripts/appliance/publish_development.py publish --target "$TARGET" --revision "$REVISION" \
+            --sequence "$SEQUENCE" --directory "$RUNNER_TEMP/development-assets"

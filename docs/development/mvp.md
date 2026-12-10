@@ -30,12 +30,14 @@ In fresh appliance mode, open `/` and use the application immediately. Current s
 
 ## Import the appliance
 
+Download the current OVA and its matching checksum from the [public development release](https://github.com/RandomDevelopment/asic-testbench-public/releases/tag/development). Follow the [README checksum and import commands](../../README.md#download-the-ova) before starting the appliance.
+
 The AMD64 appliance uses BIOS boot, an AHCI disk controller, an E1000 network adapter, two virtual CPUs, 4 GiB RAM and a dynamically allocated 20 GiB virtual disk. Allow at least 8 GiB of free host disk space for initial use and more for retained results and backups. Use 4 GiB RAM. Application startup with 2 GiB has not been verified. No guest additions or SSH server are required.
 
 1. In VirtualBox, choose **File > Import appliance**, select the `.ova`, and review the settings.
 2. Before starting, open **Settings > Network > Adapter 1**, select **Bridged Adapter**, choose the physical Ethernet interface connected to the miner LAN and enable **Cable connected**. NAT may allow internet access but does not provide the intended inbound browser/LAN behavior. This task does not change the host's bridge, routing or hypervisor configuration.
 3. Start the VM. Wait for application initialization. The console displays its DHCP IPv4 address and browser URL. Open that URL on your trusted LAN. No setup code or login is required for a fresh appliance.
-4. **Observe a miner** opens immediately. Try a one-minute labeled replay before entering a physical miner's exact IPv4 address and explicitly authorizing read access. Password protection remains optional under **Administration > Access protection**.
+4. Complete first-run setup, then open the operator bench. Use a real miner and explicitly authorize read access. Password protection remains optional under **Administration > Access protection**.
 5. Shut the VM down normally. Preserve its disk when upgrading or removing the VM.
 
 The appliance database image extends only the pinned upstream first-initialization server wait from 30 to 300 attempts. A QEMU software boot exceeded the original limit. Appliance web/proxy checks also allow 30 seconds per check after a three-second FPM check failed under software emulation. Appliance health/startup waits allow slow first initialization; canonical CI deadlines remain unchanged. Timezone-table import is skipped because the application records UTC and handles site timezones itself.
@@ -46,7 +48,7 @@ This development release bundles the initial application images because an appro
 
 ## Dev.5 candidate from accepted source
 
-The candidate is `/opt/t3code/artifacts/asic-testbench-mvp/consolidated-dev5-87f9e78c/appliance/asic-testbench-0.1.0-dev.5-amd64.ova`, 554,024,960 bytes. SHA-256: `a2f3c71b95efa5e9ae86f90991c5f85de557020aea5f30d77cbbac244f33cb1f`.
+The historical dev.5 artifact was 554,024,960 bytes with SHA-256 `a2f3c71b95efa5e9ae86f90991c5f85de557020aea5f30d77cbbac244f33cb1f`. Use the [public development release](https://github.com/RandomDevelopment/asic-testbench-public/releases/tag/development) for current builds.
 
 It was built from clean accepted source `87f9e78c784002844d5b14864fb266ac3779ba16`. The Debian filesystem was rebuilt from its pinned definition, including the current release helpers. Retained BIOS bootloader files were hash-verified against their recorded inputs and the new kernel. The [dev.5 verification record](evidence/mvp/artifact-verification-dev5.json) binds the source archive, all four new image identities, raw disk, VMDK, OVA, updater kit and actual rendered footer revision.
 
@@ -177,7 +179,7 @@ python3 -B -m unittest discover -s tests -p 'test_mvp_*.py' -v
 ./scripts/testing/run.sh analyse
 ```
 
-The first disk requires a local direct-kernel QEMU packaging boot to install GRUB. Extract its `/boot/grub` and first MiB, then build a clean disk with `--boot-files` and `--boot-sector`. This avoids shipping the packaging VM's initialized data, machine identity or credentials. Convert the clean disk to stream-optimized VMDK and package the OVF/manifest with `python3 scripts/appliance/build-mvp.py --package --output /private/delivery`. Boot-test the packaged VMDK using a separate overlay so the distributed disk stays uninitialized. The handoff records exact produced artifact identity and boot evidence separately. Archive validation alone is not VM boot or VirtualBox acceptance.
+The [development release workflow](../../.github/workflows/development-release.yml) runs `scripts/appliance/build-development-release.sh REVISION OUTPUT_DIRECTORY` on a disposable GitHub-hosted Linux runner. It uses the existing Debian and appliance producers, installs BIOS GRUB directly on the loop-mounted disk image, and checks both filesystems read-only. Packaging verifies the VMDK against the raw disk and checks the archived OVF, disk references and manifest. This procedure performs no guest boot. VirtualBox import and first-boot acceptance remain operator steps.
 
 The disk build writes [the source tree's third-party notices](releases.md#commands) to `/opt/testbench/notices.txt` next to `compose.json`. It requires the bundled web image's Composer lock to match the source tree. Compare the source SHA and image IDs in `build.json` when checking notices against a bundled image. Debian package copyright files remain under `/usr/share/doc`.
 

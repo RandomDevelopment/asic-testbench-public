@@ -65,27 +65,42 @@ def validate(ova):
         for member in archive:
             if not member.isfile():
                 raise ValueError('Only regular archive members are accepted')
-        ET.fromstring(archive.extractfile('testbench.ovf').read())
+        tree = ET.fromstring(archive.extractfile('testbench.ovf').read())
+        expected = ET.fromstring(descriptor(archive.getmember('testbench.vmdk').size))
+        if ET.tostring(tree) != ET.tostring(expected):
+            raise ValueError('OVF differs from the appliance hardware definition or disk references')
         manifest = archive.extractfile('testbench.mf').read().decode()
+        checksums = []
         for name in ['testbench.ovf', 'testbench.vmdk']:
             digest = hashlib.file_digest(archive.extractfile(name), 'sha256').hexdigest()
-            if f'SHA256({name})= {digest}\n' not in manifest:
-                raise ValueError('Manifest mismatch')
+            checksums.append(f'SHA256({name})= {digest}\n')
+        if manifest != ''.join(checksums):
+            raise ValueError('Manifest mismatch')
     return {'archive_valid': True, 'virtualbox_import_tested': False}
 
 
-def package(directory):
+def package(directory, release=False):
     if not (directory / 'build.json').is_file():
         raise ValueError('Disk build has not completed')
-    version = json.loads((directory / 'build.json').read_text()).get('version', '')
+    metadata = json.loads((directory / 'build.json').read_text())
+    version = metadata.get('version', '')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.]+)?', version):
         raise ValueError('Disk build has no valid version')
     disk = directory / 'testbench.raw'
     vmdk = directory / 'testbench.vmdk'
+    name = f'asic-testbench-{version}'
+    if release:
+        revision = metadata.get('source_sha', '')
+        sequence = str(metadata.get('sequence', ''))
+        if not (re.fullmatch(r'[a-f0-9]{40}', revision) and re.fullmatch(r'[1-9][0-9]{0,14}', sequence)):
+            raise ValueError('Release disk has no clean source revision and sequence')
+        name += f'-{sequence}-{revision}'
     run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vmdk', '-o', 'subformat=streamOptimized,compat6=on', str(disk), str(vmdk)])
+    if release:
+        run(['qemu-img', 'compare', '-f', 'raw', '-F', 'vmdk', str(disk), str(vmdk)])
     (directory / 'testbench.ovf').write_text(descriptor(vmdk.stat().st_size))
     (directory / 'testbench.mf').write_text(''.join('SHA256(' + name + ')= ' + sha(directory / name) + '\n' for name in ['testbench.ovf', 'testbench.vmdk']))
-    path = directory / f'asic-testbench-{version}-amd64.ova'
+    path = directory / f'{name}-amd64.ova'
     with tarfile.open(path, 'w', format=tarfile.USTAR_FORMAT) as archive:
         for name in ['testbench.ovf', 'testbench.mf', 'testbench.vmdk']:
             archive.add(directory / name, arcname=name)
@@ -249,6 +264,7 @@ def main():
     parser.add_argument('--database-image')
     parser.add_argument('--validate', action='store_true')
     parser.add_argument('--package', action='store_true')
+    parser.add_argument('--release', action='store_true', help='Verify disk conversion and include source identity when packaging')
     parser.add_argument('--boot-files', type=Path)
     parser.add_argument('--boot-sector', type=Path)
     args = parser.parse_args()
@@ -256,7 +272,7 @@ def main():
         print(json.dumps(validate(args.output)))
         return
     if args.package:
-        package(args.output)
+        package(args.output, args.release)
         return
     args.output.mkdir(parents=True, exist_ok=False)
     build(args)
