@@ -87,13 +87,16 @@ Manual dispatches are accepted only on the default branch. The plan and final ga
 reject other branches and tags before checking out or executing repository code.
 The default-branch commit at dispatch time is the immutable trust root for that run.
 
-A push to `main` runs Full CI on its exact commit. The separate
+A push to `main` in the private source repository runs Full CI on its exact commit. The
 [development release workflow](../../.github/workflows/development-release.yml)
-starts after Full CI succeeds on a main push to the public repository. It fetches
-the exact source revision anonymously and passes one bundle to a separate publisher job.
-The publisher verifies the successful gate for the same run and revision
-before using the Actions token to update the development prerelease. A successful
-newer publication supersedes queued older publications.
+checks the successful gate for the same run, attempt and revision and checks that
+the commit remains in private and public `main` history. It fetches that commit
+anonymously from the public mirror and passes the verified OVA, checksum and update
+bundle to a separate publisher job. Publication uses
+`PUBLIC_MIRROR_RELEASE_TOKEN` with write access to release contents on the mirror.
+The source Actions token has read permissions. The publisher rejects stale
+sequences and keeps the current and previous assets once available. See the
+[credential setup and retry instructions](automatic-updates.md#publication).
 
 ## Temporary evidence and verified statuses
 
