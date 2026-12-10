@@ -79,35 +79,49 @@ sudo e2fsck -fn "${loop}p1"
 sudo e2fsck -fn "${loop}p2"
 sudo mount -o ro,noload "${loop}p1" "$work/root"
 sudo mount -o ro,noload "${loop}p2" "$work/data"
-data_entries=$(sudo ls -A "$work/data")
-test "$data_entries" = lost+found
-for dir in "$work/data/lost+found" "$work/root/var/lib/testbench"; do
-    sudo test -d "$dir"
-    sudo test ! -L "$dir"
-    entries=$(sudo ls -A "$dir")
-    test -z "$entries"
-done
-for id in etc/machine-id var/lib/dbus/machine-id; do
-    sudo test -f "$work/root/$id"
-    sudo test ! -L "$work/root/$id"
-    sudo test ! -s "$work/root/$id"
-done
-sudo test ! -e "$work/root/var/lib/systemd/random-seed"
-sudo test ! -L "$work/root/var/lib/systemd/random-seed"
-for path in etc/ssh root/.ssh etc/ssl/private; do
-    sudo test ! -L "$work/root/$path"
-    if sudo test -e "$work/root/$path"; then
-        sudo test -d "$work/root/$path"
-        entries=$(sudo find "$work/root/$path" -mindepth 1 ! -type d -print -quit)
-        test -z "$entries"
-    fi
-done
-for shadow in shadow shadow- gshadow gshadow-; do
-    if sudo test -f "$work/root/etc/$shadow"; then
-        sudo awk -F: '$2 !~ /^(!|!!|\*|!\*)$/ { exit 1 } END { if (!NR) exit 1 }' "$work/root/etc/$shadow"
-    fi
-done
-sudo test -s "$work/root/etc/shadow"
+sudo python3 -B - "$work/root" "$work/data" <<'VERIFY'
+from pathlib import Path
+import stat
+import sys
+
+
+def inspect(base, relative, *, optional=False):
+    path = base
+    parts = Path(relative).parts
+    for index, part in enumerate(parts):
+        path /= part
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            if optional:
+                return None
+            raise
+        if stat.S_ISLNK(mode) or (index < len(parts) - 1 and not stat.S_ISDIR(mode)):
+            raise SystemExit(f'Invalid filesystem path: {relative}')
+    return path
+
+
+root, data = map(Path, sys.argv[1:])
+if list(data.iterdir()) != [data / 'lost+found']:
+    raise SystemExit('Data partition contains initialized state')
+for base, relative in [(data, 'lost+found'), (root, 'var/lib/testbench'),
+                       (root, 'etc/ssh'), (root, 'root/.ssh'), (root, 'etc/ssl/private')]:
+    directory = inspect(base, relative, optional=relative not in ('lost+found', 'var/lib/testbench'))
+    if directory is not None and (not directory.is_dir() or any(directory.iterdir())):
+        raise SystemExit(f'Unexpected entries in {relative}')
+if inspect(root, 'var/lib/systemd/random-seed', optional=True) is not None:
+    raise SystemExit('Systemd random seed is initialized')
+for relative in ('etc/machine-id', 'var/lib/dbus/machine-id'):
+    identity = inspect(root, relative)
+    if not identity.is_file() or identity.stat().st_size:
+        raise SystemExit(f'Machine identity is initialized: {relative}')
+for name in ('shadow', 'shadow-', 'gshadow', 'gshadow-'):
+    path = inspect(root, 'etc/' + name, optional=name != 'shadow')
+    if path is not None:
+        rows = path.read_text().splitlines() if path.is_file() else []
+        if not rows or any(row.split(':')[1] not in ('!', '!!', '*', '!*') for row in rows):
+            raise SystemExit(f'Unexpected password field in {name}')
+VERIFY
 jq -e --arg revision "$revision" '.source_sha == $revision and .source_dirty == false and .sequence > 0' \
     "$work/root/opt/testbench/build.json" >/dev/null
 jq -e '

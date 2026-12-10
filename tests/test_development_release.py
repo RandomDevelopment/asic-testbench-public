@@ -91,7 +91,7 @@ class DevelopmentReleaseTest(unittest.TestCase):
         files, hashes = publisher.release_files(self.directory, REVISION, 12)
         published = [asset(path.name, hashes[path.name], index) for index, path in enumerate(files, start=1)]
         with (patch.object(publisher, 'require_mirror'), patch.object(publisher, 'release_assets',
-              side_effect=[None, [], published[1:2], published]),
+              side_effect=[None, [], published[1:2], published]), patch.object(publisher, 'public_api', return_value=None),
               patch.object(publisher, 'gh', return_value='') as gh, patch('builtins.print')):
             with self.assertRaisesRegex(ValueError, 'did not confirm the OVA checksum'):
                 publisher.publish(TARGET, self.directory, REVISION, 12)
@@ -102,6 +102,16 @@ class DevelopmentReleaseTest(unittest.TestCase):
             gh.reset_mock()
             publisher.publish(TARGET, self.directory, REVISION, 12)
             self.assertEqual([call.args[3] for call in gh.call_args_list], [str(files[0]), str(files[2])])
+
+    def test_release_creation_rejects_an_existing_tag_at_another_revision(self):
+        with (patch.object(publisher, 'require_mirror'), patch.object(publisher, 'release_assets', return_value=None),
+              patch.object(publisher, 'public_api', side_effect=[
+                  {'object': {'type': 'tag', 'sha': 'b' * 40}},
+                  {'object': {'type': 'commit', 'sha': 'c' * 40}},
+              ]), patch.object(publisher, 'gh') as gh):
+            with self.assertRaisesRegex(ValueError, 'tag points to a different revision'):
+                publisher.publish(TARGET, self.directory, REVISION, 12)
+            gh.assert_not_called()
 
 
 def asset(name, digest, asset_id):

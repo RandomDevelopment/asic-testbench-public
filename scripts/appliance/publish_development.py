@@ -64,6 +64,17 @@ def require_mirror(target, revision):
     require(relation and relation['status'] in ('ahead', 'identical'), 'The source revision is outside mirror main history')
 
 
+def require_release_tag(revision):
+    ref = public_api(f'/git/ref/tags/{TAG}')
+    if ref is None:
+        return
+    target = ref['object']
+    while target['type'] == 'tag':
+        target = public_api(f'/git/tags/{target["sha"]}')['object']
+    require(target['type'] == 'commit' and target['sha'] == revision,
+            'The existing development tag points to a different revision')
+
+
 def checksum(path):
     with path.open('rb') as content:
         return hashlib.file_digest(content, 'sha256').hexdigest()
@@ -121,6 +132,7 @@ def publish(target, directory, revision, sequence):
     command = ('--repo', TARGET)
     expected = {name: 'sha256:' + digest for name, digest in hashes.items()}
     if assets is None:
+        require_release_tag(revision)
         # Create the channel before uploading so retries never inherit an unfinished draft.
         gh('api', '--method', 'POST', f'repos/{TARGET}/releases',
            '-f', f'tag_name={TAG}', '-f', f'target_commitish={revision}', '-F', 'draft=false', '-F', 'prerelease=true',
