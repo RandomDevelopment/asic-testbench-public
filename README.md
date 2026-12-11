@@ -4,7 +4,20 @@ ASIC Testbench is a self-contained Linux appliance for preparing, testing, docum
 
 The primary deployment is MegaMiner's physical test bench, but the same application supports Random Development, customer, and generic/custom configuration profiles.
 
-> Status: Development MVP. Fresh appliances open directly into the application, with optional password protection in Administration. Live discovery, authenticated identify, telemetry, and pool operations run inside `observation-agent` through bundled `asic-rs` `0.8.11`, alongside labeled replay fixtures in tests. A local OVA build and signed application auto-updater are described in [the MVP guide](docs/development/mvp.md). Production-safe firmware upgrades and VirtualBox acceptance remain separate checks.
+> Status: Development MVP. Fresh appliances open directly into the application, with optional password protection in Administration. Live discovery, authenticated identify, telemetry, and pool operations run inside `observation-agent` through bundled `asic-rs` `0.8.11`. See the [MVP guide](docs/development/mvp.md) for appliance setup and acceptance status.
+
+## Download the OVA
+
+Open [the public GitHub releases page](https://github.com/RandomDevelopment/asic-testbench-public/releases) and select **Development downloads**. Choose the highest sequence number that has both an AMD64 `.ova` and a matching `.ova.sha256` file. Download both into the same directory. The filename includes the application version, sequence number and source commit.
+
+Replace the example filename with the one you downloaded. Import the appliance after the checksum passes.
+
+```sh
+ova='asic-testbench-VERSION-SEQUENCE-COMMIT-amd64.ova'
+sha256sum -c "$ova.sha256" && VBoxManage import "$ova"
+```
+
+Review the VirtualBox network settings before first boot. See the [appliance import guide](docs/development/mvp.md#import-the-appliance).
 
 ## Goals
 

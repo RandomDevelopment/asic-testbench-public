@@ -18,7 +18,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-API_ROOT = 'https://api.github.com/repos/RandomDevelopment/asic-testbench'
+API_ROOT = 'https://api.github.com/repos/RandomDevelopment/asic-testbench-public'
 RELEASE_URL = API_ROOT + '/releases/tags/development'
 ASSET_NAME = re.compile(r'testbench-update-([1-9][0-9]{0,14})-([0-9a-f]{40})\.tar\.gz')
 LOG = logging.getLogger(__name__)
