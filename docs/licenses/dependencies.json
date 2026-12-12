@@ -188,48 +188,48 @@
       }
     },
     "composer:guzzlehttp/guzzle": {
-      "archive_sha256": "099bba38fd0e8618eb03983cb05f337edc15fcd920d3845e891d7b544f577468",
+      "archive_sha256": "59e53c75e74931e7d3058b338aee80e70388c9c329512d4c57dce1f87e87f130",
       "files": {
         "LICENSE": "1090e16630dfd10d5f79be2fb68c4f2f0b168cc34fae57eca7150f735078332d"
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/guzzle/guzzle/zipball/93939470950a9b11e2e84204166ef5e048c55fe4",
+        "download": "https://api.github.com/repos/guzzle/guzzle/zipball/f2ac974d8335478af49fe4a1dc201e5a338b990d",
         "license": "MIT",
-        "pin": "93939470950a9b11e2e84204166ef5e048c55fe4",
+        "pin": "f2ac974d8335478af49fe4a1dc201e5a338b990d",
         "source": "https://github.com/guzzle/guzzle.git",
-        "source_revision": "93939470950a9b11e2e84204166ef5e048c55fe4",
-        "version": "8.2.0"
+        "source_revision": "f2ac974d8335478af49fe4a1dc201e5a338b990d",
+        "version": "8.6.4"
       }
     },
     "composer:guzzlehttp/promises": {
-      "archive_sha256": "34951add67af77204421b335c571199a2cf90c6202c5c64ae35e533c9db14f46",
+      "archive_sha256": "fe3d1b377e0a318c56f3e9cee56a6f8c5d9d214e8f01e007fbeacbe272c4f3f5",
       "files": {
         "LICENSE": "098313b3908e2a799731aa3816386fe33af0bef21dbe6acc75e7c98958ec89ed"
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/guzzle/promises/zipball/42118e66a53c492effaf92bc357e931985d5c6f9",
+        "download": "https://api.github.com/repos/guzzle/promises/zipball/a201cc78db93065f891278f86eaeaa1c97c5a158",
         "license": "MIT",
-        "pin": "42118e66a53c492effaf92bc357e931985d5c6f9",
+        "pin": "a201cc78db93065f891278f86eaeaa1c97c5a158",
         "source": "https://github.com/guzzle/promises.git",
-        "source_revision": "42118e66a53c492effaf92bc357e931985d5c6f9",
-        "version": "3.0.2"
+        "source_revision": "a201cc78db93065f891278f86eaeaa1c97c5a158",
+        "version": "3.2.0"
       }
     },
     "composer:guzzlehttp/psr7": {
-      "archive_sha256": "8e45b0ed2ef6683990aa0db3b874be1d0e7ab10a9a33087ab37e4082a634b801",
+      "archive_sha256": "eb13385794384f0bdbcc5e606ec4b9bebf868f7ce0653730fc27ac06590c9925",
       "files": {
         "LICENSE": "709437fdecfeb9f22f71d0c144eb4d11938b99a7665f650e6f49fb9dcbfcce84"
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/guzzle/psr7/zipball/a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
+        "download": "https://api.github.com/repos/guzzle/psr7/zipball/6f23394b2526b93712bd77d2036243304c90beaa",
         "license": "MIT",
-        "pin": "a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
+        "pin": "6f23394b2526b93712bd77d2036243304c90beaa",
         "source": "https://github.com/guzzle/psr7.git",
-        "source_revision": "a3059ba1a84c9139c4ae03cf0f45bea276c97c74",
-        "version": "3.1.0"
+        "source_revision": "6f23394b2526b93712bd77d2036243304c90beaa",
+        "version": "3.6.1"
       }
     },
     "composer:guzzlehttp/uri-template": {
@@ -263,7 +263,7 @@
       }
     },
     "composer:laravel/framework": {
-      "archive_sha256": "86c3623fa6856652b70bcb5e1d640a36aa9b4509b20b459dfa114d16e991a349",
+      "archive_sha256": "4810bbb3f9acc407f0659b4a94d7788a6944b21fc6ee44bf00d868e82d42f476",
       "files": {
         "LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
         "src/Illuminate/Auth/LICENSE.md": "7b4f9149597fbae2ce689bc9317d1869e17f1b3fa5f01c289998c108f8c37cf7",
@@ -306,12 +306,12 @@
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
+        "download": "https://api.github.com/repos/laravel/framework/zipball/7129f8a374a0fa604800440050edb827a3d9113e",
         "license": "MIT",
-        "pin": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
+        "pin": "7129f8a374a0fa604800440050edb827a3d9113e",
         "source": "https://github.com/laravel/framework.git",
-        "source_revision": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
-        "version": "v13.44.1"
+        "source_revision": "7129f8a374a0fa604800440050edb827a3d9113e",
+        "version": "v13.46.0"
       }
     },
     "composer:laravel/pint": {
@@ -360,18 +360,18 @@
       }
     },
     "composer:league/commonmark": {
-      "archive_sha256": "883af2a8b958fb801f0ed19a70c49a89eda27826621973f58167c685a7b00174",
+      "archive_sha256": "8fb8e6bcb2448bd9545b7c8a3aa43fae7dc2ecb986235a81c904964040b7256a",
       "files": {
         "LICENSE": "80043e4e2ba13ff485810363631657baae7e2a2a02ef62b463bf1661134ac56c"
       },
       "lock": {
         "distribution": "bundled in the application image",
-        "download": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+        "download": "https://api.github.com/repos/thephpleague/commonmark/zipball/ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
         "license": "BSD-3-Clause",
-        "pin": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+        "pin": "ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
         "source": "https://github.com/thephpleague/commonmark.git",
-        "source_revision": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
-        "version": "2.10.3"
+        "source_revision": "ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
+        "version": "2.10.9"
       }
     },
     "composer:league/config": {
