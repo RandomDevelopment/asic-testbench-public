@@ -27,7 +27,8 @@ WORKFLOW = '.github/workflows/release-evidence.yml'
 SOURCE_BUILDER = PROJECT + '/scripts/release/attest.py'
 BOOTSTRAP_BUILDER = PROJECT + '/scripts/release/bootstrap.py'
 INPUTS = (WORKFLOW, '.github/workflows/development-release.yml', '.dockerignore', 'Dockerfile',
-          'Dockerfile.agent', 'Dockerfile.proxy', 'compose.yaml', 'composer.lock', 'package-lock.json',
+          'Dockerfile.agent', 'Dockerfile.observation', 'Dockerfile.proxy', 'compose.yaml', 'composer.lock',
+          'package-lock.json', 'miner-agent/asic-rs/Cargo.lock',
           'scripts/release/build-lock.json', 'scripts/release/bootstrap.json', 'scripts/release/attest.py',
           'scripts/release/build.py', 'scripts/release/bootstrap.py', 'scripts/release/candidate.py',
           'scripts/release/contract.py', 'scripts/release/notices.py', 'docs/licenses/dependencies.json',
@@ -39,7 +40,7 @@ SOURCE_PATHS = (*INPUTS, 'app', 'artisan', 'bootstrap/app.php', 'bootstrap/provi
                     'filesystems', 'livewire', 'logging', 'mail', 'miner-agent', 'printing',
                     'profiles', 'queue', 'services', 'session', 'trustedproxy')),
                 'config/automatic-update-migrations.json', 'config/firmware-transitions.json', 'database/migrations', 'docker', 'docs/licenses',
-                'miner-agent', 'package.json', 'public', 'resources', 'routes',
+                'miner-agent', 'package.json', 'public', 'resources', 'routes', 'scripts/release/refresh-cargo-notices.py',
                 *('storage/' + name + '/.gitignore' for name in ('app', 'app/private', 'app/public', 'framework',
                     'framework/cache', 'framework/cache/data', 'framework/cache/locks', 'framework/sessions',
                     'framework/testing', 'framework/views', 'logs')),

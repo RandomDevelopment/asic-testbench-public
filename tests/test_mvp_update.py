@@ -356,7 +356,12 @@ class DevelopmentUpdateTest(unittest.TestCase):
 
             digests = {web: 'sha256:' + '1' * 64, obs: 'sha256:' + '2' * 64, proxy: 'sha256:' + '3' * 64}
             import build
-            with patch.dict(sys.modules, {'update': update}), patch.object(update, 'normalized_oci', side_effect=lambda p: digests[p]), patch.object(build, 'inspect_payload'):
+            with (
+                patch.dict(sys.modules, {'update': update}),
+                patch.object(update, 'normalized_oci', side_effect=lambda p: digests[p]),
+                patch.object(build, 'inspect_payload') as inspect,
+                patch.object(build, 'render_notices', return_value=b'Expected notices\n'),
+            ):
                 b1 = package_update.release(web, root / 'out-v1', REVISION, 10, source=source)
                 with tarfile.open(b1, 'r:gz') as tar:
                     self.assertEqual(set(tar.getnames()), {'manifest.json', 'web.oci'})
@@ -366,6 +371,7 @@ class DevelopmentUpdateTest(unittest.TestCase):
                     self.assertEqual(m1['migrations_sha256'], expected_mig)
 
                 b2 = package_update.release(web, root / 'out-v2', REVISION, 11, source=source, observation_image=obs, proxy_image=proxy)
+                inspect.assert_any_call(obs, notices=b'Expected notices\n')
                 with tarfile.open(b2, 'r:gz') as tar:
                     self.assertEqual(set(tar.getnames()), {'manifest.json', 'web.oci', 'observation-agent.oci', 'proxy.oci'})
                     m2 = update.verify_manifest(tar.extractfile('manifest.json').read())

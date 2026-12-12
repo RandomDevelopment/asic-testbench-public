@@ -190,6 +190,7 @@
     }
   },
   "buildkit": "moby/buildkit:v0.26.0@sha256:93da6a53287490dd3b35952f73a109654ed9f260f2e6434db925125fa3ac6b2a",
+  "cargo_lock_sha256": "933f6be8b98e9dada00c9f95bb8b3a5ffade5a67a80e06699d92420d93d4b1ac",
   "composer": "composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac",
   "images": {
     "database": {

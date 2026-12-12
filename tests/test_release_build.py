@@ -97,6 +97,25 @@ class ReleaseBuildTest(unittest.TestCase):
             item.size = len(raw)
             archive.addfile(item, io.BytesIO(raw))
 
+        def layer_bytes(*entries):
+            layer = io.BytesIO()
+            with tarfile.open(fileobj=layer, mode='w') as archive:
+                for name, raw in entries:
+                    add(archive, name, raw)
+            return layer.getvalue()
+
+        def write_oci(path, *layers):
+            with tarfile.open(path, 'w') as archive:
+                def blob(raw):
+                    checksum = hashlib.sha256(raw).hexdigest()
+                    add(archive, 'blobs/sha256/' + checksum, raw)
+                    return {'digest': 'sha256:' + checksum, 'size': len(raw)}
+
+                config = blob(build.canonical({'config': {'User': '65534:65534'}}))
+                image = blob(build.canonical({'config': config, 'layers': [blob(layer) for layer in layers]}))
+                add(archive, 'index.json', build.canonical({'manifests': [image]}))
+            return image['digest'].removeprefix('sha256:')
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'source'
@@ -110,26 +129,33 @@ class ReleaseBuildTest(unittest.TestCase):
             (migrations / '001_first.php').write_bytes(first)
             oci = root / 'web.oci'
             expected_notices = b'Test notice bytes\n'
-            layer = io.BytesIO()
-            with tarfile.open(fileobj=layer, mode='w') as archive:
-                add(archive, build.IMAGE_PATH, expected_notices)
-            with tarfile.open(oci, 'w') as archive:
-                config = build.canonical({'config': {'User': '65534:65534'}})
-                config_hash = hashlib.sha256(config).hexdigest()
-                add(archive, 'blobs/sha256/' + config_hash, config)
-                layer_bytes = layer.getvalue()
-                layer_hash = hashlib.sha256(layer_bytes).hexdigest()
-                add(archive, 'blobs/sha256/' + layer_hash, layer_bytes)
-                image = build.canonical({
-                    'config': {'digest': 'sha256:' + config_hash, 'size': len(config)},
-                    'layers': [{'digest': 'sha256:' + layer_hash, 'size': len(layer_bytes)}],
-                })
-                image_hash = hashlib.sha256(image).hexdigest()
-                add(archive, 'blobs/sha256/' + image_hash, image)
-                add(archive, 'index.json', build.canonical({'manifests': [{'digest': 'sha256:' + image_hash}]}))
+            base_layer = layer_bytes((build.IMAGE_PATH, expected_notices))
+            image_hash = write_oci(oci, base_layer)
             build.inspect_payload(oci, expected_notices)
             with self.assertRaises(ValueError):
                 build.inspect_payload(oci, b'Test notice bytez\n')
+            overlay = root / 'overlay.oci'
+            for name in ('usr/share/doc/asic-testbench/.wh.notices.txt',
+                         './usr/share/doc/.wh.asic-testbench', './.wh..wh..opq',
+                         'usr/share/doc/unused/../.wh.asic-testbench',
+                         'usr/share/doc/asic-testbench'):
+                with self.subTest(name=name):
+                    write_oci(overlay, base_layer, layer_bytes((name, b'')))
+                    with self.assertRaises(ValueError):
+                        build.inspect_payload(overlay, expected_notices)
+            write_oci(overlay, base_layer, layer_bytes(
+                (build.IMAGE_PATH, expected_notices), ('usr/share/doc/.wh.asic-testbench', b''),
+            ))
+            with self.assertRaises(ValueError):
+                build.inspect_payload(overlay, expected_notices)
+            write_oci(overlay, base_layer, layer_bytes(
+                ('usr/share/doc/asic-testbench/.wh.notices.txt', b''), (build.IMAGE_PATH, expected_notices),
+            ))
+            build.inspect_payload(overlay, expected_notices)
+            write_oci(overlay, base_layer, layer_bytes(
+                (build.IMAGE_PATH, expected_notices), ('usr/share/doc/asic-testbench/.wh..wh..opq', b''),
+            ))
+            build.inspect_payload(overlay, expected_notices)
             revision = 'a' * 40
             bundle = package.release(oci, root / 'output', revision, 3, source=source)
             self.assertEqual(bundle.name, f'testbench-update-3-{revision}.tar.gz')

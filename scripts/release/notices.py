@@ -2,8 +2,9 @@
 import base64
 import hashlib
 import re
+import tomllib
 
-from contract import decode
+from contract import MAX_DOCUMENT_BYTES, decode
 
 DIRECTORY = 'docs/licenses'
 IMAGE_PATH = 'usr/share/doc/asic-testbench/notices.txt'
@@ -23,8 +24,94 @@ MANUAL_NOTICES = (
     f'{DIRECTORY}/locked-apk.tsv',
     f'{DIRECTORY}/installed-os.tsv',
 )
-BUILD_INPUTS = ('scripts/release/build-lock.json', 'scripts/release/bootstrap.json')
+BUILD_LOCK = 'scripts/release/build-lock.json'
+BUILD_INPUTS = (BUILD_LOCK, 'scripts/release/bootstrap.json')
+CARGO_LOCK = 'miner-agent/asic-rs/Cargo.lock'
+CARGO_SOURCE = 'registry+https://github.com/rust-lang/crates.io-index'
+CARGO_EMBEDDED_LICENSES = {
+    'cargo:futures-channel@0.3.34': 'BSD-2-Clause-Views',
+    'cargo:libm@0.2.16': 'BSD-2-Clause AND SunPro',
+    'cargo:md5crypt@1.0.0': 'BSD-2-Clause',
+}
+MAX_TEXT_CATALOG_BYTES = 2 * MAX_DOCUMENT_BYTES
 SHA256 = re.compile(r'[a-f0-9]{64}')
+SPDX_ID = re.compile(r'(?:DocumentRef-[a-zA-Z0-9.-]+:LicenseRef-[a-zA-Z0-9.-]+|[a-zA-Z0-9.-]+\+?)')
+
+
+def cargo_dependencies(root):
+    packages = tomllib.loads((root / CARGO_LOCK).read_text(encoding='utf-8'))['package']
+    dependencies = {}
+    for package in packages:
+        name, version = package['name'], package['version']
+        source, checksum = package.get('source'), package.get('checksum')
+        if name == 'asic-rs-agent' and source is None and checksum is None:
+            continue
+        if (source != CARGO_SOURCE or not isinstance(checksum, str) or not SHA256.fullmatch(checksum)
+                or not re.fullmatch(r'[a-zA-Z0-9_-]+', name)
+                or not re.fullmatch(r'[0-9][a-zA-Z0-9.+-]*', version)):
+            raise ValueError('unsupported Cargo dependency pin')
+        key = f'cargo:{name}@{version}'
+        if key in dependencies:
+            raise ValueError(f'{key}: duplicate Cargo dependency')
+        dependencies[key] = {
+            'version': version,
+            'source': source,
+            'download': f'https://static.crates.io/crates/{name}/{name}-{version}.crate',
+            'pin': checksum,
+            'distribution': 'bundled in the observation-agent binary when selected for the build',
+        }
+    return dependencies
+
+
+def cargo_license_allowed(key, expression):
+    if key in CARGO_EMBEDDED_LICENSES:
+        expression = f'({expression}) AND {CARGO_EMBEDDED_LICENSES[key]}'
+    tokens = iter(re.findall(r'\(|\)|[^\s()]+', expression))
+    current = next(tokens, None)
+
+    def take(token):
+        nonlocal current
+        if current != token:
+            return False
+        current = next(tokens, None)
+        return True
+
+    def identifier():
+        if current is None or current in ('AND', 'OR', 'WITH') or not SPDX_ID.fullmatch(current):
+            raise ValueError('invalid Cargo SPDX license expression')
+        value = current
+        take(value)
+        return value
+
+    def term():
+        if take('('):
+            allowed = alternatives()
+            if not take(')'):
+                raise ValueError('invalid Cargo SPDX license expression')
+            return allowed
+        license_id = identifier()
+        if take('WITH'):
+            license_id += ' WITH ' + identifier()
+        return license_id in PERMISSIVE
+
+    def conjunction():
+        allowed = term()
+        while take('AND'):
+            other = term()
+            allowed = allowed and other
+        return allowed
+
+    def alternatives():
+        allowed = conjunction()
+        while take('OR'):
+            other = conjunction()
+            allowed = allowed or other
+        return allowed
+
+    allowed = alternatives()
+    if current is not None:
+        raise ValueError('invalid Cargo SPDX license expression')
+    return allowed
 
 
 def locked_dependencies(root):
@@ -71,14 +158,23 @@ def file_sha256(path):
 
 def render(root):
     dependencies = locked_dependencies(root)
+    cargo = cargo_dependencies(root)
     inventory = decode((root / DIRECTORY / 'dependencies.json').read_bytes())
-    texts = decode((root / DIRECTORY / 'dependency-text.json').read_bytes())
+    texts = decode((root / DIRECTORY / 'dependency-text.json').read_bytes(), max_bytes=MAX_TEXT_CATALOG_BYTES)
     records = inventory['dependencies']
     exceptions = inventory['license_exceptions']
-    if set(records) != set(dependencies):
+    if set(records) != set(dependencies) | set(cargo):
         raise ValueError('dependency notice catalog does not match the lockfiles')
-    if set(exceptions) != {key for key, item in dependencies.items() if item['license'] not in PERMISSIVE}:
+    needs_exception = {key for key, item in dependencies.items() if item['license'] not in PERMISSIVE}
+    for key, locked in cargo.items():
+        license_expression = records[key]['lock']['license']
+        dependencies[key] = {**locked, 'license': license_expression}
+        if not cargo_license_allowed(key, license_expression):
+            needs_exception.add(key)
+    if set(exceptions) != needs_exception:
         raise ValueError('missing or stale dependency license-policy exception')
+    if decode((root / BUILD_LOCK).read_bytes())['cargo_lock_sha256'] != file_sha256(root / CARGO_LOCK):
+        raise ValueError('Cargo.lock changed; regenerate and review crate notices')
     if inventory['build_inputs'] != {path: file_sha256(root / path) for path in BUILD_INPUTS}:
         raise ValueError('release build inputs changed; review component notices')
     if inventory['retained_notices'] != {path: file_sha256(root / path) for path in RETAINED_NOTICES}:
@@ -104,7 +200,10 @@ def render(root):
             integrity = 'sha512-' + base64.b64encode(raw_digest).decode()
             if integrity != locked['pin']:
                 raise ValueError(f'{key}: npm notice archive integrity mismatch')
-        if not record['files']:
+        if key in cargo and archive_sha != locked['pin']:
+            raise ValueError(f'{key}: Cargo notice archive checksum mismatch')
+        notice_files = record['files'] | record.get('supplemental_files', {}) if key in cargo else record['files']
+        if not notice_files:
             raise ValueError(f'{key}: missing upstream notice text')
         exception = exceptions.get(key)
         decision = 'Redistributable under the listed terms with the notices retained.'
@@ -113,12 +212,14 @@ def render(root):
                 raise ValueError(f'{key}: license-policy exception needs review')
             decision = exception['decision']
 
+        embedded_license = CARGO_EMBEDDED_LICENSES.get(key)
+        embedded_terms = f'Embedded license terms: {embedded_license}\n' if embedded_license else ''
         output.append(f'==== {key} {locked["version"]} ====\n'
                       f'Source: {locked["source"]}\nArchive: {locked["download"]}\n'
                       f'Pin: {locked["pin"]}\nObserved archive SHA-256: {archive_sha}\n'
-                      f'License: {locked["license"]}\nDistribution: {locked["distribution"]}\n'
+                      f'License: {locked["license"]}\n{embedded_terms}Distribution: {locked["distribution"]}\n'
                       f'Redistribution: {decision}')
-        for path, sha in sorted(record['files'].items()):
+        for path, sha in sorted(notice_files.items()):
             notice = texts.get(sha, '')
             if not notice.strip() or hashlib.sha256(notice.encode('utf-8')).hexdigest() != sha:
                 raise ValueError(f'{key}: missing or changed notice text for {path}')

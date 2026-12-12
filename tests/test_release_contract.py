@@ -66,7 +66,7 @@ class ReleaseContractTest(unittest.TestCase):
             root = Path(directory)
             files = set(notices.MANUAL_NOTICES + notices.BUILD_INPUTS) | {
                 'composer.lock', 'package-lock.json', 'docs/licenses/livewire-frontend.json',
-                'docs/licenses/dependencies.json', 'docs/licenses/dependency-text.json',
+                'docs/licenses/dependencies.json', 'docs/licenses/dependency-text.json', notices.CARGO_LOCK,
             }
             for file in files:
                 target = root / file

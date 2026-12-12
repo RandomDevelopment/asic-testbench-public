@@ -4,7 +4,11 @@ ASIC Testbench's original source code is released under The Unlicense. That lice
 
 ## Vendor tools
 
-HashCore Toolkit and Braiins Toolbox remain separate vendor downloads. No release has admitted a redistributable archive for either tool. `asic-rs` `0.8.11` (Apache-2.0, pinned in [Cargo.toml](miner-agent/asic-rs/Cargo.toml) and [Cargo.lock](miner-agent/asic-rs/Cargo.lock)) is compiled into `/usr/local/bin/asic-rs-agent` inside `observation-agent`, with its upstream license notice at [docs/licenses/asic-rs.txt](docs/licenses/asic-rs.txt). See [component records](docs/licenses/components.md) for distribution status and container notices.
+HashCore Toolkit and Braiins Toolbox remain separate vendor downloads. No release has admitted a redistributable archive for either tool.
+
+## ASIC.rs
+
+`asic-rs` `0.8.11` (Apache-2.0) is compiled into `/usr/local/bin/asic-rs-agent` inside `observation-agent`. The image carries notices for ASIC.rs and the locked Rust dependency set at `/usr/share/doc/asic-testbench/notices.txt`. See the [component records](docs/licenses/components.md).
 
 ## Artifact Record
 
@@ -40,4 +44,4 @@ The initial application files come from the MIT-licensed `laravel/laravel` skele
 
 PDF reports use pinned Dompdf 3.1.6, its Composer dependencies and bundled DejaVu Sans 2.37. Their upstream licenses remain separate from The Unlicense. See [PDF dependency and font provenance](docs/licenses/report-pdf.md) and the retained [font notices](docs/licenses/dejavu-fonts.txt). Poppler is a test-image tool for offline PDF checks; its upstream notices remain in the installed Alpine packages. It is not required by the production renderer.
 
-The [offline release tool](docs/development/releases.md) renders release notices from `composer.lock`, `package-lock.json`, the [Livewire browser asset records](docs/licenses/livewire-frontend.json), and retained upstream and manual notices. It checks exact pins, notice hashes, and license-policy exceptions. The separate SPDX 2.3 source inventory still reports missing declarations as `NOASSERTION`. See the [component records](docs/licenses/components.md) for container, OS, build tool, and historical artifact evidence. Image and appliance SBOM acceptance remains [#64](https://github.com/RandomDevelopment/asic-testbench/issues/64).
+The [offline release tool](docs/development/releases.md) checks exact pins, notice hashes and license-policy exceptions for Composer, npm, the [Livewire browser asset records](docs/licenses/livewire-frontend.json) and the [Rust dependency lock](miner-agent/asic-rs/Cargo.lock). It renders their notices with the retained manual notices. The separate SPDX 2.3 source inventory still reports missing declarations as `NOASSERTION`. See the [component records](docs/licenses/components.md) for container, OS, build tool, and historical artifact evidence. Image and appliance SBOM acceptance remains [#64](https://github.com/RandomDevelopment/asic-testbench/issues/64).

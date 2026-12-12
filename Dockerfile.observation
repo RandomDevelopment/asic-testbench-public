@@ -5,6 +5,14 @@ COPY miner-agent/asic-rs/Cargo.toml miner-agent/asic-rs/Cargo.lock ./
 COPY miner-agent/asic-rs/src ./src
 RUN cargo build --release --locked && cp /build/target/release/asic-rs-agent /usr/local/bin/asic-rs-agent
 
+FROM python:3.12.3-slim@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a5ee1a504e038c84 AS notices
+WORKDIR /build
+COPY composer.lock package-lock.json THIRD_PARTY.md ./
+COPY miner-agent/asic-rs/Cargo.lock miner-agent/asic-rs/Cargo.lock
+COPY scripts/release/ scripts/release/
+COPY docs/licenses/ docs/licenses/
+RUN --network=none python3 -B scripts/release/candidate.py notices --root . > notices.txt
+
 FROM php:8.5.12-fpm-alpine@sha256:4c9541a4506014672d074652a1cc9754d3c5f97cad6c6027bae35be0e4a4dea9
 WORKDIR /workspace
 ENV PHP_CLI_SERVER_WORKERS=3
@@ -13,5 +21,6 @@ COPY app/Domain/Destination*.php app/Domain/DiscoveryScope.php app/Domain/Canoni
 COPY app/Infrastructure/ApplianceNetwork.php app/Infrastructure/
 COPY app/Infrastructure/MinerAgent/MinerDiscovery.php app/Infrastructure/MinerAgent/AsicRsClient.php app/Infrastructure/MinerAgent/S21Observation.php app/Infrastructure/MinerAgent/Vnish*.php app/Infrastructure/MinerAgent/
 COPY miner-agent/observation.php miner-agent/observation.php
+COPY --from=notices /build/notices.txt /usr/share/doc/asic-testbench/notices.txt
 USER 65534:65534
 CMD ["/usr/local/bin/asic-rs-agent", "serve", "--listen", "127.0.0.1:8083", "--supervise-php"]

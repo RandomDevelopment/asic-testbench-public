@@ -66,8 +66,8 @@ def _pairs(pairs):
     return result
 
 
-def decode(raw):
-    require(isinstance(raw, bytes) and 0 < len(raw) <= MAX_DOCUMENT_BYTES)
+def decode(raw, *, max_bytes=MAX_DOCUMENT_BYTES):
+    require(isinstance(raw, bytes) and 0 < len(raw) <= max_bytes)
     try:
         return json.loads(raw, object_pairs_hook=_pairs,
                           parse_float=lambda _: require(False),

@@ -11,7 +11,8 @@ COPY Dockerfile.ci Dockerfile.proxy Dockerfile.agent Dockerfile.test Dockerfile 
 COPY scripts/ci /workspace/scripts/ci
 COPY scripts/release /workspace/scripts/release
 COPY scripts/appliance /workspace/scripts/appliance
-COPY Dockerfile.appliance-database /workspace/
+COPY Dockerfile.appliance-database Dockerfile.observation /workspace/
+COPY miner-agent/asic-rs/Cargo.lock /workspace/miner-agent/asic-rs/
 COPY resources/release /workspace/resources/release
 COPY package.json package-lock.json /workspace/
 COPY scripts/validate-adrs.py /workspace/scripts/validate-adrs.py

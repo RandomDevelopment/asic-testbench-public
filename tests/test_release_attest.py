@@ -17,16 +17,16 @@ sys.path.insert(0, str(ROOT / 'scripts/release'))
 
 class SourceAttestationTest(unittest.TestCase):
     def setUp(self):
-        from notices import BUILD_INPUTS, MANUAL_NOTICES
+        from notices import BUILD_INPUTS, CARGO_LOCK, MANUAL_NOTICES
 
         work = self.enterContext(tempfile.TemporaryDirectory())
         self.work = Path(work)
         self.root = self.work / 'source'
         self.root.mkdir()
-        for name in (*BUILD_INPUTS, *MANUAL_NOTICES, 'composer.lock', 'package-lock.json',
+        for name in (*BUILD_INPUTS, *MANUAL_NOTICES, CARGO_LOCK, 'composer.lock', 'package-lock.json',
                      'docs/licenses/livewire-frontend.json', 'docs/licenses/dependencies.json',
                      'docs/licenses/dependency-text.json', 'Dockerfile', 'Dockerfile.agent',
-                     'Dockerfile.proxy', 'scripts/release/build.py', 'scripts/release/attest.py',
+                     'Dockerfile.observation', 'Dockerfile.proxy', 'scripts/release/build.py', 'scripts/release/attest.py',
                      'scripts/release/bootstrap.py', 'scripts/release/candidate.py',
                      'scripts/release/contract.py', 'scripts/release/notices.py', '.dockerignore',
                      'compose.yaml', '.github/workflows/development-release.yml'):

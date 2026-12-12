@@ -46,7 +46,7 @@ def kit(output):
 
 def release(image, output, revision, sequence, source=ROOT, *, observation_image=None, proxy_image=None):
     from update import HOST_ADMISSION, canonical, normalized_oci, verify_manifest
-    from build import inspect_payload
+    from build import inspect_payload, render_notices
     from feed import MAX_PACKAGE, MAX_UNPACKED, ASSET_NAME, require
 
     require((observation_image is None) == (proxy_image is None))
@@ -81,7 +81,7 @@ def release(image, output, revision, sequence, source=ROOT, *, observation_image
     digests = {}
     for role, _, path in oci_files:
         digests[role] = normalized_oci(path).removeprefix('sha256:')
-        inspect_payload(path)
+        inspect_payload(path, notices=render_notices(source) if role == 'observation-agent' else None)
     manifest_data = {
         'schema_version': 3,
         'host_admission': HOST_ADMISSION,
